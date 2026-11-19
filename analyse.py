@@ -87,9 +87,14 @@ POST_CUTOVER_OUTCOMES = ("promoted", "promotion_unverified", "rolled_back", "rol
                          "error_rolled_back", "error_rollback_failed")
 PRE_CUTOVER_OUTCOMES = ("not_deployed", "awaiting_review", "human_rejected", "smoke_failed")   # never served traffic
 PROMOTED_OUTCOMES = ("promoted", "promotion_unverified")
-# runs/<run>/<cand>/deploy.json "outcome" (written by pipeline/deploy.py before schema 3) -> deploy_outcome
-LEGACY_DEPLOY_JSON_OUTCOMES = {"promoted": "promoted", "rolled_back": "rolled_back", "invalid": "invalid_window",
-                               "smoke_failed": "smoke_failed"}
+# runs/<run>/<cand>/deploy.json "outcome" -> deploy_outcome. health-window-v2 writes the schema-3 vocabulary
+# itself; before that pipeline/deploy.py wrote promoted / rolled_back / invalid / smoke_failed. Anything else is
+# "unknown" (P01 cross-package review EVIDENCE-CONTRACT-3: the new outcomes used to be unknown to the readers).
+DEPLOY_JSON_OUTCOMES = {**{o: o for o in DEPLOY_OUTCOMES}, "invalid": "invalid_window"}
+LEGACY_DEPLOY_JSON_OUTCOMES = DEPLOY_JSON_OUTCOMES      # old name, kept for callers
+# Marker on an analysis row whose recorded deploy outcome is not trusted (exclusion manifest schema 2)
+DEPLOY_OVERRIDE_KEY = "_deploy_override"
+MANIFEST_SCHEMAS = (1, 2)
 Z95 = 1.959963984540054
 
 
@@ -131,26 +136,73 @@ def exclusion_manifest_path(evidence: Path) -> Path:
     return data_root(evidence) / "config" / "analysis_exclusions.json"
 
 
-def load_analysis_exclusions(
-    evidence: Path, exclusions_path: Path | None = None
-) -> dict[str, dict]:
+def _manifest_section(evidence: Path, exclusions_path: Path | None, section: str) -> dict[str, dict]:
+    """{run_id: entry} of one section of the exclusion manifest. Every entry needs run_id, classification and
+    reason. Schema 1 has excluded_runs only; schema 2 adds deploy_outcome_unknown_runs. A manifest of another
+    schema, or a schema-1 manifest that carries the schema-2 section, is an error, never silently ignored."""
     path = Path(exclusions_path) if exclusions_path else exclusion_manifest_path(evidence)
     if not path.is_file():
         return {}
     data = json.loads(path.read_text(encoding="utf-8-sig"))
-    if data.get("schema_version") != 1:
+    if data.get("schema_version") not in MANIFEST_SCHEMAS:
         raise ValueError(f"Unsupported exclusion manifest schema: {path}")
-    excluded = {}
-    for item in data.get("excluded_runs", []):
+    if data.get("schema_version") == 1 and "deploy_outcome_unknown_runs" in data:
+        raise ValueError(f"deploy_outcome_unknown_runs needs exclusion manifest schema_version 2: {path}")
+    found = {}
+    for item in data.get(section, []):
         run_id = item.get("run_id")
         classification = item.get("classification")
         reason = item.get("reason")
         if not run_id or not classification or not reason:
-            raise ValueError(f"Invalid excluded_runs entry in {path}: {item}")
-        if run_id in excluded:
-            raise ValueError(f"Duplicate excluded run_id in {path}: {run_id}")
-        excluded[run_id] = item
-    return excluded
+            raise ValueError(f"Invalid {section} entry in {path}: {item}")
+        if run_id in found:
+            raise ValueError(f"Duplicate {section} run_id in {path}: {run_id}")
+        found[run_id] = item
+    return found
+
+
+def load_analysis_exclusions(
+    evidence: Path, exclusions_path: Path | None = None
+) -> dict[str, dict]:
+    """Runs left out of the analysis altogether: {run_id: manifest entry}."""
+    return _manifest_section(evidence, exclusions_path, "excluded_runs")
+
+
+def load_deploy_overrides(evidence: Path, exclusions_path: Path | None = None) -> dict[str, dict]:
+    """Runs whose gate results and decisions are kept but whose recorded deploy outcomes are not trusted
+    (manifest schema 2, deploy_outcome_unknown_runs): {run_id: manifest entry}."""
+    return _manifest_section(evidence, exclusions_path, "deploy_outcome_unknown_runs")
+
+
+def row_was_deployed(row: dict) -> bool:
+    """True when the row records a cut-over (schema-3 deploy_outcome after cut-over, or legacy deployed=True)."""
+    if row.get("deploy_outcome") is not None:
+        return row["deploy_outcome"] in POST_CUTOVER_OUTCOMES
+    return row.get("deployed") is True
+
+
+def apply_deploy_overrides(rows: list[dict], overrides: dict[str, dict]) -> list[dict]:
+    """The rows for analysis: a row of a run listed in `overrides` that records a deployment gets the marker
+    DEPLOY_OVERRIDE_KEY (the manifest entry). deploy_record() then reports its outcome as "unknown" and
+    row_rolled_back() as False (not known to be a rollback); gate results, decision and every recorded field stay
+    as they are. Rows of such a run that were never deployed are untouched: nothing about them depends on the
+    deployment. The evidence file is never modified; marked rows are copies."""
+    if not overrides:
+        return rows
+    out = []
+    for r in rows:
+        entry = overrides.get(r.get("run_id"))
+        if entry is not None and row_was_deployed(r):
+            r = dict(r)
+            r[DEPLOY_OVERRIDE_KEY] = {"classification": entry["classification"], "reason": entry["reason"]}
+        out.append(r)
+    return out
+
+
+def load_analysis_rows(evidence: Path, exclusions_path: Path | None = None) -> list[dict]:
+    """load_rows() plus the deploy-outcome overrides of the exclusion manifest. Every analysis reader (analyse,
+    risk, cost, exporter, reproduction, dashboard) uses this; load_rows() stays the raw file for audits."""
+    return apply_deploy_overrides(load_rows(evidence), load_deploy_overrides(evidence, exclusions_path))
 
 
 def eligible_rows(rows: list[dict], excluded_run_ids: set[str] | None = None) -> list[dict]:
@@ -267,7 +319,10 @@ def _signature(row: dict) -> tuple:
 
 
 def row_rolled_back(row: dict) -> bool:
-    """True only when the row records a health-window rollback (deploy_outcome, or legacy rolled_back=True)."""
+    """True only when the row records a health-window rollback (deploy_outcome, or legacy rolled_back=True).
+    A row whose deploy outcome is not trusted (DEPLOY_OVERRIDE_KEY) is not a known rollback."""
+    if row.get(DEPLOY_OVERRIDE_KEY):
+        return False
     if row.get("deploy_outcome") is not None:
         return row["deploy_outcome"] in ROLLBACK_OUTCOMES
     return bool(row.get("deployed")) and row.get("rolled_back") is True
@@ -375,13 +430,21 @@ def deploy_record(row: dict, runs_dir: Path | None = None) -> dict:
         rec.update(deployed=dep, rolled_back=rb)
         return rec
 
+    override = row.get(DEPLOY_OVERRIDE_KEY)
+    if override:
+        # The row records a deployment, but what happened after cut-over is not trusted: outcome unknown,
+        # deployed True (from the row), rolled_back and both verification flags unknown.
+        rec.update(outcome="unknown", promotion_verified=None, rollback_verified=None,
+                   source=f"exclusion manifest: deploy outcome not trusted ({override['classification']})")
+        row_deployed = True
+        return done()
     if row.get("deploy_outcome") is not None:
         rec.update(outcome=row["deploy_outcome"], source="evidence row (deploy_outcome)")
         return done()
     cand_dir = Path(runs_dir) / str(row.get("run_id")) / str(row.get("candidate_id")) if runs_dir else None
     rel = f"runs/{row.get('run_id')}/{row.get('candidate_id')}"
     doc, err = _read_json(cand_dir / "deploy.json") if cand_dir is not None else (None, "not read")
-    json_outcome = LEGACY_DEPLOY_JSON_OUTCOMES.get(doc.get("outcome"), "unknown") if doc is not None else None
+    json_outcome = DEPLOY_JSON_OUTCOMES.get(doc.get("outcome"), "unknown") if doc is not None else None
     if not row_deployed:
         if err == "missing" or cand_dir is None:      # nothing contradicts the row: it was not deployed
             rec.update(outcome="awaiting_review" if row.get("awaiting_review") else "not_deployed",
@@ -409,8 +472,8 @@ def deploy_record(row: dict, runs_dir: Path | None = None) -> dict:
         return done(json_outcome, conflict=True)
     else:
         rec.update(outcome=json_outcome, source=f"{rel}/deploy.json")
-        if rec["outcome"] == "promoted" and rec["promotion_verified"] is None:
-            rec["promotion_verified"] = doc.get("promoted_image_verified")
+        if rec["outcome"] in PROMOTED_OUTCOMES and rec["promotion_verified"] is None:
+            rec["promotion_verified"] = doc.get("promotion_verified", doc.get("promoted_image_verified"))
     if rec["outcome"] in ROLLBACK_OUTCOMES and rec["rollback_verified"] is None and cand_dir is not None:
         rb, _ = _read_json(cand_dir / "rollback.json")
         if rb is not None:
@@ -593,8 +656,9 @@ def analyse(
     evidence, faults_dir = Path(evidence), Path(faults_dir)
     runs_dir = Path(runs_dir) if runs_dir else None
     root = data_root(evidence)
-    rows = load_rows(evidence)
     manifest = Path(exclusions_path) if exclusions_path else exclusion_manifest_path(evidence)
+    deploy_overrides = load_deploy_overrides(evidence, manifest)
+    rows = apply_deploy_overrides(load_rows(evidence), deploy_overrides)
     exclusions = load_analysis_exclusions(evidence, manifest)
     excluded_run_ids = set(exclusions)
     analysis_rows = [r for r in rows if r.get("run_id") not in excluded_run_ids]
