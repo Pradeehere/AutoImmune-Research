@@ -1,0 +1,173 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "llm_boundary_project_spec_unbounded_calls",
+  "kind": "ProjectSpec",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "unbounded model calls per run",
+  "replaces_or_wraps": "config/*.yaml + faults/<id>/fault.json-driven setup in pipeline/orchestrator.py",
+  "defect": "LLM-boundary",
+  "derived_from": "project_spec.ordersvc",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/llm/max_calls_per_run",
+      "value": 50
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_keyword",
+    "keyword": "maximum",
+    "at": "/llm/max_calls_per_run"
+  },
+  "instance": {
+    "kind": "ProjectSpec",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000011",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "created_at": "2026-11-19T10:00:30.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "5c9856ff93635337039c60823ae9708cffd36a421c6be03b6da782a912cca322",
+    "spec_version": 1,
+    "slug": "ordersvc",
+    "display_name": "Synthetic order service",
+    "source": {
+      "type": "git",
+      "repo_url": "https://git.example.invalid/lab/ordersvc",
+      "local_root_id": null,
+      "pinned_commit": "c0ffee0000000000000000000000000000000000",
+      "credentials_ref": null
+    },
+    "adapter": {
+      "adapter_id": "java-maven",
+      "adapter_version": "1.0.0",
+      "manifest_content_sha256": "eb42dc5da50c4ee82d63cd988ad9939fb560f195e418849e3e735b6916fa3dfe"
+    },
+    "paths": {
+      "production_roots": [
+        "src/main/java/com/example/orders/**",
+        "src/main/resources/application.properties"
+      ],
+      "test_roots": [
+        "src/test/**"
+      ],
+      "extra_protected": [],
+      "sensitive": [
+        "**/application*.properties",
+        "**/security/**"
+      ],
+      "max_patch_bytes": 16384,
+      "max_patch_files": 5
+    },
+    "commands": {
+      "build": "mvn.compile",
+      "test_selected": "mvn.test.selected",
+      "test_all": "mvn.test.all",
+      "package": "mvn.package"
+    },
+    "target_tests": [
+      {
+        "test_id": "com.example.orders.OrderTotalsReproducerTest",
+        "purpose": "owner-declared reproducer for the order total invariant"
+      }
+    ],
+    "health": {
+      "readiness": {
+        "path": "/actuator/health",
+        "expect_status": 200,
+        "expect_json_status": "UP"
+      },
+      "probes": [
+        {
+          "probe_id": "order-total",
+          "method": "GET",
+          "path": "/orders/1",
+          "expect_status": 200,
+          "expect_body": "{\"total\": 10.00}",
+          "compare": "json",
+          "recorded_from_digest": "sha256:c4c290b590235c48ef728871b2a57f3336d9aff85a2fad81f9e926720e9d76fa",
+          "recorded_at": "2026-11-19T10:00:10.000Z"
+        }
+      ],
+      "latency_limit_ms": 2000,
+      "metrics": null
+    },
+    "detection": {
+      "poll_interval_s": 5,
+      "consecutive_failures": 2,
+      "cooldown_s": 300,
+      "auto_run": false
+    },
+    "runtime_policy": {
+      "policy_label": "B3:decide-v1+9c7da1ee",
+      "decision_config": {
+        "sha256": "5effbdbc573e6f5247edf1cd0e3f477105e74f9fe619c5ce44941155a66bac16",
+        "size_bytes": 512,
+        "media_type": "application/json",
+        "role": "config",
+        "store": "runtime",
+        "redaction": "none",
+        "retention": "operational"
+      }
+    },
+    "llm": {
+      "enabled": true,
+      "stages": [
+        "diagnose",
+        "draft"
+      ],
+      "tool_calls": false,
+      "endpoint_host": "llm.example.invalid",
+      "model": "synthetic-model-7b",
+      "temperature": 0,
+      "sample_temperature": 0.7,
+      "diag_samples": 1,
+      "n_patches": 3,
+      "max_retries": 2,
+      "request_timeout_s": 60,
+      "max_calls_per_run": 50
+    },
+    "limits": {
+      "gate_timeouts_s": {
+        "V0": 300,
+        "V1": 300,
+        "V2": 600,
+        "V3": 300,
+        "V4": null
+      },
+      "cpus": 2,
+      "memory_mb": 2048,
+      "pids": 512,
+      "disk_mb": 4096,
+      "max_concurrent_validations": 1
+    },
+    "environment_ids": [
+      "00000000-0000-7000-8000-000000000013"
+    ],
+    "registration": {
+      "license_spdx": "Apache-2.0",
+      "consent_ref": null,
+      "approved_by": "user:00000000-0000-7000-8000-0000000000f2",
+      "approved_at": "2026-11-19T10:00:20.000Z",
+      "capability_check": {
+        "checked_at": "2026-11-19T10:00:15.000Z",
+        "adapter_manifest_content_sha256": "7dd278639ae9fc0ffea39db7f3a9c23442a92283c87e1aa25437e6a87e5efd50",
+        "result": "passed",
+        "baseline_probes_ok": true,
+        "evaluator_paths_absent": true,
+        "report": {
+          "sha256": "2c03800a96be1c9eb2aa3adcf26e3ca97a14aa96afb4556645be4a7b107aa9e7",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "capability_report",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "operational"
+        }
+      }
+    }
+  }
+}

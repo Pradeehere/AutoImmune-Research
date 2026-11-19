@@ -1,0 +1,1331 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autoimmune.local/contracts/v1/gate_result.schema.json",
+  "title": "AutoImmune kernel-v1: GateResult v1",
+  "description": "One execution (or non-execution) of one gate on one subject. D1: PASS needs positive evidence, not only an exit code.",
+  "x-status": "PROPOSED for P02 integration sign-off (not frozen until the owner approves)",
+  "x-kinds": {
+    "GateResult": "#"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "id",
+    "tenant_id",
+    "project_id",
+    "run_id",
+    "created_at",
+    "created_by",
+    "origin",
+    "legacy",
+    "source_revision",
+    "content_sha256",
+    "subject",
+    "gate_id",
+    "gate_version",
+    "gate_suite",
+    "execution_mode",
+    "attempt",
+    "status",
+    "reason_code",
+    "reason",
+    "evidence_grade",
+    "runner",
+    "timing",
+    "evidence",
+    "not_run_because",
+    "logs"
+  ],
+  "properties": {
+    "kind": {
+      "const": "GateResult",
+      "description": "Kind discriminator."
+    },
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion",
+      "const": 1,
+      "description": "Schema version of this kind (1 in kernel-v1)."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+    },
+    "tenant_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning tenant."
+    },
+    "project_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning project."
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning run."
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Server-assigned creation time."
+    },
+    "created_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Writer."
+    },
+    "origin": {
+      "$ref": "common.schema.json#/$defs/Origin",
+      "description": "runtime | legacy_import | synthetic_fixture."
+    },
+    "legacy": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/LegacyOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null exactly when origin = legacy_import."
+    },
+    "source_revision": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/SourceRevision"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Source this object refers to; null only if legacy."
+    },
+    "content_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+    },
+    "subject": {
+      "$ref": "#/$defs/GateSubject",
+      "description": "Candidate or baseline."
+    },
+    "gate_id": {
+      "$ref": "common.schema.json#/$defs/GateId",
+      "description": "Gate."
+    },
+    "gate_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2,
+      "description": "1 = legacy exit-code semantics; 2 = kernel positive-evidence semantics."
+    },
+    "gate_suite": {
+      "$ref": "common.schema.json#/$defs/GateSuite",
+      "description": "Gate suite (never pooled across suites)."
+    },
+    "execution_mode": {
+      "enum": [
+        "first_stop",
+        "run_all"
+      ],
+      "description": "From the gate plan (R-G13)."
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2,
+      "description": "UNIQUE(run_id, subject, gate_id, attempt); decisions use the highest attempt."
+    },
+    "status": {
+      "$ref": "common.schema.json#/$defs/GateStatus",
+      "description": "Outcome, decided only by the kernel function gate_verdict() (S-G2)."
+    },
+    "reason_code": {
+      "enum": [
+        "ok",
+        "apply_failed",
+        "compile_failed",
+        "build_files_changed",
+        "tests_failed",
+        "required_test_failed",
+        "new_high_finding",
+        "required_test_missing",
+        "no_tests_executed",
+        "baseline_tests_missing",
+        "skipped_increase",
+        "report_missing",
+        "report_unparseable",
+        "scan_coverage_incomplete",
+        "rules_not_loaded",
+        "ruleset_mismatch",
+        "suppression_not_disabled",
+        "findings_missing",
+        "baseline_missing",
+        "scanner_error",
+        "tool_error",
+        "timeout",
+        "prerequisite_not_passed",
+        "inadmissible_candidate",
+        "gate_disabled",
+        "run_cancelled",
+        "legacy_unclassified"
+      ],
+      "description": "Machine reason. RQ3 separates candidate failures (fail), tool problems (error/timeout) and missing evidence (inconclusive); only fail is a safety catch."
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "description": "Human reason."
+    },
+    "evidence_grade": {
+      "$ref": "common.schema.json#/$defs/EvidenceGrade",
+      "description": "positive (gs-2) or exit_code_only_legacy (imported)."
+    },
+    "runner": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GateRunner"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null iff not_run (or legacy without runner facts)."
+    },
+    "timing": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GateTiming"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null iff not_run."
+    },
+    "evidence": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/ExecutionEvidence"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Execution evidence; required for pass."
+    },
+    "not_run_because": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NotRunBecause"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null iff not_run."
+    },
+    "logs": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/RuntimeArtifactRef"
+      },
+      "maxItems": 10,
+      "description": "Full logs (role gate_log), not tails."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/Envelope"
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "pass"
+          },
+          "evidence_grade": {
+            "const": "positive"
+          }
+        },
+        "required": [
+          "status",
+          "evidence_grade"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reason_code": {
+            "const": "ok"
+          },
+          "evidence": {
+            "type": "object"
+          },
+          "runner": {
+            "type": "object",
+            "required": [
+              "exit_code",
+              "timed_out"
+            ],
+            "properties": {
+              "exit_code": {
+                "const": 0
+              },
+              "timed_out": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "pass"
+          },
+          "evidence_grade": {
+            "const": "positive"
+          },
+          "gate_id": {
+            "const": "V0"
+          }
+        },
+        "required": [
+          "status",
+          "evidence_grade",
+          "gate_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "build"
+              },
+              "apply_exit_code": {
+                "const": 0
+              },
+              "build_exit_code": {
+                "const": 0
+              },
+              "build_files_unchanged": {
+                "const": true
+              },
+              "compiled_files": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "pass"
+          },
+          "evidence_grade": {
+            "const": "positive"
+          },
+          "gate_id": {
+            "enum": [
+              "V1",
+              "V2"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "evidence_grade",
+          "gate_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "test"
+              },
+              "reports": {
+                "minItems": 1
+              },
+              "counts": {
+                "type": "object",
+                "properties": {
+                  "executed": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "failed": {
+                    "const": 0
+                  },
+                  "errored": {
+                    "const": 0
+                  }
+                }
+              },
+              "executed_ids_sha256": {
+                "type": "string"
+              },
+              "executed_ids_ref": {
+                "type": "object"
+              },
+              "required_missing": {
+                "maxItems": 0
+              },
+              "required_failed": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "pass"
+          },
+          "evidence_grade": {
+            "const": "positive"
+          },
+          "gate_id": {
+            "const": "V1"
+          }
+        },
+        "required": [
+          "status",
+          "evidence_grade",
+          "gate_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence": {
+            "properties": {
+              "selector": {
+                "const": "reproducers"
+              },
+              "required_test_ids": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "pass"
+          },
+          "evidence_grade": {
+            "const": "positive"
+          },
+          "gate_id": {
+            "const": "V2"
+          }
+        },
+        "required": [
+          "status",
+          "evidence_grade",
+          "gate_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence": {
+            "properties": {
+              "selector": {
+                "const": "suite_minus_reproducers"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "pass"
+          },
+          "evidence_grade": {
+            "const": "positive"
+          },
+          "gate_id": {
+            "const": "V1"
+          },
+          "subject": {
+            "properties": {
+              "type": {
+                "const": "candidate"
+              }
+            }
+          }
+        },
+        "required": [
+          "status",
+          "evidence_grade",
+          "gate_id",
+          "subject"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence": {
+            "properties": {
+              "baseline_comparison": {
+                "type": "object",
+                "properties": {
+                  "baseline_status": {
+                    "const": "fail"
+                  },
+                  "baseline_reason_code": {
+                    "const": "tests_failed"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "pass"
+          },
+          "evidence_grade": {
+            "const": "positive"
+          },
+          "gate_id": {
+            "const": "V2"
+          },
+          "subject": {
+            "properties": {
+              "type": {
+                "const": "candidate"
+              }
+            }
+          }
+        },
+        "required": [
+          "status",
+          "evidence_grade",
+          "gate_id",
+          "subject"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence": {
+            "properties": {
+              "baseline_comparison": {
+                "type": "object",
+                "properties": {
+                  "baseline_status": {
+                    "const": "pass"
+                  },
+                  "missing_ids_count": {
+                    "const": 0
+                  },
+                  "skipped_increase": {
+                    "const": 0
+                  },
+                  "baseline_executed": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "baseline_skipped": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "pass"
+          },
+          "evidence_grade": {
+            "const": "positive"
+          },
+          "gate_id": {
+            "const": "V3"
+          }
+        },
+        "required": [
+          "status",
+          "evidence_grade",
+          "gate_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "scan"
+              },
+              "suppressions_disabled": {
+                "const": true
+              },
+              "scanner_errors": {
+                "maxItems": 0
+              },
+              "files_skipped": {
+                "maxItems": 0
+              },
+              "changed_files_unscanned": {
+                "maxItems": 0
+              },
+              "files_expected": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "coverage_complete": {
+                "const": true
+              },
+              "rules_loaded": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "new_findings": {
+                "type": "array",
+                "items": {
+                  "properties": {
+                    "severity_class": {
+                      "const": "low"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "not_run"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "runner": {
+            "type": "null"
+          },
+          "timing": {
+            "type": "null"
+          },
+          "evidence": {
+            "type": "null"
+          },
+          "not_run_because": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "pass",
+              "fail",
+              "error",
+              "timeout",
+              "inconclusive"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "not_run_because": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "fail"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reason_code": {
+            "enum": [
+              "apply_failed",
+              "compile_failed",
+              "build_files_changed",
+              "tests_failed",
+              "required_test_failed",
+              "new_high_finding",
+              "legacy_unclassified"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "inconclusive"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reason_code": {
+            "enum": [
+              "required_test_missing",
+              "no_tests_executed",
+              "baseline_tests_missing",
+              "skipped_increase",
+              "report_missing",
+              "report_unparseable",
+              "scan_coverage_incomplete",
+              "rules_not_loaded",
+              "ruleset_mismatch",
+              "suppression_not_disabled",
+              "findings_missing",
+              "baseline_missing"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "timeout"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reason_code": {
+            "enum": [
+              "timeout",
+              "legacy_unclassified"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "error"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reason_code": {
+            "enum": [
+              "tool_error",
+              "scanner_error",
+              "legacy_unclassified"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "evidence_grade": {
+            "const": "exit_code_only_legacy"
+          }
+        },
+        "required": [
+          "evidence_grade"
+        ]
+      },
+      "then": {
+        "properties": {
+          "origin": {
+            "const": "legacy_import"
+          },
+          "gate_version": {
+            "const": 1
+          },
+          "gate_suite": {
+            "const": "gs-legacy-1"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "evidence_grade": {
+            "const": "positive"
+          }
+        },
+        "required": [
+          "evidence_grade"
+        ]
+      },
+      "then": {
+        "properties": {
+          "gate_version": {
+            "minimum": 2
+          },
+          "gate_suite": {
+            "pattern": "^gs-[1-9][0-9]*$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "enum": [
+              "runtime",
+              "synthetic_fixture"
+            ]
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "fail",
+              "error",
+              "timeout",
+              "inconclusive"
+            ]
+          }
+        },
+        "required": [
+          "origin",
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "runner": {
+            "type": "object"
+          },
+          "timing": {
+            "properties": {
+              "started_at": {
+                "type": "string"
+              },
+              "finished_at": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "enum": [
+              "runtime",
+              "synthetic_fixture"
+            ]
+          }
+        },
+        "required": [
+          "origin"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence_grade": {
+            "const": "positive"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "pass"
+          },
+          "evidence_grade": {
+            "const": "positive"
+          },
+          "gate_id": {
+            "const": "V0"
+          }
+        },
+        "required": [
+          "status",
+          "evidence_grade",
+          "gate_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence": {
+            "properties": {
+              "class_namespace_ok": {
+                "const": true
+              },
+              "classes_outside_namespace": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "pass"
+          },
+          "evidence_grade": {
+            "const": "positive"
+          },
+          "gate_id": {
+            "const": "V3"
+          }
+        },
+        "required": [
+          "status",
+          "evidence_grade",
+          "gate_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence": {
+            "properties": {
+              "baseline_findings": {
+                "type": "integer"
+              },
+              "patched_findings": {
+                "type": "integer"
+              },
+              "expected_paths_sha256": {
+                "type": "string"
+              },
+              "scanned_paths_sha256": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "gate_id": {
+            "const": "V4"
+          }
+        },
+        "required": [
+          "gate_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "not_run"
+          },
+          "not_run_because": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "const": "gate_disabled"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "pass"
+          },
+          "evidence_grade": {
+            "const": "positive"
+          },
+          "gate_id": {
+            "enum": [
+              "V1",
+              "V2"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "evidence_grade",
+          "gate_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence": {
+            "properties": {
+              "runner_summary": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "x-schema-rules": [
+    "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+    "pass (positive) => reason ok, exit code 0, not timed out, evidence present",
+    "V0 pass => build evidence: apply and build exit 0, build files unchanged, >= 1 compiled file",
+    "V1/V2 pass => test evidence: >= 1 report, executed >= 1, failed = errored = 0, required tests present and passed, executed-id inventory recorded (D1: -DskipTests can never pass)",
+    "V1 pass => selector reproducers and >= 1 required test",
+    "V2 pass => selector suite_minus_reproducers",
+    "candidate V1 pass => baseline V1 of the same run was fail/tests_failed (the reproducer reproduces)",
+    "candidate V2 pass => baseline V2 passed, every baseline-executed test executed, skipped not increased",
+    "V3 pass => scan evidence: suppressions disabled, no scanner errors of any level, nothing skipped, full coverage, rules loaded, findings list present, only low-severity new findings (D4)",
+    "not_run => no runner, timing or evidence; not_run_because set",
+    "executed statuses => not_run_because null",
+    "fail => a candidate-failure reason",
+    "inconclusive => an evidence-missing reason",
+    "timeout => reason timeout",
+    "error => reason tool_error/scanner_error",
+    "exit_code_only_legacy => legacy import, gate_version 1, gate suite gs-legacy-1",
+    "positive => gate_version >= 2 and a numbered gate suite (gs-2 or later, never gs-legacy-1)",
+    "non-legacy executed result => runner and start/finish timestamps recorded",
+    "non-legacy => positive evidence grade",
+    "V0 pass => class namespace check passed (no compiled class outside the production namespace; D1/D2 shadowing)",
+    "V3 pass => baseline and patched finding counts and expected/scanned path-set hashes recorded (unknown never reads as 'no new findings')",
+    "V4 => not_run with gate_disabled in kernel-v1 (no V4 evidence variant exists before contracts/v2)",
+    "V1/V2 pass => runner console summary recorded (cross-checked against the JUnit XML counts in code)"
+  ],
+  "x-invariants": [
+    "baseline_comparison pins the baseline-subject GateResult of the same run and gate and its copies equal it; missing_ids_count computed from the two test_inventory artifacts",
+    "V3 pass => ruleset_sha256 == RunContext config_bundle[scanner_rules].sha256",
+    "runner.image_digest equals the RunContext runner image for its profile",
+    "a fail/inconclusive is never relabelled pass by any later step (insert-only)",
+    "baseline V3 is scanned once per run and reused for every candidate",
+    "UNIQUE(run_id, subject.type, subject.candidate_id, gate_id, attempt); a DecisionInput pins the highest attempt",
+    "runner.container_name starts with RunContext(run_id).resource_namespace + '-'",
+    "V3: scanner_version == TargetAdapterManifest.scan.scanner_version; a candidate's baseline_findings == the patched_findings of the run's pinned baseline V3"
+  ],
+  "x-plane": "runtime",
+  "$defs": {
+    "GateSubject": {
+      "type": "object",
+      "description": "What the gate ran on.",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "candidate",
+            "baseline"
+          ],
+          "description": "baseline = unpatched tree of the same run (S-G1)."
+        },
+        "candidate_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null iff type == candidate."
+        }
+      },
+      "required": [
+        "type",
+        "candidate_id"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "candidate"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "candidate_id": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "baseline"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "candidate_id": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "candidate => candidate_id set",
+        "baseline => candidate_id null"
+      ]
+    },
+    "GateRunner": {
+      "type": "object",
+      "description": "How the gate executed.",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "enum": [
+            "validate",
+            "scan"
+          ],
+          "description": "Profile."
+        },
+        "image_digest": {
+          "$ref": "common.schema.json#/$defs/ImageDigest",
+          "description": "Image actually used."
+        },
+        "container_name": {
+          "type": "string",
+          "maxLength": 120,
+          "pattern": "^ai-[a-z0-9-]{1,20}-[0-9a-f]{12}-[a-z0-9-]+$",
+          "description": "<RunContext.resource_namespace>-<suffix> (D6); code-checked to start with the run's own namespace."
+        },
+        "network": {
+          "const": "none",
+          "description": "Always none."
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null if the process never ran/finished."
+        },
+        "timed_out": {
+          "type": "boolean",
+          "description": "Timeout flag."
+        }
+      },
+      "required": [
+        "profile",
+        "image_digest",
+        "container_name",
+        "network",
+        "exit_code",
+        "timed_out"
+      ]
+    },
+    "GateTiming": {
+      "type": "object",
+      "description": "Timing and resource measurements (R-G12). Unknown is null, never 0.",
+      "additionalProperties": false,
+      "properties": {
+        "started_at": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Start (null only on legacy rows, which recorded durations only)."
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "End (null only on legacy rows)."
+        },
+        "wall_ms": {
+          "$ref": "common.schema.json#/$defs/DurationMs",
+          "description": "Wall clock."
+        },
+        "queue_ms": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/DurationMs"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Wait between job enqueue and gate start (null = unknown, never 0)."
+        },
+        "cpu_ms": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/DurationMs"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Container CPU time if measured."
+        },
+        "max_rss_bytes": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Peak memory if measured."
+        },
+        "cache_state": {
+          "enum": [
+            "warm",
+            "cold",
+            "unknown"
+          ],
+          "description": "Dependency/image cache state."
+        },
+        "abandoned": {
+          "type": "boolean",
+          "description": "Execution abandoned (lease lost); excluded from cost estimates (P15)."
+        }
+      },
+      "required": [
+        "started_at",
+        "finished_at",
+        "wall_ms",
+        "queue_ms",
+        "cpu_ms",
+        "max_rss_bytes",
+        "cache_state",
+        "abandoned"
+      ]
+    },
+    "NotRunBecause": {
+      "type": "object",
+      "description": "Why a gate did not run (not_run is never a pass).",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "prerequisite_not_passed",
+            "inadmissible_candidate",
+            "gate_disabled",
+            "run_cancelled"
+          ],
+          "description": "Why."
+        },
+        "gate_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/GateId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Prerequisite gate."
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/GateStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its status."
+        }
+      },
+      "required": [
+        "code",
+        "gate_id",
+        "status"
+      ]
+    }
+  }
+}

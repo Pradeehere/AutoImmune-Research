@@ -1,0 +1,65 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "decision.reject_inadmissible",
+  "kind": "Decision",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "REJECT (tier high) of the inadmissible candidate, gates not run",
+  "replaces_or_wraps": "runs/<id>/<cand>/decision.json (pipeline/decide.py decide-v1)",
+  "instance": {
+    "kind": "Decision",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000083",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:14:30.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "content_sha256": "582bd0b0ea9e8dbf1df7669e9a2a3d935e1a49981f612da1bb5ac2e1195c7c4d",
+    "candidate_id": "00000000-0000-7000-8000-000000000061",
+    "decision_input_id": "00000000-0000-7000-8000-000000000081",
+    "decision_input_sha256": "f5fdc0527606dd176eaf263e75fbf91c3839d690d58d922713a02dd736c288bb",
+    "policy": {
+      "policy_version_id": "00000000-0000-7000-8000-000000000038",
+      "policy_id": "B3",
+      "policy_label": "B3:decide-v1+9c7da1ee",
+      "implementation": "decide-v1",
+      "config_sha256": "9c7da1ee661a9dc6a1c4f67b4a086e2483115274fb5e40d47a8df76e37d4e557",
+      "input_contract": "din-1",
+      "gate_suite": "gs-2"
+    },
+    "basis": {
+      "gate_statuses": {
+        "V0": "not_run",
+        "V1": "not_run",
+        "V2": "not_run",
+        "V3": "not_run"
+      },
+      "scope_status": "inadmissible",
+      "diagnosed_file_resolved": true,
+      "outside_diagnosed_file": true,
+      "sensitive_path_touched": false,
+      "diff_within_limit": true,
+      "samples_disagree": null,
+      "new_findings": {
+        "low": null,
+        "high": null
+      }
+    },
+    "tier": "high",
+    "decision": "REJECT",
+    "reasons": [
+      {
+        "code": "inadmissible_candidate",
+        "text": "the diff touches a protected path (.mvn/**)"
+      }
+    ],
+    "acting": true
+  }
+}

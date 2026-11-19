@@ -52,6 +52,14 @@ Needs Python 3.12 (the `py` launcher), Git, Docker Desktop, and network access f
 offline (`--network none`), so they also need the images `maven:3.9-eclipse-temurin-17` and `semgrep/semgrep:1.100.0`
 (the Docker tests also use `alpine`), and the Docker volume `autoimmune-m2` filled once with a Maven repository at
 `/m2/repository` by a networked `mvn` run; no script in the repo does this. Without that volume the gates end in tool errors and the 16 Docker tests are skipped.
+
+> **Phase 1 notice (2026-11-19).** `analyse.py --check` currently reports STALE on purpose: the analysis code is
+> now `analyse-v2` and the published `results/` were built by v1 from older evidence. Regenerating replaces
+> published tables, which needs the integration owner's approval first (see
+> `docs/final_upgrade/reports/PHASE_01_REPORT.md`, section P01.5). Until then do not run `analyse.py` without
+> `--out <scratch folder>`. Lab runs should use `--data-dir <scratch folder>` so they do not append to the
+> evidence file.
+
 ```
 py -3.12 -m venv .venv
 .\.venv\Scripts\pip install -r requirements.lock

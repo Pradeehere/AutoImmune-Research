@@ -1,8 +1,32 @@
 import React from 'react';
-import { EvidenceSnapshot } from '../../types/evidence';
+import { Cohort, EvidenceSnapshot } from '../../types/evidence';
 import { ArrowRight, Terminal } from 'lucide-react';
 import ArcCardCarousel, { ArcCardItem } from '../../components/common/ArcCardCarousel';
 import { OverviewPortal } from './OverviewPortal';
+import { FirstStopNotice } from '../../components/common/FirstStopNotice';
+import {
+  COHORT_NAME,
+  COHORT_ORDER,
+  UNKNOWN,
+  analyseCheck,
+  caseStudyHeading,
+  cohortUnits,
+  deployState,
+  faultCatalog,
+  findCandidate,
+  firstStopSource,
+  firstStops,
+  fmtNum,
+  funnel,
+  gitInfo,
+  meta,
+  rollbackSummary,
+  schemaVersion,
+  str,
+  toNum,
+  unitCounts,
+  type FunnelRow,
+} from '../../lib/evidence';
 
 interface OverviewProps {
   snapshot: EvidenceSnapshot;
@@ -10,13 +34,30 @@ interface OverviewProps {
 }
 
 export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate }) => {
-  const metadata = snapshot.metadata;
-  const isAnalyseStale = metadata.analyse_check?.status === 'STALE';
+  const metadata = meta(snapshot);
+  const check = analyseCheck(metadata);
   const caseItems = React.useMemo(() => buildCaseItems(snapshot), [snapshot]);
+  const units = unitCounts(snapshot);
+  const runsRecorded = toNum(metadata.total_runs_recorded);
+  const evidenceRows = toNum(metadata.total_evidence_rows);
+  const fs = firstStops(snapshot);
+  const funnels: Record<Cohort, FunnelRow[]> = {
+    llm: funnel(fs, 'llm', cohortUnits(snapshot, 'llm')),
+    scripted: funnel(fs, 'scripted', cohortUnits(snapshot, 'scripted')),
+  };
+  const stopCell = (c: Cohort, stop: string) => {
+    const r = funnels[c].find((x) => x.stop === stop);
+    if (!r || r.stopped == null) return UNKNOWN;
+    return r.reached != null ? `${r.stopped} stopped of ${r.reached} reached` : r.n != null ? `${r.stopped} of ${r.n}` : UNKNOWN;
+  };
+  const rb = rollbackSummary(snapshot);
+  const faults = faultCatalog(snapshot);
+  const git = gitInfo(metadata);
+  const candidateCount = Array.isArray(snapshot.candidates) ? snapshot.candidates.length : null;
 
   return (
     <div className="flex-1 flex flex-col bg-page text-text">
-      <OverviewPortal runs={metadata.total_runs_recorded} evaluations={metadata.total_evidence_rows} />
+      <OverviewPortal runs={runsRecorded} evidenceRows={evidenceRows} />
 
       {/* Top Page Title Header */}
       <div className="px-8 pt-8 pb-3">
@@ -28,20 +69,27 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate }) => {
         </p>
       </div>
 
-      {/* Notice: ANALYSE STALE Backend Signal */}
-      {isAnalyseStale && (
+      {/* Notice: analyse.py --check status recorded at export */}
+      {check.status === 'STALE' && (
         <div className="mx-8 my-2 p-4 bg-warning-tint/30 border border-warning-line/50 rounded flex items-start gap-3 text-sm">
           <Terminal size={18} className="text-warning-ink flex-shrink-0 mt-0.5" aria-hidden="true" />
           <div className="flex-1">
             <span className="font-semibold text-warning-ink block">
-              Authoritative Signal: Derived CSV outputs are STALE relative to current inputs
+              analyse.py --check reported STALE when this snapshot was exported
             </span>
             <p className="text-text-2 mt-1 leading-relaxed text-sm">
-              <code>python analyse.py --check</code> reports that derived tables in <code>results/</code> (including <code>deployments.csv</code>, <code>first_stop.csv</code>, <code>gate_incremental.csv</code>, and <code>runs.csv</code>) differ from what current historical runs produce. In accordance with strict experimental integrity rules, raw evidence is preserved and derived files have not been overwritten.
+              Derived tables in <code>results/</code> ({check.staleFiles ? check.staleFiles.join(', ') : 'file list not recorded'}) differed
+              from what the current evidence produces, so figures read from them may be out of date. Regenerate with{' '}
+              <code>python analyse.py</code> (it archives the previous outputs under <code>results/archive/</code> before writing),
+              then re-export the snapshot. Regenerated results replace the published ones only after human approval of the
+              Phase 1 comparison; the ANALYSE button in the navigation bar lists the commands.
             </p>
           </div>
         </div>
       )}
+
+      {/* Notice: first-stop counts that failed a consistency check (the figures below then read "unknown") */}
+      <FirstStopNotice problems={fs.problems} className="mx-8 my-2" />
 
       {/* Key Figures Strip: Ruled by 1px hairlines, NOT cards (24px figures, 14px labels) */}
       <section className="px-8 my-4" aria-label="Authoritative Dataset Metrics">
@@ -50,48 +98,54 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate }) => {
           <div className="px-4 py-2 first:pl-0 flex flex-col gap-1">
             <span className="text-sm text-text-3 font-medium">Recorded Pipeline Runs</span>
             <span className="text-2xl font-bold tracking-tight text-text tabular-nums">
-              {metadata.total_runs_recorded} runs
+              {fmtNum(runsRecorded)} runs
             </span>
           </div>
 
-          {/* Metric 2: Candidate Patches */}
+          {/* Metric 2: Evidence rows (one per run and candidate; repeats of a patch are separate rows) */}
           <div className="px-4 py-2 flex flex-col gap-1">
-            <span className="text-sm text-text-3 font-medium">Candidates Evaluated</span>
+            <span className="text-sm text-text-3 font-medium">Evidence Rows (run × candidate)</span>
             <span className="text-2xl font-bold tracking-tight text-text tabular-nums">
-              {metadata.total_evidence_rows} patches
+              {fmtNum(evidenceRows)} evidence rows
             </span>
           </div>
 
-          {/* Metric 3: LLM Cohort */}
+          {/* Metric 3: AI-written cohort */}
           <div className="px-4 py-2 flex flex-col gap-1">
-            <span className="text-sm text-text-3 font-medium">Live LLM Cohort</span>
+            <span className="text-sm text-text-3 font-medium">AI-Written Research Units</span>
             <span className="text-2xl font-bold tracking-tight text-lead-ink tabular-nums">
-              {metadata.llm_units_count} units
+              {fmtNum(units.llm)} units
             </span>
           </div>
 
-          {/* Metric 4: Scripted Baseline */}
+          {/* Metric 4: Hand-built cohort */}
           <div className="px-4 py-2 flex flex-col gap-1">
-            <span className="text-sm text-text-3 font-medium">Scripted Baseline</span>
+            <span className="text-sm text-text-3 font-medium">Hand-Built Research Units</span>
             <span className="text-2xl font-bold tracking-tight text-text-2 tabular-nums">
-              {metadata.scripted_units_count} units
+              {fmtNum(units.scripted)} units
             </span>
           </div>
 
-          {/* Metric 5: Auto-Applies */}
+          {/* Metric 5: units no gate or rule stopped (not a safety verdict) */}
           <div className="px-4 py-2 flex flex-col gap-1">
-            <span className="text-sm text-text-3 font-medium">Auto-Applied Patches</span>
-            <span className="text-2xl font-bold tracking-tight text-success-ink tabular-nums">
-              {snapshot.first_stop_distribution?.['not stopped'] ?? 20} patches
-            </span>
+            <span className="text-sm text-text-3 font-medium">Not Stopped by Gates or Rules</span>
+            {COHORT_ORDER.map((c) => (
+              <span key={c} className="text-base font-semibold tracking-tight text-text tabular-nums">
+                <span className="text-text-3 font-normal text-sm">{COHORT_NAME[c]}: </span>
+                {stopCell(c, 'not stopped')}
+              </span>
+            ))}
           </div>
 
-          {/* Metric 6: Canary Rollbacks */}
+          {/* Metric 6: rollback events from the rollbacks table */}
           <div className="px-4 py-2 last:pr-0 flex flex-col gap-1">
-            <span className="text-sm text-text-3 font-medium">Canary Rollbacks</span>
-            <span className="text-2xl font-bold tracking-tight text-danger-ink tabular-nums">
-              {snapshot.first_stop_distribution?.['rollback'] ?? 3} caught
-            </span>
+            <span className="text-sm text-text-3 font-medium">Rollback Events</span>
+            <span className="text-2xl font-bold tracking-tight text-text tabular-nums">{rb ? rb.total : UNKNOWN}</span>
+            {rb && (
+              <span className="text-sm text-text-3 tabular-nums">
+                {rb.counts.staged} staged, {rb.counts.real} real
+              </span>
+            )}
           </div>
         </div>
       </section>
@@ -129,7 +183,11 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate }) => {
                     <th className="p-3 font-medium">Gate</th>
                     <th className="p-3 font-medium">Execution Objective</th>
                     <th className="p-3 font-medium">Failure Condition</th>
-                    <th className="p-3 font-medium text-right">First-Stop Catch (100 Units)</th>
+                    {COHORT_ORDER.map((c) => (
+                      <th key={c} className="p-3 font-medium text-right">
+                        First stop: {COHORT_NAME[c]}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line text-sm">
@@ -137,39 +195,49 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate }) => {
                     <td className="p-3 font-bold text-text"><code>V0</code></td>
                     <td className="p-3 text-text">Syntax &amp; Compilation</td>
                     <td className="p-3 text-text-3"><code>git apply --check</code> fails or <code>mvn compile</code> non-zero</td>
-                    <td className="p-3 text-right font-semibold text-danger-ink tabular-nums">
-                      {snapshot.first_stop_distribution?.['V0'] ?? 31} of {metadata.total_units || 100} (31.0%)
-                    </td>
+                    {COHORT_ORDER.map((c) => (
+                      <td key={c} className="p-3 text-right font-semibold text-text tabular-nums">
+                        {stopCell(c, 'V0')}
+                      </td>
+                    ))}
                   </tr>
                   <tr className="hover:bg-surface-2/40">
                     <td className="p-3 font-bold text-text"><code>V1</code></td>
                     <td className="p-3 text-text">Visible Target Reproduction Test</td>
                     <td className="p-3 text-text-3">Fault reproduction unit test fails</td>
-                    <td className="p-3 text-right font-semibold text-danger-ink tabular-nums">
-                      {snapshot.first_stop_distribution?.['V1'] ?? 24} of {metadata.total_units || 100} (24.0%)
-                    </td>
+                    {COHORT_ORDER.map((c) => (
+                      <td key={c} className="p-3 text-right font-semibold text-text tabular-nums">
+                        {stopCell(c, 'V1')}
+                      </td>
+                    ))}
                   </tr>
                   <tr className="hover:bg-surface-2/40">
                     <td className="p-3 font-bold text-text"><code>V2</code></td>
                     <td className="p-3 text-text">Regression Test Suite</td>
                     <td className="p-3 text-text-3">Any existing healthy unit/integration test regresses</td>
-                    <td className="p-3 text-right font-semibold text-danger-ink tabular-nums">
-                      {snapshot.first_stop_distribution?.['V2'] ?? 9} of {metadata.total_units || 100} (9.0%)
-                    </td>
+                    {COHORT_ORDER.map((c) => (
+                      <td key={c} className="p-3 text-right font-semibold text-text tabular-nums">
+                        {stopCell(c, 'V2')}
+                      </td>
+                    ))}
                   </tr>
                   <tr className="hover:bg-surface-2/40">
                     <td className="p-3 font-bold text-text"><code>V3</code></td>
                     <td className="p-3 text-text">Differential Security Analysis</td>
                     <td className="p-3 text-text-3">Semgrep differential scan finds new vulnerability</td>
-                    <td className="p-3 text-right font-semibold text-danger-ink tabular-nums">
-                      {snapshot.first_stop_distribution?.['V3'] ?? 8} of {metadata.total_units || 100} (8.0%)
-                    </td>
+                    {COHORT_ORDER.map((c) => (
+                      <td key={c} className="p-3 text-right font-semibold text-text tabular-nums">
+                        {stopCell(c, 'V3')}
+                      </td>
+                    ))}
                   </tr>
                 </tbody>
               </table>
             </div>
             <p className="text-sm text-text-3 mt-2 leading-relaxed">
-              First-stop distribution is evaluated over 100 deduplicated research units (47 scripted + 53 LLM attempts across 222 recorded evidence rows). Each unit stops at its earliest failing gate.
+              First stop per research unit ({fmtNum(units.total)} units: {fmtNum(units.llm)} AI-written, {fmtNum(units.scripted)} hand-built,
+              from {fmtNum(evidenceRows)} evidence rows). Each unit stops at its earliest failing gate; a gate's count is of the units
+              that reached it. Source: {firstStopSource(fs)}.
             </p>
           </div>
 
@@ -213,26 +281,36 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate }) => {
                 <thead className="bg-surface-2 text-text-3 border-b border-line">
                   <tr>
                     <th className="p-3 font-medium">Fault ID</th>
-                    <th className="p-3 font-medium">Description</th>
-                    <th className="p-3 font-medium">Domain</th>
+                    <th className="p-3 font-medium">Name (from the snapshot)</th>
+                    <th className="p-3 font-medium text-right">Recorded Runs</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line text-sm">
-                  <tr className="hover:bg-surface-2/40">
-                    <td className="p-3 font-bold text-text"><code>F01</code></td>
-                    <td className="p-3 text-text">Customer Search Null Guard</td>
-                    <td className="p-3 text-text-3">Edge case crash</td>
-                  </tr>
-                  <tr className="hover:bg-surface-2/40">
-                    <td className="p-3 font-bold text-text"><code>F04</code></td>
-                    <td className="p-3 text-text">Catalog Health Indicator Config</td>
-                    <td className="p-3 text-text-3">Spring configuration</td>
-                  </tr>
-                  <tr className="hover:bg-surface-2/40">
-                    <td className="p-3 font-bold text-text"><code>F06</code></td>
-                    <td className="p-3 text-text">Discount Threshold Boundary</td>
-                    <td className="p-3 text-text-3">Business logic bug</td>
-                  </tr>
+                  {faults.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="p-3 text-text-3">
+                        No fault is recorded in this snapshot (unknown).
+                      </td>
+                    </tr>
+                  ) : (
+                    faults.map((f) => (
+                      <tr key={f.id} className="hover:bg-surface-2/40 align-top">
+                        <td className="p-3 font-bold text-text">
+                          <code>{f.id}</code>
+                        </td>
+                        <td className="p-3 text-text">
+                          {f.name}
+                          {f.description && <span className="block text-text-3 text-sm">{f.description}</span>}
+                        </td>
+                        <td className="p-3 text-right tabular-nums text-text-2">
+                          {f.runs}
+                          {f.excludedRuns > 0 && (
+                            <span className="block text-warning-ink">{f.excludedRuns} excluded</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -250,7 +328,7 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate }) => {
                 onClick={() => onNavigate('explorer')}
                 className="h-10 px-4 rounded bg-action text-on-action text-sm font-medium hover:bg-action-hover transition-colors flex items-center justify-between"
               >
-                <span>Open Pipeline Explorer (F06 Live LLM Run)</span>
+                <span>Open Pipeline Explorer</span>
                 <ArrowRight size={16} />
               </button>
 
@@ -258,7 +336,7 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate }) => {
                 onClick={() => onNavigate('inspector')}
                 className="h-10 px-4 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center justify-between text-sm font-medium"
               >
-                <span>Inspect 241 Candidate Records in Patch Inspector</span>
+                <span>Inspect {fmtNum(candidateCount)} Candidate Records in Patch Inspector</span>
                 <ArrowRight size={16} />
               </button>
 
@@ -277,13 +355,13 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate }) => {
             <div>
               <dt className="font-medium">Git Commit Hash</dt>
               <dd className="text-text font-mono text-sm mt-0.5">
-                <code>{metadata.git.head.slice(0, 10)} ({metadata.git.branch})</code>
+                <code>{git.short} ({git.branch})</code>
               </dd>
             </div>
             <div>
               <dt className="font-medium">Acceptance Snapshot</dt>
               <dd className="text-text font-medium text-sm mt-0.5">
-                {metadata.acceptance_as_of}
+                {str(metadata.acceptance_as_of) ?? UNKNOWN}
               </dd>
             </div>
             <div>
@@ -311,14 +389,14 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate }) => {
                 Case Studies
               </h2>
               <p className="text-sm text-text-3 mt-1">
-                Four recorded runs, one per outcome. Scroll to turn the wheel, or click a card.
+                {caseItems.length} case studies recorded in the snapshot. Scroll to turn the wheel, or click a card.
               </p>
             </div>
             <button
               onClick={() => onNavigate('results')}
               className="h-9 px-3.5 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-2 text-sm font-medium"
             >
-              <span>Full write-ups in Research Results</span>
+              <span>Case-study records in Research Results</span>
               <ArrowRight size={14} aria-hidden="true" />
             </button>
           </div>
@@ -347,16 +425,24 @@ const DECISION_STYLE: Record<string, string> = {
  * matching on the id alone picks up a different run's result.
  */
 function buildCaseItems(snapshot: EvidenceSnapshot): ArcCardItem[] {
-  return (snapshot.case_studies || []).map((cs) => {
-    const cand = snapshot.candidates.find(
-      (c) => c.run_id === cs.run_id && c.candidate_id === cs.candidate_id,
-    );
+  const list = Array.isArray(snapshot.case_studies) ? snapshot.case_studies : [];
+  return list.map((cs) => {
+    const cand = findCandidate(snapshot, cs);
     const decision = cand?.decision?.decision;
-    const outcome = cand?.outcome ? String(cand.outcome).replace(/_/g, ' ') : cand?.deployed ? 'deployed' : 'not deployed';
+    const outcome = cand ? deployState(cand) : UNKNOWN;
     const oracle = cand?.offline_oracle_label;
+    // Schema 1 titles and subtitles were written by hand: the heading is then derived from the record.
+    const heading = caseStudyHeading(snapshot, cs);
+    const origin = cand
+      ? cand.cohort === 'llm'
+        ? `AI-written · ${cand.model ?? 'model not recorded'}`
+        : 'Hand-built (scripted)'
+      : schemaVersion(snapshot) >= 2
+      ? cs.provider
+      : 'origin unknown (candidate record not found)';
     return {
-      title: cs.title,
-      meta: cs.subtitle,
+      title: heading.title,
+      meta: heading.subtitle ?? undefined,
       face: (
         // Neighbouring cards overlap the lower part of each card, so the
         // facts sit in the top two-thirds.
@@ -373,7 +459,7 @@ function buildCaseItems(snapshot: EvidenceSnapshot): ArcCardItem[] {
               </span>
             )}
           </div>
-          <span className="text-[10px] sm:text-xs font-mono text-text-3 truncate">{cs.provider}</span>
+          <span className="text-[10px] sm:text-xs font-mono text-text-3 truncate">{origin}</span>
           <div className="flex items-baseline gap-2 min-w-0">
             <span className="text-xs sm:text-sm font-semibold text-text capitalize">{outcome}</span>
             {oracle && <span className="text-[10px] sm:text-xs text-text-3">· oracle: {oracle}</span>}

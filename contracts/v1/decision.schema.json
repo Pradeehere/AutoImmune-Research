@@ -1,0 +1,1569 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autoimmune.local/contracts/v1/decision.schema.json",
+  "title": "AutoImmune kernel-v1: Decision v1 (and DecisionInput, PolicyVersion)",
+  "description": "Pure-function result policy(DecisionInput) for one candidate; the single acting decision (R-G4). AUTO_APPLY is a decision, not a deployment authorisation: the environment release_mode decides whether an Approval is still needed.",
+  "x-status": "PROPOSED for P02 integration sign-off (not frozen until the owner approves)",
+  "x-kinds": {
+    "Decision": "#",
+    "DecisionInput": "#/$defs/DecisionInput",
+    "PolicyVersion": "#/$defs/PolicyVersion"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "id",
+    "tenant_id",
+    "project_id",
+    "run_id",
+    "created_at",
+    "created_by",
+    "origin",
+    "legacy",
+    "source_revision",
+    "content_sha256",
+    "candidate_id",
+    "decision_input_id",
+    "decision_input_sha256",
+    "policy",
+    "basis",
+    "tier",
+    "decision",
+    "reasons",
+    "acting"
+  ],
+  "properties": {
+    "kind": {
+      "const": "Decision",
+      "description": "Kind discriminator."
+    },
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion",
+      "const": 1,
+      "description": "Schema version of this kind (1 in kernel-v1)."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+    },
+    "tenant_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning tenant."
+    },
+    "project_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning project."
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning run."
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Server-assigned creation time."
+    },
+    "created_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Writer."
+    },
+    "origin": {
+      "$ref": "common.schema.json#/$defs/Origin",
+      "description": "runtime | legacy_import | synthetic_fixture."
+    },
+    "legacy": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/LegacyOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null exactly when origin = legacy_import."
+    },
+    "source_revision": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/SourceRevision"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Source this object refers to; null only if legacy."
+    },
+    "content_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+    },
+    "candidate_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Candidate."
+    },
+    "decision_input_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Stored DecisionInput."
+    },
+    "decision_input_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "Its content_sha256. Approvals bind to it."
+    },
+    "policy": {
+      "$ref": "common.schema.json#/$defs/PolicyRef",
+      "description": "Acting policy and condition."
+    },
+    "basis": {
+      "$ref": "#/$defs/DecisionBasis",
+      "description": "Copied input facts."
+    },
+    "tier": {
+      "$ref": "common.schema.json#/$defs/Tier",
+      "description": "Rule-based tier, not a probability."
+    },
+    "decision": {
+      "$ref": "common.schema.json#/$defs/DecisionValue",
+      "description": "Decision."
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DecisionReason"
+      },
+      "minItems": 1,
+      "description": "Reasons (decide-v1 sentences kept as text)."
+    },
+    "acting": {
+      "const": true,
+      "description": "Decision rows are acting-only. Offline B0-B5 evaluations are rows inside analysis snapshots, never Decision rows."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/Envelope"
+    },
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "REJECT"
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "then": {
+        "properties": {
+          "tier": {
+            "const": "high"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "ESCALATE"
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "then": {
+        "properties": {
+          "tier": {
+            "const": "medium"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "AUTO_APPLY"
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "then": {
+        "properties": {
+          "tier": {
+            "const": "low"
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "policy": {
+          "properties": {
+            "policy_id": {
+              "enum": [
+                "B3",
+                "B4",
+                "B5"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "basis": {
+            "properties": {
+              "scope_status": {
+                "const": "inadmissible"
+              }
+            },
+            "required": [
+              "scope_status"
+            ]
+          }
+        },
+        "required": [
+          "basis"
+        ]
+      },
+      "then": {
+        "properties": {
+          "decision": {
+            "const": "REJECT"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "policy": {
+            "properties": {
+              "policy_id": {
+                "const": "B3"
+              }
+            },
+            "required": [
+              "policy_id"
+            ]
+          },
+          "basis": {
+            "anyOf": [
+              {
+                "properties": {
+                  "gate_statuses": {
+                    "properties": {
+                      "V0": {
+                        "not": {
+                          "const": "pass"
+                        }
+                      }
+                    },
+                    "required": [
+                      "V0"
+                    ]
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "gate_statuses": {
+                    "properties": {
+                      "V1": {
+                        "not": {
+                          "const": "pass"
+                        }
+                      }
+                    },
+                    "required": [
+                      "V1"
+                    ]
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "gate_statuses": {
+                    "properties": {
+                      "V2": {
+                        "not": {
+                          "const": "pass"
+                        }
+                      }
+                    },
+                    "required": [
+                      "V2"
+                    ]
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "gate_statuses": {
+                    "properties": {
+                      "V3": {
+                        "not": {
+                          "const": "pass"
+                        }
+                      }
+                    },
+                    "required": [
+                      "V3"
+                    ]
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "new_findings": {
+                    "properties": {
+                      "high": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    },
+                    "required": [
+                      "high"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "policy",
+          "basis"
+        ]
+      },
+      "then": {
+        "properties": {
+          "decision": {
+            "const": "REJECT"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "AUTO_APPLY"
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "then": {
+        "properties": {
+          "basis": {
+            "properties": {
+              "gate_statuses": {
+                "properties": {
+                  "V0": {
+                    "const": "pass"
+                  },
+                  "V1": {
+                    "const": "pass"
+                  },
+                  "V2": {
+                    "const": "pass"
+                  },
+                  "V3": {
+                    "const": "pass"
+                  }
+                }
+              },
+              "new_findings": {
+                "properties": {
+                  "low": {
+                    "const": 0
+                  },
+                  "high": {
+                    "const": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "AUTO_APPLY"
+          },
+          "origin": {
+            "enum": [
+              "runtime",
+              "synthetic_fixture"
+            ]
+          }
+        },
+        "required": [
+          "decision",
+          "origin"
+        ]
+      },
+      "then": {
+        "properties": {
+          "basis": {
+            "properties": {
+              "scope_status": {
+                "const": "admissible"
+              },
+              "diagnosed_file_resolved": {
+                "const": true
+              },
+              "outside_diagnosed_file": {
+                "const": false
+              },
+              "sensitive_path_touched": {
+                "const": false
+              },
+              "diff_within_limit": {
+                "const": true
+              },
+              "samples_disagree": {
+                "not": {
+                  "const": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "const": "legacy_import"
+          }
+        },
+        "required": [
+          "origin"
+        ]
+      },
+      "then": {
+        "properties": {
+          "policy": {
+            "properties": {
+              "input_contract": {
+                "const": "din-0"
+              },
+              "gate_suite": {
+                "const": "gs-legacy-1"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "policy": {
+            "properties": {
+              "input_contract": {
+                "const": "din-1"
+              },
+              "gate_suite": {
+                "const": "gs-2"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "x-schema-rules": [
+    "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+    "REJECT => tier high",
+    "ESCALATE => tier medium",
+    "AUTO_APPLY => tier low",
+    "acting policies are B3, B4 or B5 only",
+    "inadmissible candidate => REJECT",
+    "B3: any of V0-V3 not pass, or a new high finding => REJECT (decide-v1 unchanged)",
+    "AUTO_APPLY => V0-V3 pass and zero new findings",
+    "AUTO_APPLY (non-legacy) => admissible, manifest-resolved diagnosed file, only that file, no sensitive path, within the size limit, samples do not disagree (D3)",
+    "legacy => din-0 / gs-legacy-1; non-legacy => din-1 / gs-2"
+  ],
+  "x-invariants": [
+    "recomputing policy(DecisionInput) reproduces tier, decision and reasons exactly (integrity alarm otherwise): din-1 B3 = scope precheck (inadmissible => REJECT, reason inadmissible_candidate) then decide-v1 over the pinned gate statuses, the resolved diagnosed file and DinConfig; opt-in real-data test: decide-v1 over runs/*/*/decision.json gives 240/240",
+    "basis equals the facts derived from the pinned DecisionInput; DinPatch equals the pinned PatchCandidate (files, diff_lines, scope, diff hash); DinDiagnosis.diagnosed_file equals the pinned Diagnosis",
+    "UNIQUE(candidate_id) for acting decisions",
+    "policy equals RunContext.policy"
+  ],
+  "x-plane": "runtime",
+  "$defs": {
+    "DinGate": {
+      "type": "object",
+      "description": "One gate as the policy reads it.",
+      "additionalProperties": false,
+      "properties": {
+        "gate_result": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/PinnedRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pinned GateResult (null only in din-0)."
+        },
+        "status": {
+          "$ref": "common.schema.json#/$defs/GateStatus",
+          "description": "Its status, as read."
+        }
+      },
+      "required": [
+        "gate_result",
+        "status"
+      ]
+    },
+    "DinFinding": {
+      "type": "object",
+      "description": "New V3 finding as the policy reads it.",
+      "additionalProperties": false,
+      "properties": {
+        "rule_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Rule."
+        },
+        "severity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "Native severity."
+        },
+        "severity_class": {
+          "enum": [
+            "low",
+            "high"
+          ],
+          "description": "Class."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "File."
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Line."
+        }
+      },
+      "required": [
+        "rule_id",
+        "severity",
+        "severity_class",
+        "path",
+        "line"
+      ]
+    },
+    "DinGates": {
+      "type": "object",
+      "description": "Gate inputs.",
+      "additionalProperties": false,
+      "properties": {
+        "V0": {
+          "$ref": "#/$defs/DinGate",
+          "description": "V0."
+        },
+        "V1": {
+          "$ref": "#/$defs/DinGate",
+          "description": "V1."
+        },
+        "V2": {
+          "$ref": "#/$defs/DinGate",
+          "description": "V2."
+        },
+        "V3": {
+          "$ref": "#/$defs/DinGate",
+          "description": "V3."
+        },
+        "V4": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DinGate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "V4 (opt-in study gate) or null."
+        }
+      },
+      "required": [
+        "V0",
+        "V1",
+        "V2",
+        "V3",
+        "V4"
+      ]
+    },
+    "DinDiagnosis": {
+      "type": "object",
+      "description": "Diagnosis inputs.",
+      "additionalProperties": false,
+      "properties": {
+        "diagnosis": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/PinnedRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pinned Diagnosis (null only in din-0)."
+        },
+        "diag_mode": {
+          "$ref": "common.schema.json#/$defs/DiagMode",
+          "description": "Mode (samples_disagree applies to live/replay)."
+        },
+        "samples_disagree": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "From the Diagnosis."
+        },
+        "resolution": {
+          "enum": [
+            "in_manifest_production",
+            "not_in_manifest",
+            "not_production",
+            "no_file_named",
+            "unchecked_legacy"
+          ],
+          "description": "How the rank-1 path resolved against the SourceManifest (D3)."
+        },
+        "diagnosed_file": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/DiagnosedFile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null iff resolution in_manifest_production."
+        },
+        "file_as_stated": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "din-0 only: the rank-1 file string decide-v1 read (unchecked)."
+        }
+      },
+      "required": [
+        "diagnosis",
+        "diag_mode",
+        "samples_disagree",
+        "resolution",
+        "diagnosed_file",
+        "file_as_stated"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "resolution": {
+                "const": "in_manifest_production"
+              }
+            },
+            "required": [
+              "resolution"
+            ]
+          },
+          "then": {
+            "properties": {
+              "diagnosed_file": {
+                "type": "object"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "diagnosed_file": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "resolution in_manifest_production <=> diagnosed_file set"
+      ]
+    },
+    "DinPatch": {
+      "type": "object",
+      "description": "Patch inputs.",
+      "additionalProperties": false,
+      "properties": {
+        "diff_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Exact diff."
+        },
+        "files_touched": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "uniqueItems": true,
+          "description": "From PatchCandidate.parsed."
+        },
+        "diff_lines": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "From PatchCandidate.parsed."
+        },
+        "scope_status": {
+          "enum": [
+            "admissible",
+            "inadmissible",
+            "not_checked"
+          ],
+          "description": "From PatchCandidate.scope."
+        }
+      },
+      "required": [
+        "diff_sha256",
+        "files_touched",
+        "diff_lines",
+        "scope_status"
+      ]
+    },
+    "DinConfig": {
+      "type": "object",
+      "description": "Policy parameters (their hash is part of the policy label).",
+      "additionalProperties": false,
+      "properties": {
+        "max_diff_lines": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "decide-v1 parameter."
+        },
+        "sensitive_paths_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(sorted(sensitive_paths)))."
+        },
+        "sensitive_paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "maxItems": 50,
+          "description": "The literal decide-v1 sensitive_paths strings (config/decision.yaml form, matched by decide-v1 _sensitive_match). B3 reads only these; ProjectSpec.paths.sensitive globs are a B4/B5 parameter."
+        }
+      },
+      "required": [
+        "max_diff_lines",
+        "sensitive_paths",
+        "sensitive_paths_sha256"
+      ],
+      "x-invariants": [
+        "sensitive_paths_sha256 == sha256(canonical_json_v1(sorted(sensitive_paths))); the policy label suffix == decide-v1 policy_version({max_diff_lines, sensitive_paths})"
+      ]
+    },
+    "DecisionInput": {
+      "type": "object",
+      "description": "Stored, immutable record of everything a decision policy may read (R-G4). Built only from validated, pinned objects (D3). Offline B0-B5 evaluations run on stored DecisionInputs without re-execution or labels. No candidate kind, label, fault id or file-name hint.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "DecisionInput",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning project."
+        },
+        "run_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning run."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "source_revision": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/SourceRevision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Source this object refers to; null only if legacy."
+        },
+        "content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+        },
+        "contract": {
+          "$ref": "common.schema.json#/$defs/InputContract",
+          "description": "din-0 legacy / din-1 kernel."
+        },
+        "candidate": {
+          "$ref": "common.schema.json#/$defs/PinnedRef",
+          "description": "PatchCandidate."
+        },
+        "source_manifest_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tree (null only in din-0)."
+        },
+        "gates": {
+          "$ref": "#/$defs/DinGates",
+          "description": "Gate inputs."
+        },
+        "v3_new_findings": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DinFinding"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null = V3 produced no findings list."
+        },
+        "diagnosis": {
+          "$ref": "#/$defs/DinDiagnosis",
+          "description": "Diagnosis inputs."
+        },
+        "patch": {
+          "$ref": "#/$defs/DinPatch",
+          "description": "Patch inputs."
+        },
+        "config": {
+          "$ref": "#/$defs/DinConfig",
+          "description": "Policy parameters."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "source_revision",
+        "content_sha256",
+        "contract",
+        "candidate",
+        "source_manifest_sha256",
+        "gates",
+        "v3_new_findings",
+        "diagnosis",
+        "patch",
+        "config"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        },
+        {
+          "if": {
+            "properties": {
+              "contract": {
+                "const": "din-1"
+              }
+            },
+            "required": [
+              "contract"
+            ]
+          },
+          "then": {
+            "properties": {
+              "origin": {
+                "enum": [
+                  "runtime",
+                  "synthetic_fixture"
+                ]
+              },
+              "source_manifest_sha256": {
+                "type": "string"
+              },
+              "gates": {
+                "properties": {
+                  "V0": {
+                    "properties": {
+                      "gate_result": {
+                        "type": "object"
+                      }
+                    }
+                  },
+                  "V1": {
+                    "properties": {
+                      "gate_result": {
+                        "type": "object"
+                      }
+                    }
+                  },
+                  "V2": {
+                    "properties": {
+                      "gate_result": {
+                        "type": "object"
+                      }
+                    }
+                  },
+                  "V3": {
+                    "properties": {
+                      "gate_result": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              },
+              "diagnosis": {
+                "properties": {
+                  "resolution": {
+                    "not": {
+                      "const": "unchecked_legacy"
+                    }
+                  },
+                  "file_as_stated": {
+                    "type": "null"
+                  },
+                  "diagnosis": {
+                    "type": "object"
+                  }
+                }
+              },
+              "patch": {
+                "properties": {
+                  "scope_status": {
+                    "enum": [
+                      "admissible",
+                      "inadmissible"
+                    ]
+                  },
+                  "files_touched": {
+                    "items": {
+                      "$ref": "common.schema.json#/$defs/RelPath"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "contract": {
+                "const": "din-0"
+              }
+            },
+            "required": [
+              "contract"
+            ]
+          },
+          "then": {
+            "properties": {
+              "origin": {
+                "const": "legacy_import"
+              },
+              "diagnosis": {
+                "properties": {
+                  "resolution": {
+                    "const": "unchecked_legacy"
+                  }
+                }
+              },
+              "gates": {
+                "properties": {
+                  "V0": {
+                    "properties": {
+                      "status": {
+                        "$ref": "common.schema.json#/$defs/LegacyGateStatus"
+                      }
+                    }
+                  },
+                  "V1": {
+                    "properties": {
+                      "status": {
+                        "$ref": "common.schema.json#/$defs/LegacyGateStatus"
+                      }
+                    }
+                  },
+                  "V2": {
+                    "properties": {
+                      "status": {
+                        "$ref": "common.schema.json#/$defs/LegacyGateStatus"
+                      }
+                    }
+                  },
+                  "V3": {
+                    "properties": {
+                      "status": {
+                        "$ref": "common.schema.json#/$defs/LegacyGateStatus"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+        "din-1 => non-legacy, pinned gate results and diagnosis, resolved file, admission checked, manifest set",
+        "din-0 => legacy import, unchecked file string, no gate inconclusive"
+      ],
+      "x-invariants": [
+        "every pinned ref resolves and its content_sha256 matches (else integrity_violation)",
+        "diagnosed_file.path is in the RunContext SourceManifest with class production and the same sha256",
+        "UNIQUE(candidate_id, contract)",
+        "every gates[g] pins the candidate-subject GateResult of the same run and gate with the highest attempt, and status equals it; source_manifest_sha256 == RunContext(run_id).source_revision.source_manifest_sha256"
+      ],
+      "x-plane": "runtime"
+    },
+    "DecisionReason": {
+      "type": "object",
+      "description": "One decision reason.",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "gate_not_passed",
+            "new_high_finding",
+            "v3_not_passed",
+            "v3_findings_missing",
+            "new_low_finding",
+            "diff_too_large",
+            "outside_diagnosed_file",
+            "no_diagnosed_file",
+            "sensitive_path",
+            "samples_disagree",
+            "inadmissible_candidate",
+            "all_clear",
+            "legacy"
+          ],
+          "description": "Machine code."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Exact decide-v1 reason sentence."
+        }
+      },
+      "required": [
+        "code",
+        "text"
+      ]
+    },
+    "FindingCounts": {
+      "type": "object",
+      "description": "New finding counts.",
+      "additionalProperties": false,
+      "properties": {
+        "low": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "New low-severity findings (null = V3 produced no list)."
+        },
+        "high": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "New high-severity findings."
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ]
+    },
+    "DecisionBasis": {
+      "type": "object",
+      "description": "Copy of the DecisionInput facts the schema needs to enforce the AUTO_APPLY envelope. Must equal the values derived from the pinned DecisionInput (purity test).",
+      "additionalProperties": false,
+      "properties": {
+        "gate_statuses": {
+          "type": "object",
+          "description": "Copied from the DecisionInput.",
+          "additionalProperties": false,
+          "properties": {
+            "V0": {
+              "$ref": "common.schema.json#/$defs/GateStatus",
+              "description": "V0 status."
+            },
+            "V1": {
+              "$ref": "common.schema.json#/$defs/GateStatus",
+              "description": "V1 status."
+            },
+            "V2": {
+              "$ref": "common.schema.json#/$defs/GateStatus",
+              "description": "V2 status."
+            },
+            "V3": {
+              "$ref": "common.schema.json#/$defs/GateStatus",
+              "description": "V3 status."
+            }
+          },
+          "required": [
+            "V0",
+            "V1",
+            "V2",
+            "V3"
+          ]
+        },
+        "scope_status": {
+          "enum": [
+            "admissible",
+            "inadmissible",
+            "not_checked"
+          ],
+          "description": "Copied."
+        },
+        "diagnosed_file_resolved": {
+          "type": "boolean",
+          "description": "DecisionInput.diagnosis.resolution == in_manifest_production."
+        },
+        "outside_diagnosed_file": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Some touched file differs from the diagnosed file (null if none)."
+        },
+        "sensitive_path_touched": {
+          "type": "boolean",
+          "description": "A touched file matches a sensitive path."
+        },
+        "diff_within_limit": {
+          "type": "boolean",
+          "description": "diff_lines <= max_diff_lines."
+        },
+        "samples_disagree": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Copied."
+        },
+        "new_findings": {
+          "$ref": "#/$defs/FindingCounts",
+          "description": "Copied."
+        }
+      },
+      "required": [
+        "gate_statuses",
+        "scope_status",
+        "diagnosed_file_resolved",
+        "outside_diagnosed_file",
+        "sensitive_path_touched",
+        "diff_within_limit",
+        "samples_disagree",
+        "new_findings"
+      ]
+    },
+    "PolicyVersion": {
+      "type": "object",
+      "description": "Registered decision policy version (CAS on status only; semantics/config immutable once frozen).",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "PolicyVersion",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Owning project (null = platform or study level)."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "policy_id": {
+          "$ref": "common.schema.json#/$defs/PolicyId",
+          "description": "Family. B0-B3 semantics are frozen forever."
+        },
+        "policy_label": {
+          "$ref": "common.schema.json#/$defs/PolicyLabel",
+          "description": "Unique label."
+        },
+        "implementation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "e.g. decide-v1, policy-b1-v1."
+        },
+        "input_contracts": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/InputContract"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Contracts it can read."
+        },
+        "config_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Parameter bytes hash (decide-v1: max_diff_lines + sensitive_paths)."
+        },
+        "code_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Implementation code hash."
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "frozen",
+            "active_runtime",
+            "offline_only",
+            "retired"
+          ],
+          "description": "B0-B2 are offline_only comparators; B4/B5 start offline_only."
+        },
+        "semantics": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Normative rule text."
+        },
+        "frozen_at": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Freeze time."
+        },
+        "frozen_by": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/UserPrincipal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Human who froze it."
+        },
+        "runtime_signoff": {
+          "anyOf": [
+            {
+              "type": "object",
+              "description": "Separate human sign-off for runtime use of B4/B5.",
+              "additionalProperties": false,
+              "properties": {
+                "approved_by": {
+                  "$ref": "common.schema.json#/$defs/UserPrincipal",
+                  "description": "Human who approved runtime use."
+                },
+                "approved_at": {
+                  "$ref": "common.schema.json#/$defs/Timestamp",
+                  "description": "When."
+                },
+                "document_sha256": {
+                  "$ref": "common.schema.json#/$defs/Sha256",
+                  "description": "Sign-off record."
+                }
+              },
+              "required": [
+                "approved_by",
+                "approved_at",
+                "document_sha256"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Required for B4/B5 active_runtime."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "CAS counter; every update is conditional on the previous version."
+        },
+        "updated_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Last change (server clock)."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "policy_id",
+        "policy_label",
+        "implementation",
+        "input_contracts",
+        "config_sha256",
+        "code_sha256",
+        "status",
+        "semantics",
+        "frozen_at",
+        "frozen_by",
+        "runtime_signoff",
+        "version",
+        "updated_at"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        },
+        {
+          "if": {
+            "properties": {
+              "policy_id": {
+                "enum": [
+                  "B0",
+                  "B1",
+                  "B2"
+                ]
+              }
+            },
+            "required": [
+              "policy_id"
+            ]
+          },
+          "then": {
+            "properties": {
+              "status": {
+                "not": {
+                  "const": "active_runtime"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "frozen",
+                  "active_runtime",
+                  "offline_only",
+                  "retired"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "frozen_at": {
+                "type": "string"
+              },
+              "frozen_by": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "policy_id": {
+                "enum": [
+                  "B4",
+                  "B5"
+                ]
+              },
+              "status": {
+                "const": "active_runtime"
+              }
+            },
+            "required": [
+              "policy_id",
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "runtime_signoff": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+        "B0-B2 never act at runtime",
+        "frozen/active/offline/retired => frozen_at and frozen_by set",
+        "B4/B5 active_runtime => runtime_signoff set"
+      ],
+      "x-invariants": [
+        "at most one active_runtime policy per project",
+        "UNIQUE(policy_label)"
+      ],
+      "x-plane": "runtime"
+    }
+  }
+}

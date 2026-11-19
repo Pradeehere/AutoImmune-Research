@@ -1,0 +1,80 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "r_g2_llm_call_attempt_beyond_budget",
+  "kind": "LlmCall",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "attempt beyond max_retries + 1",
+  "replaces_or_wraps": "diagnosis.json attempts + cache/ entries (pipeline/providers.py live mode)",
+  "defect": "R-G2",
+  "derived_from": "llm_call.diagnose_live",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/attempt_no",
+      "value": 4
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_keyword",
+    "keyword": "maximum",
+    "at": "/attempt_no"
+  },
+  "instance": {
+    "kind": "LlmCall",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000052",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:07:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "abfa3ac518f7c8b2b759281d88a50abe4915dd0a7d102896ba69124d9d29a14b",
+    "version": 2,
+    "updated_at": "2026-11-19T10:07:09.000Z",
+    "stage": "diagnose",
+    "sample_index": 0,
+    "attempt_no": 4,
+    "issued_by_job_id": "00000000-0000-7000-8000-0000000000b2",
+    "mode": "live",
+    "counts_as_live_attempt": true,
+    "replay_of_call_id": null,
+    "replay_of_cache_entry_sha256": null,
+    "cache_key": "17dfd7d0de998aed63432650566e1d05bbbaae138d6369608d6382b7d0521297",
+    "cache_key_version": 2,
+    "endpoint_host": "llm.example.invalid",
+    "model": "synthetic-model-7b",
+    "temperature": 0,
+    "tools_offered": false,
+    "prompt_leak_check": "passed",
+    "request": {
+      "sha256": "bc16706442c90dc0bdbfcbc3f5a03f6f63a846526a5c2cef9abeaafedb46fd45",
+      "size_bytes": 512,
+      "media_type": "application/json",
+      "role": "prompt",
+      "store": "runtime",
+      "redaction": "raw_restricted",
+      "retention": "operational"
+    },
+    "response": {
+      "sha256": "cc3d798fa1f8ebf62e0a35108c86168b09ba7b6b1c4ce30bc20a9ebdea879d40",
+      "size_bytes": 512,
+      "media_type": "application/json",
+      "role": "raw_model_output",
+      "store": "runtime",
+      "redaction": "none",
+      "retention": "operational"
+    },
+    "outcome": "ok",
+    "error": null,
+    "parse_repairs": [],
+    "started_at": "2026-11-19T10:07:00.000Z",
+    "finished_at": "2026-11-19T10:07:09.000Z",
+    "latency_ms": 9000,
+    "waited_ms": 0,
+    "prompt_tokens": null,
+    "completion_tokens": null
+  }
+}

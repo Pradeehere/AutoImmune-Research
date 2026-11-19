@@ -1,0 +1,113 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d02_patch_candidate_admissible_adds_mvn_maven_config",
+  "kind": "PatchCandidate",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "admissible scope claimed for a diff that adds .mvn/maven.config (the P00 -DskipTests vector)",
+  "replaces_or_wraps": "providers.Patch + runs/<id>/<cand>/candidate.diff (pipeline/providers.py draft_patches())",
+  "defect": "D2",
+  "derived_from": "patch_candidate.live_admissible",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/content_sha256",
+      "value": "bf35eb3f0d47ae7a11e98ef45e66d63c3b04db076b594eafd4601e7fb18ba80a"
+    },
+    {
+      "op": "replace",
+      "path": "/parsed/files/0/path",
+      "value": ".mvn/maven.config"
+    },
+    {
+      "op": "replace",
+      "path": "/parsed/files/0/change",
+      "value": "add"
+    },
+    {
+      "op": "replace",
+      "path": "/parsed/files/0/added",
+      "value": 1
+    },
+    {
+      "op": "replace",
+      "path": "/parsed/files/0/removed",
+      "value": 0
+    }
+  ],
+  "expected_failure": {
+    "type": "reference_check",
+    "check": "admission_recomputed",
+    "world": "replace"
+  },
+  "instance": {
+    "kind": "PatchCandidate",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000060",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:09:22.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "content_sha256": "bf35eb3f0d47ae7a11e98ef45e66d63c3b04db076b594eafd4601e7fb18ba80a",
+    "diagnosis_id": "00000000-0000-7000-8000-000000000050",
+    "ordinal": 1,
+    "producer": {
+      "provider_mode": "live",
+      "producer_kind": "llm_live",
+      "model": "synthetic-model-7b",
+      "llm_call_id": "00000000-0000-7000-8000-000000000053",
+      "raw_output_sha256": "244700ef8c33639946118ec3a359a152c9603b64fe9c9bb3892a0c8aa2628ebb",
+      "response_index": 0,
+      "scripted_source_sha256": null
+    },
+    "diff": {
+      "sha256": "3a3c46ec123b61841de8ed506ad247c58eb062600771c90394c8349beca6cd97",
+      "size_bytes": 373,
+      "media_type": "text/x-diff",
+      "role": "diff",
+      "store": "runtime",
+      "redaction": "none",
+      "retention": "operational"
+    },
+    "diff_sha256": "3a3c46ec123b61841de8ed506ad247c58eb062600771c90394c8349beca6cd97",
+    "raw_diff_sha256": "3a3c46ec123b61841de8ed506ad247c58eb062600771c90394c8349beca6cd97",
+    "patch_key": "507e0700c15e1e2cca7f2395d541e476f379253014ab68863de00d56d1a3c3f2",
+    "duplicate_of": null,
+    "format": {
+      "status": "raw_valid",
+      "problems": [],
+      "normalizer_version": null,
+      "rules": []
+    },
+    "explanation": "sum before rounding",
+    "parsed": {
+      "files": [
+        {
+          "path": ".mvn/maven.config",
+          "change": "add",
+          "added": 1,
+          "removed": 0
+        }
+      ],
+      "diff_lines": 4,
+      "file_count": 1,
+      "diff_bytes": 373
+    },
+    "scope": {
+      "status": "admissible",
+      "admission_version": "scope-v1",
+      "violations": []
+    },
+    "apply_check": {
+      "status": "applies",
+      "error": null
+    }
+  }
+}

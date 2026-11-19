@@ -1,22 +1,37 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { RunRecord, CandidateRecord } from '../../types/evidence';
+import { RunRecord, CandidateRecord, TimelineStage } from '../../types/evidence';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { DiffViewer } from '../../components/common/DiffViewer';
+import { Search, Filter, RotateCcw, Check, X, AlertTriangle, Minus, FileCode, HelpCircle, ArrowRight } from 'lucide-react';
 import {
-  Search,
-  Filter,
-  RotateCcw,
-  Check,
-  X,
-  AlertTriangle,
-  Minus,
-  FileCode,
-} from 'lucide-react';
+  GATES,
+  RUN_MODE_LABEL,
+  UNKNOWN,
+  deployState,
+  faultName,
+  runFaultName,
+  fmtGateSeconds,
+  fmtSecs,
+  gateFinding,
+  gatesPassed,
+  isObj,
+  runMode,
+  runOutcome,
+  runOutcomeIsDerived,
+  runOutcomeOptions,
+  stageStatusKind,
+  str,
+  toNum,
+  type CandidateRef,
+  type RunMode,
+} from '../../lib/evidence';
 
 interface PipelineExplorerProps {
   runs: RunRecord[];
-  initialRunId?: string;
-  onSelectCandidate?: (candidateId: string) => void;
+  initialRunId?: string | null;
+  /** Stage to open first: a snapshot stage id (detection, ..., validation, decision, approval, deployment, recovery, evidence). */
+  initialStageId?: string;
+  onSelectCandidate?: (ref: CandidateRef) => void;
 }
 
 // Format timestamp safely, ensuring "Invalid Date" never occurs
@@ -52,72 +67,83 @@ function truncateMiddle(str: string, maxLen: number = 24): string {
   return str.slice(0, frontChars) + '...' + str.slice(str.length - backChars);
 }
 
-// Human readable fault titles
-const FAULT_TITLES: Record<string, string> = {
-  F01: 'F01 Customer Search Null Guard',
-  F04: 'F04 Catalog Health Indicator Config',
-  F06: 'F06 Discount Threshold Boundary',
+/** The exporter's stage ids; older panel ids are accepted as aliases. */
+const STAGE_ALIASES: Record<string, string> = {
+  validation_gates: 'validation',
+  decision_engine: 'decision',
+  human_approval: 'approval',
+  health_window: 'recovery',
+  provenance_record: 'evidence',
+};
+const stageKind = (id: string) => STAGE_ALIASES[id] ?? id;
+
+/** Shown when a run has no timeline: every stage reads "unknown", never "pass". */
+const UNRECORDED_STAGES: TimelineStage[] = [
+  ['detection', 'Fault Detection'],
+  ['incident_evidence', 'Incident Evidence'],
+  ['diagnosis', 'Root-Cause Diagnosis'],
+  ['candidate_generation', 'Candidate Generation'],
+  ['validation', 'Sandbox Validation (V0–V3)'],
+  ['decision', 'Deterministic Risk Decision'],
+  ['approval', 'Human Approval'],
+  ['deployment', 'Deployment'],
+  ['recovery', 'Health Window & Recovery'],
+  ['evidence', 'Evidence Recording'],
+].map(([id, name]) => ({ id, name, status: 'unknown', details: 'Not recorded in the snapshot' }));
+
+const GATE_INFO: Record<string, { objective: string; pass: string }> = {
+  V0: { objective: 'Clean git apply & Maven compile', pass: 'Patch applied and compiled (exit code 0)' },
+  V1: { objective: 'Visible target test for the fault', pass: 'Visible target test passed' },
+  V2: { objective: 'Full existing regression test suite', pass: 'All existing tests passed' },
+  V3: { objective: 'Semgrep differential security analysis', pass: 'No new Semgrep findings' },
 };
 
-export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
-  runs,
-  initialRunId,
-  onSelectCandidate: _onSelectCandidate,
-}) => {
+const NR = 'not recorded';
+
+/** The deploy and rollback records of one candidate (schema 2 per candidate; schema 1 per run, matched by name). */
+function deploymentOf(run: RunRecord, c: CandidateRecord | undefined): { deploy: Record<string, any> | null; rollback: Record<string, any> | null } {
+  if (!c) return { deploy: null, rollback: null };
+  if (Array.isArray(run.deployments)) {
+    const d = run.deployments.find((x) => x?.candidate_id === c.candidate_id);
+    return { deploy: isObj(d?.deploy) ? d!.deploy : null, rollback: isObj(d?.rollback) ? d!.rollback : null };
+  }
+  const da = isObj(run.deploy_artifact) ? run.deploy_artifact : null;
+  const mine = da && str(da.run_id)?.endsWith(`-${c.candidate_id}`) ? da : null;
+  const rb = isObj(run.rollback_artifact) && mine && c.rolled_back === true ? run.rollback_artifact : null;
+  return { deploy: mine, rollback: rb };
+}
+
+export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initialRunId, initialStageId, onSelectCandidate }) => {
+  const allRuns = Array.isArray(runs) ? runs : [];
+
   // Filters
   const [faultFilter, setFaultFilter] = useState<string>('ALL');
   const [modeFilter, setModeFilter] = useState<string>('ALL');
   const [outcomeFilter, setOutcomeFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // Selected run: prefer initialRunId or first complete, evidence-backed run
   const [selectedRunId, setSelectedRunId] = useState<string>(() => {
-    if (initialRunId && runs.some((r) => r.run_id === initialRunId)) {
-      return initialRunId;
-    }
-    // 1. Complete live LLM run with full 10 stages, deploy, and promotion
-    const featuredLive = runs.find((r) => r.run_id === 'f06-live-live-20261108t193456z');
-    if (featuredLive) return featuredLive.run_id;
-
-    // 2. Complete recorded execution with candidates and completed outcome
-    const completedWithCands = runs.find(
-      (r) => r.candidates && r.candidates.length > 0 && r.outcome === 'completed'
-    );
-    if (completedWithCands) return completedWithCands.run_id;
-
-    // 3. Any run with candidate records (never an empty watch)
-    const runWithCands = runs.find((r) => r.candidates && r.candidates.length > 0);
-    return runWithCands?.run_id || runs[0]?.run_id || '';
+    if (initialRunId && allRuns.some((r) => r.run_id === initialRunId)) return initialRunId;
+    const runWithCands = allRuns.find((r) => (r.candidates?.length ?? 0) > 0);
+    return runWithCands?.run_id || allRuns[0]?.run_id || '';
   });
 
   // Keep selectedRunId synchronized when parent passes an initialRunId
   useEffect(() => {
-    if (initialRunId && runs.some((r) => r.run_id === initialRunId)) {
+    if (initialRunId && allRuns.some((r) => r.run_id === initialRunId)) {
       setSelectedRunId(initialRunId);
     }
-  }, [initialRunId, runs]);
+  }, [initialRunId, allRuns]);
 
-  // Selected candidate index within run
   const [selectedCandIdx, setSelectedCandIdx] = useState<number>(0);
 
-  // Selected timeline stage (0-9)
-  const [activeStageIdx, setActiveStageIdx] = useState<number>(0);
+  const outcomeOptions = useMemo(() => runOutcomeOptions(allRuns), [allRuns]);
 
-  // Filtered runs
   const filteredRuns = useMemo(() => {
-    return runs.filter((r) => {
+    return allRuns.filter((r) => {
       if (faultFilter !== 'ALL' && r.fault_id !== faultFilter) return false;
-      if (modeFilter !== 'ALL') {
-        const isLive = r.patch_mode === 'live' || r.diag_mode === 'live';
-        if (modeFilter === 'LIVE' && !isLive) return false;
-        if (modeFilter === 'SCRIPTED' && isLive) return false;
-      }
-      if (outcomeFilter !== 'ALL') {
-        const normOutcome = (r.outcome || '').toLowerCase();
-        if (outcomeFilter === 'DEPLOYED' && !normOutcome.includes('deploy') && !normOutcome.includes('promoted')) return false;
-        if (outcomeFilter === 'ROLLBACK' && !normOutcome.includes('roll')) return false;
-        if (outcomeFilter === 'REJECTED' && !normOutcome.includes('reject')) return false;
-      }
+      if (modeFilter !== 'ALL' && runMode(r) !== modeFilter) return false;
+      if (outcomeFilter !== 'ALL' && runOutcome(r) !== outcomeFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchesId = r.run_id.toLowerCase().includes(q);
@@ -127,107 +153,69 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
       }
       return true;
     });
-  }, [runs, faultFilter, modeFilter, outcomeFilter, searchQuery]);
+  }, [allRuns, faultFilter, modeFilter, outcomeFilter, searchQuery]);
 
   const currentRun = useMemo(() => {
-    return (
-      runs.find((r) => r.run_id === selectedRunId) ||
-      filteredRuns.find((r) => r.candidates && r.candidates.length > 0) ||
-      filteredRuns[0] ||
-      runs.find((r) => r.candidates && r.candidates.length > 0) ||
-      runs[0]
-    );
-  }, [runs, selectedRunId, filteredRuns]);
+    return allRuns.find((r) => r.run_id === selectedRunId) || filteredRuns[0] || allRuns[0];
+  }, [allRuns, selectedRunId, filteredRuns]);
 
-  const currentCandidate = useMemo<CandidateRecord | undefined>(() => {
-    if (!currentRun || !currentRun.candidates || currentRun.candidates.length === 0) return undefined;
-    return currentRun.candidates[selectedCandIdx] || currentRun.candidates[0];
-  }, [currentRun, selectedCandIdx]);
+  const candidates = Array.isArray(currentRun?.candidates) ? currentRun!.candidates : [];
+  const currentCandidate: CandidateRecord | undefined = candidates[selectedCandIdx] || candidates[0];
+
+  const stages: TimelineStage[] =
+    Array.isArray(currentRun?.timeline_stages) && currentRun!.timeline_stages.length > 0 ? currentRun!.timeline_stages : UNRECORDED_STAGES;
+
+  const [activeStageIdx, setActiveStageIdx] = useState<number>(() => {
+    const i = initialStageId ? stages.findIndex((s) => stageKind(s.id) === stageKind(initialStageId)) : -1;
+    return i >= 0 ? i : 0;
+  });
 
   // Distinct faults for filter dropdown
   const distinctFaults = useMemo(() => {
     const set = new Set<string>();
-    runs.forEach((r) => {
+    allRuns.forEach((r) => {
       if (r.fault_id) set.add(r.fault_id);
     });
     return Array.from(set).sort();
-  }, [runs]);
+  }, [allRuns]);
 
-  // Stage definitions (10 stages)
-  const stages = useMemo(() => {
-    if (currentRun?.timeline_stages && currentRun.timeline_stages.length > 0) {
-      return currentRun.timeline_stages;
-    }
-    return [
-      { id: 'detection', name: 'Detect', status: 'pass', details: 'Incident detected' },
-      { id: 'incident_evidence', name: 'Evidence', status: 'pass', details: 'Probe evidence logged' },
-      { id: 'diagnosis', name: 'Diagnose', status: 'pass', details: 'Root cause identified' },
-      { id: 'candidate_generation', name: 'Candidates', status: 'pass', details: 'Patches generated' },
-      { id: 'validation_gates', name: 'Validate', status: 'pass', details: 'Gates V0-V3 evaluated' },
-      { id: 'decision_engine', name: 'Decide', status: 'pass', details: 'Risk tier assigned' },
-      { id: 'human_approval', name: 'Approval', status: 'pass', details: 'Policy reviewed' },
-      { id: 'deployment', name: 'Deploy', status: currentRun?.deploy_artifact ? 'pass' : 'skipped', details: 'Container deployment' },
-      { id: 'health_window', name: 'Health', status: currentRun?.rollback_artifact ? 'fail' : currentRun?.deploy_artifact ? 'pass' : 'skipped', details: 'Canary health verified' },
-      { id: 'provenance_record', name: 'Provenance', status: 'pass', details: 'Run audit archived' },
-    ];
-  }, [currentRun]);
+  if (!currentRun) {
+    return <div className="flex-1 px-8 py-12 text-sm text-text-3">No runs in this snapshot.</div>;
+  }
 
   const activeStage = stages[activeStageIdx] || stages[0];
+  const activeKind = stageKind(activeStage?.id ?? '');
+  const activeStageKind = stageStatusKind(activeStage?.status);
+  const activeStageRaw = str(activeStage?.status) ?? (activeStage?.status == null ? null : String(activeStage.status));
+  const outcomeText = runOutcome(currentRun);
+  const faultLabel = runFaultName(currentRun) ?? (currentRun.fault_id ? faultName(allRuns, currentRun.fault_id) : 'No fault recorded');
+  const mode: RunMode = runMode(currentRun);
+  const riskTierText = currentCandidate?.decision?.tier ? String(currentCandidate.decision.tier).toUpperCase() : 'NOT RECORDED';
+  const decision = currentCandidate?.decision?.decision ?? null;
+  const decisionText = decision ?? (currentCandidate ? 'No decision recorded' : 'No candidate');
+  const gatesPassedCount = currentCandidate ? gatesPassed(currentCandidate) : 'No candidate';
+  const dep = deploymentOf(currentRun, currentCandidate);
+  const deployText = currentCandidate ? deployState(currentCandidate) : 'No candidate';
 
-  const handleResetWalkthrough = () => {
-    setActiveStageIdx(0);
-  };
+  const recoveryTimeText = (() => {
+    if (!currentCandidate) return 'No candidate';
+    const sec = toNum(currentCandidate.recovery_s) ?? toNum(dep.rollback?.seconds_breach_to_healthy);
+    if (sec != null) return fmtSecs(sec);
+    if (currentCandidate.rolled_back === true) return NR;
+    if (currentCandidate.rolled_back === false) return 'no rollback';
+    return UNKNOWN;
+  })();
 
-  // Key figures extraction
-  const outcomeText = useMemo(() => {
-    if (currentRun?.rollback_artifact || currentRun?.candidates?.some((c) => c.rolled_back)) {
-      return 'Rolled back';
-    }
-    if (currentRun?.deploy_artifact || currentRun?.candidates?.some((c) => c.deployed)) {
-      return 'Promoted';
-    }
-    if (currentRun?.outcome) {
-      return currentRun.outcome;
-    }
-    return 'Completed';
-  }, [currentRun]);
-
-  const faultLabel = useMemo(() => {
-    if (!currentRun?.fault_id) return 'No fault (healthy watch)';
-    return FAULT_TITLES[currentRun.fault_id] || `Fault ${currentRun.fault_id}`;
-  }, [currentRun]);
-
-  const riskTierText = (currentCandidate?.decision?.tier || 'Unavailable').toUpperCase();
-  const decisionText = currentCandidate?.decision?.decision || 'Unavailable';
-
-  const gatesPassedCount = useMemo(() => {
-    if (!currentCandidate?.gates) return 'Unavailable';
-    const g = currentCandidate.gates;
-    let passed = 0;
-    if (g.V0?.status === 'pass') passed++;
-    if (g.V1?.status === 'pass') passed++;
-    if (g.V2?.status === 'pass') passed++;
-    if (g.V3?.status === 'pass') passed++;
-    return `${passed} of 4`;
-  }, [currentCandidate]);
-
-  const recoveryTimeText = useMemo(() => {
-    if (currentCandidate?.recovery_s !== undefined && currentCandidate?.recovery_s !== null) {
-      return `${currentCandidate.recovery_s.toFixed(1)}s`;
-    }
-    if (currentRun?.deploy_artifact?.build_duration_sec !== undefined) {
-      return `${currentRun.deploy_artifact.build_duration_sec.toFixed(1)}s`;
-    }
-    return 'Unavailable';
-  }, [currentCandidate, currentRun]);
-
-  const targetFilePath = currentCandidate?.files_touched?.[0] || 'OrderService.java';
+  const modelText =
+    str(currentRun.model) ?? (mode === 'rule' ? 'none (rule diagnosis, hand-built patches)' : NR);
+  const targetFilePath = currentCandidate?.files_touched?.[0] ?? null;
+  const incident = currentRun.incident && typeof currentRun.incident === 'object' ? currentRun.incident : null;
+  const diagnosis = currentRun.diagnosis && typeof currentRun.diagnosis === 'object' ? currentRun.diagnosis : null;
 
   return (
     <div className="flex flex-col flex-1 h-[calc(100dvh-56px)] overflow-hidden bg-page text-text">
-      {/* Top Filter and Execution Toolbar (Height 48px, standard 36px controls) */}
+      {/* Top Filter and Execution Toolbar */}
       <div className="px-6 py-2 border-b border-line bg-surface flex flex-wrap items-center justify-between gap-3 text-sm">
-        {/* Left: Filters */}
         <div className="flex items-center gap-3 flex-wrap">
           <div className="flex items-center gap-1.5 font-medium text-text-2">
             <Filter size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -247,7 +235,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
             ))}
           </select>
 
-          <label className="sr-only" htmlFor="mode-select">Filter by Mode</label>
+          <label className="sr-only" htmlFor="mode-select">Filter by who wrote the patches</label>
           <select
             id="mode-select"
             value={modeFilter}
@@ -255,21 +243,22 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
             className="h-9 bg-page border border-line-strong rounded px-3 py-1 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus"
           >
             <option value="ALL">All Modes</option>
-            <option value="LIVE">Live LLM</option>
-            <option value="SCRIPTED">Scripted / Rule</option>
+            {(['llm_patch', 'llm_diag_scripted_patch', 'rule', 'unknown'] as RunMode[]).map((m) => (
+              <option key={m} value={m}>{RUN_MODE_LABEL[m]}</option>
+            ))}
           </select>
 
-          <label className="sr-only" htmlFor="outcome-select">Filter by Outcome</label>
+          <label className="sr-only" htmlFor="outcome-select">Filter by recorded outcome</label>
           <select
             id="outcome-select"
             value={outcomeFilter}
             onChange={(e) => setOutcomeFilter(e.target.value)}
-            className="h-9 bg-page border border-line-strong rounded px-3 py-1 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus"
+            className="h-9 max-w-[260px] bg-page border border-line-strong rounded px-3 py-1 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus"
           >
             <option value="ALL">All Outcomes</option>
-            <option value="DEPLOYED">Deployed / Promoted</option>
-            <option value="ROLLBACK">Rolled Back</option>
-            <option value="REJECTED">Rejected</option>
+            {outcomeOptions.map((o) => (
+              <option key={o.value} value={o.value}>{`${o.value} (${o.count})`}</option>
+            ))}
           </select>
 
           <div className="relative">
@@ -285,14 +274,13 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
           </div>
 
           <span className="text-text-3 tabular-nums text-sm">
-            {filteredRuns.length} of {runs.length} runs
+            {filteredRuns.length} of {allRuns.length} runs
           </span>
         </div>
 
-        {/* Right: Stepper Reset Control */}
         <div className="flex items-center gap-2">
           <button
-            onClick={handleResetWalkthrough}
+            onClick={() => setActiveStageIdx(0)}
             className="h-9 px-3 rounded text-sm border border-line bg-page text-text-2 hover:text-text hover:bg-surface-2 transition-colors flex items-center gap-1.5"
             title="Reset stage view to stage 1"
           >
@@ -304,38 +292,20 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
 
       {/* Main Master-Detail Layout */}
       <div className="flex flex-1 overflow-hidden">
-        {/* Left Aside: Run List Selector (Width 360px, comfortable row height with 3 distinct lines) */}
+        {/* Left Aside: Run List */}
         <aside className="w-[360px] border-r border-line bg-surface flex flex-col flex-shrink-0 overflow-hidden" aria-label="Runs list">
           <div className="px-4 py-2.5 border-b border-line bg-surface-2 text-sm font-medium text-text-2 flex items-center justify-between">
             <span>Historical Runs</span>
-            <span className="text-text-3 tabular-nums font-normal text-sm">sorted by date</span>
+            <span className="text-text-3 tabular-nums font-normal text-sm">snapshot order</span>
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-line" role="list">
             {filteredRuns.length === 0 ? (
-              <div className="p-6 text-sm text-text-3 text-center">
-                No runs match the selected filters.
-              </div>
+              <div className="p-6 text-sm text-text-3 text-center">No runs match the selected filters.</div>
             ) : (
               filteredRuns.map((r) => {
-                const isSelected = r.run_id === currentRun?.run_id;
-                const isLive = r.patch_mode === 'live' || r.diag_mode === 'live';
-                const hasDeploy = r.deploy_artifact || r.candidates.some((c) => c.deployed);
-                const hasRollback = r.rollback_artifact || r.candidates.some((c) => c.rolled_back);
-
-                const faultDisplay = r.fault_id
-                  ? FAULT_TITLES[r.fault_id] || `Fault ${r.fault_id}`
-                  : 'No fault (healthy watch)';
-
-                const outcomeWord = hasRollback
-                  ? 'Rolled back'
-                  : hasDeploy
-                  ? 'Promoted'
-                  : r.outcome || 'Completed';
-
-                const shortDate = formatRunDate(r.started_at);
-                const truncatedId = truncateMiddle(r.run_id, 24);
-
+                const isSelected = r.run_id === currentRun.run_id;
+                const faultDisplay = runFaultName(r) ?? (r.fault_id ? faultName(allRuns, r.fault_id) : 'No fault recorded');
                 return (
                   <button
                     key={r.run_id}
@@ -346,26 +316,22 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
                       setActiveStageIdx(0);
                     }}
                     className={`w-full text-left px-4 py-3 text-sm transition-colors flex flex-col justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset ${
-                      isSelected
-                        ? 'bg-selected text-text font-medium'
-                        : 'hover:bg-surface-2 text-text-2'
+                      isSelected ? 'bg-selected text-text font-medium' : 'hover:bg-surface-2 text-text-2'
                     }`}
                     aria-selected={isSelected}
                   >
-                    {/* Line 1: Fault name and outcome in plain words */}
-                    <div className="text-sm font-semibold text-text truncate">
-                      {faultDisplay} · {outcomeWord}
+                    <div className="text-sm font-semibold text-text break-words">
+                      {faultDisplay} · {runOutcome(r)}
                     </div>
-
-                    {/* Line 2: Date and mode */}
-                    <div className="text-sm text-text-3">
-                      {shortDate} · {isLive ? 'Live LLM' : 'Scripted / Rule'}
+                    <div className="text-sm text-text-3 flex items-center gap-2 flex-wrap">
+                      <span>
+                        {formatRunDate(r.started_at)} · {RUN_MODE_LABEL[runMode(r)]}
+                      </span>
+                      {r.is_excluded && <span className="text-xs font-semibold text-warning-ink">Excluded run</span>}
                     </div>
-
-                    {/* Line 3: Run ID in mono, middle-truncated on a single line */}
                     <div className="text-sm text-text-3">
                       <code className="text-sm text-text-3" title={r.run_id}>
-                        {truncatedId}
+                        {truncateMiddle(r.run_id, 24)}
                       </code>
                     </div>
                   </button>
@@ -375,46 +341,53 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
           </div>
         </aside>
 
-        {/* Right Main Area: Run Header, Key Figures Strip, then 3-Column Detail Area */}
+        {/* Right Main Area */}
         <main className="flex-1 flex flex-col overflow-y-auto bg-page">
-          {/* Run Header (Page Title 28px in plain words, raw ID in mono 14px) */}
           <div className="px-8 pt-6 pb-2">
             <h1 className="text-[28px] font-bold text-text tracking-tight leading-tight">
-              {faultLabel}, {outcomeText.toLowerCase()}
+              {faultLabel}, {outcomeText}
             </h1>
             <div className="flex items-center gap-3 text-sm text-text-3 mt-1.5 flex-wrap">
               <span>Run ID: <code className="text-text text-sm">{currentRun.run_id}</code></span>
               <span>•</span>
-              <span>Mode: <strong className="text-text-2 font-medium">{currentRun.patch_mode === 'live' || currentRun.diag_mode === 'live' ? 'Live LLM' : 'Scripted / Rule'}</strong></span>
+              <span>Mode: <strong className="text-text-2 font-medium">{RUN_MODE_LABEL[mode]}</strong></span>
               <span>•</span>
-              <span>Model: <code className="text-text-2 text-sm">{currentRun.model || 'rule'}</code></span>
+              <span>Model: <code className="text-text-2 text-sm">{modelText}</code></span>
               <span>•</span>
               <span>Started: <span className="text-text-2 tabular-nums">{formatTimestamp(currentRun.started_at)}</span></span>
             </div>
+            {runOutcomeIsDerived(currentRun) && (
+              <p className="text-sm text-text-3 mt-1.5">
+                Outcome derived from this run's candidate rows and deploy records. The outcome label stored in this snapshot is
+                not shown, because it marked runs that deployed nothing as applied.
+              </p>
+            )}
+            {currentRun.is_excluded && (
+              <div className="mt-3 p-3 bg-warning-tint/30 border border-warning-line/50 rounded flex items-start gap-2 text-sm">
+                <AlertTriangle size={16} className="text-warning-ink flex-shrink-0 mt-0.5" aria-hidden="true" />
+                <span className="text-text-2">
+                  <strong className="text-warning-ink">Excluded run:</strong> not counted in the analysis.{' '}
+                  {currentRun.exclusion_reason ?? 'No reason recorded.'}
+                </span>
+              </div>
+            )}
           </div>
 
-          {/* Key Figures Strip: Separated by hairlines, NOT cards (24px charcoal figures, 14px labels) */}
+          {/* Key Figures Strip */}
           <section className="px-4 sm:px-8 my-4" aria-label="Key Run Metrics">
             <div className="border-y border-line py-2 sm:py-4 bg-surface/50 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
-              {/* Figure 1: Outcome (Charcoal for normal, danger for rollback) */}
               <div className="p-3 sm:px-4 sm:py-2 border-b sm:border-b-0 sm:border-r border-line flex flex-col gap-1">
-                <span className="text-sm text-text-3 font-medium">Deployment Outcome</span>
-                <span className={`text-2xl font-bold tracking-tight ${
-                  outcomeText === 'Rolled back' ? 'text-danger-ink' : 'text-text'
-                }`}>
-                  {outcomeText}
+                <span className="text-sm text-text-3 font-medium">Candidate Deployment</span>
+                <span className={`text-2xl font-bold tracking-tight ${deployText === 'rolled back' ? 'text-danger-ink' : 'text-text'}`}>
+                  {deployText}
                 </span>
               </div>
 
-              {/* Figure 2: Fault ID */}
               <div className="p-3 sm:px-4 sm:py-2 border-b sm:border-b-0 sm:border-r border-line flex flex-col gap-1">
                 <span className="text-sm text-text-3 font-medium">Fault Injected</span>
-                <span className="text-2xl font-bold tracking-tight text-text">
-                  {currentRun.fault_id || 'None'}
-                </span>
+                <span className="text-2xl font-bold tracking-tight text-text">{currentRun.fault_id || 'None recorded'}</span>
               </div>
 
-              {/* Figure 3: Risk Tier (Charcoal for low, tint only for high/medium) */}
               <div className="p-3 sm:px-4 sm:py-2 border-b sm:border-b-0 sm:border-r border-line flex flex-col gap-1">
                 <span className="text-sm text-text-3 font-medium">Risk Tier</span>
                 <span className={`text-2xl font-bold tracking-tight ${
@@ -424,65 +397,65 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
                 </span>
               </div>
 
-              {/* Figure 4: Gates Passed */}
               <div className="p-3 sm:px-4 sm:py-2 border-b md:border-b-0 sm:border-r border-line flex flex-col gap-1">
                 <span className="text-sm text-text-3 font-medium">Gates Passed</span>
-                <span className="text-2xl font-bold tracking-tight text-text tabular-nums">
-                  {gatesPassedCount}
-                </span>
+                <span className="text-2xl font-bold tracking-tight text-text tabular-nums">{gatesPassedCount}</span>
               </div>
 
-              {/* Figure 5: Decision (Charcoal for auto_apply, tint only for reject/escalate) */}
               <div className="p-3 sm:px-4 sm:py-2 border-b sm:border-b-0 sm:border-r border-line flex flex-col gap-1">
                 <span className="text-sm text-text-3 font-medium">Engine Decision</span>
                 <span className={`text-2xl font-bold tracking-tight ${
-                  decisionText === 'REJECT' ? 'text-danger-ink' : decisionText === 'ESCALATE' ? 'text-warning-ink' : 'text-text'
+                  decision === 'REJECT' ? 'text-danger-ink' : decision === 'ESCALATE' ? 'text-warning-ink' : 'text-text'
                 }`}>
                   {decisionText}
                 </span>
               </div>
 
-              {/* Figure 6: Recovery Time */}
               <div className="p-3 sm:px-4 sm:py-2 last:border-b-0 lg:border-r-0 flex flex-col gap-1">
-                <span className="text-sm text-text-3 font-medium">Recovery Time</span>
-                <span className="text-2xl font-bold tracking-tight text-text tabular-nums">
-                  {recoveryTimeText}
-                </span>
+                <span className="text-sm text-text-3 font-medium">Rollback Recovery</span>
+                <span className="text-2xl font-bold tracking-tight text-text tabular-nums">{recoveryTimeText}</span>
               </div>
             </div>
           </section>
 
-          {/* 3-Column Inspection Area: Left = Vertical Stage List (10 stages, NO horizontal scroll), Center = Evidence, Right = Diff */}
           <div className="px-8 py-4 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            {/* Sub-Column 1 (Cols 1-3): Vertical Stage Navigation (Never scrolls horizontally!) */}
+            {/* Stage navigation */}
             <div className="xl:col-span-3 flex flex-col gap-3">
               <div className="pb-2 border-b border-line flex items-center justify-between">
-                <span className="text-sm font-semibold text-text">Pipeline Stages (10)</span>
-                <span className="text-sm text-text-3 tabular-nums">Step {activeStageIdx + 1} of 10</span>
+                <span className="text-sm font-semibold text-text">Pipeline Stages ({stages.length})</span>
+                <span className="text-sm text-text-3 tabular-nums">
+                  Step {activeStageIdx + 1} of {stages.length}
+                </span>
               </div>
 
               <nav className="flex flex-col gap-1" aria-label="Vertical Pipeline Stages">
                 {stages.map((stage, idx) => {
                   const isActive = activeStageIdx === idx;
-                  const isFail = stage.status === 'fail' || stage.status === 'error';
-                  const isWarning = stage.status === 'timeout' || stage.status === 'escalate';
-                  const isSkipped = stage.status === 'skipped' || stage.status === 'not_run';
+                  // Only the recorded value "pass" gets the pass icon. A missing, "unknown" or unrecognised
+                  // status is unknown: neutral icon, and the raw value in words under the name when there is one.
+                  const kind = stageStatusKind(stage.status);
+                  const rawStatus = str(stage.status) ?? (stage.status == null ? null : String(stage.status));
+                  const unrecognised = kind === 'unknown' && rawStatus != null && rawStatus !== 'unknown' ? rawStatus : null;
 
-                  let IconComponent = Check;
-                  let attentionWord: string | null = null;
-                  let itemClasses = 'text-text-2 hover:bg-surface-2';
+                  let IconComponent = HelpCircle;
+                  let attentionWord: string | null = 'Unknown';
+                  let itemClasses = 'text-text-3 hover:bg-surface-2';
 
-                  if (isFail) {
+                  if (kind === 'pass') {
+                    IconComponent = Check;
+                    attentionWord = null;
+                    itemClasses = 'text-text-2 hover:bg-surface-2';
+                  } else if (kind === 'fail') {
                     IconComponent = X;
                     attentionWord = 'Fail';
                     itemClasses = 'bg-danger-tint text-danger-ink border border-danger-line/40';
-                  } else if (isWarning) {
+                  } else if (kind === 'warning') {
                     IconComponent = AlertTriangle;
                     attentionWord = 'Warning';
                     itemClasses = 'bg-warning-tint text-warning-ink border border-warning-line/40';
-                  } else if (isSkipped) {
+                  } else if (kind === 'skipped') {
                     IconComponent = Minus;
-                    itemClasses = 'text-text-3 hover:bg-surface-2';
+                    attentionWord = null;
                   }
 
                   if (isActive) {
@@ -491,101 +464,109 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
 
                   return (
                     <button
-                      key={stage.id}
+                      key={`${stage.id}-${idx}`}
                       onClick={() => setActiveStageIdx(idx)}
-                      className={`h-10 px-3 w-full rounded text-sm flex items-center justify-between transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${itemClasses}`}
+                      className={`min-h-10 py-1.5 px-3 w-full rounded text-sm text-left flex flex-col justify-center gap-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${itemClasses}`}
                       aria-current={isActive ? 'step' : undefined}
+                      data-stage-status={kind}
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-sm font-bold text-text-3 tabular-nums w-4 text-left select-none">
-                          {idx + 1}
+                      <span className="w-full flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <span className="text-sm font-bold text-text-3 tabular-nums w-4 flex-shrink-0 text-left select-none">{idx + 1}</span>
+                          <span className="text-sm truncate">{stage.name}</span>
                         </span>
-                        <span className="text-sm truncate">{stage.name}</span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 flex-shrink-0">
-                        <IconComponent size={14} strokeWidth={2.5} aria-hidden="true" />
-                        {attentionWord && (
-                          <span className="text-sm font-semibold">{attentionWord}</span>
-                        )}
-                      </div>
+                        <span className="flex items-center gap-1.5 flex-shrink-0">
+                          <IconComponent size={14} strokeWidth={2.5} aria-hidden="true" />
+                          {attentionWord && <span className="text-sm font-semibold">{attentionWord}</span>}
+                        </span>
+                      </span>
+                      {/* The raw value of a status this console does not know, on its own line so it is not cut off */}
+                      {unrecognised && (
+                        <span className="w-full pl-[26px] text-xs font-normal text-text-3 break-all">
+                          status value: <code>{unrecognised}</code>
+                        </span>
+                      )}
                     </button>
                   );
                 })}
               </nav>
             </div>
 
-            {/* Sub-Column 2 (Cols 4-8): Stage Detailed Evidence using Definition Lists and Tables */}
+            {/* Stage evidence */}
             <div className="xl:col-span-5 flex flex-col gap-6">
-              {/* Stage Header */}
               <div className="flex items-center justify-between pb-3 border-b border-line">
                 <div>
                   <span className="text-sm text-text-3 font-medium">
-                    Stage {activeStageIdx + 1} of 10
+                    Stage {activeStageIdx + 1} of {stages.length}
                   </span>
-                  <h2 className="text-[20px] font-semibold text-text mt-0.5">
-                    {activeStage?.name}: Evidence &amp; Execution State
-                  </h2>
+                  <h2 className="text-[20px] font-semibold text-text mt-0.5">{activeStage?.name}: Evidence &amp; Execution State</h2>
                 </div>
-                <StatusBadge status={activeStage?.status} />
+                {/* An unrecognised status is shown as unknown; its raw value follows in the stage record line. */}
+                <StatusBadge status={activeStageKind === 'unknown' ? 'unknown' : activeStage?.status} />
               </div>
+              {activeStageKind === 'unknown' && activeStageRaw && activeStageRaw !== 'unknown' && (
+                <p className="text-sm text-text-3 -mt-3">
+                  Recorded status value: <code>{activeStageRaw}</code> (not a status this console knows, so it is shown as unknown)
+                </p>
+              )}
+              {activeStage?.details && <p className="text-sm text-text-3 -mt-3">Stage record: {activeStage.details}</p>}
 
-              {/* Stage 1: Detection */}
-              {activeStage?.id === 'detection' && (
+              {activeKind === 'detection' && (
                 <div className="flex flex-col gap-6">
                   <div>
                     <h3 className="text-base font-semibold text-text mb-3">Incident Telemetry</h3>
+                    {!incident && <p className="text-sm text-text-3 mb-2">No incident record is stored for this run.</p>}
                     <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 text-sm border-y border-line py-3">
                       <div>
                         <dt className="text-text-3 font-medium">Fault Identifier</dt>
                         <dd className="text-text font-semibold mt-0.5">
-                          <code>{currentRun.incident?.fault_id || currentRun.fault_id || 'None'}</code>
+                          <code>{incident?.fault_id || currentRun.fault_id || NR}</code>
                         </dd>
                       </div>
                       <div>
                         <dt className="text-text-3 font-medium">Detection Rule</dt>
                         <dd className="text-text font-semibold mt-0.5">
-                          <code>{currentRun.incident?.rule || 'HTTP 500 / Latency Breach'}</code>
+                          <code>{incident?.rule || NR}</code>
                         </dd>
                       </div>
                       <div>
                         <dt className="text-text-3 font-medium">Failing Endpoint</dt>
                         <dd className="text-text mt-0.5">
-                          <code>{currentRun.incident?.endpoint || '/api/health'}</code>
+                          <code>{incident?.endpoint || NR}</code>
                         </dd>
                       </div>
                       <div>
                         <dt className="text-text-3 font-medium">Consecutive Bad Checks</dt>
-                        <dd className="text-text tabular-nums mt-0.5">
-                          {currentRun.incident?.consecutive_bad_checks ?? 2}
-                        </dd>
+                        <dd className="text-text tabular-nums mt-0.5">{incident?.consecutive_bad_checks ?? NR}</dd>
                       </div>
                     </dl>
                   </div>
 
-                  {currentRun.incident?.evidence && currentRun.incident.evidence.length > 0 && (
+                  {incident?.evidence && incident.evidence.length > 0 && (
                     <div>
                       <h3 className="text-base font-semibold text-text mb-2">Probe Failure Evidence</h3>
                       <ul className="list-disc list-inside space-y-1.5 text-sm text-danger-ink bg-danger-tint/20 p-4 rounded border border-danger-line/30">
-                        {currentRun.incident.evidence.map((ev, i) => (
-                          <li key={i}><code>{ev}</code></li>
+                        {incident.evidence.map((ev, i) => (
+                          <li key={i}>
+                            <code>{ev}</code>
+                          </li>
                         ))}
                       </ul>
                     </div>
                   )}
 
-                  {currentRun.incident?.expected && (
+                  {incident?.expected && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm border-t border-line pt-4">
                       <div>
                         <span className="text-text-3 font-medium block mb-1">Expected Response</span>
                         <div className="p-3 bg-surface-2 rounded text-success-ink text-sm border border-line">
-                          <code>{currentRun.incident.expected}</code>
+                          <code>{incident.expected}</code>
                         </div>
                       </div>
                       <div>
                         <span className="text-text-3 font-medium block mb-1">Actual Response</span>
                         <div className="p-3 bg-surface-2 rounded text-danger-ink text-sm border border-line">
-                          <code>{currentRun.incident.actual}</code>
+                          <code>{incident.actual ?? NR}</code>
                         </div>
                       </div>
                     </div>
@@ -593,11 +574,10 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
                 </div>
               )}
 
-              {/* Stage 2: Incident Evidence / Probe History */}
-              {activeStage?.id === 'incident_evidence' && (
+              {activeKind === 'incident_evidence' && (
                 <div className="flex flex-col gap-4">
                   <h3 className="text-base font-semibold text-text">Probe Measurement History</h3>
-                  {currentRun.incident?.failing_check?.probes ? (
+                  {Array.isArray(incident?.failing_check?.probes) ? (
                     <div className="border border-line rounded overflow-x-auto">
                       <table className="w-full min-w-[480px] text-left text-sm border-collapse">
                         <thead className="bg-surface-2 text-text-3 border-b border-line">
@@ -609,16 +589,14 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-line text-sm">
-                          {currentRun.incident.failing_check.probes.map((p: any, i: number) => (
+                          {incident!.failing_check.probes.map((p: any, i: number) => (
                             <tr key={i} className="hover:bg-surface-2/40">
-                              <td className="p-3 font-medium text-text"><code>{p.probe}</code></td>
-                              <td className="p-3 text-text-2"><code>{p.path}</code></td>
+                              <td className="p-3 font-medium text-text"><code>{p.probe ?? NR}</code></td>
+                              <td className="p-3 text-text-2"><code>{p.path ?? NR}</code></td>
                               <td className="p-3 tabular-nums font-semibold">
-                                <span className={p.http === 200 ? 'text-success-ink' : 'text-danger-ink'}>
-                                  {p.http}
-                                </span>
+                                <span className={p.http === 200 ? 'text-success-ink' : 'text-danger-ink'}>{p.http ?? NR}</span>
                               </td>
-                              <td className="p-3 text-right tabular-nums text-text-2">{p.ms} ms</td>
+                              <td className="p-3 text-right tabular-nums text-text-2">{p.ms != null ? `${p.ms} ms` : NR}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -632,115 +610,104 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
                 </div>
               )}
 
-              {/* Stage 3: Diagnosis */}
-              {activeStage?.id === 'diagnosis' && (
+              {activeKind === 'diagnosis' && (
                 <div className="flex flex-col gap-5 text-sm">
                   <h3 className="text-base font-semibold text-text">Diagnostic Root Cause Analysis</h3>
                   <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 border-y border-line py-3">
                     <div>
                       <dt className="text-text-3 font-medium">Diagnosis Mode</dt>
-                      <dd className="text-text font-semibold mt-0.5">
-                        {currentRun.diagnosis?.provider_mode || currentRun.diag_mode || 'rule'}
-                      </dd>
+                      <dd className="text-text font-semibold mt-0.5">{diagnosis?.provider_mode || currentRun.diag_mode || NR}</dd>
                     </div>
                     <div>
-                      <dt className="text-text-3 font-medium">Model Utilized</dt>
+                      <dt className="text-text-3 font-medium">Model</dt>
                       <dd className="text-text font-semibold mt-0.5">
-                        {currentRun.diagnosis?.model || currentRun.model || 'rule'}
+                        {diagnosis?.model || currentRun.model || ((diagnosis?.provider_mode || currentRun.diag_mode) === 'rule' ? 'none (rule-based)' : NR)}
                       </dd>
                     </div>
                     <div>
                       <dt className="text-text-3 font-medium">Diagnosed Target File</dt>
                       <dd className="text-text mt-0.5">
-                        <code>{currentRun.diagnosis?.causes?.[0]?.file || 'order-service/...'}</code>
+                        <code>{diagnosis?.causes?.[0]?.file || NR}</code>
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-text-3 font-medium">Localisation Target Hit</dt>
+                      <dt className="text-text-3 font-medium">Top-1 Localisation</dt>
                       <dd className="text-text font-semibold mt-0.5">
-                        {currentRun.diagnosis?.top1_hit ? 'Top-1 Localization Match' : 'Identified by diagnosis engine'}
+                        {diagnosis?.top1_hit === true ? 'hit' : diagnosis?.top1_hit === false ? 'miss' : NR}
                       </dd>
                     </div>
                   </dl>
 
-                  {currentRun.diagnosis?.causes?.[0]?.reason && (
+                  {diagnosis?.causes?.[0]?.reason && (
                     <div>
                       <span className="text-text-3 font-medium block mb-1">Identified Root Cause</span>
-                      <p className="text-text bg-surface p-4 rounded border border-line leading-relaxed">
-                        {currentRun.diagnosis.causes[0].reason}
-                      </p>
+                      <p className="text-text bg-surface p-4 rounded border border-line leading-relaxed">{diagnosis.causes[0].reason}</p>
                     </div>
                   )}
                 </div>
               )}
 
-              {/* Stage 4: Candidates */}
-              {activeStage?.id === 'candidate_generation' && (
+              {activeKind === 'candidate_generation' && (
                 <div className="flex flex-col gap-4 text-sm">
-                  <h3 className="text-base font-semibold text-text">Drafted Patch Candidates</h3>
-                  <p className="text-text-2">
-                    AutoImmune drafts up to 3 candidate patches per incident to evaluate against execution gates.
-                  </p>
-                  <div className="border border-line rounded overflow-x-auto">
-                    <table className="w-full min-w-[480px] text-left text-sm border-collapse">
-                      <thead className="bg-surface-2 text-text-3 border-b border-line">
-                        <tr>
-                          <th className="p-3 font-medium">Candidate</th>
-                          <th className="p-3 font-medium">Origin / Intent</th>
-                          <th className="p-3 font-medium">Diff Size</th>
-                          <th className="p-3 font-medium">Decision</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-line text-sm">
-                        {currentRun.candidates?.map((c, i) => (
-                          <tr
-                            key={c.candidate_id}
-                            onClick={() => setSelectedCandIdx(i)}
-                            className={`cursor-pointer transition-colors ${
-                              selectedCandIdx === i ? 'bg-selected font-medium' : 'hover:bg-surface-2/60'
-                            }`}
-                          >
-                            <td className="p-3 text-sm text-text">
-                              <code>Candidate #{i + 1}</code>
-                            </td>
-                            <td className="p-3 text-text-2">
-                              {c.cohort === 'llm' ? 'Live LLM draft' : `Scripted: ${c.candidate_id.replace(/^F\d+-scripted-/, '').slice(0, 8)}`}
-                              {c.offline_oracle_label && (
-                                <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-surface-2 text-text-3 border border-line" title="Post-hoc offline research label (never visible to runtime pipeline)">
-                                  post-hoc: {c.offline_oracle_label}
-                                </span>
-                              )}
-                            </td>
-                            <td className="p-3 tabular-nums text-text-3">
-                              {c.diff_lines != null ? `${c.diff_lines} lines` : '–'}
-                            </td>
-                            <td className="p-3">
-                              <StatusBadge status={c.decision?.decision || 'REJECT'} />
-                            </td>
+                  <h3 className="text-base font-semibold text-text">Candidate Patches</h3>
+                  {candidates.length === 0 ? (
+                    <p className="text-text-3">No candidate is recorded for this run.</p>
+                  ) : (
+                    <div className="border border-line rounded overflow-x-auto">
+                      <table className="w-full min-w-[480px] text-left text-sm border-collapse">
+                        <thead className="bg-surface-2 text-text-3 border-b border-line">
+                          <tr>
+                            <th className="p-3 font-medium">Candidate</th>
+                            <th className="p-3 font-medium">Written By</th>
+                            <th className="p-3 font-medium">Diff Size</th>
+                            <th className="p-3 font-medium">Decision</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody className="divide-y divide-line text-sm">
+                          {candidates.map((c, i) => (
+                            <tr
+                              key={`${c.candidate_id}-${i}`}
+                              onClick={() => setSelectedCandIdx(i)}
+                              className={`cursor-pointer transition-colors ${selectedCandIdx === i ? 'bg-selected font-medium' : 'hover:bg-surface-2/60'}`}
+                            >
+                              <td className="p-3 text-sm text-text">
+                                <code title={c.candidate_id}>Candidate #{i + 1}</code>
+                              </td>
+                              <td className="p-3 text-text-2">
+                                {c.cohort === 'llm'
+                                  ? `AI model (${c.patch_mode ?? 'mode not recorded'})`
+                                  : `Hand-built: ${c.candidate_id.replace(/^F\d+-scripted-/, '').slice(0, 8)}`}
+                                {c.offline_oracle_label && (
+                                  <span
+                                    className="ml-2 text-xs px-1.5 py-0.5 rounded bg-surface-2 text-text-3 border border-line"
+                                    title="Post-hoc offline research label (never visible to runtime pipeline)"
+                                  >
+                                    post-hoc: {c.offline_oracle_label}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="p-3 tabular-nums text-text-3">{c.diff_lines != null ? `${c.diff_lines} changed lines` : UNKNOWN}</td>
+                              <td className="p-3">
+                                <StatusBadge status={c.decision?.decision ?? 'not recorded'} />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {/* Stage 5: Validation Gates (V0-V3 Matrix as a Clear Full Table) */}
-              {activeStage?.id === 'validation_gates' && (
+              {activeKind === 'validation' && (
                 <div className="flex flex-col gap-4 text-sm">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-base font-semibold text-text">
-                      Execution Evidence: V0–V3 Validation Matrix
-                    </h3>
-                    <span className="text-text-3 text-sm">
-                      Evaluating Candidate #{selectedCandIdx + 1}
-                    </span>
+                    <h3 className="text-base font-semibold text-text">Execution Evidence: V0–V3 Validation Matrix</h3>
+                    <span className="text-text-3 text-sm">{currentCandidate ? `Candidate #${selectedCandIdx + 1}` : 'No candidate'}</span>
                   </div>
-
                   <p className="text-text-2">
-                    All gates execute inside an isolated Docker sandbox with <code>--network none</code>. A timeout or tool error is strictly recorded as a failure.
+                    All gates execute inside an isolated Docker sandbox with <code>--network none</code>. A timeout or tool error is not a pass.
                   </p>
-
                   <div className="border border-line rounded overflow-x-auto">
                     <table className="w-full min-w-[560px] text-left text-sm border-collapse">
                       <thead className="bg-surface-2 text-text-3 border-b border-line">
@@ -753,21 +720,15 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-line text-sm">
-                        {/* V0 Gate */}
-                        {(() => {
-                          const g = currentCandidate?.gates?.V0;
-                          const status = g?.status || 'not_run';
-                          const isUnrun = status === 'not_run';
-                          const duration = isUnrun ? '–' : (typeof g?.seconds === 'number' ? `${g.seconds.toFixed(2)}s` : '–');
-                          const findings = isUnrun
-                            ? 'Not executed'
-                            : (g?.log_tail && g.log_tail.trim())
-                              ? g.log_tail.trim()
-                              : (status === 'pass' ? 'Clean git apply and Maven compilation (exit code 0)' : 'Compilation or patch application failed');
+                        {GATES.map((gate) => {
+                          const g = currentCandidate?.gates?.[gate];
+                          const status = g?.status ?? 'unknown';
+                                            const duration = g ? fmtGateSeconds(status, g.seconds) : '–';
+                          const findings = g ? gateFinding(status, g.log_tail, GATE_INFO[gate].pass) : 'No gate record (unknown)';
                           return (
-                            <tr className="hover:bg-surface-2/40">
-                              <td className="p-3 font-bold text-text"><code>V0</code></td>
-                              <td className="p-3 text-text-2">Clean git apply &amp; Maven compile</td>
+                            <tr key={gate} className="hover:bg-surface-2/40">
+                              <td className="p-3 font-bold text-text"><code>{gate}</code></td>
+                              <td className="p-3 text-text-2">{GATE_INFO[gate].objective}</td>
                               <td className="p-3">
                                 <StatusBadge status={status} />
                               </td>
@@ -777,93 +738,14 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
                               </td>
                             </tr>
                           );
-                        })()}
-
-                        {/* V1 Gate */}
-                        {(() => {
-                          const g = currentCandidate?.gates?.V1;
-                          const status = g?.status || 'not_run';
-                          const isUnrun = status === 'not_run';
-                          const duration = isUnrun ? '–' : (typeof g?.seconds === 'number' ? `${g.seconds.toFixed(2)}s` : '–');
-                          const findings = isUnrun
-                            ? 'Not executed (stopped by prior gate)'
-                            : (g?.log_tail && g.log_tail.trim())
-                              ? g.log_tail.trim()
-                              : (status === 'pass' ? 'Visible reproduction target test passed' : 'Target test reproduction failed');
-                          return (
-                            <tr className="hover:bg-surface-2/40">
-                              <td className="p-3 font-bold text-text"><code>V1</code></td>
-                              <td className="p-3 text-text-2">Visible target test for the fault</td>
-                              <td className="p-3">
-                                <StatusBadge status={status} />
-                              </td>
-                              <td className="p-3 text-right tabular-nums text-text-2">{duration}</td>
-                              <td className="p-3 text-text-3 text-sm max-w-[340px] truncate" title={findings}>
-                                {findings}
-                              </td>
-                            </tr>
-                          );
-                        })()}
-
-                        {/* V2 Gate */}
-                        {(() => {
-                          const g = currentCandidate?.gates?.V2;
-                          const status = g?.status || 'not_run';
-                          const isUnrun = status === 'not_run';
-                          const duration = isUnrun ? '–' : (typeof g?.seconds === 'number' ? `${g.seconds.toFixed(2)}s` : '–');
-                          const findings = isUnrun
-                            ? 'Not executed (stopped by prior gate)'
-                            : (g?.log_tail && g.log_tail.trim())
-                              ? g.log_tail.trim()
-                              : (status === 'pass' ? 'All existing unit & integration tests pass' : 'Regression test failures detected');
-                          return (
-                            <tr className="hover:bg-surface-2/40">
-                              <td className="p-3 font-bold text-text"><code>V2</code></td>
-                              <td className="p-3 text-text-2">Full existing regression test suite</td>
-                              <td className="p-3">
-                                <StatusBadge status={status} />
-                              </td>
-                              <td className="p-3 text-right tabular-nums text-text-2">{duration}</td>
-                              <td className="p-3 text-text-3 text-sm max-w-[340px] truncate" title={findings}>
-                                {findings}
-                              </td>
-                            </tr>
-                          );
-                        })()}
-
-                        {/* V3 Gate */}
-                        {(() => {
-                          const g = currentCandidate?.gates?.V3;
-                          const status = g?.status || 'not_run';
-                          const isUnrun = status === 'not_run';
-                          const duration = isUnrun ? '–' : (typeof g?.seconds === 'number' ? `${g.seconds.toFixed(2)}s` : '–');
-                          const findings = isUnrun
-                            ? 'Not executed (stopped by prior gate)'
-                            : (g?.log_tail && g.log_tail.trim())
-                              ? g.log_tail.trim()
-                              : (status === 'pass' ? '0 new differential security findings' : 'Differential static scan identified security vulnerabilities');
-                          return (
-                            <tr className="hover:bg-surface-2/40">
-                              <td className="p-3 font-bold text-text"><code>V3</code></td>
-                              <td className="p-3 text-text-2">Semgrep differential security analysis</td>
-                              <td className="p-3">
-                                <StatusBadge status={status} />
-                              </td>
-                              <td className="p-3 text-right tabular-nums text-text-2">{duration}</td>
-                              <td className="p-3 text-text-3 text-sm max-w-[340px] truncate" title={findings}>
-                                {findings}
-                              </td>
-                            </tr>
-                          );
-                        })()}
+                        })}
                       </tbody>
                     </table>
                   </div>
                 </div>
               )}
 
-              {/* Stage 6: Decision Engine */}
-              {activeStage?.id === 'decision_engine' && (
+              {activeKind === 'decision' && (
                 <div className="flex flex-col gap-4 text-sm">
                   <h3 className="text-base font-semibold text-text">Deterministic Risk-Tier Decision</h3>
                   <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 border-y border-line py-3">
@@ -876,102 +758,141 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
                       <dd className="text-text font-bold mt-0.5">{decisionText}</dd>
                     </div>
                   </dl>
-
                   <div>
                     <span className="text-text-3 font-medium block mb-2">Decision Engine Reasons</span>
                     <ul className="list-disc list-inside space-y-1 text-text-2 bg-surface p-4 rounded border border-line">
                       {currentCandidate?.decision?.reasons && currentCandidate.decision.reasons.length > 0 ? (
                         currentCandidate.decision.reasons.map((r, i) => <li key={i}>{r}</li>)
                       ) : (
-                        <li>All validation gates passed; diff strictly bounded within diagnosed file.</li>
+                        <li className="list-none text-text-3">No decision reasons recorded.</li>
                       )}
                     </ul>
                   </div>
                 </div>
               )}
 
-              {/* Stage 7: Human Approval */}
-              {activeStage?.id === 'human_approval' && (
+              {activeKind === 'approval' && (
                 <div className="flex flex-col gap-4 text-sm">
                   <h3 className="text-base font-semibold text-text">Governance &amp; Approval Gate</h3>
                   <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 border-y border-line py-3">
                     <div>
                       <dt className="text-text-3 font-medium">Policy Requirement</dt>
                       <dd className="text-text mt-0.5">
-                        {riskTierText === 'LOW' ? 'Unattended Auto-Apply Permitted' : 'Human Review Mandated'}
+                        {decision === 'AUTO_APPLY'
+                          ? 'Not required (AUTO_APPLY)'
+                          : decision === 'ESCALATE'
+                          ? 'Human approval required (ESCALATE)'
+                          : decision === 'REJECT'
+                          ? 'Not applicable: a REJECT is never deployed'
+                          : 'Unknown: no decision recorded'}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-text-3 font-medium">Status</dt>
+                      <dt className="text-text-3 font-medium">Recorded Approval</dt>
                       <dd className="text-text font-semibold mt-0.5">
-                        {riskTierText === 'LOW' ? 'Auto-approved by threshold policy' : 'Escalated to engineer'}
+                        {currentCandidate?.approval_source ?? 'none recorded'}
+                        {currentCandidate?.approval_answer ? ` (answer: ${currentCandidate.approval_answer})` : ''}
                       </dd>
                     </div>
                   </dl>
                 </div>
               )}
 
-              {/* Stage 8: Deployment */}
-              {activeStage?.id === 'deployment' && (
+              {activeKind === 'deployment' && (
                 <div className="flex flex-col gap-4 text-sm">
                   <h3 className="text-base font-semibold text-text">Deployment Execution</h3>
+                  {!dep.deploy && (
+                    <p className="text-text-3">
+                      No deploy record for this candidate (deployment state: {deployText}).
+                      {isObj(currentRun.deploy_artifact) && ' The run has a deploy record of another candidate; select it to see that record.'}
+                      {!Array.isArray(currentRun.deployments) &&
+                        ' This snapshot keeps only the last deploy record of each run, so an earlier deployment of the same run has no record here.'}
+                    </p>
+                  )}
                   <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 border-y border-line py-3">
                     <div>
                       <dt className="text-text-3 font-medium">Target Service</dt>
                       <dd className="text-text font-semibold mt-0.5">order-service</dd>
                     </div>
                     <div>
-                      <dt className="text-text-3 font-medium">Image Tag</dt>
-                      <dd className="text-text mt-0.5">
-                        <code>{currentRun.deploy_artifact?.image_tag || 'order-service:patched'}</code>
+                      <dt className="text-text-3 font-medium">New Image</dt>
+                      <dd className="text-text mt-0.5 break-all">
+                        <code>{str(dep.deploy?.new_image) ?? NR}</code>
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-text-3 font-medium">Previous Tag Preserved</dt>
-                      <dd className="text-text mt-0.5">
-                        <code>{currentRun.deploy_artifact?.previous_tag || 'order-service:healthy'}</code>
+                      <dt className="text-text-3 font-medium">Previous Image Preserved</dt>
+                      <dd className="text-text mt-0.5 break-all">
+                        <code>{str(dep.deploy?.previous_image) ?? NR}</code>
                       </dd>
                     </div>
                     <div>
                       <dt className="text-text-3 font-medium">Build Time</dt>
-                      <dd className="text-text tabular-nums mt-0.5">
-                        {currentRun.deploy_artifact?.build_duration_sec ? `${currentRun.deploy_artifact.build_duration_sec.toFixed(1)}s` : 'Unavailable'}
+                      <dd className="text-text tabular-nums mt-0.5">{dep.deploy ? fmtSecs(toNum(dep.deploy.build_s)) : NR}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-text-3 font-medium">Cut-Over</dt>
+                      <dd className="text-text mt-0.5">
+                        {dep.deploy?.cutover === true ? 'yes' : dep.deploy?.cutover === false ? 'no' : NR}
                       </dd>
+                    </div>
+                    <div>
+                      <dt className="text-text-3 font-medium">Swap to First Answer</dt>
+                      <dd className="text-text tabular-nums mt-0.5">{dep.deploy ? fmtSecs(toNum(dep.deploy.swap_to_answer_s)) : NR}</dd>
                     </div>
                   </dl>
                 </div>
               )}
 
-              {/* Stage 9: Health Window */}
-              {activeStage?.id === 'health_window' && (
+              {activeKind === 'recovery' && (
                 <div className="flex flex-col gap-4 text-sm">
                   <h3 className="text-base font-semibold text-text">Post-Deployment Health Window</h3>
-                  <p className="text-text-2">
-                    Actuator health checks, latency thresholds, and canary probes evaluate post-deployment stability.
-                  </p>
-                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 border-y border-line py-3">
-                    <div>
-                      <dt className="text-text-3 font-medium">Actuator Status</dt>
-                      <dd className="text-text font-semibold mt-0.5">
-                        {currentRun.rollback_artifact ? 'BREACHED / UNHEALTHY' : 'UP (Healthy)'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-text-3 font-medium">Rollback Event</dt>
-                      <dd className="text-text mt-0.5">
-                        {currentRun.rollback_artifact ? (
-                          <span className="text-danger-ink font-semibold">Automatic swap to previous image</span>
-                        ) : (
-                          <span className="text-text font-semibold">No rollback triggered</span>
-                        )}
-                      </dd>
-                    </div>
-                  </dl>
+                  {!dep.deploy ? (
+                    <p className="text-text-2">
+                      No health window for this candidate: no deploy record (deployment state: {deployText}).
+                    </p>
+                  ) : (
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 border-y border-line py-3">
+                      <div>
+                        <dt className="text-text-3 font-medium">Health Window</dt>
+                        <dd className="text-text font-semibold mt-0.5">
+                          {isObj(dep.deploy.health_window)
+                            ? dep.deploy.health_window.passed === true
+                              ? 'passed'
+                              : dep.deploy.health_window.passed === false
+                              ? 'breached'
+                              : NR
+                            : NR}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-text-3 font-medium">Window Length</dt>
+                        <dd className="text-text tabular-nums mt-0.5">
+                          {fmtSecs(toNum(isObj(dep.deploy.health_window) ? dep.deploy.health_window.window_s : null))}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-text-3 font-medium">Recorded Outcome</dt>
+                        <dd className="text-text mt-0.5">{str(dep.deploy.outcome) ?? NR}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-text-3 font-medium">Rollback Event</dt>
+                        <dd className="text-text mt-0.5">
+                          {dep.rollback ? (
+                            <span className="text-danger-ink font-semibold">
+                              {str(dep.rollback.reason) ?? 'reason not recorded'}; restored {str(dep.rollback.restored_image) ?? NR}
+                            </span>
+                          ) : (
+                            <span className="text-text font-semibold">No rollback recorded</span>
+                          )}
+                        </dd>
+                      </div>
+                    </dl>
+                  )}
                 </div>
               )}
 
-              {/* Stage 10: Provenance Record */}
-              {activeStage?.id === 'provenance_record' && (
+              {activeKind === 'evidence' && (
                 <div className="flex flex-col gap-4 text-sm">
                   <h3 className="text-base font-semibold text-text">Audit &amp; Evidence Provenance</h3>
                   <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 border-y border-line py-3">
@@ -987,12 +908,25 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
                         <code>results/evidence.jsonl</code>
                       </dd>
                     </div>
+                    <div>
+                      <dt className="text-text-3 font-medium">Git Head of the Run</dt>
+                      <dd className="text-text mt-0.5">
+                        <code>{str(currentRun.provenance?.git_head) ?? NR}</code>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-text-3 font-medium">Recorded Outcome</dt>
+                      <dd className="text-text mt-0.5">
+                        {str(currentRun.outcome) ?? NR}
+                        {currentRun.outcome_detail ? ` (${currentRun.outcome_detail})` : ''}
+                      </dd>
+                    </div>
                   </dl>
                 </div>
               )}
             </div>
 
-            {/* Sub-Column 3 (Cols 9-12): Candidate Patch Selector & Unified Diff Viewer */}
+            {/* Candidate diff */}
             <div className="xl:col-span-4 flex flex-col gap-4">
               <div className="flex items-center justify-between pb-3 border-b border-line">
                 <div className="flex items-center gap-2">
@@ -1000,9 +934,9 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
                   <h3 className="text-base font-semibold text-text">Candidate Diff</h3>
                 </div>
                 <div className="flex items-center gap-1.5" role="tablist" aria-label="Candidate patch selector">
-                  {currentRun.candidates?.map((c, i) => (
+                  {candidates.map((c, i) => (
                     <button
-                      key={c.candidate_id}
+                      key={`${c.candidate_id}-${i}`}
                       role="tab"
                       aria-selected={selectedCandIdx === i}
                       onClick={() => setSelectedCandIdx(i)}
@@ -1020,21 +954,28 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({
 
               {currentCandidate ? (
                 <div className="flex flex-col gap-3">
-                  <div className="flex items-center justify-between text-sm text-text-3">
-                    <span className="truncate min-w-0" title={targetFilePath}>
-                      Target: <code className="text-text-2 text-sm">{truncateMiddle(targetFilePath, 24)}</code>
+                  <div className="flex items-center justify-between text-sm text-text-3 gap-2">
+                    <span className="truncate min-w-0" title={targetFilePath ?? undefined}>
+                      Target: <code className="text-text-2 text-sm">{targetFilePath ? truncateMiddle(targetFilePath, 24) : NR}</code>
                     </span>
-                    <span className="tabular-nums flex-shrink-0 whitespace-nowrap">{currentCandidate.diff_lines || 12} lines</span>
+                    <span className="tabular-nums flex-shrink-0 whitespace-nowrap">
+                      {currentCandidate.diff_lines != null ? `${currentCandidate.diff_lines} changed lines` : `changed lines: ${UNKNOWN}`}
+                    </span>
                   </div>
-
-                  <DiffViewer
-                    diffText={currentCandidate.diff_snippet}
-                    filePath={targetFilePath}
-                  />
+                  {onSelectCandidate && (
+                    <button
+                      onClick={() => onSelectCandidate({ run_id: currentCandidate.run_id, candidate_id: currentCandidate.candidate_id })}
+                      className="self-start h-8 px-2.5 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-1.5 text-sm font-medium"
+                    >
+                      <span>Open in Patch Inspector</span>
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </button>
+                  )}
+                  <DiffViewer diffText={currentCandidate.diff_snippet} filePath={targetFilePath} />
                 </div>
               ) : (
                 <div className="p-8 bg-surface rounded border border-line text-sm text-text-3 text-center">
-                  No patch candidate generated for this run.
+                  No patch candidate recorded for this run.
                 </div>
               )}
             </div>

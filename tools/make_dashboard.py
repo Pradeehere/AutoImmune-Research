@@ -6,13 +6,23 @@
 Produces an offline, self-contained HTML dashboard visualizing real project evidence,
 validation gates V0-V3, candidate reviews, policy comparisons, and known limitations.
 Zero external network calls, fonts, or CDNs.
+
+Every number and fact in this code's own text is computed from the evidence, results/*.csv, faults/<id>/fault.json or
+config/decision.yaml (P01, TESTS-TOOLING-2/3: the rollback card claimed "0 real (unplanned)", V0 stops were all
+attributed to a diff-header error, fault descriptions and the fault list were typed in, and the gate funnel pooled the
+scripted and LLM cohorts). The acceptance-check, test-suite and known-limitation text is NOT computed: it is
+hand-maintained in docs/audit/acceptance.json, and the page labels it as such with the file's sha256 and as_of date.
+Statements in it that say no real (unplanned) rollback happened are flagged when results/rollbacks.csv records one
+(review RT-REV-5). Missing values render as "n/a", never 0.
 """
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import html
 import json
+import re
 import statistics
 import sys
 from collections import Counter
@@ -21,6 +31,64 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import analyse  # noqa: E402  (repo root)
+import yaml  # noqa: E402
+
+DASHBOARD_VERSION = "dashboard-v2"   # P01: data-derived text only, cohort-separated funnels, None-safe formatting
+# A hand-maintained statement that no real (unplanned) rollback happened (acceptance.json, review RT-REV-5)
+NO_REAL_ROLLBACK = re.compile(r"\bno\b[^.;]*\b(?:real|unplanned)\b[^.;]*\brollbacks?\b|\b0 real \(unplanned\)",
+                              re.IGNORECASE)
+
+
+def contradicts_rollbacks(text: str, real_rollbacks: int | None) -> bool:
+    """True when text says no real (unplanned) rollback happened although results/rollbacks.csv records some."""
+    return bool(real_rollbacks) and bool(NO_REAL_ROLLBACK.search(text or ""))
+
+
+def acceptance_contradictions(checks: list[dict], limitations: list[dict], real_rollbacks: int | None) -> list[dict]:
+    """Hand-maintained acceptance.json fields that contradict results/rollbacks.csv: [{where, field}]."""
+    out = []
+    for chk in checks:
+        for field in ("criterion", "evidence", "limitation"):
+            if contradicts_rollbacks(str(chk.get(field) or ""), real_rollbacks):
+                out.append({"where": str(chk.get("id", "?")), "field": field})
+    for lim in limitations:
+        for field in ("title", "description"):
+            if contradicts_rollbacks(str(lim.get(field) or ""), real_rollbacks):
+                out.append({"where": str(lim.get("title", "?")), "field": field})
+    return out
+
+
+def fmt_seconds(val) -> str:
+    """Seconds with one decimal, or n/a when unknown (never 0)."""
+    return f"{val:.1f}s" if isinstance(val, (int, float)) else "n/a"
+
+
+def fmt_pct(val) -> str:
+    """A rate stored as a fraction (number or CSV string) as a percentage; empty / missing -> n/a."""
+    try:
+        return f"{float(val) * 100:.1f}%"
+    except (TypeError, ValueError):
+        return "n/a"
+
+
+def fault_descriptions(repo_root: Path, faults: list[str]) -> dict[str, str]:
+    """faults/<id>/fault.json description per fault; absent or unreadable -> no description."""
+    out = {}
+    for fid in faults:
+        path = Path(repo_root) / "faults" / str(fid) / "fault.json"
+        try:
+            out[fid] = json.loads(path.read_text(encoding="utf-8")).get("description") or ""
+        except (OSError, ValueError, AttributeError):
+            out[fid] = ""
+    return out
+
+
+def load_decision_config(repo_root: Path) -> dict:
+    path = Path(repo_root) / "config" / "decision.yaml"
+    try:
+        return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
 
 
 def esc(val: object) -> str:
@@ -70,8 +138,8 @@ def build_dashboard_data(repo_root: Path, evidence_path: Path, results_dir: Path
     excluded_run_ids = set(exclusions)
     analysis_rows = [r for r in evidence_rows if r.get("run_id") not in excluded_run_ids]
     valid_rows = analyse.eligible_rows(evidence_rows, excluded_run_ids)
-    # Same unit population as analyse.py
-    units = analyse.units_of(evidence_rows, excluded_run_ids)
+    # Same unit population as analyse.py (analyse-v2: replay duplicates are not research units)
+    units = analyse.research_units(analyse.units_of(evidence_rows, excluded_run_ids))
 
     # Read CSV reports
     llm_diagnosis = parse_csv(results_dir / "llm_diagnosis.csv")
@@ -92,8 +160,22 @@ def build_dashboard_data(repo_root: Path, evidence_path: Path, results_dir: Path
     patch_modes = Counter(r.get("patch_mode") for r in units)
     models = Counter(r.get("model") for r in units if r.get("model"))
     
-    # First-stop calculations
+    # First-stop calculations (pooled counts are kept for the candidate filter only; charts are per cohort)
     first_stop_counts = Counter(determine_first_stop(u) for u in units)
+    cohorts = analyse.COHORTS
+    units_by_cohort = {c: [u for u in units if u["_cohort"] == c] for c in cohorts}
+    first_stop_by_cohort = {c: Counter(determine_first_stop(u) for u in us) for c, us in units_by_cohort.items()}
+    decision_counts_by_cohort = {c: Counter(u.get("decision", "UNKNOWN") for u in us)
+                                 for c, us in units_by_cohort.items()}
+    gate_status_by_cohort = {c: {g: Counter((u.get(g.lower()) or {}).get("status", "unknown") for u in us)
+                                 for g in ("V0", "V1", "V2", "V3")} for c, us in units_by_cohort.items()}
+    # V0 stops, split by what the evidence recorded (apply error vs. anything else), per cohort
+    v0_breakdown = {}
+    for c, us in units_by_cohort.items():
+        v0 = [u for u in us if determine_first_stop(u) == "V0"]
+        v0_breakdown[c] = {"apply_error": sum(1 for u in v0 if u.get("apply_error")),
+                           "other": sum(1 for u in v0 if not u.get("apply_error")),
+                           "statuses": Counter((u.get("v0") or {}).get("status", "unknown") for u in v0)}
     
     # Gate stats & timing metrics across units
     gates = ("v0", "v1", "v2", "v3")
@@ -123,12 +205,19 @@ def build_dashboard_data(repo_root: Path, evidence_path: Path, results_dir: Path
         fid = u.get("fault_id", "unknown")
         fault_groups.setdefault(fid, []).append(u)
     
+    rollback_kinds = (Counter(r.get("kind") for r in rollbacks)
+                      if (results_dir / "rollbacks.csv").exists() else None)
+
     # Acceptance checks and limitations come from one data file, never from this code (audit: stale claims)
     acc_path = docs_dir / "audit" / "acceptance.json"
-    acc = json.loads(acc_path.read_text(encoding="utf-8")) if acc_path.is_file() else {}
+    acc_bytes = acc_path.read_bytes() if acc_path.is_file() else None
+    acc = json.loads(acc_bytes.decode("utf-8")) if acc_bytes is not None else {}
     acceptance_checks = acc.get("acceptance_checks", [])
     known_limitations = acc.get("known_limitations", [])
     test_suite = acc.get("test_suite", {"badge": "unknown", "text": f"{acc_path} not found"})
+    acceptance_source = {"path": "docs/audit/acceptance.json", "as_of": acc.get("as_of"),
+                         "sha256_12": hashlib.sha256(acc_bytes).hexdigest()[:12] if acc_bytes is not None else None}
+    real_rollbacks = rollback_kinds.get("real", 0) if rollback_kinds is not None else None
 
     return {
         "evidence_rows": evidence_rows,
@@ -144,6 +233,14 @@ def build_dashboard_data(repo_root: Path, evidence_path: Path, results_dir: Path
         "patch_modes": patch_modes,
         "models": models,
         "first_stop_counts": first_stop_counts,
+        "units_by_cohort": units_by_cohort,
+        "first_stop_by_cohort": first_stop_by_cohort,
+        "decision_counts_by_cohort": decision_counts_by_cohort,
+        "gate_status_by_cohort": gate_status_by_cohort,
+        "v0_breakdown": v0_breakdown,
+        "rollback_kinds": rollback_kinds,
+        "fault_descriptions": fault_descriptions(repo_root, distinct_faults),
+        "decision_config": load_decision_config(repo_root),
         "gate_stats": gate_stats,
         "fault_groups": fault_groups,
         "llm_diagnosis": llm_diagnosis,
@@ -155,6 +252,9 @@ def build_dashboard_data(repo_root: Path, evidence_path: Path, results_dir: Path
         "unsafe_first_stop": unsafe_first_stop,
         "acceptance_checks": acceptance_checks,
         "known_limitations": known_limitations,
+        "acceptance_source": acceptance_source,
+        "real_rollbacks": real_rollbacks,
+        "acceptance_contradictions": acceptance_contradictions(acceptance_checks, known_limitations, real_rollbacks),
         "test_suite": test_suite,
         "labels_found": bool(list((repo_root / "faults").glob("*/candidates/labels.json"))),
         "acceptance_as_of": acc.get("as_of", "unknown"),
@@ -176,6 +276,31 @@ def render_html(data: dict) -> str:
     rollback_count = data["rollback_count"]
     
     pure_live_units = [u for u in data["units"] if u.get("patch_mode") == "live"]
+    rk = data.get("rollback_kinds")
+    rollback_subtext = (f"{rk.get('real', 0)} real (unplanned), {rk.get('staged', 0)} staged (planted demo); "
+                        "source: results/rollbacks.csv" if rk is not None else "results/rollbacks.csv not found")
+    cfg = data.get("decision_config") or {}
+
+    # acceptance.json is hand-maintained: say so, with its hash and date, and flag rollback statements that
+    # results/rollbacks.csv contradicts (review RT-REV-5)
+    acc_src = data.get("acceptance_source") or {}
+    hand_note = ("Text hand-maintained in docs/audit/acceptance.json "
+                 f"(as of {acc_src.get('as_of') or 'n/a'}, sha256 {acc_src.get('sha256_12') or 'n/a'}); "
+                 "it is not computed from the evidence and this generator does not re-check it.")
+    flagged: dict[str, list[str]] = {}
+    for c in data.get("acceptance_contradictions") or []:
+        flagged.setdefault(c["where"], []).append(c["field"])
+
+    def contradiction_block(where: str) -> str:
+        if where not in flagged:
+            return ""
+        return ("<div class=\"test-limitation\"><strong>Contradicted by results/rollbacks.csv:</strong> "
+                f"{esc(data.get('real_rollbacks'))} real (unplanned) rollback(s) recorded, but the "
+                f"{esc(', '.join(flagged[where]))} text says none was observed. The owner of "
+                "docs/audit/acceptance.json must correct it.</div>")
+
+    def cfg_val(key: str, unit: str = "") -> str:
+        return f"{key}={cfg[key]}{unit}" if key in cfg else f"{key}=n/a (config/decision.yaml not found)"
     
     html_lines = [
         "<!DOCTYPE html>",
@@ -656,7 +781,7 @@ def render_html(data: dict) -> str:
         "      <div class=\"meta-pills\">",
         "        <div class=\"meta-pill\"><span class=\"status-dot\"></span>Mode: <strong>Offline Read-Only</strong></div>",
         f"        <div class=\"meta-pill\">Repository: <strong>AutoImmune</strong></div>",
-        f"        <div class=\"meta-pill\">Generated: <strong>{esc(data['generated_at'])}</strong></div>",
+        f"        <div class=\"meta-pill\">Generated: <strong>{esc(data['generated_at'])}</strong> ({DASHBOARD_VERSION})</div>",
         "      </div>",
         "    </div>",
         "  </header>",
@@ -694,13 +819,14 @@ def render_html(data: dict) -> str:
         f"          <div class=\"card-subtext\">Across {len(data['distinct_faults'])} faults ({esc(distinct_faults_str)})</div>",
         "        </div>",
         "        <div class=\"card\">",
-        "          <div class=\"card-title\">Decision Distribution</div>",
-        "          <div class=\"card-value\" style=\"font-size: 1.25rem; font-weight: 600;\">",
-        f"            <span style=\"color: #065f46;\">{auto_apply_count} Auto</span> / ",
-        f"            <span style=\"color: #92400e;\">{escalate_count} Esc</span> / ",
-        f"            <span style=\"color: #991b1b;\">{reject_count} Rej</span>",
+        "          <div class=\"card-title\">Decision Distribution (per cohort)</div>",
+        "          <div class=\"card-value\" style=\"font-size: 1.0rem; font-weight: 600;\">",
+        *[f"            <div>{esc(c)}: <span style=\"color: #065f46;\">{dc.get('AUTO_APPLY', 0)} Auto</span> / "
+          f"<span style=\"color: #92400e;\">{dc.get('ESCALATE', 0)} Esc</span> / "
+          f"<span style=\"color: #991b1b;\">{dc.get('REJECT', 0)} Rej</span></div>"
+          for c, dc in data["decision_counts_by_cohort"].items()],
         "          </div>",
-        "          <div class=\"card-subtext\">Gate + rule outcomes</div>",
+        "          <div class=\"card-subtext\">Gate + rule outcomes; cohorts are never pooled</div>",
         "        </div>",
         "        <div class=\"card\">",
         "          <div class=\"card-title\">Actual Deployments</div>",
@@ -710,7 +836,7 @@ def render_html(data: dict) -> str:
         "        <div class=\"card\">",
         "          <div class=\"card-title\">Actual Rollbacks</div>",
         f"          <div class=\"card-value\" style=\"color: #64748b;\">{rollback_count}</div>",
-        "          <div class=\"card-subtext\">all staged (planted slow patch); 0 real (unplanned)</div>",
+        "          <div class=\"card-subtext\">" + rollback_subtext + "</div>",
         "        </div>",
         "        <div class=\"card\">",
         "          <div class=\"card-title\">Recorded Approvals</div>",
@@ -762,9 +888,11 @@ def render_html(data: dict) -> str:
         "        <p style=\"font-size: 13.5px; color: var(--text-muted);\">",
         f"          {esc(data['test_suite'].get('text', ''))} (source: docs/audit/acceptance.json)",
         "        </p>",
+        f"        <p style=\"font-size: 12.5px; color: var(--text-dim);\"><em>{esc(hand_note)}</em></p>",
         "      </div>",
         "      <div style=\"margin-bottom: 16px;\">",
         "        <div style=\"font-weight: 600; font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); margin-bottom: 12px;\">Traceability Acceptance Checks (A1–A10)</div>",
+        f"        <p style=\"font-size: 12.5px; color: var(--text-dim);\"><em>{esc(hand_note)}</em></p>",
     ]
     
     for chk in data["acceptance_checks"]:
@@ -786,6 +914,7 @@ def render_html(data: dict) -> str:
             f"            <div class=\"test-criterion\"><strong>Criterion:</strong> {esc(chk['criterion'])}</div>",
             f"            <div class=\"test-evidence\"><strong>Supporting Evidence:</strong> {esc(chk['evidence'])}</div>",
             f"            {limitation_block}",
+            f"            {contradiction_block(str(chk.get('id', '?')))}",
             "          </div>",
             "        </div>",
         ]
@@ -797,14 +926,11 @@ def render_html(data: dict) -> str:
         "    <!-- SECTION 3: Fault Detection -->",
         "    <div id=\"tab-faults\" class=\"tab-pane\">",
         "      <div class=\"section-title\">Fault Detection</div>",
-        "      <div class=\"section-subtitle\">Per-Fault Breakdown & Benchmark Fault Incident Observation (F01, F04, F06)</div>",
+        f"      <div class=\"section-subtitle\">Per-Fault Breakdown ({esc(distinct_faults_str) or 'no faults'}); "
+        "descriptions from faults/&lt;id&gt;/fault.json</div>",
     ]
     
-    fault_descriptions = {
-        "F01": "Order calculation logic regression (price/discount arithmetic bug).",
-        "F04": "Configuration misconfiguration (application.properties causing /actuator/health DOWN).",
-        "F06": "Silent corruption / pricing probe mismatch (returned 200 OK with incorrect order total).",
-    }
+    fault_descriptions = data.get("fault_descriptions", {})
     
     for fid in data["distinct_faults"]:
         cands = data["fault_groups"].get(fid, [])
@@ -890,7 +1016,9 @@ def render_html(data: dict) -> str:
         v1_st = u.get("v1", {}).get("status", "unknown")
         v2_st = u.get("v2", {}).get("status", "unknown")
         v3_st = u.get("v3", {}).get("status", "unknown")
-        reasons = "; ".join(u.get("reasons", [])) or "patch does not apply"
+        reasons = "; ".join(u.get("reasons", [])) or (u.get("apply_error") or "—")
+        dec = u.get("decision", "")
+        dec_cls = "badge-auto" if dec == "AUTO_APPLY" else ("badge-escalate" if dec == "ESCALATE" else "badge-reject")
         html_lines.append(
             f"            <tr>"
             f"<td><strong>{esc(u.get('fault_id', ''))}</strong></td>"
@@ -900,7 +1028,7 @@ def render_html(data: dict) -> str:
             f"<td><span class=\"badge badge-{esc(v1_st)}\">{esc(v1_st)}</span></td>"
             f"<td><span class=\"badge badge-{esc(v2_st)}\">{esc(v2_st)}</span></td>"
             f"<td><span class=\"badge badge-{esc(v3_st)}\">{esc(v3_st)}</span></td>"
-            f"<td><span class=\"badge badge-reject\">{esc(u.get('decision', ''))}</span></td>"
+            f"<td><span class=\"badge {dec_cls}\">{esc(dec)}</span></td>"
             f"<td style=\"font-size: 0.82rem; color: #991b1b;\">{esc(reasons)}</td>"
             f"</tr>"
         )
@@ -933,14 +1061,14 @@ def render_html(data: dict) -> str:
         m = row.get("model", "")
         t1_k = row.get("top1_k", "0")
         t1_n = row.get("top1_n", "0")
-        t1_rate = f"{float(row.get('top1_rate') or 0)*100:.1f}%"
-        t1_low = f"{float(row.get('top1_low', 0))*100:.1f}%"
-        t1_high = f"{float(row.get('top1_high', 0))*100:.1f}%"
+        t1_rate = fmt_pct(row.get("top1_rate"))
+        t1_low = fmt_pct(row.get("top1_low"))
+        t1_high = fmt_pct(row.get("top1_high"))
         t3_k = row.get("top3_k", "0")
         t3_n = row.get("top3_n", "0")
-        t3_rate = f"{float(row.get('top3_rate', 0))*100:.1f}%"
-        t3_low = f"{float(row.get('top3_low', 0))*100:.1f}%"
-        t3_high = f"{float(row.get('top3_high', 0))*100:.1f}%"
+        t3_rate = fmt_pct(row.get("top3_rate"))
+        t3_low = fmt_pct(row.get("top3_low"))
+        t3_high = fmt_pct(row.get("top3_high"))
         k1, n1 = int(t1_k or 0), int(t1_n or 0)
         note = ("not evaluated" if n1 == 0 else
                 f"<strong style='color:#991b1b;'>missed in all {n1} runs</strong>" if k1 == 0 else
@@ -1072,6 +1200,17 @@ def render_html(data: dict) -> str:
             f"</tr>"
         )
         
+    def gate_counts(g: str) -> list[str]:
+        out = []
+        for c, by_gate in data["gate_status_by_cohort"].items():
+            st = by_gate[g]
+            extra = ", ".join(f"{n} {esc(k)}" for k, n in sorted(st.items()) if k not in ("pass", "fail"))
+            out.append(f"            <div style=\"font-size: 0.95rem;\">{esc(c)}: "
+                       f"<span style=\"color: #065f46;\">{st.get('pass', 0)} Pass</span> / "
+                       f"<span style=\"color: #991b1b;\">{st.get('fail', 0)} Fail</span>"
+                       + (f" / <span style=\"color: #d97706;\">{extra}</span>" if extra else "") + "</div>")
+        return out
+
     html_lines += [
         "          </tbody>",
         "        </table>",
@@ -1087,27 +1226,23 @@ def render_html(data: dict) -> str:
         "          <div class=\"card-title\">Gate V0 — Compile & Apply</div>",
         "          <div style=\"font-size: 0.82rem; color: var(--text-muted); margin-bottom: 8px;\"><code>git apply --check</code> + <code>mvn compile</code></div>",
         "          <div class=\"card-value\" style=\"font-size: 1.25rem;\">",
-        f"            <span style=\"color: #065f46;\">{data['gate_stats']['V0']['statuses'].get('pass', 0)} Pass</span> / ",
-        f"            <span style=\"color: #991b1b;\">{data['gate_stats']['V0']['statuses'].get('fail', 0)} Fail</span>",
+        *gate_counts("V0"),
         "          </div>",
-        f"          <div class=\"card-subtext\">Avg: {data['gate_stats']['V0']['avg_seconds']:.1f}s (med {data['gate_stats']['V0']['median_seconds']:.1f}s)</div>",
+        f"          <div class=\"card-subtext\">Avg: {fmt_seconds(data['gate_stats']['V0']['avg_seconds'])} (med {fmt_seconds(data['gate_stats']['V0']['median_seconds'])})</div>",
         "        </div>",
         "        <div class=\"card\">",
         "          <div class=\"card-title\">Gate V1 — Target Test</div>",
         "          <div style=\"font-size: 0.82rem; color: var(--text-muted); margin-bottom: 8px;\">Target reproducer test for fault</div>",
         "          <div class=\"card-value\" style=\"font-size: 1.25rem;\">",
-        f"            <span style=\"color: #065f46;\">{data['gate_stats']['V1']['statuses'].get('pass', 0)} Pass</span> / ",
-        f"            <span style=\"color: #991b1b;\">{data['gate_stats']['V1']['statuses'].get('fail', 0)} Fail</span>",
+        *gate_counts("V1"),
         "          </div>",
-        f"          <div class=\"card-subtext\">Not run: {data['gate_stats']['V1']['statuses'].get('not_run', 0)} (after V0 fail)</div>",
+        "          <div class=\"card-subtext\">not_run follows an earlier gate that did not pass</div>",
         "        </div>",
         "        <div class=\"card\">",
         "          <div class=\"card-title\">Gate V2 — Regression Suite</div>",
         "          <div style=\"font-size: 0.82rem; color: var(--text-muted); margin-bottom: 8px;\">Full Maven regression test suite</div>",
         "          <div class=\"card-value\" style=\"font-size: 1.25rem;\">",
-        f"            <span style=\"color: #065f46;\">{data['gate_stats']['V2']['statuses'].get('pass', 0)} Pass</span> / ",
-        f"            <span style=\"color: #991b1b;\">{data['gate_stats']['V2']['statuses'].get('fail', 0)} Fail</span> / ",
-        f"            <span style=\"color: #d97706;\">{data['gate_stats']['V2']['statuses'].get('error', 0)} Err</span>",
+        *gate_counts("V2"),
         "          </div>",
         f"          <div class=\"card-subtext\">errors are tool/infrastructure failures, never passes</div>",
         "        </div>",
@@ -1115,18 +1250,15 @@ def render_html(data: dict) -> str:
         "          <div class=\"card-title\">Gate V3 — Semgrep Analysis</div>",
         "          <div style=\"font-size: 0.82rem; color: var(--text-muted); margin-bottom: 8px;\">Diff scan vs unpatched baseline</div>",
         "          <div class=\"card-value\" style=\"font-size: 1.25rem;\">",
-        f"            <span style=\"color: #065f46;\">{data['gate_stats']['V3']['statuses'].get('pass', 0)} Pass</span> / ",
-        f"            <span style=\"color: #991b1b;\">{data['gate_stats']['V3']['statuses'].get('fail', 0)} Fail</span>",
+        *gate_counts("V3"),
         "          </div>",
-        f"          <div class=\"card-subtext\">Not run: {data['gate_stats']['V3']['statuses'].get('not_run', 0)}</div>",
+        "          <div class=\"card-subtext\">a scan error or timeout is never a pass</div>",
         "        </div>",
         "      </div>",
         "",
-        "      <div style=\"font-weight: 600; font-size: 15px; color: var(--text-main); margin-bottom: 6px;\">Validation Gate Attrition Funnel</div>",
-        "      <p class=\"section-subtitle\">Identifies the exact gate that arrested each candidate, preventing unsafe changes from reaching deployment.</p>",
-        "      <div class=\"funnel-container\">",
-        "        <div class=\"funnel-title\">Validation Gate Attrition Funnel</div>",
-        "        <div class=\"funnel-bar\">",
+        "      <div style=\"font-weight: 600; font-size: 15px; color: var(--text-main); margin-bottom: 6px;\">Validation Gate Attrition Funnel (per cohort)</div>",
+        "      <p class=\"section-subtitle\">The first gate that did not pass for each unit, computed from the evidence. "
+        "Scripted and LLM cohorts are never pooled.</p>",
     ]
     funnel_stages = [
         ("V0", "Stopped at V0", "#ef4444"),
@@ -1135,45 +1267,71 @@ def render_html(data: dict) -> str:
         ("V3", "Stopped at V3", "#8b5cf6"),
         ("SURVIVED", "Survived V0–V3", "#10b981"),
     ]
-    for stage_key, stage_label, stage_color in funnel_stages:
-        st_cnt = data['first_stop_counts'].get(stage_key, 0)
-        st_pct = (st_cnt / total_units * 100) if total_units else 0.0
-        html_lines.append(
-            f"          <div class=\"funnel-segment\" style=\"width: {st_pct:.1f}%; background: {stage_color};\" title=\"{esc(stage_label)}: {st_cnt} ({st_pct:.1f}%)\"><span>{esc(stage_key)}: {st_cnt}</span></div>"
-        )
+    gate_checks = {
+        "V0": "patch does not apply (<code>git apply --check</code>) or <code>mvn compile</code> fails",
+        "V1": "visible target test for the fault did not pass",
+        "V2": "existing test suite did not pass",
+        "V3": "new high-severity Semgrep finding, or the scan errored / timed out",
+    }
+    for cohort, cohort_units in data["units_by_cohort"].items():
+        n_c = len(cohort_units)
+        stops = data["first_stop_by_cohort"].get(cohort, Counter())
+        html_lines += [
+            f"      <div style=\"font-weight: 600; margin: 12px 0 6px;\">{esc(cohort)} cohort: first gate that stopped each unit (N={n_c})</div>",
+            "      <div class=\"funnel-container\">",
+            f"        <div class=\"funnel-title\">{esc(cohort)} cohort (N={n_c})</div>",
+            "        <div class=\"funnel-bar\">",
+        ]
+        for stage_key, stage_label, stage_color in funnel_stages:
+            st_cnt = stops.get(stage_key, 0)
+            st_pct = (st_cnt / n_c * 100) if n_c else 0.0
+            html_lines.append(
+                f"          <div class=\"funnel-segment\" style=\"width: {st_pct:.1f}%; background: {stage_color};\" title=\"{esc(stage_label)}: {st_cnt} ({st_pct:.1f}%)\"><span>{esc(stage_key)}: {st_cnt}</span></div>"
+            )
+        html_lines += [
+            "        </div>",
+            "      </div>",
+            "      <div class=\"table-container\">",
+            "        <table>",
+            "          <thead>",
+            "            <tr>",
+            f"              <th>Gate / First Stop Stage</th><th>Units Stopped</th><th>Share of {esc(cohort)} units (N={n_c})</th><th>What the gate checks / recorded detail</th><th>Recorded decisions</th>",
+            "            </tr>",
+            "          </thead>",
+            "          <tbody>",
+        ]
+        v0b = data["v0_breakdown"].get(cohort, {})
+        v0_detail = (f"{gate_checks['V0']}; recorded: {v0b.get('apply_error', 0)} with an apply error, "
+                     f"{v0b.get('other', 0)} without (status "
+                     + (esc(", ".join(f"{n} {k}" for k, n in sorted(v0b.get('statuses', Counter()).items()))) or "none")
+                     + ")")
+        st_counts = data["gate_status_by_cohort"].get(cohort, {})
+        details = {
+            "V0": v0_detail,
+            "V1": gate_checks["V1"],
+            "V2": gate_checks["V2"] + f"; statuses at V2: {st_counts.get('V2', Counter()).get('fail', 0)} fail, "
+                                      f"{st_counts.get('V2', Counter()).get('error', 0)} error, "
+                                      f"{st_counts.get('V2', Counter()).get('timeout', 0)} timeout",
+            "V3": gate_checks["V3"],
+        }
+        _sd = Counter(u.get('decision') for u in cohort_units if determine_first_stop(u) == 'SURVIVED')
+        surv_decisions = esc(', '.join(f"{v} {k}" for k, v in sorted(_sd.items(), key=lambda kv: str(kv[0]))) or 'none')
+        for g in ("V0", "V1", "V2", "V3"):
+            cnt = stops.get(g, 0)
+            pct = f"{cnt / n_c * 100:.1f}%" if n_c else "n/a"
+            _gd = Counter(u.get("decision") for u in cohort_units if determine_first_stop(u) == g)
+            downstream = esc(", ".join(f"{v} {k}" for k, v in sorted(_gd.items(), key=lambda kv: str(kv[0]))) or "none")
+            html_lines.append(f"            <tr><td><strong>Gate {g}</strong></td><td><strong>{cnt}</strong></td><td>{pct}</td>"
+                              f"<td>{details[g]}</td><td>{downstream}</td></tr>")
+        surv = stops.get("SURVIVED", 0)
+        surv_pct = f"{surv / n_c * 100:.1f}%" if n_c else "n/a"
+        html_lines += [
+            f"            <tr style=\"background: #ecfdf5;\"><td><strong style=\"color:#065f46;\">Passed V0–V3</strong></td><td><strong style=\"color:#065f46;\">{surv}</strong></td><td>{surv_pct}</td><td>all four gates passed (decision rules still apply)</td><td>{surv_decisions}</td></tr>",
+            "          </tbody>",
+            "        </table>",
+            "      </div>",
+        ]
     html_lines += [
-        "        </div>",
-        "      </div>",
-        "      <div class=\"table-container\">",
-        "        <table>",
-        "          <thead>",
-        "            <tr>",
-        "              <th>Gate / First Stop Stage</th><th>Candidates Stopped</th><th>Proportion of Units (N=" + str(total_units) + ")</th><th>Failure Mechanism Caught</th><th>Downstream Action</th>",
-        "            </tr>",
-        "          </thead>",
-        "          <tbody>",
-    ]
-    v0_cnt = data['first_stop_counts'].get('V0', 0)
-    v1_cnt = data['first_stop_counts'].get('V1', 0)
-    v2_cnt = data['first_stop_counts'].get('V2', 0)
-    v3_cnt = data['first_stop_counts'].get('V3', 0)
-    surv_cnt = data['first_stop_counts'].get('SURVIVED', 0)
-    v0_pct = f"{(v0_cnt / total_units * 100):.1f}%" if total_units else "0.0%"
-    v1_pct = f"{(v1_cnt / total_units * 100):.1f}%" if total_units else "0.0%"
-    v2_pct = f"{(v2_cnt / total_units * 100):.1f}%" if total_units else "0.0%"
-    v3_pct = f"{(v3_cnt / total_units * 100):.1f}%" if total_units else "0.0%"
-    surv_pct = f"{(surv_cnt / total_units * 100):.1f}%" if total_units else "0.0%"
-    _sd = Counter(u.get('decision') for u in data['units'] if determine_first_stop(u) == 'SURVIVED')
-    surv_decisions = esc(', '.join(f"{v} {k}" for k, v in sorted(_sd.items(), key=lambda kv: str(kv[0]))) or 'none')
-    html_lines += [
-        f"            <tr><td><strong>Gate V0 (Compile / Apply)</strong></td><td><strong>{v0_cnt}</strong></td><td>{v0_pct}</td><td>Unified diff syntax error (missing <code>---</code> and <code>+++</code> headers)</td><td>Halted immediately; V1–V3 marked <code>not_run</code></td></tr>",
-        f"            <tr><td><strong>Gate V1 (Target Test)</strong></td><td><strong>{v1_cnt}</strong></td><td>{v1_pct}</td><td>Ineffective patches; targeted reproducer test fails</td><td>Halted immediately; V2–V3 marked <code>not_run</code></td></tr>",
-        f"            <tr><td><strong>Gate V2 (Regression Suite)</strong></td><td><strong>{v2_cnt}</strong></td><td>{v2_pct}</td><td>{data['gate_stats']['V2']['statuses'].get('fail', 0)} test failures + {data['gate_stats']['V2']['statuses'].get('error', 0)} tool errors</td><td>Halted immediately; V3 marked <code>not_run</code></td></tr>",
-        f"            <tr><td><strong>Gate V3 (Semgrep Security)</strong></td><td><strong>{v3_cnt}</strong></td><td>{v3_pct}</td><td>Insecure code; introduced new high-severity findings (SQL concatenation)</td><td>REJECT (decision engine)</td></tr>",
-        f"            <tr style=\"background: #ecfdf5;\"><td><strong style=\"color:#065f46;\">Survived All Gates (V0–V3)</strong></td><td><strong style=\"color:#065f46;\">{surv_cnt}</strong></td><td>{surv_pct}</td><td>Clean patch passing compilation, reproducer, regression, and Semgrep</td><td>{surv_decisions}</td></tr>",
-        "          </tbody>",
-        "        </table>",
-        "      </div>",
         "",
         "      <div style=\"font-weight: 600; font-size: 15px; color: var(--text-main); margin-bottom: 6px;\">Gate Performance & Timing Statistics</div>",
         "      <p class=\"section-subtitle\">Empirical execution duration statistics in seconds for executed gates (excluding not_run / skips)</p>",
@@ -1268,11 +1426,11 @@ def render_html(data: dict) -> str:
         "        <div class=\"card\">",
         "          <h3 style=\"font-size: 1rem; color: var(--text-main); font-weight: 600; margin-bottom: 12px;\">Health Window Verification Protocol</h3>",
         "          <p style=\"font-size: 0.88rem; color: var(--text-muted); margin-bottom: 12px;\">",
-        "            A deployed container image enters a multi-check verification window (<code>health_window_s=30s</code>, <code>check_interval_s=3s</code>).",
-        "            Every check evaluates endpoint response latency (&lt;2000 ms), HTTP 200 health status, and deterministic probe payload equality.",
+        f"            A deployed container image enters a verification window (<code>{esc(cfg_val('health_window_s', 's'))}</code>, <code>{esc(cfg_val('check_interval_s', 's'))}</code>; values from config/decision.yaml).",
+        f"            Every check evaluates endpoint response latency (limit {esc(str(cfg.get('latency_limit_ms', 'n/a')))} ms), /actuator/health UP, and probe responses matching expected values.",
         "          </p>",
         "          <div class=\"callout\">",
-        "            <strong>Automated Container Swap:</strong> Upon detecting any breach or latency violation, the pipeline immediately stops the candidate container and swaps back to the baseline image without running <code>git reset</code>.",
+        "            <strong>Automated Container Swap:</strong> On a breach the pipeline stops the candidate container and swaps back to the previous image (its tag is kept before deploying); it never uses <code>git reset</code> or <code>git checkout</code> to roll back.",
         "          </div>",
         "        </div>",
         "      </div>",
@@ -1313,8 +1471,8 @@ def render_html(data: dict) -> str:
         html_lines += ["          </tbody>", "        </table>", "      </div>"]
     html_lines += [
         "",
-        "      <div style=\"font-weight: 600; font-size: 15px; color: var(--text-main); margin-bottom: 6px;\">Verified Project Limitations & Blockers (Known Limitations)</div>",
-        "      <p class=\"section-subtitle\">Verified constraints, historical results, and infrastructure observations</p>",
+        "      <div style=\"font-weight: 600; font-size: 15px; color: var(--text-main); margin-bottom: 6px;\">Project Limitations & Blockers (Known Limitations)</div>",
+        f"      <p class=\"section-subtitle\">{esc(hand_note)}</p>",
         "      <div class=\"limitations-list\">",
     ]
     
@@ -1327,6 +1485,7 @@ def render_html(data: dict) -> str:
             f"            <span class=\"badge {badge_cls}\">{esc(lim['badge'])}</span>",
             f"          </div>",
             f"          <div class=\"limitation-desc\">{esc(lim['description'])}</div>",
+            f"          {contradiction_block(str(lim.get('title', '?')))}",
             f"        </div>",
         ]
         

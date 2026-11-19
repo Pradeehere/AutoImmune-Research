@@ -1,0 +1,63 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "incident.failed_test_source_only",
+  "kind": "Incident",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "source-only incident from a failing test (no environment)",
+  "replaces_or_wraps": "runs/<id>/incident.json (pipeline/detector.py)",
+  "instance": {
+    "kind": "Incident",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000023",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "created_at": "2026-11-19T10:02:05.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "version": 1,
+    "updated_at": "2026-11-19T10:02:05.000Z",
+    "environment_id": null,
+    "running_image_digest": null,
+    "trigger": {
+      "type": "failed_test",
+      "rule_version": "test-trigger-1",
+      "detector_version": "detector-1"
+    },
+    "symptom": {
+      "kind": "test_failure",
+      "endpoint": null,
+      "http_status": null,
+      "expected": null,
+      "actual": null,
+      "failing_test_ids": [
+        "com.example.orders.OrderTotalsReproducerTest"
+      ],
+      "supplied_tests": [],
+      "stack_trace": null,
+      "stack_trace_excerpt": "java.lang.AssertionError: expected 10.00 but was 9.00"
+    },
+    "fingerprint": "ee8852696d11d9dd76bfff7795a01ae3021b057fe3d89f7fef9a63f1e2842f03",
+    "observation_ids": [],
+    "dedup": {
+      "first_seen_at": "2026-11-19T10:02:00.000Z",
+      "last_seen_at": "2026-11-19T10:02:00.000Z",
+      "occurrences": 1
+    },
+    "raw": {
+      "sha256": "f74142f64f32f0636f9ff29e0f65ed4d370f377ff1a465bf43862395ba880f17",
+      "size_bytes": 512,
+      "media_type": "application/json",
+      "role": "incident_raw",
+      "store": "runtime",
+      "redaction": "none",
+      "retention": "operational"
+    },
+    "status": "OPEN"
+  }
+}

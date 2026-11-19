@@ -1,0 +1,121 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d06_release_lease_job_is_validate_job",
+  "kind": "Release",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "release lease names a candidate.validate job",
+  "replaces_or_wraps": "deploy.json outcome promoted (pipeline/deploy.py deploy())",
+  "defect": "D6",
+  "derived_from": "release.promoted_verified",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/lease/job_id",
+      "value": "00000000-0000-7000-8000-0000000000b1"
+    }
+  ],
+  "expected_failure": {
+    "type": "reference_check",
+    "check": "lease_fencing",
+    "world": "replace"
+  },
+  "instance": {
+    "kind": "Release",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000a0",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:19:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "version": 9,
+    "updated_at": "2026-11-19T10:30:00.000Z",
+    "candidate_id": "00000000-0000-7000-8000-000000000060",
+    "decision_id": "00000000-0000-7000-8000-000000000082",
+    "approval_id": "00000000-0000-7000-8000-000000000090",
+    "environment_id": "00000000-0000-7000-8000-000000000013",
+    "basis": "approved",
+    "release_mode": "approval_required",
+    "recheck": {
+      "checked_at": "2026-11-19T10:19:00.000Z",
+      "binding_sha256": "8b369548bbf6bdce41c9e530a41ff1ff951c3d6d14481828a01f6252a9f8467c",
+      "binding_ok": true,
+      "approval_unexpired": true,
+      "build_input_ok": true,
+      "admission_ok": true,
+      "pinned_refs_ok": true,
+      "observed_baseline_digest": "sha256:c4c290b590235c48ef728871b2a57f3336d9aff85a2fad81f9e926720e9d76fa",
+      "baseline_ok": true,
+      "policy_label": "B3:decide-v1+9c7da1ee",
+      "policy_active": true,
+      "kill_switch_off": true,
+      "quarantine_off": true,
+      "ok": true
+    },
+    "lease": {
+      "environment_lease_token": 7,
+      "job_id": "00000000-0000-7000-8000-0000000000b1"
+    },
+    "baseline": {
+      "image_digest": "sha256:c4c290b590235c48ef728871b2a57f3336d9aff85a2fad81f9e926720e9d76fa",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "candidate_build": {
+      "profile": "build-isolated",
+      "network": "none",
+      "cache": "readonly_seed",
+      "dockerfile_source": "adapter_template",
+      "build_input_sha256": "60b81845c88f9bab982f142ba56618c4926bf25be33f5390a8df12035e8f78d8",
+      "recipe_sha256": "a9baa7baa3bf1ae19b3aef53cad19cb380876dd8994122bcc4c4da43ea9dce8f",
+      "build_artifact_sha256": "820b66a80b1c7f42875aeacadf5f61c4c7905fa4adfa4ac2b2afbedaa88e70f5",
+      "image_digest": "sha256:51c1ef28afaff6a389c858d06a05f2da22990efed37d981fd5ff70e588c20826",
+      "build_log": {
+        "sha256": "b47edfc215dec6d0d6f098726d8e3db7419d5a3e8406ccb795192934366a8184",
+        "size_bytes": 512,
+        "media_type": "text/plain",
+        "role": "build_log",
+        "store": "runtime",
+        "redaction": "none",
+        "retention": "operational"
+      }
+    },
+    "status": "PROMOTED",
+    "reconciled_from": null,
+    "canary_steps_done": null,
+    "cutover_intent_at": "2026-11-19T10:22:00.000Z",
+    "cutover_at": "2026-11-19T10:22:05.000Z",
+    "health_window": {
+      "window_s": 6,
+      "interval_s": 3,
+      "latency_limit_ms": 2000,
+      "checks_done": 2,
+      "verdict": "passed",
+      "observation_ids": [
+        "00000000-0000-7000-8000-000000000024",
+        "00000000-0000-7000-8000-000000000022"
+      ]
+    },
+    "verification": {
+      "checked_at": "2026-11-19T10:29:30.000Z",
+      "expected_digest": "sha256:51c1ef28afaff6a389c858d06a05f2da22990efed37d981fd5ff70e588c20826",
+      "running_digest": "sha256:51c1ef28afaff6a389c858d06a05f2da22990efed37d981fd5ff70e588c20826",
+      "readiness_ok": true,
+      "probes_ok": true,
+      "route_ok": null,
+      "verified": true,
+      "observation_id": "00000000-0000-7000-8000-000000000022"
+    },
+    "rollback": null,
+    "failure": null,
+    "recovery_ms": null,
+    "abort_requested_at": null,
+    "finished_at": "2026-11-19T10:30:00.000Z"
+  }
+}

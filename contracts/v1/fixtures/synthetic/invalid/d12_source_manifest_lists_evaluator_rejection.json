@@ -1,0 +1,104 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d12_source_manifest_lists_evaluator_rejection",
+  "kind": "SourceManifest",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "evaluator path inside the acquired tree (must fail acquisition)",
+  "replaces_or_wraps": "nothing today: decide.py trusts the diagnosed file string (D3)",
+  "defect": "D12",
+  "derived_from": "source_manifest.ordersvc",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/rejected_entries",
+      "value": [
+        {
+          "path": "faults/F99/fault.json",
+          "reason": "evaluator_path"
+        }
+      ]
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "run_context.schema.json#/$defs/SourceManifest",
+    "rule": "rejected entries may never include an evaluator path",
+    "at": ""
+  },
+  "instance": {
+    "kind": "SourceManifest",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000012",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "created_at": "2026-11-19T10:01:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "92b854688b560d997490faec7d9cb0d476f05829b6418bebf4075538e0b53c57",
+    "commit": "c0ffee0000000000000000000000000000000000",
+    "adapter_id": "java-maven",
+    "adapter_version": "1.0.0",
+    "files": [
+      {
+        "path": "Dockerfile",
+        "sha256": "4e63bf664a54e7dbdc868fc02a1b9fe50a055028baa753c4b5025e11b1b6b334",
+        "size_bytes": 410,
+        "mode": "100644",
+        "class": "protected"
+      },
+      {
+        "path": "pom.xml",
+        "sha256": "4764052d63610fafa292d5129ba66f8deca90080cd1d20031dcb4d2edce48e6b",
+        "size_bytes": 2300,
+        "mode": "100644",
+        "class": "build"
+      },
+      {
+        "path": "src/main/java/com/example/orders/OrderController.java",
+        "sha256": "d4f8154af33ec4fb33ccc932c62018c49d5dd639ee04e6fd0742f7fd4439942f",
+        "size_bytes": 2100,
+        "mode": "100644",
+        "class": "production"
+      },
+      {
+        "path": "src/main/java/com/example/orders/OrderService.java",
+        "sha256": "510f4115253adf430e531199109dd760c8c0e597dd13736ab29a1b1464bb8365",
+        "size_bytes": 3400,
+        "mode": "100644",
+        "class": "production"
+      },
+      {
+        "path": "src/main/resources/application.properties",
+        "sha256": "792a826dd7ddbade6887569ea8c051169311865cb618e983b87380d51b15c07b",
+        "size_bytes": 120,
+        "mode": "100644",
+        "class": "sensitive"
+      },
+      {
+        "path": "src/test/java/com/example/orders/OrderServiceTest.java",
+        "sha256": "91ce5d2f1f006f9e2f640072a52a0cdaf6d47910a98860af62698f0aed5989e2",
+        "size_bytes": 2900,
+        "mode": "100644",
+        "class": "test"
+      },
+      {
+        "path": "src/test/java/com/example/orders/OrderTotalsReproducerTest.java",
+        "sha256": "a2cee69f631dbd62c6ec621b4729213901aad33291ec741af2a9288929e2c228",
+        "size_bytes": 900,
+        "mode": "100644",
+        "class": "test"
+      }
+    ],
+    "file_count": 7,
+    "total_bytes": 12130,
+    "rejected_entries": [
+      {
+        "path": "faults/F99/fault.json",
+        "reason": "evaluator_path"
+      }
+    ],
+    "manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+  }
+}

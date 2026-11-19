@@ -1,0 +1,104 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d11_public_snapshot_with_tables",
+  "kind": "ResearchSnapshot",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "analysis tables published publicly",
+  "replaces_or_wraps": "analyse.py outputs (results/*.json)",
+  "defect": "D11",
+  "derived_from": "research_snapshot.analysis",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/visibility",
+      "value": "public_ok"
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "research_snapshot.schema.json#",
+    "rule": "public_ok => publication layer and no tables (aggregate metrics only)",
+    "at": ""
+  },
+  "instance": {
+    "kind": "ResearchSnapshot",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000d1",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": null,
+    "created_at": "2026-11-19T10:40:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "878a8a07b9a463089b4c86c2a7826262f363900acde22f44832c5222ffeb210e",
+    "layer": "analysis",
+    "label": "synthetic-analysis",
+    "study": {
+      "study_id": "synthetic-study",
+      "protocol_id": "protocol-v99",
+      "protocol_sha256": "ea2c064917793572a7f47a456a3f52d502200f1a1a08f7323e056ebddc1ddffe"
+    },
+    "parents": [
+      {
+        "snapshot_id": "00000000-0000-7000-8000-0000000000d0",
+        "snapshot_sha256": "b4011e1e62da7e82f863e3bdae84b7b5c9c8e60161245675f097353837cb02ba"
+      }
+    ],
+    "supersedes": null,
+    "visibility": "public_ok",
+    "selection": null,
+    "members_manifest": null,
+    "exclusions_manifest": null,
+    "inputs_sealed_at": null,
+    "label_set": null,
+    "inputs": [
+      {
+        "name": "runtime_export",
+        "ref": {
+          "sha256": "ce408d72007b1c0a052104946a08a5b7874b47f3c8c313a300b5749fe3e36532",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "export",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "study"
+        },
+        "row_count": 2
+      }
+    ],
+    "inputs_digest": "fc6b0dc905a020d4a521dc798d8154eb552f38678cef65339190aef27f3d33e4",
+    "generator": {
+      "tool": "analyse.py",
+      "tool_version": "1",
+      "code_sha256": "93ab6810ac1ac2b48db664cbf00d42e949ddede8fa3750b5a6d6128003fcfc80",
+      "git_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "command": "python analyse.py --snapshot",
+      "params_sha256": null,
+      "seeds": [
+        7
+      ]
+    },
+    "outputs": [],
+    "tables": [
+      {
+        "table_id": "rq1.policies",
+        "ref": {
+          "sha256": "f987cd603e0e463d7fb4aaa844af653094d1ef1b4fa68407f54c66b7f6a82322",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "snapshot_table",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "study"
+        },
+        "row_count": 2
+      }
+    ],
+    "metrics": [],
+    "claims": [],
+    "sealed_at": "2026-11-19T10:40:00.000Z",
+    "sealed_by": "user:00000000-0000-7000-8000-0000000000f2",
+    "snapshot_sha256": "3d94a55650c57237845ff83a6ec0da4eb5476263b2743dd1984075a7705713af"
+  }
+}

@@ -1,0 +1,1011 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autoimmune.local/contracts/v1/patch_candidate.schema.json",
+  "title": "AutoImmune kernel-v1: PatchCandidate v1 (and CandidateSelection)",
+  "description": "One candidate patch. No candidate kind, label or file-name hint (D14).",
+  "x-status": "PROPOSED for P02 integration sign-off (not frozen until the owner approves)",
+  "x-kinds": {
+    "PatchCandidate": "#",
+    "CandidateSelection": "#/$defs/CandidateSelection"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "id",
+    "tenant_id",
+    "project_id",
+    "run_id",
+    "created_at",
+    "created_by",
+    "origin",
+    "legacy",
+    "source_revision",
+    "content_sha256",
+    "diagnosis_id",
+    "ordinal",
+    "producer",
+    "diff",
+    "diff_sha256",
+    "raw_diff_sha256",
+    "patch_key",
+    "duplicate_of",
+    "format",
+    "explanation",
+    "parsed",
+    "scope",
+    "apply_check"
+  ],
+  "properties": {
+    "kind": {
+      "const": "PatchCandidate",
+      "description": "Kind discriminator."
+    },
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion",
+      "const": 1,
+      "description": "Schema version of this kind (1 in kernel-v1)."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+    },
+    "tenant_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning tenant."
+    },
+    "project_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning project."
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning run."
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Server-assigned creation time."
+    },
+    "created_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Writer."
+    },
+    "origin": {
+      "$ref": "common.schema.json#/$defs/Origin",
+      "description": "runtime | legacy_import | synthetic_fixture."
+    },
+    "legacy": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/LegacyOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null exactly when origin = legacy_import."
+    },
+    "source_revision": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/SourceRevision"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Source this object refers to; null only if legacy."
+    },
+    "content_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+    },
+    "diagnosis_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Diagnosis used."
+    },
+    "ordinal": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "description": "Position within the run (UNIQUE(run_id, ordinal)). Live/replay: response order. Scripted: 1 + rank of diff_sha256 ascending among the run's scripted candidates, so evaluator-only fixture names never decide select-v1.1 ties (D14)."
+    },
+    "producer": {
+      "$ref": "#/$defs/CandidateOrigin",
+      "description": "Producer (cohort-v2 producer_kind, model, call link)."
+    },
+    "diff": {
+      "$ref": "common.schema.json#/$defs/RuntimeArtifactRef",
+      "description": "The exact text validated (role diff)."
+    },
+    "diff_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "== diff.sha256; same semantics as legacy patch_sha256."
+    },
+    "raw_diff_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "Hash of the diff as drafted."
+    },
+    "patch_key": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "sha256(source_manifest_sha256 + ':' + diff_sha256): distinct-patch identity."
+    },
+    "duplicate_of": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Earlier candidate of the same run with the same diff_sha256."
+    },
+    "format": {
+      "$ref": "#/$defs/DiffFormat",
+      "description": "Format audit."
+    },
+    "explanation": {
+      "$ref": "common.schema.json#/$defs/BoundedText",
+      "description": "Untrusted model text (plain text only)."
+    },
+    "parsed": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ParsedDiff"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null iff format.status == invalid."
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope",
+      "description": "Admission."
+    },
+    "apply_check": {
+      "$ref": "#/$defs/ApplyCheck",
+      "description": "Apply check."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/Envelope"
+    },
+    {
+      "if": {
+        "properties": {
+          "format": {
+            "properties": {
+              "status": {
+                "const": "invalid"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          }
+        },
+        "required": [
+          "format"
+        ]
+      },
+      "then": {
+        "properties": {
+          "parsed": {
+            "type": "null"
+          },
+          "scope": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "inadmissible",
+                  "not_checked"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "enum": [
+              "runtime",
+              "synthetic_fixture"
+            ]
+          }
+        },
+        "required": [
+          "origin"
+        ]
+      },
+      "then": {
+        "properties": {
+          "scope": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "admissible",
+                  "inadmissible"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "enum": [
+              "runtime",
+              "synthetic_fixture"
+            ]
+          },
+          "scope": {
+            "properties": {
+              "status": {
+                "const": "admissible"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          }
+        },
+        "required": [
+          "origin",
+          "scope"
+        ]
+      },
+      "then": {
+        "properties": {
+          "apply_check": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "applies",
+                  "does_not_apply"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "properties": {
+              "status": {
+                "const": "admissible"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          }
+        },
+        "required": [
+          "scope"
+        ]
+      },
+      "then": {
+        "properties": {
+          "parsed": {
+            "type": "object",
+            "properties": {
+              "files": {
+                "minItems": 1,
+                "items": {
+                  "properties": {
+                    "path": {
+                      "$ref": "common.schema.json#/$defs/RelPath"
+                    },
+                    "change": {
+                      "enum": [
+                        "modify",
+                        "add",
+                        "delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "producer": {
+            "properties": {
+              "provider_mode": {
+                "const": "scripted"
+              }
+            },
+            "required": [
+              "provider_mode"
+            ]
+          }
+        },
+        "required": [
+          "producer"
+        ]
+      },
+      "then": {
+        "properties": {
+          "explanation": {
+            "const": ""
+          }
+        }
+      }
+    }
+  ],
+  "x-schema-rules": [
+    "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+    "format invalid => parsed null and scope inadmissible (malformed_diff) or legacy not_checked",
+    "non-legacy => scope is admissible or inadmissible (never not_checked)",
+    "non-legacy admissible => apply_check computed (applies or does_not_apply); an inadmissible candidate may skip git apply --check",
+    "scope admissible => >= 1 parsed file, every path a RelPath, change in {modify, add, delete} (D2)",
+    "scripted producer => explanation empty (no fixture file name or kind reaches reviewers; D14)"
+  ],
+  "x-invariants": [
+    "scope admissible => every parsed path is a RelPath under production_roots, not protected/test, change in {modify, add, delete}, modify/delete => path in SourceManifest, add => path not in it, file_count <= max_patch_files, diff_bytes <= max_patch_bytes; recomputed from the pinned ProjectSpec/TargetAdapterManifest/SourceManifest of RunContext(run_id); an inadmissible candidate has only not_run/inadmissible_candidate GateResults",
+    "UNIQUE(run_id, ordinal); duplicates are kept and marked via duplicate_of (protocol v1 counts every returned patch)",
+    "scripted candidates of a run: ordinal == 1 + rank of diff_sha256 (ascending)"
+  ],
+  "x-plane": "runtime",
+  "$defs": {
+    "CandidateOrigin": {
+      "type": "object",
+      "description": "Where a candidate came from.",
+      "additionalProperties": false,
+      "properties": {
+        "provider_mode": {
+          "$ref": "common.schema.json#/$defs/PatchMode",
+          "description": "patch_mode."
+        },
+        "producer_kind": {
+          "$ref": "common.schema.json#/$defs/PatchProducerKind",
+          "description": "cohort-v2 producer (R-G1)."
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 120
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Model."
+        },
+        "llm_call_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Accepted call."
+        },
+        "raw_output_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Full response hash."
+        },
+        "response_index": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Position in the response."
+        },
+        "scripted_source_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Scripted diff bytes hash. The fixture's file name / kind is evaluator data."
+        }
+      },
+      "required": [
+        "provider_mode",
+        "producer_kind",
+        "model",
+        "llm_call_id",
+        "raw_output_sha256",
+        "response_index",
+        "scripted_source_sha256"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "provider_mode": {
+                "const": "scripted"
+              }
+            },
+            "required": [
+              "provider_mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "producer_kind": {
+                "const": "scripted_fixture"
+              },
+              "llm_call_id": {
+                "type": "null"
+              },
+              "model": {
+                "type": "null"
+              },
+              "scripted_source_sha256": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "provider_mode": {
+                "const": "live"
+              }
+            },
+            "required": [
+              "provider_mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "producer_kind": {
+                "const": "llm_live"
+              },
+              "scripted_source_sha256": {
+                "type": "null"
+              },
+              "model": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "provider_mode": {
+                "const": "replay"
+              }
+            },
+            "required": [
+              "provider_mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "producer_kind": {
+                "const": "llm_replay"
+              },
+              "scripted_source_sha256": {
+                "type": "null"
+              },
+              "model": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "scripted => producer scripted_fixture, no LLM call, source hash set",
+        "live => producer llm_live",
+        "replay => producer llm_replay"
+      ]
+    },
+    "DiffFormat": {
+      "type": "object",
+      "description": "Diff format audit trail.",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "raw_valid",
+            "normalized",
+            "invalid"
+          ],
+          "description": "providers.apply_format_check."
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": "validate_diff_structure of the raw diff."
+        },
+        "normalizer_version": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "NORMALIZER_VERSION when tried."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "description": "Rules that fired."
+        }
+      },
+      "required": [
+        "status",
+        "problems",
+        "normalizer_version",
+        "rules"
+      ]
+    },
+    "ParsedFile": {
+      "type": "object",
+      "description": "One file of a parsed diff.",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Raw header path as parsed (kept raw so an inadmissible attempt is recorded verbatim); must be a RelPath whenever scope is admissible (schema rule) and is re-admitted by scope-v1 in code."
+        },
+        "change": {
+          "enum": [
+            "modify",
+            "add",
+            "delete",
+            "rename",
+            "copy",
+            "mode_change",
+            "binary",
+            "symlink"
+          ],
+          "description": "Change type."
+        },
+        "added": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Added lines."
+        },
+        "removed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Removed lines."
+        }
+      },
+      "required": [
+        "path",
+        "change",
+        "added",
+        "removed"
+      ]
+    },
+    "ParsedDiff": {
+      "type": "object",
+      "description": "Deterministic parse of the validated diff.",
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ParsedFile"
+          },
+          "description": "Files."
+        },
+        "diff_lines": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "added + removed (decide.patch_meta)."
+        },
+        "file_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "len(files)."
+        },
+        "diff_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "UTF-8 byte length of the validated diff."
+        }
+      },
+      "required": [
+        "files",
+        "diff_lines",
+        "file_count",
+        "diff_bytes"
+      ]
+    },
+    "ScopeViolation": {
+      "type": "object",
+      "description": "One admission violation.",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Offending path (raw)."
+        },
+        "rule": {
+          "enum": [
+            "protected_path",
+            "outside_production_roots",
+            "test_path",
+            "path_traversal",
+            "absolute_path",
+            "symlink",
+            "binary_patch",
+            "mode_change",
+            "rename_or_copy",
+            "not_in_manifest",
+            "case_collision",
+            "too_many_files",
+            "too_large",
+            "evaluator_path",
+            "malformed_diff"
+          ],
+          "description": "Rule."
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Detail (matched glob)."
+        }
+      },
+      "required": [
+        "path",
+        "rule",
+        "detail"
+      ]
+    },
+    "Scope": {
+      "type": "object",
+      "description": "Admission (scope-v1) result, computed by the trusted worker before any execution (D2). Re-run on the exact diff bytes at release preflight (S-G5).",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "admissible",
+            "inadmissible",
+            "not_checked"
+          ],
+          "description": "Inadmissible candidates are never executed or deployed; not_checked = legacy only."
+        },
+        "admission_version": {
+          "const": "scope-v1",
+          "description": "Rule set."
+        },
+        "violations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScopeViolation"
+          },
+          "description": "Empty iff admissible."
+        }
+      },
+      "required": [
+        "status",
+        "admission_version",
+        "violations"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "admissible",
+                  "not_checked"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "violations": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "inadmissible"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "violations": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "admissible/not_checked => no violations",
+        "inadmissible => >= 1 violation"
+      ]
+    },
+    "ApplyCheck": {
+      "type": "object",
+      "description": "Host-side apply check (git apply runs no repository code).",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "applies",
+            "does_not_apply",
+            "not_checked"
+          ],
+          "description": "git apply --check on the manifest tree."
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "git stderr."
+        }
+      },
+      "required": [
+        "status",
+        "error"
+      ]
+    },
+    "Considered": {
+      "type": "object",
+      "description": "One candidate as the selection rule saw it.",
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Candidate."
+        },
+        "ordinal": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Display ordinal (select-v1.1 tie-break)."
+        },
+        "decision": {
+          "$ref": "common.schema.json#/$defs/DecisionValue",
+          "description": "Acting decision."
+        },
+        "diff_lines": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Diff size."
+        }
+      },
+      "required": [
+        "candidate_id",
+        "ordinal",
+        "decision",
+        "diff_lines"
+      ]
+    },
+    "CandidateSelection": {
+      "type": "object",
+      "description": "Immutable record of the deterministic candidate selection (R-G11).",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "CandidateSelection",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning project."
+        },
+        "run_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning run."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+        },
+        "rule": {
+          "type": "string",
+          "pattern": "^(select-v[0-9]+(\\.[0-9]+)?|deploy-each-legacy)$",
+          "description": "Selection rule label (data). select-v1 = legacy orchestrator.choose (tie-break on the legacy candidate id string); deploy-each-legacy = legacy --deploy-each; both legacy only. select-v1.1 = choose() with tie-break on ordinal. New rules (P09/B5, e.g. select-v2) are new labels and never pooled with older ones."
+        },
+        "considered": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Considered"
+          },
+          "minItems": 1,
+          "description": "All candidates with their decisions."
+        },
+        "chosen": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/Uuid"
+          },
+          "description": "Chosen candidate(s). Kernel runs choose at most one (K16)."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Rule text."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "content_sha256",
+        "rule",
+        "considered",
+        "chosen",
+        "note"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        },
+        {
+          "if": {
+            "properties": {
+              "rule": {
+                "enum": [
+                  "select-v1",
+                  "deploy-each-legacy"
+                ]
+              }
+            },
+            "required": [
+              "rule"
+            ]
+          },
+          "then": {
+            "properties": {
+              "origin": {
+                "const": "legacy_import"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "enum": [
+                  "runtime",
+                  "synthetic_fixture"
+                ]
+              }
+            },
+            "required": [
+              "origin"
+            ]
+          },
+          "then": {
+            "properties": {
+              "chosen": {
+                "maxItems": 1
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+        "select-v1 and deploy-each-legacy only on legacy imports",
+        "non-legacy => at most one chosen candidate (one release per run, K16)"
+      ],
+      "x-invariants": [
+        "chosen = the AUTO_APPLY with the fewest diff_lines (tie: lowest ordinal), else the first ESCALATE in the same order, else none"
+      ],
+      "x-plane": "runtime"
+    }
+  }
+}

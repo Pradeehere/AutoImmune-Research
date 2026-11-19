@@ -1,0 +1,2271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autoimmune.local/contracts/v1/run_context.schema.json",
+  "title": "AutoImmune kernel-v1: RunContext v1 (and Run, SourceManifest)",
+  "description": "Immutable, hashed snapshot of everything that can change run behaviour. Workers read configuration only from here (D13). Approvals and decisions pin its content_sha256.",
+  "x-status": "PROPOSED for P02 integration sign-off (not frozen until the owner approves)",
+  "x-kinds": {
+    "RunContext": "#",
+    "Run": "#/$defs/Run",
+    "SourceManifest": "#/$defs/SourceManifest"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "id",
+    "tenant_id",
+    "project_id",
+    "run_id",
+    "created_at",
+    "created_by",
+    "origin",
+    "legacy",
+    "source_revision",
+    "content_sha256",
+    "incident_id",
+    "purpose",
+    "project_spec",
+    "adapter",
+    "source_manifest",
+    "source_manifest_artifact",
+    "engine",
+    "config_bundle",
+    "config_bundle_sha256",
+    "policy",
+    "gate_suite",
+    "admission",
+    "gates",
+    "provider",
+    "runner",
+    "release",
+    "resource_namespace",
+    "research_tag",
+    "environment_fingerprint"
+  ],
+  "properties": {
+    "kind": {
+      "const": "RunContext",
+      "description": "Kind discriminator."
+    },
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion",
+      "const": 1,
+      "description": "Schema version of this kind (1 in kernel-v1)."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+    },
+    "tenant_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning tenant."
+    },
+    "project_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning project."
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning run."
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Server-assigned creation time."
+    },
+    "created_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Writer."
+    },
+    "origin": {
+      "$ref": "common.schema.json#/$defs/Origin",
+      "description": "runtime | legacy_import | synthetic_fixture."
+    },
+    "legacy": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/LegacyOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null exactly when origin = legacy_import."
+    },
+    "source_revision": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/SourceRevision"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Source this object refers to; null only if legacy."
+    },
+    "content_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+    },
+    "incident_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Incident."
+    },
+    "purpose": {
+      "$ref": "common.schema.json#/$defs/RunPurpose",
+      "description": "Copied from Run."
+    },
+    "project_spec": {
+      "$ref": "#/$defs/ProjectSpecRef",
+      "description": "Pinned spec."
+    },
+    "adapter": {
+      "$ref": "#/$defs/AdapterRef",
+      "description": "Pinned adapter."
+    },
+    "source_manifest": {
+      "$ref": "common.schema.json#/$defs/PinnedRef",
+      "description": "SourceManifest object."
+    },
+    "source_manifest_artifact": {
+      "$ref": "common.schema.json#/$defs/RuntimeArtifactRef",
+      "description": "SourceManifest bytes (role source_manifest)."
+    },
+    "engine": {
+      "$ref": "#/$defs/EngineRef",
+      "description": "Engine provenance."
+    },
+    "config_bundle": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ConfigItem"
+      },
+      "minItems": 11,
+      "maxItems": 11,
+      "description": "Exactly one item per behaviour-affecting config unit, sorted by name (D13): maxItems 11 plus one contains-rule per name forces each of the 11 names exactly once; strict name order is code-checked. probes.sha256 == sha256(canonical_json_v1(ProjectSpec.health.probes)).",
+      "allOf": [
+        {
+          "contains": {
+            "properties": {
+              "name": {
+                "const": "adapter_manifest"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "name": {
+                "const": "decision_policy"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "name": {
+                "const": "detector"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "name": {
+                "const": "gate_plan"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "name": {
+                "const": "probes"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "name": {
+                "const": "project_spec"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "name": {
+                "const": "prompts"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "name": {
+                "const": "provider"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "name": {
+                "const": "release_policy"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "name": {
+                "const": "runner_profiles"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "name": {
+                "const": "scanner_rules"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        }
+      ]
+    },
+    "config_bundle_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "sha256(canonical_json([[name, sha256], ...]))."
+    },
+    "policy": {
+      "$ref": "common.schema.json#/$defs/PolicyRef",
+      "description": "Runtime (acting) policy."
+    },
+    "gate_suite": {
+      "const": "gs-2",
+      "description": "Kernel runs always use gate suite gs-2."
+    },
+    "admission": {
+      "$ref": "#/$defs/AdmissionPolicy",
+      "description": "Scope rules."
+    },
+    "gates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/GatePlanItem"
+      },
+      "minItems": 4,
+      "maxItems": 5,
+      "description": "Frozen gate plan, in execution order."
+    },
+    "provider": {
+      "$ref": "#/$defs/ProviderConfig",
+      "description": "Provider."
+    },
+    "runner": {
+      "$ref": "#/$defs/RunnerConfig",
+      "description": "Runner."
+    },
+    "release": {
+      "$ref": "#/$defs/ReleaseConfig",
+      "description": "Release."
+    },
+    "resource_namespace": {
+      "type": "string",
+      "pattern": "^ai-[a-z0-9-]{1,20}-[0-9a-f]{12}$",
+      "description": "Prefix of every container/volume/image/workspace name of this run (D6)."
+    },
+    "research_tag": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResearchTag"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Required for study purposes (R-G3)."
+    },
+    "environment_fingerprint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EnvironmentFingerprint"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Execution environment (R-G12)."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/Envelope"
+    },
+    {
+      "if": {
+        "properties": {
+          "purpose": {
+            "enum": [
+              "study",
+              "study_ablation"
+            ]
+          }
+        },
+        "required": [
+          "purpose"
+        ]
+      },
+      "then": {
+        "properties": {
+          "research_tag": {
+            "type": "object"
+          },
+          "engine": {
+            "properties": {
+              "git_dirty": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "purpose": {
+            "enum": [
+              "repair",
+              "demo",
+              "contract_test"
+            ]
+          }
+        },
+        "required": [
+          "purpose"
+        ]
+      },
+      "then": {
+        "properties": {
+          "research_tag": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "purpose": {
+            "not": {
+              "const": "study_ablation"
+            }
+          }
+        },
+        "required": [
+          "purpose"
+        ]
+      },
+      "then": {
+        "properties": {
+          "gates": {
+            "items": {
+              "properties": {
+                "execution_mode": {
+                  "const": "first_stop"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "purpose": {
+            "enum": [
+              "study_ablation",
+              "contract_test"
+            ]
+          }
+        },
+        "required": [
+          "purpose"
+        ]
+      },
+      "then": {
+        "properties": {
+          "release": {
+            "properties": {
+              "deploy_allowed": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "policy": {
+          "properties": {
+            "input_contract": {
+              "const": "din-1"
+            },
+            "gate_suite": {
+              "const": "gs-2"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "x-schema-rules": [
+    "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+    "purpose study/study_ablation => research_tag set and engine.git_dirty false",
+    "purpose repair/demo/contract_test => research_tag null",
+    "execution_mode run_all only for study_ablation",
+    "purpose study_ablation/contract_test => release.deploy_allowed false",
+    "the acting policy reads din-1 and gate suite gs-2"
+  ],
+  "x-invariants": [
+    "insert-only (DB trigger rejects UPDATE/DELETE); readers recompute content_sha256",
+    "config_bundle names == the full set of 11 units (project_spec, adapter_manifest, decision_policy, gate_plan, scanner_rules, probes, detector, prompts, provider, release_policy, runner_profiles), each exactly once (schema contains-rules) and strictly sorted; probes.sha256 == sha256(canonical_json_v1(ProjectSpec.health.probes))",
+    "source_revision.source_manifest_sha256 == SourceManifest.manifest_sha256",
+    "when an environment is set, source manifest == Environment.current.source_revision (the run repairs what is actually running)",
+    "study purposes: research_tag pins match the ProtocolVersion pins or a ProtocolDeviation covers them",
+    "admission hashes and limits are recomputed from the pinned TargetAdapterManifest and ProjectSpec"
+  ],
+  "x-plane": "runtime",
+  "$defs": {
+    "ProjectSpecRef": {
+      "type": "object",
+      "description": "Pinned ProjectSpec.",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "ProjectSpec id."
+        },
+        "spec_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Version."
+        },
+        "content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Its content_sha256."
+        }
+      },
+      "required": [
+        "id",
+        "spec_version",
+        "content_sha256"
+      ]
+    },
+    "AdapterRef": {
+      "type": "object",
+      "description": "Pinned adapter.",
+      "additionalProperties": false,
+      "properties": {
+        "adapter_id": {
+          "$ref": "common.schema.json#/$defs/AdapterId",
+          "description": "Adapter."
+        },
+        "adapter_version": {
+          "$ref": "common.schema.json#/$defs/Semver",
+          "description": "Version."
+        },
+        "manifest_content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Manifest content hash."
+        },
+        "implementation_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Code hash."
+        }
+      },
+      "required": [
+        "adapter_id",
+        "adapter_version",
+        "manifest_content_sha256",
+        "implementation_sha256"
+      ]
+    },
+    "EngineRef": {
+      "type": "object",
+      "description": "Engine provenance (extends pipeline/provenance.py).",
+      "additionalProperties": false,
+      "properties": {
+        "git_commit": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/GitCommit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "AutoImmune commit."
+        },
+        "git_dirty": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Must be false for study purposes."
+        },
+        "code_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Hash over pipeline/, contracts/, adapters/, worker/ sources (LF-normalised). Covers code-level behaviour such as the diff normalizer and selection rules."
+        },
+        "contracts_version": {
+          "const": "kernel-v1",
+          "description": "Contract set."
+        }
+      },
+      "required": [
+        "git_commit",
+        "git_dirty",
+        "code_sha256",
+        "contracts_version"
+      ]
+    },
+    "ConfigItem": {
+      "type": "object",
+      "description": "One hashed config unit (D13).",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "enum": [
+            "project_spec",
+            "adapter_manifest",
+            "decision_policy",
+            "gate_plan",
+            "scanner_rules",
+            "probes",
+            "detector",
+            "prompts",
+            "provider",
+            "release_policy",
+            "runner_profiles"
+          ],
+          "description": "Behaviour-affecting config unit."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Human version label."
+        },
+        "sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Digest of the exact bytes used."
+        },
+        "ref": {
+          "$ref": "common.schema.json#/$defs/RuntimeArtifactRef",
+          "description": "Stored bytes (role config)."
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "sha256",
+        "ref"
+      ]
+    },
+    "AdmissionPolicy": {
+      "type": "object",
+      "description": "Pinned admission (scope) rules (D2).",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "scope-v1",
+          "description": "Admission rule set version."
+        },
+        "protected_globs_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(sorted(set(adapter.default_protected + adapter.default_test_roots + spec.paths.extra_protected + spec.paths.test_roots)))) over the pinned TargetAdapterManifest and ProjectSpec (code-recomputed)."
+        },
+        "production_roots_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(sorted(spec.paths.production_roots))) (code-recomputed)."
+        },
+        "max_patch_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536,
+          "description": "Equal to ProjectSpec.paths.max_patch_bytes."
+        },
+        "max_patch_files": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Equal to ProjectSpec.paths.max_patch_files."
+        }
+      },
+      "required": [
+        "version",
+        "protected_globs_sha256",
+        "production_roots_sha256",
+        "max_patch_bytes",
+        "max_patch_files"
+      ]
+    },
+    "GatePlanItem": {
+      "type": "object",
+      "description": "Frozen gate plan entry.",
+      "additionalProperties": false,
+      "properties": {
+        "gate_id": {
+          "$ref": "common.schema.json#/$defs/GateId",
+          "description": "Gate."
+        },
+        "gate_version": {
+          "const": 2,
+          "description": "Kernel runs always use positive-evidence semantics."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "V4 false unless a versioned study enables it."
+        },
+        "command_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/CommandId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Adapter command (null for V3: the scanner is not a repo command)."
+        },
+        "selector": {
+          "anyOf": [
+            {
+              "enum": [
+                "reproducers",
+                "suite_minus_reproducers"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "V1 = reproducers, V2 = suite_minus_reproducers, null for V0/V3/V4."
+        },
+        "runner_profile": {
+          "enum": [
+            "validate",
+            "scan"
+          ],
+          "description": "Profile."
+        },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 3600,
+          "description": "Timeout."
+        },
+        "required_test_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/TestId"
+          },
+          "maxItems": 50,
+          "description": "V1 only: from the incident or ProjectSpec.target_tests."
+        },
+        "retry_on_error": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Bounded re-execution after status error (default 0 = current behaviour)."
+        },
+        "execution_mode": {
+          "enum": [
+            "first_stop",
+            "run_all"
+          ],
+          "description": "first_stop = later gates not_run after a non-pass (pipeline semantics); run_all only for purpose study_ablation (R-G13)."
+        }
+      },
+      "required": [
+        "gate_id",
+        "gate_version",
+        "enabled",
+        "command_id",
+        "selector",
+        "runner_profile",
+        "timeout_s",
+        "required_test_ids",
+        "retry_on_error",
+        "execution_mode"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "gate_id": {
+                "const": "V1"
+              }
+            },
+            "required": [
+              "gate_id"
+            ]
+          },
+          "then": {
+            "properties": {
+              "selector": {
+                "const": "reproducers"
+              },
+              "required_test_ids": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gate_id": {
+                "const": "V2"
+              }
+            },
+            "required": [
+              "gate_id"
+            ]
+          },
+          "then": {
+            "properties": {
+              "selector": {
+                "const": "suite_minus_reproducers"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gate_id": {
+                "const": "V4"
+              }
+            },
+            "required": [
+              "gate_id"
+            ]
+          },
+          "then": {
+            "properties": {
+              "enabled": {
+                "const": false
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "V1 => selector reproducers and >= 1 required test",
+        "V2 => selector suite_minus_reproducers",
+        "V4 => disabled in kernel-v1 (a versioned study enables it only with a contracts/v2 V4 evidence variant)"
+      ]
+    },
+    "ProviderConfig": {
+      "type": "object",
+      "description": "Pinned provider settings.",
+      "additionalProperties": false,
+      "properties": {
+        "diag_mode": {
+          "$ref": "common.schema.json#/$defs/DiagMode",
+          "description": "Diagnosis mode."
+        },
+        "patch_mode": {
+          "$ref": "common.schema.json#/$defs/PatchMode",
+          "description": "Patch mode."
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 120
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Model (live/replay)."
+        },
+        "endpoint_host": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 253
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Host only, never a key."
+        },
+        "temperature": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Sample 0."
+        },
+        "sample_temperature": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Samples >= 1."
+        },
+        "diag_samples": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "description": "Samples."
+        },
+        "n_patches": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "description": "Requested patches."
+        },
+        "max_retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Bounded retries per call."
+        },
+        "max_calls_per_run": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18,
+          "description": "Live-attempt budget for the run, shared across job retries (R-G2)."
+        },
+        "cache_key_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "providers.CACHE_KEY_VERSION."
+        },
+        "prompts_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Hash of the system prompts (prompt set)."
+        },
+        "request_timeout_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "Timeout."
+        },
+        "scripted_candidate_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/RuntimeArtifactRef"
+          },
+          "maxItems": 10,
+          "description": "patch_mode scripted only: harness-supplied diff artifacts (no file names, so no candidate kind reaches the runtime; D14)."
+        }
+      },
+      "required": [
+        "diag_mode",
+        "patch_mode",
+        "model",
+        "endpoint_host",
+        "temperature",
+        "sample_temperature",
+        "diag_samples",
+        "n_patches",
+        "max_retries",
+        "max_calls_per_run",
+        "cache_key_version",
+        "prompts_sha256",
+        "request_timeout_s",
+        "scripted_candidate_refs"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "patch_mode": {
+                "const": "scripted"
+              }
+            },
+            "required": [
+              "patch_mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "scripted_candidate_refs": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "patch_mode": {
+                "enum": [
+                  "live",
+                  "replay"
+                ]
+              }
+            },
+            "required": [
+              "patch_mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "scripted_candidate_refs": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "patch_mode scripted => >= 1 scripted candidate ref",
+        "patch_mode live/replay => no scripted candidate refs"
+      ],
+      "x-invariants": [
+        "max_calls_per_run <= diag_samples * (max_retries + 1) + (max_retries + 1)"
+      ]
+    },
+    "RunnerProfile": {
+      "type": "object",
+      "description": "Isolation profile for untrusted execution (P06 hardens further).",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "enum": [
+            "validate",
+            "scan",
+            "build"
+          ],
+          "description": "Profile name."
+        },
+        "network": {
+          "const": "none",
+          "description": "No network for any profile (build uses a pre-fetched read-only cache)."
+        },
+        "cpus": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 8,
+          "description": "Limit."
+        },
+        "memory_mb": {
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 16384,
+          "description": "Limit."
+        },
+        "pids": {
+          "type": "integer",
+          "minimum": 64,
+          "maximum": 4096,
+          "description": "Limit."
+        },
+        "read_only_root": {
+          "type": "boolean",
+          "description": "Read-only root fs where compatible."
+        },
+        "user": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,5}:[1-9][0-9]{0,5}$",
+          "description": "Non-root uid:gid."
+        },
+        "no_new_privileges": {
+          "const": true,
+          "description": "Always."
+        },
+        "cap_drop_all": {
+          "const": true,
+          "description": "Always."
+        },
+        "docker_socket": {
+          "const": false,
+          "description": "Never mounted."
+        },
+        "secrets": {
+          "const": false,
+          "description": "No secrets, DB credentials or provider keys in the runner."
+        },
+        "evaluator_mounts": {
+          "const": false,
+          "description": "No evaluator store, hidden tests or labels mounted (D12)."
+        },
+        "dependency_cache": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 120,
+              "pattern": "^ai-[a-z0-9-]+-deps-[0-9a-f]{12}$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Per-project, content-addressed, read-only cache volume; never shared across projects."
+        }
+      },
+      "required": [
+        "profile",
+        "network",
+        "cpus",
+        "memory_mb",
+        "pids",
+        "read_only_root",
+        "user",
+        "no_new_privileges",
+        "cap_drop_all",
+        "docker_socket",
+        "secrets",
+        "evaluator_mounts",
+        "dependency_cache"
+      ]
+    },
+    "RunnerConfig": {
+      "type": "object",
+      "description": "Pinned runner settings.",
+      "additionalProperties": false,
+      "properties": {
+        "profiles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RunnerProfile"
+          },
+          "minItems": 1,
+          "description": "Profiles."
+        },
+        "images": {
+          "$ref": "common.schema.json#/$defs/AdapterImages",
+          "description": "Digests."
+        }
+      },
+      "required": [
+        "profiles",
+        "images"
+      ]
+    },
+    "ReleaseConfig": {
+      "type": "object",
+      "description": "Pinned release settings.",
+      "additionalProperties": false,
+      "properties": {
+        "environment_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Target environment."
+        },
+        "release_mode": {
+          "$ref": "common.schema.json#/$defs/ReleaseMode",
+          "description": "Snapshot of Environment.release_mode at run start (may only tighten later)."
+        },
+        "deploy_allowed": {
+          "type": "boolean",
+          "description": "Adapter deploy capability AND deploy_mode != none AND release_mode creates releases AND purpose permits."
+        },
+        "approval_ttl_s": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 86400,
+          "description": "TTL."
+        },
+        "expected_baseline_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/ImageDigest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Environment.current.image_digest at run start."
+        },
+        "health_window_s": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 3600,
+          "description": "Window."
+        },
+        "check_interval_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300,
+          "description": "Interval."
+        },
+        "latency_limit_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60000,
+          "description": "Limit."
+        },
+        "telemetry_required": {
+          "type": "boolean",
+          "description": "Missing telemetry is a breach."
+        },
+        "canary_enabled": {
+          "type": "boolean",
+          "description": "Optional capability."
+        }
+      },
+      "required": [
+        "environment_id",
+        "release_mode",
+        "deploy_allowed",
+        "approval_ttl_s",
+        "expected_baseline_digest",
+        "health_window_s",
+        "check_interval_s",
+        "latency_limit_ms",
+        "telemetry_required",
+        "canary_enabled"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "release_mode": {
+                "enum": [
+                  "disabled",
+                  "pr_only"
+                ]
+              }
+            },
+            "required": [
+              "release_mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "deploy_allowed": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "deploy_allowed": {
+                "const": true
+              }
+            },
+            "required": [
+              "deploy_allowed"
+            ]
+          },
+          "then": {
+            "properties": {
+              "environment_id": {
+                "type": "string"
+              },
+              "expected_baseline_digest": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "release_mode disabled/pr_only => deploy_allowed false",
+        "deploy_allowed => environment and expected baseline digest known"
+      ]
+    },
+    "ResearchTag": {
+      "type": "object",
+      "description": "Binds a study run to a frozen protocol (R-G3).",
+      "additionalProperties": false,
+      "properties": {
+        "protocol_id": {
+          "type": "string",
+          "pattern": "^protocol-v[0-9]+$",
+          "description": "Frozen protocol, e.g. protocol-v2."
+        },
+        "protocol_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "ProtocolVersion.document_sha256."
+        },
+        "attempt_token": {
+          "$ref": "common.schema.json#/$defs/OpaqueToken",
+          "description": "Evaluator StudyAttempt token; the runtime never learns the case."
+        }
+      },
+      "required": [
+        "protocol_id",
+        "protocol_sha256",
+        "attempt_token"
+      ]
+    },
+    "EnvironmentFingerprint": {
+      "type": "object",
+      "description": "Execution environment fingerprint for cost measurements (R-G12).",
+      "additionalProperties": false,
+      "properties": {
+        "host_os": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "e.g. windows-11-26300."
+        },
+        "docker_version": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Docker engine version."
+        },
+        "cpu_count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Logical CPUs."
+        },
+        "memory_mb": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Host memory."
+        }
+      },
+      "required": [
+        "host_os",
+        "docker_version",
+        "cpu_count",
+        "memory_mb"
+      ]
+    },
+    "ManifestFile": {
+      "type": "object",
+      "description": "One file of a source tree.",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "common.schema.json#/$defs/RelPath",
+          "description": "Normalised path."
+        },
+        "sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "File bytes digest."
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes."
+        },
+        "mode": {
+          "enum": [
+            "100644",
+            "100755"
+          ],
+          "description": "Regular files only; symlinks and submodules never enter a manifest."
+        },
+        "class": {
+          "enum": [
+            "production",
+            "test",
+            "build",
+            "config",
+            "protected",
+            "sensitive",
+            "other"
+          ],
+          "description": "From the merged path policy."
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "size_bytes",
+        "mode",
+        "class"
+      ]
+    },
+    "RejectedEntry": {
+      "type": "object",
+      "description": "An entry refused during acquisition.",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "As found (may be unsafe; never used as a path)."
+        },
+        "reason": {
+          "enum": [
+            "symlink",
+            "oversize",
+            "binary",
+            "special_file",
+            "traversal",
+            "case_collision",
+            "evaluator_path"
+          ],
+          "description": "Why it was refused."
+        }
+      },
+      "required": [
+        "path",
+        "reason"
+      ]
+    },
+    "SourceManifest": {
+      "type": "object",
+      "description": "Immutable list of the pinned tree, produced without executing repository code.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "SourceManifest",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning project."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/GitCommit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Commit acquired."
+        },
+        "adapter_id": {
+          "$ref": "common.schema.json#/$defs/AdapterId",
+          "description": "Classifier."
+        },
+        "adapter_version": {
+          "$ref": "common.schema.json#/$defs/Semver",
+          "description": "Classifier version."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ManifestFile"
+          },
+          "maxItems": 20000,
+          "description": "Sorted by path; unique case-insensitively."
+        },
+        "file_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "len(files)."
+        },
+        "total_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Sum of sizes."
+        },
+        "rejected_entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RejectedEntry"
+          },
+          "description": "Refused entries; any inside a root fails acquisition (v1)."
+        },
+        "manifest_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json(files)) = the tree identity used everywhere."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "content_sha256",
+        "commit",
+        "adapter_id",
+        "adapter_version",
+        "files",
+        "file_count",
+        "total_bytes",
+        "rejected_entries",
+        "manifest_sha256"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        },
+        {
+          "properties": {
+            "rejected_entries": {
+              "items": {
+                "properties": {
+                  "reason": {
+                    "not": {
+                      "const": "evaluator_path"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+        "rejected entries may never include an evaluator path"
+      ],
+      "x-invariants": [
+        "paths unique case-insensitively",
+        "no path matching evaluator patterns (faults/, hidden_tests/, labels.json, oracle*) is ever listed; finding one fails registration/acquisition (D12, D14)",
+        "manifest_sha256 == sha256(canonical_json(files)); file_count == len(files)"
+      ],
+      "x-plane": "runtime"
+    },
+    "RunFailure": {
+      "type": "object",
+      "description": "Why a run failed.",
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "enum": [
+            "source_acquisition",
+            "invalid_context",
+            "no_reproducer",
+            "non_reproducing_reproducer",
+            "baseline_suite_failing",
+            "baseline_scan_inconclusive",
+            "provider_error",
+            "budget_exhausted",
+            "no_candidates",
+            "integrity_violation",
+            "infra_error",
+            "worker_lost",
+            "release_unverified",
+            "internal_error",
+            "legacy_interrupted"
+          ],
+          "description": "Failure category. The baseline categories fail the run before any model call (S-G1); integrity_violation is never retried."
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Specific code."
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Real error text (redacted), never a guess."
+        }
+      },
+      "required": [
+        "category",
+        "code",
+        "message"
+      ]
+    },
+    "BaselineRefs": {
+      "type": "object",
+      "description": "Baseline gate results recorded in VALIDATING_BASELINE (S-G1).",
+      "additionalProperties": false,
+      "properties": {
+        "v1": {
+          "$ref": "common.schema.json#/$defs/PinnedRef",
+          "description": "Baseline V1 GateResult (must be fail/tests_failed: the reproducer reproduces)."
+        },
+        "v2": {
+          "$ref": "common.schema.json#/$defs/PinnedRef",
+          "description": "Baseline V2 GateResult (must be pass)."
+        },
+        "v3": {
+          "$ref": "common.schema.json#/$defs/PinnedRef",
+          "description": "Baseline V3 GateResult (must be pass with complete coverage)."
+        }
+      },
+      "required": [
+        "v1",
+        "v2",
+        "v3"
+      ]
+    },
+    "Run": {
+      "type": "object",
+      "description": "Mutable lifecycle record of one repair attempt for one incident (one release at most per run, K16).",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "Run",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning project."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "incident_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Incident being repaired; null only for legacy runs without incident.json."
+        },
+        "environment_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Target environment; null for source-only."
+        },
+        "display_label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "description": "Human label (legacy string run ids live here). Not unique."
+        },
+        "purpose": {
+          "$ref": "common.schema.json#/$defs/RunPurpose",
+          "description": "Purpose."
+        },
+        "requested_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Who asked (separation-of-duties input)."
+        },
+        "request_key": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Client Idempotency-Key; UNIQUE(tenant, requested_by, request_key)."
+        },
+        "status": {
+          "enum": [
+            "QUEUED",
+            "PREPARING",
+            "VALIDATING_BASELINE",
+            "DIAGNOSING",
+            "DRAFTING",
+            "VALIDATING",
+            "DECIDING",
+            "AWAITING_APPROVAL",
+            "RELEASING",
+            "COMPLETED",
+            "FAILED",
+            "CANCELLED"
+          ],
+          "description": "Lifecycle state (state_machines.json run)."
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "enum": [
+                "PROMOTED",
+                "ROLLED_BACK",
+                "RELEASE_ABORTED",
+                "NO_ACCEPTABLE_CANDIDATE",
+                "REVIEW_REJECTED",
+                "APPROVAL_EXPIRED",
+                "APPROVAL_INVALIDATED",
+                "NOT_RELEASED"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Result; non-null iff COMPLETED."
+        },
+        "not_released_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "release_mode_disabled",
+                "release_mode_pr_only",
+                "no_environment",
+                "deploy_not_allowed",
+                "non_acting_purpose"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null iff outcome NOT_RELEASED."
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunFailure"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null iff FAILED."
+        },
+        "run_context_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when PREPARING commits the immutable RunContext."
+        },
+        "run_context_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "RunContext content_sha256, copied for cheap integrity checks."
+        },
+        "baseline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BaselineRefs"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when VALIDATING_BASELINE succeeds."
+        },
+        "selection_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "CandidateSelection record."
+        },
+        "selected_candidate_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Deterministic selection result."
+        },
+        "cancel_requested_at": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set by the API; honoured at the next checkpoint."
+        },
+        "queued_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Queued."
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "First claimed."
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Terminal time."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "CAS counter; every update is conditional on the previous version."
+        },
+        "updated_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Last change (server clock)."
+        },
+        "request": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunRequestRecord"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Caller request (null only on legacy imports)."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "incident_id",
+        "environment_id",
+        "display_label",
+        "purpose",
+        "requested_by",
+        "request_key",
+        "request",
+        "status",
+        "outcome",
+        "not_released_reason",
+        "failure",
+        "run_context_id",
+        "run_context_sha256",
+        "baseline",
+        "selection_id",
+        "selected_candidate_id",
+        "cancel_requested_at",
+        "queued_at",
+        "started_at",
+        "finished_at",
+        "version",
+        "updated_at"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "COMPLETED"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "outcome": {
+                "type": "string"
+              },
+              "failure": {
+                "type": "null"
+              },
+              "finished_at": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "FAILED"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "outcome": {
+                "type": "null"
+              },
+              "failure": {
+                "type": "object"
+              },
+              "finished_at": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "CANCELLED"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "outcome": {
+                "type": "null"
+              },
+              "finished_at": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "QUEUED",
+                  "PREPARING",
+                  "VALIDATING_BASELINE",
+                  "DIAGNOSING",
+                  "DRAFTING",
+                  "VALIDATING",
+                  "DECIDING",
+                  "AWAITING_APPROVAL",
+                  "RELEASING"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "outcome": {
+                "type": "null"
+              },
+              "failure": {
+                "type": "null"
+              },
+              "finished_at": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "VALIDATING_BASELINE",
+                  "DIAGNOSING",
+                  "DRAFTING",
+                  "VALIDATING",
+                  "DECIDING",
+                  "AWAITING_APPROVAL",
+                  "RELEASING"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "run_context_id": {
+                "type": "string"
+              },
+              "run_context_sha256": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "DIAGNOSING",
+                  "DRAFTING",
+                  "VALIDATING",
+                  "DECIDING",
+                  "AWAITING_APPROVAL",
+                  "RELEASING"
+                ]
+              },
+              "origin": {
+                "enum": [
+                  "runtime",
+                  "synthetic_fixture"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "origin"
+            ]
+          },
+          "then": {
+            "properties": {
+              "baseline": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "NOT_RELEASED"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "properties": {
+              "not_released_reason": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "not_released_reason": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "purpose": {
+                "enum": [
+                  "study_ablation",
+                  "contract_test"
+                ]
+              }
+            },
+            "required": [
+              "purpose"
+            ]
+          },
+          "then": {
+            "properties": {
+              "status": {
+                "not": {
+                  "enum": [
+                    "AWAITING_APPROVAL",
+                    "RELEASING"
+                  ]
+                }
+              },
+              "outcome": {
+                "not": {
+                  "enum": [
+                    "PROMOTED",
+                    "ROLLED_BACK",
+                    "RELEASE_ABORTED"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "enum": [
+                  "runtime",
+                  "synthetic_fixture"
+                ]
+              }
+            },
+            "required": [
+              "origin"
+            ]
+          },
+          "then": {
+            "properties": {
+              "request": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+        "COMPLETED => outcome set, failure null, finished_at set",
+        "FAILED => outcome null, failure set, finished_at set",
+        "CANCELLED => outcome null, finished_at set",
+        "active states => outcome, failure and finished_at null",
+        "VALIDATING_BASELINE and later active states => run_context_id set",
+        "non-legacy run in DIAGNOSING or later active state => baseline refs set (no model call before the baseline gates)",
+        "outcome NOT_RELEASED <=> not_released_reason set",
+        "non-acting purposes never reach AWAITING_APPROVAL/RELEASING or a release outcome",
+        "non-legacy => request recorded"
+      ],
+      "x-invariants": [
+        "terminal rows are immutable (DB trigger)",
+        "partial UNIQUE(incident_id) WHERE status is non-terminal (one active repair per incident)",
+        "a run that FAILED in VALIDATING_BASELINE has zero LlmCall rows",
+        "request equals RunContext(run_context_id): purpose, provider.diag_mode/patch_mode/model/n_patches, research_tag.protocol_sha256",
+        "baseline v1/v2/v3 pin baseline-subject GateResults of this run: V1 fail/tests_failed, V2 pass, V3 pass with coverage_complete",
+        "study/study_ablation: the run starts only while its BenchmarkExecution holds the EnvironmentLease (holder_kind benchmark_stage) and that lease is held until the run is terminal and the environment is verified back on the baseline digest"
+      ],
+      "x-plane": "runtime"
+    },
+    "RunRequestRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the caller asked for between R1 (API creates the run) and R4 (worker freezes RunContext): the canonical RunRequest bytes stored write-once (role config) plus the copied selector fields the worker must honour. Code-checked: RunContext.purpose/provider/research_tag equal these fields (API-2 closed).",
+      "properties": {
+        "artifact": {
+          "$ref": "common.schema.json#/$defs/RuntimeArtifactRef",
+          "description": "Canonical RunRequest JSON (role config); artifact.sha256 is the request hash."
+        },
+        "diag_mode": {
+          "enum": [
+            "live",
+            "replay",
+            "rule"
+          ],
+          "description": "Requested diagnosis mode."
+        },
+        "patch_mode": {
+          "enum": [
+            "live",
+            "replay",
+            "scripted"
+          ],
+          "description": "Requested drafting mode."
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Requested model pin (null for rule/scripted-only runs)."
+        },
+        "n_patches": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Requested candidates."
+        },
+        "research_protocol_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "ResearchTag.protocol_sha256 for study purposes, else null."
+        }
+      },
+      "required": [
+        "artifact",
+        "diag_mode",
+        "patch_mode",
+        "model",
+        "n_patches",
+        "research_protocol_sha256"
+      ]
+    }
+  }
+}

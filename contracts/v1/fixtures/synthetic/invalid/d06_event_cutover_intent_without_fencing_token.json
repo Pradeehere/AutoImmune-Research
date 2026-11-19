@@ -1,0 +1,65 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d06_event_cutover_intent_without_fencing_token",
+  "kind": "Event",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "cutover intent without the fencing token (S-G4)",
+  "replaces_or_wraps": "nothing today (no outbox; deploy.py writes files after the fact)",
+  "defect": "D6",
+  "derived_from": "event.release_cutover_intent",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/lease_token",
+      "value": null
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "event.schema.json#",
+    "rule": "release.cutover_intent => lease token and both digests recorded (S-G4)",
+    "at": ""
+  },
+  "instance": {
+    "kind": "Event",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000c0",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:22:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "30edbfa834a9031678ecebd419b1cde6f9891a46cbc85c6005b4dd7874fab7bd",
+    "stream": {
+      "type": "run",
+      "id": "00000000-0000-7000-8000-000000000003"
+    },
+    "stream_seq": 24,
+    "event_type": "release.cutover_intent",
+    "category": "state",
+    "occurred_at": "2026-11-19T10:22:00.000Z",
+    "actor": "service:release-worker",
+    "causation_id": "00000000-0000-7000-8000-0000000000b0",
+    "correlation_id": null,
+    "idempotency_key": null,
+    "lease_token": null,
+    "subject": {
+      "kind": "Release",
+      "id": "00000000-0000-7000-8000-0000000000a0",
+      "content_sha256": null
+    },
+    "data": {
+      "from_state": "SMOKE_TESTING",
+      "to_state": "CUTTING_OVER",
+      "reason_code": null,
+      "detail": null,
+      "candidate_digest": "sha256:51c1ef28afaff6a389c858d06a05f2da22990efed37d981fd5ff70e588c20826",
+      "baseline_digest": "sha256:c4c290b590235c48ef728871b2a57f3336d9aff85a2fad81f9e926720e9d76fa",
+      "weight_pct": null
+    },
+    "visibility": "project_members"
+  }
+}

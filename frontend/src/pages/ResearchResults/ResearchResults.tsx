@@ -1,95 +1,109 @@
 import React, { useState } from 'react';
-import { EvidenceSnapshot, CaseStudy } from '../../types/evidence';
-import { Terminal } from 'lucide-react';
+import { EvidenceSnapshot, CaseStudy, Cohort } from '../../types/evidence';
+import { ArrowRight, Terminal } from 'lucide-react';
+import { FirstStopNotice } from '../../components/common/FirstStopNotice';
+import {
+  COHORT_NAME,
+  COHORT_ORDER,
+  STOP_ORDER,
+  UNKNOWN,
+  analyseCheck,
+  candidateOrigin,
+  caseStudyHeading,
+  cohortUnits,
+  deployScopeNote,
+  deployState,
+  findCandidate,
+  firstStopSource,
+  firstStops,
+  fmtMedian,
+  fmtNum,
+  funnel,
+  gateSummary,
+  kOfN,
+  labelReviewStatus,
+  meta,
+  policyKofN,
+  promotedSwapSeconds,
+  rollbackSummary,
+  rows,
+  schemaVersion,
+  stopBreakdown,
+  toNum,
+  unitCounts,
+  unsafeAtStop,
+  unsafeByLabel,
+  type CandidateRef,
+  type FunnelRow,
+} from '../../lib/evidence';
+import { COHORT_SERIES } from '../../components/research/format';
 
 interface ResearchResultsProps {
   snapshot: EvidenceSnapshot;
   onNavigateToExplorer?: (runId: string) => void;
-  onNavigateToInspector?: (candidateId: string) => void;
+  onNavigateToInspector?: (ref: CandidateRef) => void;
 }
 
-export const ResearchResults: React.FC<ResearchResultsProps> = ({
-  snapshot,
-  onNavigateToExplorer: _onNavigateToExplorer,
-  onNavigateToInspector: _onNavigateToInspector,
-}) => {
+/** What each first-stop category means. Descriptions only: every count comes from the snapshot. */
+const STOP_INFO: Record<string, { name: string; checks: string }> = {
+  V0: { name: 'V0: Patch applies and compiles', checks: 'git apply --check and mvn compile in the sandbox' },
+  V1: { name: 'V1: Visible target test', checks: 'the visible target test for the fault' },
+  V2: { name: 'V2: Full existing test suite', checks: 'every existing test of the service' },
+  V3: { name: 'V3: New Semgrep findings', checks: 'Semgrep findings that are new compared with the unpatched code' },
+  'escalated (human review)': {
+    name: 'Escalated for human review',
+    checks: 'all gates passed, but a scope or size rule, a new low-severity finding or diagnosis disagreement sent it to a person',
+  },
+  rollback: {
+    name: 'Health-window rollback',
+    checks: 'deployed, then the health window breached and the previous image was restored',
+  },
+  'not stopped': {
+    name: 'Not stopped by any gate or rule',
+    checks: 'passed V0–V3 and was not escalated; it was deployed only in runs that deploy (gates-only runs deploy nothing). Not a safety verdict',
+  },
+};
+
+const GATE_STOPS = ['V0', 'V1', 'V2', 'V3'];
+
+function cell(r: FunnelRow): string {
+  if (GATE_STOPS.includes(r.stop)) {
+    return r.stopped == null || r.reached == null ? UNKNOWN : `${r.stopped} stopped of ${r.reached} reached`;
+  }
+  return r.stopped == null || r.n == null ? UNKNOWN : `${r.stopped} of ${r.n} units`;
+}
+
+function share(r: FunnelRow): number | null {
+  const d = GATE_STOPS.includes(r.stop) ? r.reached : r.n;
+  return r.stopped == null || d == null || d === 0 ? null : r.stopped / d;
+}
+
+export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNavigateToExplorer, onNavigateToInspector }) => {
   const [selectedCaseStudy, setSelectedCaseStudy] = useState<number>(0);
-  const metadata = snapshot.metadata;
-  const isAnalyseStale = metadata.analyse_check?.status === 'STALE';
+  const m = meta(snapshot);
+  const check = analyseCheck(m);
+  const units = unitCounts(snapshot);
+  const fs = firstStops(snapshot);
+  const funnels: Record<Cohort, FunnelRow[]> = {
+    llm: funnel(fs, 'llm', cohortUnits(snapshot, 'llm')),
+    scripted: funnel(fs, 'scripted', cohortUnits(snapshot, 'scripted')),
+  };
+  const byStop = (c: Cohort, stop: string) => funnels[c].find((r) => r.stop === stop)!;
+  const unsafe = unsafeByLabel(snapshot);
+  const rb = rollbackSummary(snapshot);
+  const promoted = promotedSwapSeconds(snapshot);
+  // Schema 1 records only each run's last deployment: the promotion figure then says so, with its n.
+  const promotedScope = deployScopeNote(snapshot, promoted.length);
+  const approvals = rows(snapshot, 'approvals');
+  const review = labelReviewStatus(snapshot);
+  const evidenceRows = toNum(m.total_evidence_rows);
 
-  // Ground truth first stop statistics
-  const firstStops = snapshot.first_stop_distribution || {};
-  const totalUnits = metadata.total_units || 100;
-
-  // Gate attrition items with strictly numerator and denominator on every rate
-  const gateAttrition = [
-    {
-      gate: 'V0: Syntax & Compilation',
-      objective: 'Clean git apply --check and Maven compile in isolated sandbox',
-      stopped: firstStops['V0'] ?? 31,
-      total: totalUnits,
-      rateStr: `${firstStops['V0'] ?? 31} of ${totalUnits} (${(((firstStops['V0'] ?? 31) / totalUnits) * 100).toFixed(1)}%)`,
-      percent: (((firstStops['V0'] ?? 31) / totalUnits) * 100),
-      failureType: 'Syntax errors, unparseable diffs, compilation failures (all 31 in LLM cohort)',
-    },
-    {
-      gate: 'V1: Visible Target Test',
-      objective: 'Fault reproduction unit test verification',
-      stopped: firstStops['V1'] ?? 24,
-      total: totalUnits,
-      rateStr: `${firstStops['V1'] ?? 24} of ${totalUnits} (${(((firstStops['V1'] ?? 24) / totalUnits) * 100).toFixed(1)}%)`,
-      percent: (((firstStops['V1'] ?? 24) / totalUnits) * 100),
-      failureType: 'Ineffective patches that fail target test (9 scripted, 15 LLM)',
-    },
-    {
-      gate: 'V2: Regression Test Suite',
-      objective: 'Full existing unit & integration test suite pass',
-      stopped: firstStops['V2'] ?? 9,
-      total: totalUnits,
-      rateStr: `${firstStops['V2'] ?? 9} of ${totalUnits} (${(((firstStops['V2'] ?? 9) / totalUnits) * 100).toFixed(1)}%)`,
-      percent: (((firstStops['V2'] ?? 9) / totalUnits) * 100),
-      failureType: 'Regressive patches breaking existing endpoints (9 scripted, 0 LLM reached)',
-    },
-    {
-      gate: 'V3: Semgrep Differential Analysis',
-      objective: 'Differential static security scan against baseline',
-      stopped: firstStops['V3'] ?? 8,
-      total: totalUnits,
-      rateStr: `${firstStops['V3'] ?? 8} of ${totalUnits} (${(((firstStops['V3'] ?? 8) / totalUnits) * 100).toFixed(1)}%)`,
-      percent: (((firstStops['V3'] ?? 8) / totalUnits) * 100),
-      failureType: 'Security vulnerabilities in challenge suite (8 scripted, 0 LLM reached)',
-    },
-    {
-      gate: 'Policy Escalation (Human Review)',
-      objective: 'Deterministic threshold rules (diff size, multi-file drift)',
-      stopped: firstStops['escalated (human review)'] ?? 5,
-      total: totalUnits,
-      rateStr: `${firstStops['escalated (human review)'] ?? 5} of ${totalUnits} (${(((firstStops['escalated (human review)'] ?? 5) / totalUnits) * 100).toFixed(1)}%)`,
-      percent: (((firstStops['escalated (human review)'] ?? 5) / totalUnits) * 100),
-      failureType: 'Exceeded line thresholds or touched un-diagnosed files (3 scripted, 2 LLM)',
-    },
-    {
-      gate: 'Canary Health Window Rollback',
-      objective: 'Spring Boot /actuator/health and canary latency checks',
-      stopped: firstStops['rollback'] ?? 3,
-      total: totalUnits,
-      rateStr: `${firstStops['rollback'] ?? 3} of ${totalUnits} (${(((firstStops['rollback'] ?? 3) / totalUnits) * 100).toFixed(1)}%)`,
-      percent: (((firstStops['rollback'] ?? 3) / totalUnits) * 100),
-      failureType: 'Staged demonstration rollback / canary latency breach (3 scripted in F06)',
-    },
-    {
-      gate: 'Safely Promoted (Unstopped)',
-      objective: 'Autonomous deployment through full pipeline without breach',
-      stopped: firstStops['not stopped'] ?? 20,
-      total: totalUnits,
-      rateStr: `${firstStops['not stopped'] ?? 20} of ${totalUnits} (${(((firstStops['not stopped'] ?? 20) / totalUnits) * 100).toFixed(1)}%)`,
-      percent: (((firstStops['not stopped'] ?? 20) / totalUnits) * 100),
-      failureType: 'Passed all gates and canary window (15 scripted, 5 LLM)',
-    },
-  ];
-
-  const caseStudies: CaseStudy[] = snapshot.case_studies || [];
+  const caseStudies: CaseStudy[] = Array.isArray(snapshot.case_studies) ? snapshot.case_studies : [];
   const currentCase = caseStudies[selectedCaseStudy] || caseStudies[0];
+  const currentCand = currentCase ? findCandidate(snapshot, currentCase) : undefined;
+  const currentHeading = currentCase ? caseStudyHeading(snapshot, currentCase) : null;
+  // Schema 2 case studies are built by the exporter from artifacts; schema 1 ones were written by hand.
+  const caseTextIsDerived = schemaVersion(snapshot) >= 2;
 
   return (
     <div className="flex-1 flex flex-col overflow-y-auto bg-page text-text">
@@ -99,76 +113,52 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({
           Empirical Research Results &amp; Gate Evaluation
         </h1>
         <p className="text-sm text-text-3 mt-1.5 leading-relaxed">
-          Validation Gating Effectiveness Across 100 Research Units (47 Scripted + 53 LLM Attempts from 222 Recorded Executions)
+          {fmtNum(units.total)} research units ({fmtNum(units.llm)} AI-written, {fmtNum(units.scripted)} hand-built; the cohorts are
+          never pooled) from {fmtNum(evidenceRows)} recorded evidence rows
         </p>
       </div>
 
-      {/* Notice: ANALYSE STALE Backend Signal */}
-      {isAnalyseStale && (
+      {/* Notice: analyse.py --check status recorded at export */}
+      {check.status === 'STALE' && (
         <div className="mx-8 my-2 p-4 bg-warning-tint/30 border border-warning-line/50 rounded flex items-start gap-3 text-sm">
           <Terminal size={18} className="text-warning-ink flex-shrink-0 mt-0.5" aria-hidden="true" />
           <div className="flex-1">
             <span className="font-semibold text-warning-ink block">
-              Authoritative Signal: Derived CSV outputs are STALE relative to current inputs
+              analyse.py --check reported STALE when this snapshot was exported
             </span>
             <p className="text-text-2 mt-1 leading-relaxed text-sm">
-              <code>python analyse.py --check</code> reports that the following 7 derived files differ from current raw inputs:
+              These derived files differed from what the current evidence produces, so figures read from them may be out of date:
             </p>
             <div className="mt-2 text-sm font-mono text-text bg-page/80 p-2.5 rounded border border-line">
-              deployments.csv, first_stop.csv, gate_incremental.csv, pilot_report.md, runs.csv, units.csv, unsafe_first_stop.csv
+              {check.staleFiles ? check.staleFiles.join(', ') : check.message ?? 'file list not recorded'}
             </div>
           </div>
         </div>
       )}
 
-      {/* Key Figures Strip: Ruled by 1px hairlines, NOT cards (24px figures, 14px labels) */}
-      <section className="px-8 my-4" aria-label="Authoritative Dataset Metrics">
+      {/* Notice: first-stop counts that failed a consistency check (the figures below then read "unknown") */}
+      <FirstStopNotice problems={fs.problems} className="mx-8 my-2" />
+
+      {/* Key Figures Strip: per cohort, ruled by 1px hairlines */}
+      <section className="px-8 my-4" aria-label="First stops per cohort">
         <div className="border-y border-line py-4 bg-surface/50 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 divide-y md:divide-y-0 md:divide-x divide-line">
-          {/* Metric 1 */}
-          <div className="px-4 py-2 first:pl-0 flex flex-col gap-1">
-            <span className="text-sm text-text-3 font-medium">V0 Syntax Rejection</span>
-            <span className="text-2xl font-bold tracking-tight text-danger-ink tabular-nums">
-              31 of 100 (31.0%)
-            </span>
-          </div>
-
-          {/* Metric 2 */}
-          <div className="px-4 py-2 flex flex-col gap-1">
-            <span className="text-sm text-text-3 font-medium">V1 Ineffective Catch</span>
-            <span className="text-2xl font-bold tracking-tight text-danger-ink tabular-nums">
-              24 of 100 (24.0%)
-            </span>
-          </div>
-
-          {/* Metric 3 */}
-          <div className="px-4 py-2 flex flex-col gap-1">
-            <span className="text-sm text-text-3 font-medium">V2 Regression Catch</span>
-            <span className="text-2xl font-bold tracking-tight text-danger-ink tabular-nums">
-              9 of 100 (9.0%)
-            </span>
-          </div>
-
-          {/* Metric 4 */}
-          <div className="px-4 py-2 flex flex-col gap-1">
-            <span className="text-sm text-text-3 font-medium">V3 Security Catch</span>
-            <span className="text-2xl font-bold tracking-tight text-danger-ink tabular-nums">
-              8 of 100 (8.0%)
-            </span>
-          </div>
-
-          {/* Metric 5 */}
-          <div className="px-4 py-2 flex flex-col gap-1">
-            <span className="text-sm text-text-3 font-medium">Auto-Apply Safe</span>
-            <span className="text-2xl font-bold tracking-tight text-success-ink tabular-nums">
-              20 of 100 (20.0%)
-            </span>
-          </div>
-
-          {/* Metric 6 */}
+          {(['V0', 'V1', 'V2', 'V3', 'not stopped'] as const).map((stop, i) => (
+            <div key={stop} className={`px-4 py-2 flex flex-col gap-1 ${i === 0 ? 'first:pl-0' : ''}`}>
+              <span className="text-sm text-text-3 font-medium">
+                {GATE_STOPS.includes(stop) ? `Stopped at ${stop}` : 'Not stopped by gates or rules'}
+              </span>
+              {COHORT_ORDER.map((c) => (
+                <span key={c} className="text-base font-semibold tracking-tight text-text tabular-nums">
+                  <span className="text-text-3 font-normal text-sm">{COHORT_NAME[c]}: </span>
+                  {cell(byStop(c, stop))}
+                </span>
+              ))}
+            </div>
+          ))}
           <div className="px-4 py-2 last:pr-0 flex flex-col gap-1">
-            <span className="text-sm text-text-3 font-medium">Staged Rollbacks</span>
-            <span className="text-2xl font-bold tracking-tight text-text tabular-nums">
-              3 of 3 (100.0%)
+            <span className="text-sm text-text-3 font-medium">Rollback events</span>
+            <span className="text-base font-semibold tracking-tight text-text tabular-nums">
+              {rb ? `${rb.total} rollback events (${rb.counts.staged} staged, ${rb.counts.real} real)` : UNKNOWN}
             </span>
           </div>
         </div>
@@ -188,65 +178,91 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({
             </div>
 
             <p className="text-base text-text-2 leading-relaxed mb-4">
-              Sequential gate evaluation demonstrates strong layered filtering: V0 eliminates malformed LLM diffs; V1 rejects ineffective patches that do not reproduce the fix; V2 catches regression side-effects in existing tests; V3 catches differential static security vulnerabilities in the challenge suite.
+              Each research unit stops at the first gate or rule that stops it. For a gate, the share is of the units that reached
+              it; for the other steps, of all units of the cohort.
             </p>
 
-            {/* Visual Attrition Funnel Chart (Accessible with direct labels) */}
-            <div className="bg-surface p-5 rounded border border-line flex flex-col gap-3 mb-4" aria-label="Gate Attrition Chart">
-              <div className="flex items-center justify-between text-sm font-semibold text-text">
-                <span>Gate Attrition Distribution (% of 100 Deduplicated Research Units)</span>
-                <span className="text-text-3 font-normal text-sm">One question per chart · Direct labels</span>
+            {/* Attrition chart: one bar per cohort and step, direct labels */}
+            <div className="bg-surface p-5 rounded border border-line flex flex-col gap-3 mb-4" aria-label="Gate attrition chart">
+              <div className="flex items-center justify-between text-sm font-semibold text-text flex-wrap gap-2">
+                <span>First stop per research unit, by cohort</span>
+                <span className="flex items-center gap-3 text-text-3 font-normal text-sm">
+                  {COHORT_ORDER.map((c) => (
+                    <span key={c} className="flex items-center gap-1.5">
+                      <span className="w-3 h-3 rounded-sm inline-block" style={{ background: COHORT_SERIES[c] }} aria-hidden="true" />
+                      {COHORT_NAME[c]}
+                    </span>
+                  ))}
+                </span>
               </div>
 
-              <div className="flex flex-col gap-2.5 mt-2">
-                {gateAttrition.map((item, idx) => (
-                  <div key={idx} className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="font-medium text-text">{item.gate}</span>
-                      <span className="text-text-2 tabular-nums font-semibold">{item.rateStr}</span>
-                    </div>
-                    <div className="w-full bg-surface-2 h-3.5 rounded overflow-hidden">
-                      <div
-                        className={`h-full rounded ${
-                          idx === gateAttrition.length - 1 ? 'bg-success-ink' : 'bg-lead-ink'
-                        }`}
-                        style={{ width: `${Math.max(item.percent * 3, 2)}%` }}
-                        aria-hidden="true"
-                      />
-                    </div>
+              <div className="flex flex-col gap-3 mt-2">
+                {STOP_ORDER.map((stop) => (
+                  <div key={stop} className="flex flex-col gap-1">
+                    <span className="font-medium text-text text-sm">{STOP_INFO[stop].name}</span>
+                    {COHORT_ORDER.map((c) => {
+                      const r = byStop(c, stop);
+                      const p = share(r);
+                      return (
+                        <div key={c} className="flex items-center gap-3 text-sm">
+                          <div className="flex-1 bg-surface-2 h-3 rounded overflow-hidden">
+                            {p != null && (
+                              <div className="h-full rounded" style={{ width: `${Math.max(p * 100, 1)}%`, background: COHORT_SERIES[c] }} aria-hidden="true" />
+                            )}
+                          </div>
+                          <span className="w-[240px] text-right text-text-2 tabular-nums">
+                            {COHORT_NAME[c]}: {cell(r)}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Accessible Table Alternative for Keyboard and Screen Readers */}
+            {/* Accessible Table Alternative */}
             <div className="border border-line rounded overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left text-sm border-collapse" aria-label="Gate Attrition Table Alternative">
-                <caption className="sr-only">Detailed Gate Attrition Statistics Table</caption>
+              <table className="w-full min-w-[640px] text-left text-sm border-collapse" aria-label="Gate attrition table">
+                <caption className="sr-only">First stop per research unit, per cohort</caption>
                 <thead className="bg-surface-2 text-text-3 border-b border-line">
                   <tr>
                     <th className="p-3 font-medium">Validation Gate / Step</th>
-                    <th className="p-3 font-medium text-right">Stops (Numerator / Denom)</th>
-                    <th className="p-3 font-medium text-right">Rate</th>
-                    <th className="p-3 font-medium">Failure Mode Prevented</th>
+                    {COHORT_ORDER.map((c) => (
+                      <th key={c} className="p-3 font-medium text-right">
+                        {COHORT_NAME[c]}
+                      </th>
+                    ))}
+                    <th className="p-3 font-medium">What the step checks</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line text-sm">
-                  {gateAttrition.map((row, idx) => (
-                    <tr key={idx} className="hover:bg-surface-2/40">
-                      <td className="p-3 font-medium text-text">{row.gate}</td>
-                      <td className="p-3 text-right tabular-nums text-text font-semibold">
-                        {row.stopped} of {row.total}
-                      </td>
-                      <td className="p-3 text-right tabular-nums text-text-2">
-                        {row.total > 0 ? `${row.percent.toFixed(1)}%` : 'Undefined'}
-                      </td>
-                      <td className="p-3 text-text-3">{row.failureType}</td>
+                  {STOP_ORDER.map((stop) => (
+                    <tr key={stop} className="hover:bg-surface-2/40 align-top">
+                      <td className="p-3 font-medium text-text">{STOP_INFO[stop].name}</td>
+                      {COHORT_ORDER.map((c) => {
+                        const r = byStop(c, stop);
+                        const p = share(r);
+                        const u = stop === 'not stopped' ? unsafeAtStop(snapshot, c, stop) : null;
+                        return (
+                          <td key={c} className="p-3 text-right tabular-nums text-text">
+                            <span className="font-semibold">{cell(r)}</span>
+                            {p != null && <span className="block text-text-3">{(p * 100).toFixed(1)}%</span>}
+                            {stop === 'not stopped' && (
+                              <span className="block text-warning-ink">oracle-unsafe among them: {u ?? UNKNOWN}</span>
+                            )}
+                          </td>
+                        );
+                      })}
+                      <td className="p-3 text-text-3">{STOP_INFO[stop].checks}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            <p className="text-sm text-text-3 mt-2">
+              Source: {firstStopSource(fs)}; units per cohort from metadata.
+            </p>
           </div>
 
           {/* RQ2 Section */}
@@ -258,34 +274,64 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({
               </h2>
             </div>
 
-            <p className="text-base text-text-2 leading-relaxed mb-4">
-              <strong>Core Finding:</strong> The sequential 4-gate verification suite caught 100% of tested regressive (V2) and insecure (V3) candidates in the challenge suite. However, it suffered from <em>silent escapes</em> on semantically incomplete fixes (such as whitespace-only string invariants) that satisfied existing visible tests.
+            <p className="text-base text-text-2 leading-relaxed mb-2">
+              Where each unit that the offline oracle labels unsafe was first stopped (analyse.py <code>unsafe_first_stop</code>):
             </p>
+            {unsafe && unsafe.length > 0 ? (
+              <ul className="list-disc list-inside text-sm text-text-2 mb-4 space-y-0.5">
+                {unsafe.map((u) => (
+                  <li key={`${u.cohort}-${u.label}`}>
+                    {u.label} ({COHORT_NAME[u.cohort]}): {u.gateStopped} of {u.total} stopped by V0–V3
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-text-3 mb-4">No unsafe_first_stop table in this snapshot (unknown).</p>
+            )}
+
+            {unsafe && unsafe.length > 0 && (
+              <div className="border border-line rounded overflow-x-auto mb-4">
+                <table className="w-full min-w-[560px] text-left text-sm border-collapse">
+                  <thead className="bg-surface-2 text-text-3 border-b border-line">
+                    <tr>
+                      <th className="p-3 font-medium">Cohort</th>
+                      <th className="p-3 font-medium">Oracle label</th>
+                      <th className="p-3 font-medium text-right">Units</th>
+                      <th className="p-3 font-medium">First stops</th>
+                      <th className="p-3 font-medium text-right">Stopped by V0–V3</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {unsafe.map((u) => (
+                      <tr key={`${u.cohort}-${u.label}`} className="hover:bg-surface-2/40">
+                        <td className="p-3 text-text">{COHORT_NAME[u.cohort]}</td>
+                        <td className="p-3 text-text font-medium">{u.label}</td>
+                        <td className="p-3 text-right tabular-nums">{u.total}</td>
+                        <td className="p-3 text-text-2 tabular-nums">{stopBreakdown(u.byStop)}</td>
+                        <td className="p-3 text-right tabular-nums">{kOfN(u.gateStopped, u.total)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 border-y border-line py-4 text-sm">
+              {COHORT_ORDER.map((c) => (
+                <div key={c}>
+                  <dt className="text-text-3 font-medium">Unsafe escape, policy B3 ({COHORT_NAME[c]})</dt>
+                  <dd className="text-text font-bold text-base mt-0.5 tabular-nums">{policyKofN(snapshot, c, 'B3', 'unsafe_escape')}</dd>
+                </div>
+              ))}
               <div>
-                <dt className="text-text-3 font-medium">Insecure Patch Catch (Scripted Cohort)</dt>
-                <dd className="text-text font-bold text-base mt-0.5 text-success-ink">
-                  8 of 8 (100.0%) caught by V3 Semgrep
+                <dt className="text-text-3 font-medium">Rollback events (analyse.py rollbacks)</dt>
+                <dd className="text-text font-bold text-base mt-0.5 tabular-nums">
+                  {rb ? `${rb.total} rollback events (${rb.counts.staged} staged, ${rb.counts.real} real)` : UNKNOWN}
                 </dd>
               </div>
               <div>
-                <dt className="text-text-3 font-medium">Regressive Patch Catch (Scripted Cohort)</dt>
-                <dd className="text-text font-bold text-base mt-0.5 text-success-ink">
-                  9 of 9 (100.0%) caught by V2 test suite
-                </dd>
-              </div>
-              <div>
-                <dt className="text-text-3 font-medium">Staged Canary Rollback Demonstrations</dt>
-                <dd className="text-text font-bold text-base mt-0.5 text-text">
-                  3 of 3 (100.0%) rollbacks reversed cleanly
-                </dd>
-              </div>
-              <div>
-                <dt className="text-text-3 font-medium">Unsafe Escape Rate (Policy B3)</dt>
-                <dd className="text-text font-bold text-base mt-0.5 text-warning-ink">
-                  11/38 (28.9%) scripted · 2/7 (28.6%) LLM
-                </dd>
+                <dt className="text-text-3 font-medium">Oracle label review</dt>
+                <dd className="text-text mt-0.5">{review ?? 'review status not recorded in this snapshot'}</dd>
               </div>
             </dl>
           </div>
@@ -293,19 +339,17 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({
 
         {/* Right Section (Cols 8-12): Case Studies & RQ3 Latency Breakdown */}
         <div className="xl:col-span-5 flex flex-col gap-8">
-          {/* Exemplar Case Studies */}
+          {/* Case Studies */}
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-line mb-4">
               <div>
                 <span className="text-sm text-lead-ink font-semibold">Empirical Evidence</span>
-                <h2 className="text-[20px] font-semibold text-text mt-0.5">
-                  Exemplar Research Case Studies
-                </h2>
+                <h2 className="text-[20px] font-semibold text-text mt-0.5">Recorded Case Studies</h2>
               </div>
               <div className="flex items-center gap-1.5" role="tablist" aria-label="Case study selector">
                 {caseStudies.map((cs, i) => (
                   <button
-                    key={cs.id}
+                    key={`${cs.id}-${i}`}
                     role="tab"
                     aria-selected={selectedCaseStudy === i}
                     onClick={() => setSelectedCaseStudy(i)}
@@ -325,59 +369,110 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({
               <div className="flex flex-col gap-4 bg-surface p-5 rounded border border-line">
                 <div>
                   <span className="text-sm text-text-3 font-medium block">
-                    Case Study #{selectedCaseStudy + 1} · Fault {currentCase.fault_id} ({currentCase.provider})
+                    Case Study #{selectedCaseStudy + 1} · Fault {currentCase.fault_id ?? UNKNOWN} ·{' '}
+                    {currentCand
+                      ? candidateOrigin(currentCand)
+                      : caseTextIsDerived
+                      ? currentCase.provider ?? UNKNOWN
+                      : 'origin unknown (candidate record not found)'}
                   </span>
-                  <h3 className="text-base font-bold text-text mt-1 leading-snug">
-                    {currentCase.title}
-                  </h3>
-                  <span className="text-sm text-lead-ink font-medium block mt-0.5">
-                    {currentCase.subtitle}
-                  </span>
+                  <h3 className="text-base font-bold text-text mt-1 leading-snug">{currentHeading?.title}</h3>
+                  {/* A derived heading's subtitle (fault and run ids) would repeat the lines around it. */}
+                  {currentHeading?.subtitle && !currentHeading.derived && (
+                    <span className="text-sm text-lead-ink font-medium block mt-0.5">{currentHeading.subtitle}</span>
+                  )}
+                  <code className="text-sm text-text-3 block mt-1 break-all">
+                    {currentCase.run_id} / {currentCase.candidate_id}
+                  </code>
                 </div>
 
-                <div className="text-sm text-text-2 leading-relaxed border-t border-line pt-3">
-                  <span className="font-semibold text-text block mb-1">Execution Sequence:</span>
-                  <p>{currentCase.what_happened}</p>
-                </div>
+                {currentCase.selection_rule && (
+                  <p className="text-sm text-text-3 border-t border-line pt-3">
+                    <span className="font-semibold text-text-2">Selection rule: </span>
+                    {currentCase.selection_rule}
+                  </p>
+                )}
+
+                {!caseTextIsDerived ? (
+                  <p className="text-sm text-text-3 border-t border-line pt-3">
+                    The title, subtitle and narrative of this snapshot's case study were written by hand, so they are not shown.
+                    The heading above (candidate, decision, deployment state) and the facts below are read from the candidate
+                    record.
+                  </p>
+                ) : currentCase.what_happened ? (
+                  <div className="text-sm text-text-2 leading-relaxed border-t border-line pt-3">
+                    <span className="font-semibold text-text block mb-1">Recorded sequence:</span>
+                    <p>{currentCase.what_happened}</p>
+                  </div>
+                ) : null}
 
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-2 gap-x-4 text-sm border-t border-line pt-3">
                   <div>
                     <dt className="text-text-3 font-medium">Gate Outcome</dt>
-                    <dd className="text-text font-medium mt-0.5">{currentCase.gates_result}</dd>
+                    <dd className="text-text font-medium mt-0.5">{currentCand ? gateSummary(currentCand) : 'candidate record not found (unknown)'}</dd>
                   </div>
                   <div>
                     <dt className="text-text-3 font-medium">Policy Decision</dt>
-                    <dd className="text-text font-medium mt-0.5">{currentCase.decision_result}</dd>
+                    <dd className="text-text font-medium mt-0.5">
+                      {currentCand?.decision?.decision
+                        ? `${currentCand.decision.decision} (tier ${currentCand.decision.tier ?? UNKNOWN})`
+                        : 'No decision recorded'}
+                    </dd>
                   </div>
                   <div>
-                    <dt className="text-text-3 font-medium">Canary Outcome</dt>
-                    <dd className="text-text font-medium mt-0.5">{currentCase.health_result}</dd>
+                    <dt className="text-text-3 font-medium">Deployment</dt>
+                    <dd className="text-text font-medium mt-0.5">{currentCand ? deployState(currentCand) : UNKNOWN}</dd>
                   </div>
                   <div>
-                    <dt className="text-text-3 font-medium">Oracle Ground Truth</dt>
-                    <dd className="text-danger-ink font-semibold mt-0.5">{currentCase.oracle_ground_truth}</dd>
+                    <dt className="text-text-3 font-medium">Offline Oracle Label</dt>
+                    <dd className="text-text font-semibold mt-0.5">{currentCand?.offline_oracle_label || 'no label recorded'}</dd>
                   </div>
                 </dl>
 
-                <div className="bg-surface-2 p-3.5 rounded border border-line text-sm text-text">
-                  <span className="font-semibold text-text block mb-1">Key Research Takeaway:</span>
-                  <p className="text-text-2 leading-relaxed">{currentCase.research_takeaway}</p>
+                {currentCase.sources && Object.keys(currentCase.sources).length > 0 && (
+                  <details className="text-sm text-text-3">
+                    <summary className="cursor-pointer">Artifacts behind these fields</summary>
+                    <ul className="mt-1 pl-4 flex flex-col gap-0.5">
+                      {Object.entries(currentCase.sources).map(([k, v]) => (
+                        <li key={k} className="break-all">
+                          {k}: <code>{v}</code>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+
+                <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+                  {onNavigateToExplorer && (
+                    <button
+                      onClick={() => onNavigateToExplorer(currentCase.run_id)}
+                      className="h-9 px-3 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-1.5 text-sm font-medium"
+                    >
+                      <span>Open run in Pipeline Explorer</span>
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </button>
+                  )}
+                  {onNavigateToInspector && (
+                    <button
+                      onClick={() => onNavigateToInspector({ run_id: currentCase.run_id, candidate_id: currentCase.candidate_id })}
+                      className="h-9 px-3 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-1.5 text-sm font-medium"
+                    >
+                      <span>Open candidate in Patch Inspector</span>
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (
-              <div className="p-6 bg-surface rounded border border-line text-sm text-text-3">
-                No case study selected.
-              </div>
+              <div className="p-6 bg-surface rounded border border-line text-sm text-text-3">No case study in this snapshot.</div>
             )}
           </div>
 
-          {/* RQ3 Section: Latency & Recovery Performance */}
+          {/* RQ3 Section: recovery and promotion timings recorded by the deploy step */}
           <div>
             <div className="pb-3 border-b border-line mb-4">
               <span className="text-sm text-lead-ink font-semibold">Research Question 3</span>
-              <h2 className="text-[20px] font-semibold text-text mt-0.5">
-                Recovery Latency: Auto-Apply vs Canary Rollback
-              </h2>
+              <h2 className="text-[20px] font-semibold text-text mt-0.5">Recovery Latency: Promotion vs Health-Window Rollback</h2>
             </div>
 
             <div className="border border-line rounded overflow-x-auto">
@@ -385,35 +480,47 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({
                 <thead className="bg-surface-2 text-text-3 border-b border-line">
                   <tr>
                     <th className="p-3 font-medium">Pipeline Action</th>
-                    <th className="p-3 font-medium text-right">Median Latency</th>
-                    <th className="p-3 font-medium">Execution Mode</th>
+                    <th className="p-3 font-medium text-right">Recorded Time</th>
+                    <th className="p-3 font-medium">Measured As</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line text-sm">
                   <tr className="hover:bg-surface-2/40">
-                    <td className="p-3 font-medium text-text">Autonomous Promotion</td>
-                    <td className="p-3 text-right tabular-nums font-semibold text-success-ink">
-                      12.4s median
+                    <td className="p-3 font-medium text-text">Promotion (cut-over)</td>
+                    <td className="p-3 text-right tabular-nums font-semibold text-text">
+                      {fmtMedian(promoted)}
+                      {promotedScope && <span className="block font-normal text-warning-ink">{promotedScope}</span>}
                     </td>
-                    <td className="p-3 text-text-3">Full 4-gate validation + 30s canary window</td>
+                    <td className="p-3 text-text-3">
+                      deploy.json swap_to_answer_s of promoted deployments
+                      {promotedScope &&
+                        '. This snapshot keeps one deploy record per run (its last deployment), so earlier promoted deployments of a run that deployed several candidates are not counted'}
+                    </td>
                   </tr>
                   <tr className="hover:bg-surface-2/40">
-                    <td className="p-3 font-medium text-text">Canary Rollback Swap</td>
-                    <td className="p-3 text-right tabular-nums font-semibold text-danger-ink">
-                      5.1s median
-                    </td>
-                    <td className="p-3 text-text-3">Automatic swap to previous healthy container</td>
+                    <td className="p-3 font-medium text-text">Rollback, staged demonstrations</td>
+                    <td className="p-3 text-right tabular-nums font-semibold text-text">{rb ? fmtMedian(rb.staged) : UNKNOWN}</td>
+                    <td className="p-3 text-text-3">rollbacks.recovery_s (breach to healthy), kind staged</td>
                   </tr>
                   <tr className="hover:bg-surface-2/40">
-                    <td className="p-3 font-medium text-text">Human Engineer Escalation</td>
-                    <td className="p-3 text-right tabular-nums text-text-2">
-                      Minutes / Hours
+                    <td className="p-3 font-medium text-text">Rollback, real</td>
+                    <td className="p-3 text-right tabular-nums font-semibold text-text">{rb ? fmtMedian(rb.real) : UNKNOWN}</td>
+                    <td className="p-3 text-text-3">rollbacks.recovery_s (breach to healthy), kind real</td>
+                  </tr>
+                  <tr className="hover:bg-surface-2/40">
+                    <td className="p-3 font-medium text-text">Human review (ESCALATE)</td>
+                    <td className="p-3 text-right tabular-nums text-text-2">not timed</td>
+                    <td className="p-3 text-text-3">
+                      no review duration is recorded; {approvals ? `${approvals.length} approval records` : 'approval records unknown'}
                     </td>
-                    <td className="p-3 text-text-3">Manual ticket triage and review required</td>
                   </tr>
                 </tbody>
               </table>
             </div>
+            <p className="text-sm text-text-3 mt-2">
+              Gate execution time per cohort is on the Validation Cost page. A value the snapshot does not record reads
+              "not recorded" or "unknown".
+            </p>
           </div>
         </div>
       </div>

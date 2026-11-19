@@ -1,9 +1,11 @@
 import React from 'react';
 import GlyphPortal from '../../components/ui/glyph-portal';
+import { fmtNum } from '../../lib/evidence';
 
 interface OverviewPortalProps {
-  runs: number;
-  evaluations: number;
+  /** null when the snapshot does not record it: shown as "unknown". */
+  runs: number | null;
+  evidenceRows: number | null;
 }
 
 const STEPS = [
@@ -36,7 +38,7 @@ const CSS = `
   [data-ov-support]{position:absolute;inset:calc(var(--gp-word-bottom,50%) + 28px) 24px auto;margin:0;text-align:center;}
 `;
 
-export const OverviewPortal: React.FC<OverviewPortalProps> = ({ runs, evaluations }) => (
+export const OverviewPortal: React.FC<OverviewPortalProps> = ({ runs, evidenceRows }) => (
   <div data-ov-portal>
     <style>{CSS}</style>
     <GlyphPortal
@@ -72,7 +74,7 @@ export const OverviewPortal: React.FC<OverviewPortalProps> = ({ runs, evaluation
             each gate catch?
           </h2>
           <p className="text-sm text-page/75 tabular-nums">
-            {runs} recorded runs · {evaluations} candidate evaluations
+            {fmtNum(runs)} recorded runs · {fmtNum(evidenceRows)} evidence rows
           </p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-7 md:gap-12">

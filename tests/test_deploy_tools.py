@@ -1,0 +1,205 @@
+"""P01 regression tests for the lab tools (tools/deploy_demo.py, tools/healthy_watch.py). Docker, the provider's
+model and the sandbox are faked; every file goes to tmp_path."""
+import ast
+import json
+from pathlib import Path
+
+import pytest
+
+from pipeline import deploy, detector, provenance, record, sandbox
+from pipeline.providers import get_provider
+from tools import deploy_demo, healthy_watch
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def lab(tmp_path, monkeypatch):
+    monkeypatch.delenv("AUTOIMMUNE_DATA_DIR", raising=False)
+    monkeypatch.setattr(deploy, "LAB_LOCK_PATH", tmp_path / "lab.lock", raising=False)
+    monkeypatch.setattr(deploy, "_docker", lambda *a, **k: pytest.fail("real docker call in a unit test"))
+    yield tmp_path
+    if hasattr(deploy, "_LAB"):
+        deploy._LAB.update(owner=None, path=None, fh=None)
+
+
+def _gates_run(root: Path, fault="F06", kind="correct", candidate_id=None) -> str:
+    patch = {p.candidate_kind: p for p in get_provider("scripted").draft_patches(None, {}, fault, n=None)}[kind]
+    g = {n: {"status": "pass", "seconds": 1.0} for n in ("V0", "V1", "V2", "V3")}
+    g["V3"]["new_findings"] = []
+    d = root / "runs" / "g1" / (candidate_id or patch.candidate_id)
+    d.mkdir(parents=True)
+    (d / "gates.json").write_text(json.dumps({"candidate_id": candidate_id or patch.candidate_id, "gates": g}),
+                                  encoding="utf-8")
+    (root / "runs" / "g1" / "index.json").write_text(json.dumps({f"{fault}/{kind}": d.name}), encoding="utf-8")
+    return "g1"
+
+
+def _fake_demo_env(monkeypatch, tmp, result):
+    """deploy_demo.candidate() with the sandbox, approval and release faked; rows land in tmp/results."""
+    monkeypatch.setattr(deploy_demo, "REPO", tmp)
+    monkeypatch.setattr(record, "EVIDENCE_PATH", tmp / "results" / "evidence.jsonl")
+    original_append = record.append_row          # pre-P01 code appended to the default path
+    monkeypatch.setattr(record, "append_row",
+                        lambda row, path=None: original_append(row, path or tmp / "results" / "evidence.jsonl"))
+
+    def fake_prepare(fault, diff, dest, repo=None):
+        app = Path(dest) / "app"
+        (app / "src" / "main" / "java").mkdir(parents=True, exist_ok=True)
+        (app / "src" / "main" / "java" / "X.java").write_text("class X {}", encoding="utf-8")
+        return app
+
+    def fake_release(decision, src, run_id, approval=None, run_dir=None, cfg=None, **kw):
+        Path(run_dir).mkdir(parents=True, exist_ok=True)
+        (Path(run_dir) / "deploy.json").write_text(json.dumps({
+            "outcome": result["outcome"], "new_image": "order-service:new", "previous_image": "order-service:faulty",
+            "health_window": {"window_s": 30, "interval_s": 3, "latency_limit_ms": 2000, "checks": []}}),
+            encoding="utf-8")
+        return result
+
+    monkeypatch.setattr(sandbox, "prepare_patched_app", fake_prepare)
+    monkeypatch.setattr(deploy, "release", fake_release)
+    monkeypatch.setattr(deploy, "approve_cli", lambda *a, **k: {"answer": "approve", "approval_source": "scripted_test",
+                                                                "user": "u", "time": "t"})
+
+
+INVALID_WINDOW = {"deployed": True, "awaiting_review": False, "rolled_back": None, "outcome": "invalid_window",
+                  "invalid": "observer_suspended", "image": "order-service:faulty", "checks": 4, "recovery_s": None,
+                  "promotion_verified": None, "rollback_verified": True}
+
+
+def test_D11_invalid_window_is_never_recorded_as_a_promotion(lab, monkeypatch):
+    _fake_demo_env(monkeypatch, lab, INVALID_WINDOW)
+    deploy_demo.candidate("F06", "correct", _gates_run(lab))
+    rows = [json.loads(x) for x in (lab / "results" / "evidence.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["invalid"] == "observer_suspended"           # analysis excludes it; before P01: null -> "promoted"
+    assert row["deploy_outcome"] == "invalid_window" and row["rolled_back"] is None
+
+
+def test_W2_demo_rows_and_artifacts_follow_the_data_dir(lab, monkeypatch):
+    _fake_demo_env(monkeypatch, lab, INVALID_WINDOW)
+    data = lab / "data"
+    gates_run = _gates_run(lab)                              # the gates run stays where it was made (read only)
+    row = deploy_demo.candidate("F06", "correct", gates_run, data_dir=data, run_id="demo-test")
+    assert (data / "results" / "evidence.jsonl").is_file() and (data / "runs" / "demo-test" / "evidence.jsonl").is_file()
+    assert (data / "runs" / "demo-test" / row["candidate_id"] / "deploy.json").is_file()
+    assert not (lab / "results").exists()
+
+
+def test_C6_mismatched_gates_file_is_refused_without_assert(lab, monkeypatch):
+    _fake_demo_env(monkeypatch, lab, INVALID_WINDOW)
+    with pytest.raises(deploy_demo.DemoError, match="different version"):
+        deploy_demo.candidate("F06", "correct", _gates_run(lab, candidate_id="F06-scripted-stale"))
+    tree = ast.parse((ROOT / "tools" / "deploy_demo.py").read_text(encoding="utf-8"))
+    assert not [n for n in ast.walk(tree) if isinstance(n, ast.Assert)]      # nothing that python -O would strip
+
+
+def test_C1_deploy_demo_refuses_to_run_while_the_lab_is_busy(lab, capsys):
+    with deploy.LabLock("someone-else", lab / "lab.lock"):      # (cross-process message: tests/test_lab_lock.py)
+        assert deploy_demo.main(["baseline"]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("REFUSED:") and "lab lock" in err and "someone-else" in err
+
+
+class FakePopen:
+    instances = []
+
+    def __init__(self, *a, **k):
+        self.terminated = self.killed = False
+        FakePopen.instances.append(self)
+
+    def terminate(self):
+        self.terminated = True
+
+    def kill(self):
+        self.killed = True
+
+    def communicate(self, timeout=None):
+        return ("load done: 1 requests\n", None)
+
+
+def _healthy_watch_env(monkeypatch, tmp, watch):
+    FakePopen.instances = []
+    monkeypatch.setenv("AUTOIMMUNE_DATA_DIR", str(tmp / "data"))
+    monkeypatch.setattr(healthy_watch.subprocess, "Popen", FakePopen)
+    monkeypatch.setattr(healthy_watch.time, "sleep", lambda s: None)
+    monkeypatch.setattr(deploy, "current_image", lambda: deploy.BASELINE_TAG)
+    # review fixup R4: the baseline is recognised by image ID (running container vs. the baseline tag's ID)
+    monkeypatch.setattr(deploy, "running_image_id", lambda container=deploy.APP_CONTAINER: "sha256:base")
+    monkeypatch.setattr(deploy, "image_id", lambda ref: "sha256:base" if ref == deploy.BASELINE_TAG else None)
+    monkeypatch.setattr(deploy, "_health", lambda cfg, *a, **k: {"ok": True})
+    monkeypatch.setattr(provenance, "collect", lambda cfg, *a, **k: {})
+    monkeypatch.setattr(detector, "watch", watch)
+
+
+def test_C5_load_generator_is_stopped_when_the_watch_fails(lab, monkeypatch):
+    def crash(*a, **k):
+        raise RuntimeError("detector crashed")
+
+    _healthy_watch_env(monkeypatch, lab, crash)
+    with pytest.raises(RuntimeError, match="detector crashed"):
+        healthy_watch.main(["--seconds", "1", "--rps", "1"])
+    assert len(FakePopen.instances) == 1 and FakePopen.instances[0].terminated
+
+
+def test_W2_healthy_watch_writes_under_the_data_dir_and_holds_the_lab_lock(lab, monkeypatch):
+    seen = {}
+
+    def quiet(seconds, **k):
+        seen["owner"] = deploy.lab_owner()
+        seen["runs_dir"] = k.get("runs_dir")
+        return None
+
+    _healthy_watch_env(monkeypatch, lab, quiet)
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1"]) == 0
+    out = list((lab / "data" / "runs").glob("healthy-watch-*/healthy_watch.json"))
+    assert len(out) == 1 and json.loads(out[0].read_text(encoding="utf-8"))["result"] == "no_incident"
+    assert seen["owner"] and seen["owner"].startswith("healthy-watch-") and seen["runs_dir"] == lab / "data" / "runs"
+    assert FakePopen.instances[0].terminated and deploy.lab_owner() is None
+
+
+def test_R4_healthy_watch_recognises_a_baseline_running_by_image_id(lab, monkeypatch):
+    _healthy_watch_env(monkeypatch, lab, lambda seconds, **k: None)
+    monkeypatch.setattr(deploy, "current_image", lambda: "sha256:base")      # restored BY ID after a rollback
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1"]) == 0
+    rec = json.loads(next((lab / "data" / "runs").glob("healthy-watch-*/healthy_watch.json")).read_text(
+        encoding="utf-8"))
+    assert rec["result"] == "no_incident" and rec["baseline_healthy_at_start"] is True
+
+
+def test_R4_healthy_watch_refuses_a_container_that_is_not_the_current_baseline(lab, monkeypatch):
+    _healthy_watch_env(monkeypatch, lab, lambda seconds, **k: pytest.fail("must not watch"))
+    monkeypatch.setattr(deploy, "running_image_id", lambda container=deploy.APP_CONTAINER: "sha256:older-build")
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1"]) == 1
+    rec = json.loads(next((lab / "data" / "runs").glob("healthy-watch-*/healthy_watch.json")).read_text(
+        encoding="utf-8"))
+    assert rec["result"] == "invalid" and FakePopen.instances == []
+
+
+def test_R9_deploy_demo_records_whether_decide_received_the_source_files(lab, monkeypatch):
+    import inspect
+    from pipeline import orchestrator
+    _fake_demo_env(monkeypatch, lab, INVALID_WINDOW)
+    row = deploy_demo.candidate("F06", "correct", _gates_run(lab), run_id="demo-r9")
+    rec = json.loads((lab / "runs" / "demo-r9" / row["candidate_id"] / "decision.json").read_text(encoding="utf-8"))
+    accepts = "source_files" in inspect.signature(orchestrator.decide).parameters      # True once gates lands
+    assert rec["source_files_passed"] is accepts and rec["source_files_count"] == 1
+    assert rec["decision"] == row["decision"] and rec["policy_version"] == row["policy_version"]
+
+
+def test_p01_integration_GATES_R4_gates_run_is_found_without_an_index_json(tmp_path):
+    """P01 integration (gates review GATES-R4): the Docker test fixture no longer writes runs/pytest-*/index.json,
+    so `deploy_demo candidate --gates-run <id>` must accept the layout every pipeline run has:
+    <run>/<candidate_id>/gates.json. A missing run or candidate is still a clear DemoError."""
+    run = _gates_run(tmp_path)
+    (tmp_path / "runs" / run / "index.json").unlink()
+    patch = {p.candidate_kind: p for p in get_provider("scripted").draft_patches(None, {}, "F06", n=None)}["correct"]
+    found = deploy_demo._gates_file(run, "F06", "correct", tmp_path / "runs", patch.candidate_id)
+    assert found == tmp_path / "runs" / run / patch.candidate_id / "gates.json"
+    assert json.loads(found.read_text(encoding="utf-8"))["candidate_id"] == patch.candidate_id
+    with pytest.raises(deploy_demo.DemoError, match="no gates for F06/correct"):
+        deploy_demo._gates_file(run, "F06", "correct", tmp_path / "runs", "F06-scripted-00000000")
+    with pytest.raises(deploy_demo.DemoError, match="no gates for F06/correct"):
+        deploy_demo._gates_file("missing-run", "F06", "correct", tmp_path / "runs", patch.candidate_id)

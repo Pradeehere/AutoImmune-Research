@@ -1,0 +1,129 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d11_dataset_with_parents",
+  "kind": "ResearchSnapshot",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "dataset layer with parents",
+  "replaces_or_wraps": "results/evidence.jsonl read directly by analyse.py today",
+  "defect": "D11",
+  "derived_from": "research_snapshot.dataset",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/parents",
+      "value": [
+        {
+          "snapshot_id": "00000000-0000-7000-8000-0000000000d1",
+          "snapshot_sha256": "c6aaba28c68f73ee3d64ff2a63acbc699f93699f34c11f754d168d15c21d6451"
+        }
+      ]
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "research_snapshot.schema.json#",
+    "rule": "dataset => no parents, selection + members + exclusions + inputs_sealed_at, no metrics",
+    "at": ""
+  },
+  "instance": {
+    "kind": "ResearchSnapshot",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000d0",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": null,
+    "created_at": "2026-11-19T10:40:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "535f0a1ce7f75929a01452942346fca08d750fdac671b925392e2ffcbe88c7b2",
+    "layer": "dataset",
+    "label": "synthetic-dataset",
+    "study": {
+      "study_id": "synthetic-study",
+      "protocol_id": "protocol-v99",
+      "protocol_sha256": "ea2c064917793572a7f47a456a3f52d502200f1a1a08f7323e056ebddc1ddffe"
+    },
+    "parents": [
+      {
+        "snapshot_id": "00000000-0000-7000-8000-0000000000d1",
+        "snapshot_sha256": "c6aaba28c68f73ee3d64ff2a63acbc699f93699f34c11f754d168d15c21d6451"
+      }
+    ],
+    "supersedes": null,
+    "visibility": "team_private",
+    "selection": {
+      "origins": [
+        "runtime"
+      ],
+      "run_purposes": [
+        "study"
+      ],
+      "project_ids": [
+        "00000000-0000-7000-8000-000000000002"
+      ],
+      "window_from": null,
+      "window_to": null,
+      "cohort_function": "cohort-v2",
+      "gate_suites": [
+        "gs-2"
+      ],
+      "unit_definitions_sha256": "aa4bf2686e7fa602dcdff31c3fe3b41b099dcc3cf8824647443e6c7fc15bd788",
+      "exclusion_rules_sha256": "0d81e664bc71627ac1090c4087132c77b9eaea6fbc8ba38b1f27ec76e40fa507"
+    },
+    "members_manifest": {
+      "sha256": "e9bc2d83d4cd23a11f1d2a1fa323e9d74c94ee53945e5e719adccb1709fca956",
+      "size_bytes": 512,
+      "media_type": "application/json",
+      "role": "dataset_members",
+      "store": "runtime",
+      "redaction": "none",
+      "retention": "study"
+    },
+    "exclusions_manifest": {
+      "sha256": "4f491d792e625c60da8ea1dd651bb9b445b7209b991b34a7f5893f4b7e0e1d49",
+      "size_bytes": 512,
+      "media_type": "application/json",
+      "role": "dataset_exclusions",
+      "store": "runtime",
+      "redaction": "none",
+      "retention": "study"
+    },
+    "inputs_sealed_at": "2026-11-19T10:39:00.000Z",
+    "label_set": null,
+    "inputs": [
+      {
+        "name": "runtime_export",
+        "ref": {
+          "sha256": "bb95c7fe77b9be13266a27d704006b32961aa9009a8ae6a92c1056b15c59141f",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "export",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "study"
+        },
+        "row_count": 2
+      }
+    ],
+    "inputs_digest": "019f0f2eb68efe74bed32083cb16fc260861cfb36b17d12ee0ab1c2e4e1f255f",
+    "generator": {
+      "tool": "analyse.py",
+      "tool_version": "1",
+      "code_sha256": "93ab6810ac1ac2b48db664cbf00d42e949ddede8fa3750b5a6d6128003fcfc80",
+      "git_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "command": "python analyse.py --snapshot",
+      "params_sha256": null,
+      "seeds": [
+        7
+      ]
+    },
+    "outputs": [],
+    "tables": [],
+    "metrics": [],
+    "claims": [],
+    "sealed_at": "2026-11-19T10:40:00.000Z",
+    "sealed_by": "user:00000000-0000-7000-8000-0000000000f2",
+    "snapshot_sha256": "b4011e1e62da7e82f863e3bdae84b7b5c9c8e60161245675f097353837cb02ba"
+  }
+}

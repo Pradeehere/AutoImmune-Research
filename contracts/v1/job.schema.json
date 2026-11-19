@@ -1,0 +1,717 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autoimmune.local/contracts/v1/job.schema.json",
+  "title": "AutoImmune kernel-v1: Job v1 (and EnvironmentLease)",
+  "description": "Durable unit of work. Execution is at-least-once; effects are exactly-once only where a unique key plus the fencing token enforce it (D9, D10).",
+  "x-status": "PROPOSED for P02 integration sign-off (not frozen until the owner approves)",
+  "x-kinds": {
+    "Job": "#",
+    "EnvironmentLease": "#/$defs/EnvironmentLease"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "id",
+    "tenant_id",
+    "project_id",
+    "run_id",
+    "created_at",
+    "created_by",
+    "origin",
+    "legacy",
+    "job_kind",
+    "payload",
+    "idempotency_key",
+    "model_egress",
+    "status",
+    "priority",
+    "not_before",
+    "attempts",
+    "max_attempts",
+    "lease",
+    "cancel_requested",
+    "last_error",
+    "enqueued_at",
+    "first_started_at",
+    "finished_at",
+    "version",
+    "updated_at"
+  ],
+  "properties": {
+    "kind": {
+      "const": "Job",
+      "description": "Kind discriminator."
+    },
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion",
+      "const": 1,
+      "description": "Schema version of this kind (1 in kernel-v1)."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+    },
+    "tenant_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning tenant."
+    },
+    "project_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Owning project (null = platform or study level)."
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Owning run, if any."
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Server-assigned creation time."
+    },
+    "created_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Writer."
+    },
+    "origin": {
+      "$ref": "common.schema.json#/$defs/Origin",
+      "description": "runtime | legacy_import | synthetic_fixture."
+    },
+    "legacy": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/LegacyOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null exactly when origin = legacy_import."
+    },
+    "job_kind": {
+      "enum": [
+        "run.prepare",
+        "run.baseline",
+        "run.diagnose",
+        "run.draft",
+        "candidate.validate",
+        "run.decide",
+        "release.execute",
+        "release.reconcile",
+        "benchmark.stage",
+        "project.check",
+        "maintenance.reap"
+      ],
+      "description": "Work type. release.reconcile = reaper-enqueued recovery of a Release whose release.execute job is DEAD (D9); benchmark.stage = evaluator-issued staging of an injected image under the EnvironmentLease (payload holds an opaque staging ref and the image digest, never a fault id; D6/D14); project.check = onboarding capability check (API-1)."
+    },
+    "payload": {
+      "$ref": "#/$defs/JobPayload",
+      "description": "References."
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "UNIQUE(tenant_id, job_kind, idempotency_key)."
+    },
+    "model_egress": {
+      "type": "boolean",
+      "description": "Model egress allowed for this job (S-G11): only run.diagnose and run.draft."
+    },
+    "status": {
+      "enum": [
+        "QUEUED",
+        "RUNNING",
+        "SUCCEEDED",
+        "FAILED",
+        "DEAD",
+        "CANCELLED"
+      ],
+      "description": "State."
+    },
+    "priority": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9,
+      "description": "Higher first."
+    },
+    "not_before": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Backoff."
+    },
+    "attempts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Claims so far."
+    },
+    "max_attempts": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "description": "Bound."
+    },
+    "lease": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/JobLease"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null iff RUNNING."
+    },
+    "cancel_requested": {
+      "type": "boolean",
+      "description": "Set by the API; observed at checkpoints."
+    },
+    "last_error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/JobError"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Last error."
+    },
+    "enqueued_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Enqueued."
+    },
+    "first_started_at": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "First claim."
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Terminal."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "CAS counter; every update is conditional on the previous version."
+    },
+    "updated_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Last change (server clock)."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/Envelope"
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "RUNNING"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "lease": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "QUEUED",
+              "SUCCEEDED",
+              "FAILED",
+              "DEAD",
+              "CANCELLED"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "lease": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "FAILED",
+              "DEAD"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "last_error": {
+            "type": "object"
+          },
+          "finished_at": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "SUCCEEDED",
+              "CANCELLED"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "finished_at": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "QUEUED",
+              "RUNNING"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "finished_at": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "job_kind": {
+            "not": {
+              "enum": [
+                "run.diagnose",
+                "run.draft"
+              ]
+            }
+          }
+        },
+        "required": [
+          "job_kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "model_egress": {
+            "const": false
+          }
+        }
+      }
+    }
+  ],
+  "x-schema-rules": [
+    "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+    "RUNNING => lease set",
+    "not RUNNING => no lease",
+    "FAILED/DEAD => last_error and finished_at set",
+    "SUCCEEDED/CANCELLED => finished_at set",
+    "QUEUED/RUNNING => finished_at null",
+    "model egress only for run.diagnose and run.draft"
+  ],
+  "x-invariants": [
+    "attempts <= max_attempts",
+    "a release.execute retry never re-runs blind: it starts the Release in RECONCILING",
+    "every job-scoped write transaction first runs SELECT ... FOR UPDATE on (id, status RUNNING, lease token); 0 rows => rollback and stop (self-fence)",
+    "UNIQUE(tenant_id, job_kind, idempotency_key); release.reconcile keys are reconcile:<release_id>:<n> with n <= 3"
+  ],
+  "x-plane": "runtime",
+  "$defs": {
+    "JobLease": {
+      "type": "object",
+      "description": "Current job lease.",
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Worker instance id."
+        },
+        "token": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Fencing token from sequence fencing_seq (strictly increasing)."
+        },
+        "acquired_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Claimed."
+        },
+        "heartbeat_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Last renewal."
+        },
+        "expires_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Expiry."
+        }
+      },
+      "required": [
+        "owner",
+        "token",
+        "acquired_at",
+        "heartbeat_at",
+        "expires_at"
+      ]
+    },
+    "JobError": {
+      "type": "object",
+      "description": "Last job error.",
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "enum": [
+            "infra",
+            "provider",
+            "validation",
+            "lease_lost",
+            "cancelled",
+            "integrity",
+            "internal"
+          ],
+          "description": "Category (retry matrix in 03_state_machines.md)."
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Code."
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Real error (redacted)."
+        },
+        "at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "When."
+        }
+      },
+      "required": [
+        "category",
+        "code",
+        "message",
+        "at"
+      ]
+    },
+    "JobPayload": {
+      "type": "object",
+      "description": "References only; never configuration, code, commands or secrets.",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Run."
+        },
+        "candidate_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "candidate.validate / release.execute."
+        },
+        "decision_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "release.execute."
+        },
+        "approval_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "release.execute when basis approved."
+        },
+        "environment_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "release.execute."
+        },
+        "release_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "release.reconcile."
+        },
+        "staging_ref_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "benchmark.stage: hash of the evaluator-issued opaque staging ref (never a fault id)."
+        },
+        "image_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/ImageDigest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "benchmark.stage: injected image digest."
+        },
+        "onboarding_request_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "project.check."
+        }
+      },
+      "required": [
+        "run_id",
+        "candidate_id",
+        "decision_id",
+        "approval_id",
+        "environment_id",
+        "release_id",
+        "staging_ref_sha256",
+        "image_digest",
+        "onboarding_request_id"
+      ]
+    },
+    "EnvironmentLease": {
+      "type": "object",
+      "description": "Exclusive right to mutate one environment (D6, D9). Takeover only after expiry, always with a higher token.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "EnvironmentLease",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning project."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "environment_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Primary key: one lease row per environment (the lock per target environment)."
+        },
+        "holder_job_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Holding job: release.execute, release.reconcile or benchmark.stage (holder_kind)."
+        },
+        "holder_worker": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Worker instance."
+        },
+        "token": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Strictly increasing fencing token (shared sequence fencing_seq)."
+        },
+        "acquired_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Acquired."
+        },
+        "renewed_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Renewed."
+        },
+        "expires_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Expiry."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "CAS counter; every update is conditional on the previous version."
+        },
+        "updated_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Last change (server clock)."
+        },
+        "holder_kind": {
+          "enum": [
+            "release_execute",
+            "release_reconcile",
+            "benchmark_stage"
+          ],
+          "description": "job_kind of holder_job_id (release.execute, release.reconcile or benchmark.stage)."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "environment_id",
+        "holder_kind",
+        "holder_job_id",
+        "holder_worker",
+        "token",
+        "acquired_at",
+        "renewed_at",
+        "expires_at",
+        "version",
+        "updated_at"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)"
+      ],
+      "x-invariants": [
+        "acquire in the same transaction that locks the Environment row and checks quarantine/kill switch",
+        "Docker objects carry label io.autoimmune.lease_token; lower tokens are stale",
+        "holder_kind equals the job_kind of holder_job_id"
+      ],
+      "x-plane": "runtime"
+    }
+  }
+}

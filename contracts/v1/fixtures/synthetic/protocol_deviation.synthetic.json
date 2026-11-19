@@ -1,0 +1,32 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "protocol_deviation.synthetic",
+  "kind": "ProtocolDeviation",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "recorded deviation with human handling decision",
+  "replaces_or_wraps": "nothing today",
+  "instance": {
+    "kind": "ProtocolDeviation",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000d9",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": null,
+    "created_at": "2026-11-19T10:31:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "ad005b6175365f14101aa98319feeacb0b8e655c87fd839d8db5857195a8b17d",
+    "protocol_id": "protocol-v99",
+    "protocol_sha256": "ea2c064917793572a7f47a456a3f52d502200f1a1a08f7323e056ebddc1ddffe",
+    "detected_at": "2026-11-19T10:31:00.000Z",
+    "description": "synthetic deviation: one run used a stale prompt set",
+    "affected_run_ids": [
+      "00000000-0000-7000-8000-000000000003"
+    ],
+    "affected_snapshot_ids": [],
+    "handling": "sensitivity_only",
+    "decided_by": "user:00000000-0000-7000-8000-0000000000f2",
+    "decided_at": "2026-11-19T10:32:00.000Z"
+  }
+}

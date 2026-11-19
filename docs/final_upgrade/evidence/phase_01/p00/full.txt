@@ -1,0 +1,23 @@
+........................................................................ [ 22%]
+........................................................................ [ 45%]
+........................................................................ [ 68%]
+........................................................................ [ 91%]
+...........................                                              [100%]
+============================ slowest 15 durations =============================
+584.82s setup    tests/test_sandbox.py::test_scripted_candidate_gates[F06-correct]
+5.50s call     tests/test_sandbox.py::test_timeout_kills_and_removes_container
+2.72s call     tests/test_sandbox.py::test_network_is_blocked_inside_sandbox
+2.21s call     tests/test_sandbox.py::test_network_check_detects_access_when_network_allowed
+2.18s call     tests/test_validation_cost.py::test_real_evidence_balances
+2.04s call     tests/test_export_ui_data.py::test_export_ui_data_snapshot_validity
+1.81s call     tests/test_export_ui_data.py::test_snapshot_extensions_match_backend_outputs
+0.68s call     tests/test_sandbox.py::test_trees_never_contain_hidden_tests_and_v2_excludes_target
+0.65s call     tests/test_orchestrator.py::test_full_run_deploy_each_restores_faulty_build_between_candidates
+0.54s call     tests/test_sandbox.py::test_timeout_is_never_a_pass_and_stops_later_gates
+0.50s call     tests/test_orchestrator.py::test_gates_only_mode_restores_baseline_and_records_cleanly
+0.45s call     tests/test_providers.py::test_scripted_mode_loads_f06_candidates
+0.40s call     tests/test_analyse.py::test_check_mode_detects_stale_results_and_writes_nothing
+0.29s call     tests/test_providers.py::test_scripted_mode_never_opens_labels_or_hidden_tests
+0.29s call     tests/test_analyse.py::test_output_is_reproducible_byte_for_byte
+315 passed in 615.75s (0:10:15)
+full exit=0 elapsed=616s

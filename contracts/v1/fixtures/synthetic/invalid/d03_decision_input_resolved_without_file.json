@@ -1,0 +1,106 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d03_decision_input_resolved_without_file",
+  "kind": "DecisionInput",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "resolution in_manifest_production but no diagnosed file",
+  "replaces_or_wraps": "the arguments of pipeline/decide.py decide() (never stored today)",
+  "defect": "D3",
+  "derived_from": "decision_input.din1_candidate1",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/diagnosis/diagnosed_file",
+      "value": null
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "decision.schema.json#/$defs/DinDiagnosis",
+    "rule": "resolution in_manifest_production <=> diagnosed_file set",
+    "at": "/diagnosis"
+  },
+  "instance": {
+    "kind": "DecisionInput",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000080",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:14:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "content_sha256": "e1c0cf9d6077909fd197042ab62a9d44f3b60f0d06acff4b908ab3e7b3b12f0f",
+    "contract": "din-1",
+    "candidate": {
+      "id": "00000000-0000-7000-8000-000000000060",
+      "content_sha256": "f1d34ddbec874d288276360a5b565b4fd263da0afd4eddd111386143a5a8c290"
+    },
+    "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7",
+    "gates": {
+      "V0": {
+        "gate_result": {
+          "id": "00000000-0000-7000-8000-000000000070",
+          "content_sha256": "f684e9252e57ad3af35e17b0f82e9a12e34b3aadd35e8a7e7e212680f9104b51"
+        },
+        "status": "pass"
+      },
+      "V1": {
+        "gate_result": {
+          "id": "00000000-0000-7000-8000-000000000071",
+          "content_sha256": "24fe110f1d55b022e5d2c080b82a25ee3a2149ab4ecf4e7f7456f4eb3a31bcff"
+        },
+        "status": "pass"
+      },
+      "V2": {
+        "gate_result": {
+          "id": "00000000-0000-7000-8000-000000000072",
+          "content_sha256": "e6a5434a1f69b9b8ec4bd2fccc28dfeed92536479914320ad9d77021d23ab9c0"
+        },
+        "status": "pass"
+      },
+      "V3": {
+        "gate_result": {
+          "id": "00000000-0000-7000-8000-000000000073",
+          "content_sha256": "7f47945635189a126502f6f70578485bcb9ec59996e5269e70d748010a8d1440"
+        },
+        "status": "pass"
+      },
+      "V4": null
+    },
+    "v3_new_findings": [],
+    "diagnosis": {
+      "diagnosis": {
+        "id": "00000000-0000-7000-8000-000000000050",
+        "content_sha256": "22c6b2fc115389b97f18baf0104afb6477e56f0b931bd61e7de39e55645586e5"
+      },
+      "diag_mode": "live",
+      "samples_disagree": null,
+      "resolution": "in_manifest_production",
+      "diagnosed_file": null,
+      "file_as_stated": null
+    },
+    "patch": {
+      "diff_sha256": "3a3c46ec123b61841de8ed506ad247c58eb062600771c90394c8349beca6cd97",
+      "files_touched": [
+        "src/main/java/com/example/orders/OrderService.java"
+      ],
+      "diff_lines": 4,
+      "scope_status": "admissible"
+    },
+    "config": {
+      "max_diff_lines": 20,
+      "sensitive_paths": [
+        "application.properties",
+        "security/"
+      ],
+      "sensitive_paths_sha256": "7877040122dc92e5d3a10baf5cfbf288c5fb6a99e549ea7252eb75a9e5fe196c"
+    }
+  }
+}

@@ -15,6 +15,9 @@ counters went backwards (app restarted). An incident is raised after consecutive
 Its stack trace comes from the response body if the app returned one, else from the last ERROR event with a
 stack_trace in the JSON logs of `docker logs autoimmune-app`, else from the last plain-text ERROR block.
 The incident "kind" uses the vocabulary of providers.py (exception, probe_mismatch, health_down, latency).
+annotations (e.g. {"detection_probes_selected_by_fault": true} from the orchestrator) are bookkeeping for analysis,
+copied into incident.json; providers allowlist incident fields, so they never reach a prompt.
+Output goes to runs_dir/<run_id>/; runs_dir defaults to AUTOIMMUNE_DATA_DIR/runs, else the repository's runs/.
 """
 from __future__ import annotations
 
@@ -26,9 +29,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import requests
-
 from pipeline import observe
+from pipeline.record import data_paths
 
 REPO = Path(__file__).resolve().parents[1]
 APP_CONTAINER = "autoimmune-app"
@@ -185,7 +187,7 @@ def _stack(obs: dict, logs_fn) -> tuple[str | None, str | None]:
 # --------------------------------------------------------------------------- incident
 
 def build_incident(bad: list[tuple[dict, list[dict]]], cfg: dict, run_id: str, fault_id: str | None,
-                   logs_fn=docker_logs) -> dict:
+                   logs_fn=docker_logs, annotations: dict | None = None) -> dict:
     obs, fired = bad[-1]
     rules = sorted({f["rule"] for f in fired}, key=RULE_PRIORITY.index)
     primary = next(f for f in fired if f["rule"] == rules[0])
@@ -221,21 +223,26 @@ def build_incident(bad: list[tuple[dict, list[dict]]], cfg: dict, run_id: str, f
         "evidence": [f["evidence"] for f in fired],
         "stack_trace": stack,
         "stack_trace_source": source,
+        "observer_version": observe.OBSERVER_VERSION,
     }
     if fault_id:
         incident["fault_id"] = fault_id     # experiment bookkeeping; providers strip it from prompts
+    for k, v in (annotations or {}).items():
+        incident.setdefault(k, v)           # bookkeeping only; never overrides an observed field
     return incident
 
 
 def watch(timeout_s: float, *, run_id: str | None = None, fault_id: str | None = None, cfg: dict | None = None,
-          probes: list[dict] | None = None, http_get=requests.get, clock=time.monotonic, sleep=time.sleep,
-          logs_fn=docker_logs, runs_dir: Path | None = None, on_check=None) -> dict | None:
-    """on_check(obs, fired) is called after every poll (progress output); it cannot change the result."""
+          probes: list[dict] | None = None, http_get=None, clock=time.monotonic, sleep=time.sleep,
+          logs_fn=docker_logs, runs_dir: Path | None = None, on_check=None,
+          annotations: dict | None = None) -> dict | None:
+    """on_check(obs, fired) is called after every poll (progress output); it cannot change the result.
+    http_get=None: observe.bounded_get (total deadline per request)."""
     cfg = cfg or observe.load_config()
     probes = observe.load_probes() if probes is None else probes
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     interval, needed = cfg["poll_interval_s"], cfg["consecutive_failures"]
-    out = Path(runs_dir or REPO / "runs") / run_id
+    out = Path(runs_dir or data_paths(default_root=REPO)[1]) / run_id
     start, k, bad, prev_end = clock(), 0, [], None
     history: list[tuple[float, dict]] = []      # (time, metrics snapshot), oldest first
     while clock() - start < timeout_s:
@@ -248,7 +255,8 @@ def watch(timeout_s: float, *, run_id: str | None = None, fault_id: str | None =
             # The observer was frozen, so these checks prove nothing either way: no incident, no all-clear.
             obs.get("metrics", {}).pop("snapshot", None)
             result = {"run_id": run_id, "status": "invalid", **stalled, "last_check": obs,
-                      "bad_checks_before": len(bad), "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+                      "bad_checks_before": len(bad), "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                      "observer_version": observe.OBSERVER_VERSION}
             out.mkdir(parents=True, exist_ok=True)
             (out / "detector.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
             return result
@@ -269,7 +277,7 @@ def watch(timeout_s: float, *, run_id: str | None = None, fault_id: str | None =
             on_check(obs, fired)
         bad = bad + [(obs, fired)] if fired else []
         if len(bad) >= needed:
-            incident = build_incident(bad, cfg, run_id, fault_id, logs_fn)
+            incident = build_incident(bad, cfg, run_id, fault_id, logs_fn, annotations)
             out.mkdir(parents=True, exist_ok=True)
             (out / "incident.json").write_text(json.dumps(incident, indent=2), encoding="utf-8")
             return incident

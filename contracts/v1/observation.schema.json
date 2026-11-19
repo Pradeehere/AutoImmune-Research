@@ -1,0 +1,717 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autoimmune.local/contracts/v1/observation.schema.json",
+  "title": "AutoImmune kernel-v1: Observation v1",
+  "description": "One immutable health/probe/metrics measurement.",
+  "x-status": "PROPOSED for P02 integration sign-off (not frozen until the owner approves)",
+  "x-kinds": {
+    "Observation": "#"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "id",
+    "tenant_id",
+    "project_id",
+    "run_id",
+    "created_at",
+    "created_by",
+    "origin",
+    "legacy",
+    "content_sha256",
+    "release_id",
+    "observer",
+    "check_seq",
+    "observed_at",
+    "gap_ms",
+    "target",
+    "readiness",
+    "probes",
+    "metrics",
+    "verdict",
+    "breaches"
+  ],
+  "properties": {
+    "kind": {
+      "const": "Observation",
+      "description": "Kind discriminator."
+    },
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion",
+      "const": 1,
+      "description": "Schema version of this kind (1 in kernel-v1)."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+    },
+    "tenant_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning tenant."
+    },
+    "project_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning project."
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Owning run, if any."
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Server-assigned creation time."
+    },
+    "created_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Writer."
+    },
+    "origin": {
+      "$ref": "common.schema.json#/$defs/Origin",
+      "description": "runtime | legacy_import | synthetic_fixture."
+    },
+    "legacy": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/LegacyOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null exactly when origin = legacy_import."
+    },
+    "content_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+    },
+    "release_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Release, if any."
+    },
+    "observer": {
+      "enum": [
+        "detector",
+        "release_monitor",
+        "smoke",
+        "reconciler",
+        "healthy_watch"
+      ],
+      "description": "Producer."
+    },
+    "check_seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Sequence within the producer's window."
+    },
+    "observed_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Measurement time."
+    },
+    "gap_ms": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Time since the previous check (observer suspension detection)."
+    },
+    "target": {
+      "$ref": "#/$defs/ObservationTarget",
+      "description": "Target."
+    },
+    "readiness": {
+      "$ref": "#/$defs/ReadinessResult",
+      "description": "Readiness."
+    },
+    "probes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProbeResult"
+      },
+      "description": "All probes."
+    },
+    "metrics": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MetricsResult"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null if the project has no metrics contract."
+    },
+    "verdict": {
+      "enum": [
+        "ok",
+        "breach",
+        "unavailable",
+        "invalid"
+      ],
+      "description": "invalid = observer suspended; unavailable is never ok."
+    },
+    "breaches": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Breach"
+      },
+      "description": "Empty iff verdict == ok."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/Envelope"
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "readiness": {
+            "properties": {
+              "ok": {
+                "const": true
+              }
+            }
+          },
+          "probes": {
+            "items": {
+              "properties": {
+                "body_ok": {
+                  "const": true
+                },
+                "latency_ok": {
+                  "const": true
+                }
+              }
+            }
+          },
+          "breaches": {
+            "maxItems": 0
+          },
+          "target": {
+            "properties": {
+              "running_image_digest": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "enum": [
+              "breach",
+              "unavailable",
+              "invalid"
+            ]
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "breaches": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "metrics": {
+            "type": "object",
+            "required": [
+              "available"
+            ],
+            "properties": {
+              "available": {
+                "const": false
+              }
+            }
+          }
+        },
+        "required": [
+          "metrics"
+        ]
+      },
+      "then": {
+        "properties": {
+          "verdict": {
+            "not": {
+              "const": "ok"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "target": {
+            "properties": {
+              "expected_image_digest": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "x-schema-rules": [
+    "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+    "verdict ok => readiness ok, every probe body_ok and latency_ok, no breaches, running digest known",
+    "verdict breach/unavailable/invalid => at least one breach",
+    "metrics present and unavailable => verdict is not ok (missing telemetry is never good)",
+    "verdict ok => expected image digest known (a foreign image can be detected)"
+  ],
+  "x-invariants": [
+    "expected_image_digest != null and running_image_digest != expected => breach foreign_image",
+    "verdict ok => metrics.available when the release policy has telemetry_required",
+    "probe_id set == the ProjectSpec.health.probes ids pinned by RunContext(run_id) (or the project's current spec); verdict ok => running_image_digest == expected_image_digest"
+  ],
+  "x-plane": "runtime",
+  "$defs": {
+    "ReadinessResult": {
+      "type": "object",
+      "description": "Readiness check result.",
+      "additionalProperties": false,
+      "properties": {
+        "http": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Status; null if no answer."
+        },
+        "status_value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 40
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "JSON status value."
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Latency."
+        },
+        "ok": {
+          "type": "boolean",
+          "description": "Matches ReadinessSpec."
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Transport error class."
+        }
+      },
+      "required": [
+        "http",
+        "status_value",
+        "latency_ms",
+        "ok",
+        "error"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "ok": {
+                "const": true
+              }
+            },
+            "required": [
+              "ok"
+            ]
+          },
+          "then": {
+            "properties": {
+              "http": {
+                "type": "integer"
+              },
+              "error": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "ok => an HTTP status was received and no transport error"
+      ]
+    },
+    "ProbeResult": {
+      "type": "object",
+      "description": "Probe result.",
+      "additionalProperties": false,
+      "properties": {
+        "probe_id": {
+          "$ref": "common.schema.json#/$defs/Slug",
+          "description": "Probe."
+        },
+        "http": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Status."
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Latency."
+        },
+        "body_ok": {
+          "type": "boolean",
+          "description": "Body/status matched."
+        },
+        "latency_ok": {
+          "type": "boolean",
+          "description": "Under the limit."
+        },
+        "body_excerpt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "First 200 chars (redacted)."
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Transport error class."
+        }
+      },
+      "required": [
+        "probe_id",
+        "http",
+        "latency_ms",
+        "body_ok",
+        "latency_ok",
+        "body_excerpt",
+        "error"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "body_ok": {
+                "const": true
+              }
+            },
+            "required": [
+              "body_ok"
+            ]
+          },
+          "then": {
+            "properties": {
+              "http": {
+                "type": "integer"
+              },
+              "error": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "body_ok => an HTTP status was received and no transport error"
+      ]
+    },
+    "MetricsResult": {
+      "type": "object",
+      "description": "Metrics window result.",
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "type": "boolean",
+          "description": "false when the scrape failed or counters reset."
+        },
+        "window_s": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Window."
+        },
+        "requests": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Requests in window (null = unknown, never 0)."
+        },
+        "p95_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Window p95."
+        },
+        "share_5xx_bp": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "5xx share (basis points)."
+        },
+        "reason_unavailable": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why unavailable."
+        }
+      },
+      "required": [
+        "available",
+        "window_s",
+        "requests",
+        "p95_ms",
+        "share_5xx_bp",
+        "reason_unavailable"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "available": {
+                "const": false
+              }
+            },
+            "required": [
+              "available"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reason_unavailable": {
+                "type": "string"
+              },
+              "requests": {
+                "type": "null"
+              },
+              "p95_ms": {
+                "type": "null"
+              },
+              "share_5xx_bp": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "available false => reason_unavailable set and measured values null"
+      ]
+    },
+    "Breach": {
+      "type": "object",
+      "description": "One breach. foreign_image = running digest differs from the expected digest (D6 detection, R-G10).",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "readiness_down",
+            "no_answer",
+            "probe_mismatch",
+            "probe_latency",
+            "metrics_p95",
+            "metrics_5xx",
+            "metrics_unavailable",
+            "observer_suspended",
+            "foreign_image"
+          ],
+          "description": "Breach code."
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Human detail."
+        }
+      },
+      "required": [
+        "code",
+        "detail"
+      ]
+    },
+    "ObservationTarget": {
+      "type": "object",
+      "description": "What was observed.",
+      "additionalProperties": false,
+      "properties": {
+        "environment_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Environment."
+        },
+        "slot": {
+          "enum": [
+            "blue",
+            "green",
+            "candidate",
+            "baseline"
+          ],
+          "description": "Which container."
+        },
+        "container_name": {
+          "type": "string",
+          "maxLength": 120,
+          "pattern": "^ai-[a-z0-9-]+$",
+          "description": "Namespaced name (D6)."
+        },
+        "running_image_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/ImageDigest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Digest observed via the runtime API."
+        },
+        "expected_image_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/ImageDigest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Digest that should be running in this slot."
+        }
+      },
+      "required": [
+        "environment_id",
+        "slot",
+        "container_name",
+        "running_image_digest",
+        "expected_image_digest"
+      ]
+    }
+  }
+}

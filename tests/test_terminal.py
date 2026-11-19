@@ -88,6 +88,29 @@ def test_print_approval_section():
     assert "[APPROVE / REJECT]" in full
 
 
+def test_p01_integration_FAIL_OPEN_2_approval_section_reports_whether_everything_was_shown():
+    diff = "--- a/x\n+++ b/x\n+secret → open\n"
+    buf = []
+    shown = print_approval_section(candidate_id="c", tier="MEDIUM", reasons=["r1", "r2"], diff=diff, out=buf.append)
+    assert shown == {"complete": True, "diff_lines_total": 3, "diff_lines_shown": 3,
+                     "reasons_total": 2, "reasons_shown": 2}
+    assert buf.count("+secret → open") == 1                 # one out() call per diff line
+
+    buf2 = []
+
+    def fails_on_the_secret(s):
+        if "secret" in s:
+            raise OSError("closed")
+        buf2.append(s)
+
+    shown = print_approval_section(candidate_id="c", tier="MEDIUM", reasons=["r1"], diff=diff, out=fails_on_the_secret)
+    assert shown["complete"] is False and (shown["diff_lines_shown"], shown["diff_lines_total"]) == (2, 3)
+    assert not any("[APPROVE / REJECT]" in s for s in buf2) and any("No decision is asked" in s for s in buf2)
+    # An empty diff is nothing to approve.
+    assert print_approval_section(candidate_id="c", tier="MEDIUM", reasons=["r1"], diff=" \n",
+                                  out=lambda s: None)["complete"] is False
+
+
 def test_print_execution_summary(capsys):
     print_execution_summary(
         run_id="run-test",
@@ -114,3 +137,24 @@ def test_print_execution_summary(capsys):
     assert "Auto Apply:           1" in out
     assert "Rejected:             2" in out
     assert "Final Status:         SUCCESS" in out
+
+
+# ====================================================================== P01 (P00 D9)
+
+def test_D9_approval_section_shows_control_characters_as_escapes():
+    esc, cr, rlo = chr(27), chr(13), chr(0x202E)
+    buf = []
+    print_approval_section(candidate_id=f"c{esc}[5;99m", tier="MEDIUM", reasons=[f"r{cr}x"],
+                           diff=f"+ok // {esc}[2K{esc}[1A\n+tab\tkept\n+rtl {rlo}evil", out=buf.append)
+    full = "\n".join(buf)
+    for raw in (f"{esc}[5;99m", f"{esc}[2K", f"{esc}[1A", cr, rlo):
+        assert raw not in full                          # nothing reaches the terminal raw
+    assert "c\\x1b[5;99m" in full and "r\\x0dx" in full and "\\x1b[2K\\x1b[1A" in full and "\\u202eevil" in full
+    assert "+tab\tkept" in full                         # tab and newline are not escaped
+
+
+def test_printable_keeps_ordinary_text_unchanged():
+    from pipeline.terminal import printable
+    text = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\tc  é ✓"
+    assert printable(text) == text
+    assert printable(chr(7) + chr(8) + chr(0x7F) + chr(0x9B)) == "\\x07\\x08\\x7f\\x9b"

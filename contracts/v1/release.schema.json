@@ -1,0 +1,1499 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autoimmune.local/contracts/v1/release.schema.json",
+  "title": "AutoImmune kernel-v1: Release v1",
+  "description": "One release attempt of one candidate to one environment, including all compensation (D8). Terminal states distinguish verified outcomes (PROMOTED, ROLLED_BACK) from ABORTED (no candidate traffic ever) and UNVERIFIED (quarantines the environment).",
+  "x-status": "PROPOSED for P02 integration sign-off (not frozen until the owner approves)",
+  "x-kinds": {
+    "Release": "#"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "id",
+    "tenant_id",
+    "project_id",
+    "run_id",
+    "created_at",
+    "created_by",
+    "origin",
+    "legacy",
+    "source_revision",
+    "candidate_id",
+    "decision_id",
+    "approval_id",
+    "environment_id",
+    "basis",
+    "release_mode",
+    "recheck",
+    "lease",
+    "baseline",
+    "candidate_build",
+    "status",
+    "reconciled_from",
+    "canary_steps_done",
+    "cutover_intent_at",
+    "cutover_at",
+    "health_window",
+    "verification",
+    "rollback",
+    "failure",
+    "recovery_ms",
+    "abort_requested_at",
+    "finished_at",
+    "version",
+    "updated_at"
+  ],
+  "properties": {
+    "kind": {
+      "const": "Release",
+      "description": "Kind discriminator."
+    },
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion",
+      "const": 1,
+      "description": "Schema version of this kind (1 in kernel-v1)."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+    },
+    "tenant_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning tenant."
+    },
+    "project_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning project."
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning run."
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Server-assigned creation time."
+    },
+    "created_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Writer."
+    },
+    "origin": {
+      "$ref": "common.schema.json#/$defs/Origin",
+      "description": "runtime | legacy_import | synthetic_fixture."
+    },
+    "legacy": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/LegacyOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null exactly when origin = legacy_import."
+    },
+    "source_revision": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/SourceRevision"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Source this object refers to; null only if legacy."
+    },
+    "candidate_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Candidate."
+    },
+    "decision_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Decision."
+    },
+    "approval_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Consumed approval (basis approved)."
+    },
+    "environment_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Environment."
+    },
+    "basis": {
+      "enum": [
+        "auto_apply",
+        "approved"
+      ],
+      "description": "Authorisation basis."
+    },
+    "release_mode": {
+      "enum": [
+        "approval_required",
+        "auto_apply_lab"
+      ],
+      "description": "Environment release_mode snapshot; disabled and pr_only cannot create a Release (S-G6)."
+    },
+    "recheck": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReleaseRecheck"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Preflight recheck (null only while PLANNED)."
+    },
+    "lease": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LeaseRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Fencing (null only on legacy releases, which had no lease)."
+    },
+    "baseline": {
+      "$ref": "#/$defs/BaselineRef",
+      "description": "Rollback target."
+    },
+    "candidate_build": {
+      "$ref": "#/$defs/CandidateBuild",
+      "description": "Build."
+    },
+    "status": {
+      "enum": [
+        "PLANNED",
+        "BUILDING",
+        "SMOKE_TESTING",
+        "CANARY",
+        "CUTTING_OVER",
+        "MONITORING",
+        "PROMOTING",
+        "ROLLING_BACK",
+        "RECONCILING",
+        "PROMOTED",
+        "ROLLED_BACK",
+        "ABORTED",
+        "UNVERIFIED"
+      ],
+      "description": "State (state_machines.json release)."
+    },
+    "reconciled_from": {
+      "anyOf": [
+        {
+          "enum": [
+            "PLANNED",
+            "BUILDING",
+            "SMOKE_TESTING",
+            "CANARY",
+            "CUTTING_OVER",
+            "MONITORING",
+            "PROMOTING",
+            "ROLLING_BACK"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "State in which a new lease holder found the release."
+    },
+    "canary_steps_done": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null when no canary."
+    },
+    "cutover_intent_at": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Committed with Event release.cutover_intent BEFORE the first route/container switch (S-G4). Reconciliation is keyed on it."
+    },
+    "cutover_at": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "First time candidate traffic was observed served."
+    },
+    "health_window": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HealthWindow"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Window."
+    },
+    "verification": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Verification"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Promotion verification."
+    },
+    "rollback": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RollbackRecord"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Compensation."
+    },
+    "failure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReleaseFailure"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Failure."
+    },
+    "recovery_ms": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/DurationMs"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Breach -> verified healthy baseline."
+    },
+    "abort_requested_at": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Set by the API (cancelRun / kill switch) with the ONLY non-fenced Release write: UPDATE releases SET abort_requested_at = now() WHERE id = :id AND abort_requested_at IS NULL AND status NOT IN (terminal). It changes neither version nor status, is not a transition and is not lease-fenced; the release worker observes it at its next checkpoint (L15). Every other Release write is lease-fenced."
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Terminal time."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "CAS counter; every update is conditional on the previous version."
+    },
+    "updated_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Last change (server clock)."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/Envelope"
+    },
+    {
+      "if": {
+        "properties": {
+          "basis": {
+            "const": "approved"
+          }
+        },
+        "required": [
+          "basis"
+        ]
+      },
+      "then": {
+        "properties": {
+          "approval_id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "basis": {
+            "const": "auto_apply"
+          }
+        },
+        "required": [
+          "basis"
+        ]
+      },
+      "then": {
+        "properties": {
+          "approval_id": {
+            "type": "null"
+          },
+          "release_mode": {
+            "const": "auto_apply_lab"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "PLANNED",
+              "BUILDING",
+              "SMOKE_TESTING",
+              "ABORTED"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "cutover_intent_at": {
+            "type": "null"
+          },
+          "cutover_at": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "CANARY",
+              "CUTTING_OVER",
+              "MONITORING",
+              "PROMOTING",
+              "ROLLING_BACK",
+              "PROMOTED",
+              "ROLLED_BACK"
+            ]
+          },
+          "origin": {
+            "enum": [
+              "runtime",
+              "synthetic_fixture"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "origin"
+        ]
+      },
+      "then": {
+        "properties": {
+          "cutover_intent_at": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "MONITORING",
+              "PROMOTING",
+              "PROMOTED"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "cutover_at": {
+            "type": "string"
+          },
+          "candidate_build": {
+            "properties": {
+              "image_digest": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "CANARY",
+              "CUTTING_OVER"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "candidate_build": {
+            "properties": {
+              "image_digest": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "PROMOTED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "health_window": {
+            "type": "object",
+            "properties": {
+              "verdict": {
+                "const": "passed"
+              }
+            }
+          },
+          "verification": {
+            "type": "object",
+            "required": [
+              "verified"
+            ],
+            "properties": {
+              "verified": {
+                "const": true
+              }
+            }
+          },
+          "failure": {
+            "type": "null"
+          },
+          "rollback": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ROLLED_BACK"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "rollback": {
+            "type": "object",
+            "required": [
+              "verification"
+            ],
+            "properties": {
+              "verification": {
+                "type": "object",
+                "required": [
+                  "verified"
+                ],
+                "properties": {
+                  "verified": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ROLLING_BACK"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "rollback": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ABORTED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "failure": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "enum": [
+                  "recheck_failed",
+                  "admission_recheck_failed",
+                  "approval_invalid",
+                  "baseline_drift",
+                  "kill_switch",
+                  "build_failed",
+                  "build_timeout",
+                  "smoke_failed",
+                  "operator_abort",
+                  "worker_lost_pre_cutover",
+                  "legacy_smoke_failed"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "UNVERIFIED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "failure": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "enum": [
+                  "promotion_unverified",
+                  "rollback_unverified",
+                  "abort_baseline_unverified",
+                  "legacy_promoted_unverified",
+                  "legacy_rolled_back_unverified",
+                  "legacy_observer_suspended"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "PROMOTED",
+              "ROLLED_BACK",
+              "ABORTED",
+              "UNVERIFIED"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "finished_at": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "finished_at": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "RECONCILING"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reconciled_from": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reconciled_from": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "enum": [
+              "runtime",
+              "synthetic_fixture"
+            ]
+          },
+          "status": {
+            "not": {
+              "const": "PLANNED"
+            }
+          }
+        },
+        "required": [
+          "origin",
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "recheck": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "enum": [
+              "runtime",
+              "synthetic_fixture"
+            ]
+          },
+          "status": {
+            "enum": [
+              "BUILDING",
+              "SMOKE_TESTING",
+              "CANARY",
+              "CUTTING_OVER",
+              "MONITORING",
+              "PROMOTING",
+              "ROLLING_BACK",
+              "PROMOTED",
+              "ROLLED_BACK"
+            ]
+          }
+        },
+        "required": [
+          "origin",
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "recheck": {
+            "properties": {
+              "ok": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "enum": [
+              "runtime",
+              "synthetic_fixture"
+            ]
+          }
+        },
+        "required": [
+          "origin"
+        ]
+      },
+      "then": {
+        "properties": {
+          "lease": {
+            "type": "object"
+          },
+          "baseline": {
+            "properties": {
+              "image_digest": {
+                "type": "string"
+              }
+            }
+          },
+          "candidate_build": {
+            "properties": {
+              "profile": {
+                "const": "build-isolated"
+              },
+              "network": {
+                "const": "none"
+              },
+              "cache": {
+                "enum": [
+                  "none",
+                  "readonly_seed"
+                ]
+              },
+              "dockerfile_source": {
+                "const": "adapter_template"
+              },
+              "build_input_sha256": {
+                "type": "string"
+              },
+              "recipe_sha256": {
+                "type": "string"
+              }
+            }
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "properties": {
+                  "code": {
+                    "not": {
+                      "enum": [
+                        "legacy_smoke_failed",
+                        "legacy_promoted_unverified",
+                        "legacy_rolled_back_unverified",
+                        "legacy_observer_suspended"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "x-schema-rules": [
+    "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+    "basis approved => approval_id set",
+    "basis auto_apply => no approval and release_mode auto_apply_lab",
+    "pre-cutover states and ABORTED => no cutover intent, no cutover",
+    "non-legacy post-cutover states, PROMOTED and ROLLED_BACK => cutover intent recorded (legacy releases predate the intent marker)",
+    "MONITORING/PROMOTING/PROMOTED => cutover observed and candidate image digest known",
+    "CANARY/CUTTING_OVER => candidate image digest known",
+    "PROMOTED => health window passed and verified promotion",
+    "ROLLED_BACK => verified rollback",
+    "ROLLING_BACK => rollback record present",
+    "ABORTED => pre-cutover failure code",
+    "UNVERIFIED => unverified failure code",
+    "terminal => finished_at set; active => finished_at null",
+    "RECONCILING <=> reconciled_from set",
+    "non-legacy past PLANNED => recheck recorded",
+    "non-legacy BUILDING onwards (except ABORTED/UNVERIFIED) => recheck ok (nothing mutates without a passing preflight)",
+    "non-legacy => lease, digest baseline, isolated adapter-template build with build-input and recipe hashes"
+  ],
+  "x-invariants": [
+    "PROMOTED => verification.expected_digest == candidate_build.image_digest == verification.running_digest; Environment.current updated in the same transaction",
+    "ROLLED_BACK => rollback.target_digest == baseline.image_digest == rollback.verification.expected_digest == rollback.verification.running_digest",
+    "UNVERIFIED => Environment.quarantined set in the same transaction",
+    "candidate_build.build_input_sha256 == ApprovalBinding.build_input_sha256 (basis approved)",
+    "every write except the API's abort_requested_at flag is fenced: UPDATE ... WHERE version AND status AND the environment lease token is current; lease.environment_lease_token <= EnvironmentLease.token and equals the token of every release.cutover_intent Event; lease.job_id is a release.execute/release.reconcile Job of the same run and candidate",
+    "partial UNIQUE(environment_id) WHERE status non-terminal; UNIQUE(candidate_id, environment_id); one Release per run (K16)",
+    "decision_id is an acting Decision of candidate_id: AUTO_APPLY when basis auto_apply, ESCALATE or AUTO_APPLY when basis approved; RunContext(run_id).release.deploy_allowed",
+    "build_input_sha256 == sha256(canonical_json_v1({source_manifest_sha256, diff_sha256, recipe_sha256}))"
+  ],
+  "x-plane": "runtime",
+  "$defs": {
+    "Verification": {
+      "type": "object",
+      "description": "Post-condition check of a promotion or rollback (D8).",
+      "additionalProperties": false,
+      "properties": {
+        "checked_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "When."
+        },
+        "expected_digest": {
+          "$ref": "common.schema.json#/$defs/ImageDigest",
+          "description": "What must be running."
+        },
+        "running_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/ImageDigest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the runtime reports."
+        },
+        "readiness_ok": {
+          "type": "boolean",
+          "description": "Readiness passed."
+        },
+        "probes_ok": {
+          "type": "boolean",
+          "description": "All probes passed."
+        },
+        "route_ok": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Traffic route verified (null when no router)."
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "running == expected AND readiness_ok AND probes_ok AND route_ok != false."
+        },
+        "observation_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Observation backing it."
+        }
+      },
+      "required": [
+        "checked_at",
+        "expected_digest",
+        "running_digest",
+        "readiness_ok",
+        "probes_ok",
+        "route_ok",
+        "verified",
+        "observation_id"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "verified": {
+                "const": true
+              }
+            },
+            "required": [
+              "verified"
+            ]
+          },
+          "then": {
+            "properties": {
+              "readiness_ok": {
+                "const": true
+              },
+              "probes_ok": {
+                "const": true
+              },
+              "route_ok": {
+                "not": {
+                  "const": false
+                }
+              },
+              "running_digest": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "verified => readiness and probes ok, route not false, running digest known"
+      ],
+      "x-invariants": [
+        "verified => running_digest == expected_digest"
+      ]
+    },
+    "ReleaseRecheck": {
+      "type": "object",
+      "description": "TOCTOU preflight record.",
+      "additionalProperties": false,
+      "properties": {
+        "checked_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Immediately before the first environment mutation (preflight)."
+        },
+        "binding_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Approval binding re-verified (null for auto_apply)."
+        },
+        "binding_ok": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Binding recomputed from current objects equals the approved one (null auto_apply)."
+        },
+        "approval_unexpired": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Approval still unexpired (null auto_apply)."
+        },
+        "build_input_ok": {
+          "type": "boolean",
+          "description": "Recomputed build_input_sha256 equals the binding / candidate build (S-G7)."
+        },
+        "admission_ok": {
+          "type": "boolean",
+          "description": "scope-v1 re-run on the exact diff bytes is admissible (S-G5)."
+        },
+        "pinned_refs_ok": {
+          "type": "boolean",
+          "description": "Every pinned content_sha256 (decision, input, gates, candidate, context) recomputed."
+        },
+        "observed_baseline_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/ImageDigest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Digest running at recheck."
+        },
+        "baseline_ok": {
+          "type": "boolean",
+          "description": "observed == expected baseline digest."
+        },
+        "policy_label": {
+          "$ref": "common.schema.json#/$defs/PolicyLabel",
+          "description": "Policy checked."
+        },
+        "policy_active": {
+          "type": "boolean",
+          "description": "Policy still active_runtime."
+        },
+        "kill_switch_off": {
+          "type": "boolean",
+          "description": "Kill switch off."
+        },
+        "quarantine_off": {
+          "type": "boolean",
+          "description": "Environment not quarantined."
+        },
+        "ok": {
+          "type": "boolean",
+          "description": "All checks passed; false => ABORTED before any mutation."
+        }
+      },
+      "required": [
+        "checked_at",
+        "binding_sha256",
+        "binding_ok",
+        "approval_unexpired",
+        "build_input_ok",
+        "admission_ok",
+        "pinned_refs_ok",
+        "observed_baseline_digest",
+        "baseline_ok",
+        "policy_label",
+        "policy_active",
+        "kill_switch_off",
+        "quarantine_off",
+        "ok"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "ok": {
+                "const": true
+              }
+            },
+            "required": [
+              "ok"
+            ]
+          },
+          "then": {
+            "properties": {
+              "build_input_ok": {
+                "const": true
+              },
+              "admission_ok": {
+                "const": true
+              },
+              "pinned_refs_ok": {
+                "const": true
+              },
+              "baseline_ok": {
+                "const": true
+              },
+              "policy_active": {
+                "const": true
+              },
+              "kill_switch_off": {
+                "const": true
+              },
+              "quarantine_off": {
+                "const": true
+              },
+              "binding_ok": {
+                "not": {
+                  "const": false
+                }
+              },
+              "approval_unexpired": {
+                "not": {
+                  "const": false
+                }
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "ok => every check true (approval checks true or not applicable)"
+      ]
+    },
+    "LeaseRef": {
+      "type": "object",
+      "description": "Lease under which the release acted (D6, D9).",
+      "additionalProperties": false,
+      "properties": {
+        "environment_lease_token": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Fencing token of the environment lease in force."
+        },
+        "job_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "release.execute job."
+        }
+      },
+      "required": [
+        "environment_lease_token",
+        "job_id"
+      ]
+    },
+    "BaselineRef": {
+      "type": "object",
+      "description": "Rollback target.",
+      "additionalProperties": false,
+      "properties": {
+        "image_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/ImageDigest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Known-good digest to roll back to (null only on pre-digest legacy)."
+        },
+        "source_manifest_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its tree."
+        }
+      },
+      "required": [
+        "image_digest",
+        "source_manifest_sha256"
+      ]
+    },
+    "CandidateBuild": {
+      "type": "object",
+      "description": "How the candidate image was produced (D5).",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "enum": [
+            "build-isolated",
+            "legacy_host_build"
+          ],
+          "description": "build-isolated = network-less runner + adapter recipe (D5); legacy_host_build = pre-kernel host docker build (legacy only). 'build-isolated' is the same sandbox profile that RunnerProfile/AdapterCommand call 'build' (ADR-KI-3 naming; one profile)."
+        },
+        "network": {
+          "enum": [
+            "none",
+            "host_legacy"
+          ],
+          "description": "none for every kernel build."
+        },
+        "cache": {
+          "enum": [
+            "none",
+            "readonly_seed",
+            "shared_legacy"
+          ],
+          "description": "Read-only per-project dependency seed at most."
+        },
+        "dockerfile_source": {
+          "enum": [
+            "adapter_template",
+            "repository_legacy"
+          ],
+          "description": "Kernel images come from the adapter-owned template (COPY artifact into a digest-pinned base; no RUN of repository code). Repository Dockerfiles are protected paths."
+        },
+        "build_input_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "sha256(canonical_json_v1({\"source_manifest_sha256\": baseline.source_manifest_sha256, \"diff_sha256\": PatchCandidate.diff_sha256, \"recipe_sha256\": recipe_sha256})); recipe_sha256 covers the adapter Dockerfile template and the toolchain image digests. Must equal ApprovalBinding.build_input_sha256 (null only legacy)."
+        },
+        "recipe_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Adapter recipe hash."
+        },
+        "build_artifact_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Packaged artifact hash."
+        },
+        "image_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/ImageDigest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Candidate image digest (never a tag)."
+        },
+        "build_log": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/RuntimeArtifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Build log."
+        }
+      },
+      "required": [
+        "profile",
+        "network",
+        "cache",
+        "dockerfile_source",
+        "build_input_sha256",
+        "recipe_sha256",
+        "build_artifact_sha256",
+        "image_digest",
+        "build_log"
+      ]
+    },
+    "HealthWindow": {
+      "type": "object",
+      "description": "Monitoring window summary.",
+      "additionalProperties": false,
+      "properties": {
+        "window_s": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Window."
+        },
+        "interval_s": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Interval."
+        },
+        "latency_limit_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Limit."
+        },
+        "checks_done": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Checks performed."
+        },
+        "verdict": {
+          "enum": [
+            "not_started",
+            "passed",
+            "breached",
+            "invalid",
+            "incomplete"
+          ],
+          "description": "incomplete (e.g. worker lost) is never passed."
+        },
+        "observation_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/Uuid"
+          },
+          "description": "Every check."
+        }
+      },
+      "required": [
+        "window_s",
+        "interval_s",
+        "latency_limit_ms",
+        "checks_done",
+        "verdict",
+        "observation_ids"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "const": "passed"
+              }
+            },
+            "required": [
+              "verdict"
+            ]
+          },
+          "then": {
+            "properties": {
+              "checks_done": {
+                "minimum": 1
+              },
+              "observation_ids": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "passed => >= 1 check done and >= 1 observation recorded"
+      ],
+      "x-invariants": [
+        "checks_done == len(observation_ids) >= ceil(window_s / interval_s); window_s/interval_s equal RunContext.release; every observation is an ok Observation of this release"
+      ]
+    },
+    "RollbackRecord": {
+      "type": "object",
+      "description": "Compensation record.",
+      "additionalProperties": false,
+      "properties": {
+        "reason_code": {
+          "enum": [
+            "breach",
+            "telemetry_missing",
+            "observer_suspended",
+            "exception",
+            "kill_switch",
+            "verification_failed",
+            "worker_lost_post_cutover",
+            "operator_abort",
+            "cutover_failed"
+          ],
+          "description": "Why. Only breach and telemetry_missing count as 'the health window caught it' in RQ3."
+        },
+        "started_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Start."
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "End."
+        },
+        "target_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/ImageDigest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "== baseline.image_digest (null only on pre-digest legacy)."
+        },
+        "verification": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Verification"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Post-rollback verification."
+        }
+      },
+      "required": [
+        "reason_code",
+        "started_at",
+        "finished_at",
+        "target_digest",
+        "verification"
+      ]
+    },
+    "ReleaseFailure": {
+      "type": "object",
+      "description": "Failure detail.",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "recheck_failed",
+            "admission_recheck_failed",
+            "approval_invalid",
+            "baseline_drift",
+            "kill_switch",
+            "build_failed",
+            "build_timeout",
+            "smoke_failed",
+            "operator_abort",
+            "worker_lost_pre_cutover",
+            "legacy_smoke_failed",
+            "promotion_unverified",
+            "rollback_unverified",
+            "abort_baseline_unverified",
+            "legacy_promoted_unverified",
+            "legacy_rolled_back_unverified",
+            "legacy_observer_suspended"
+          ],
+          "description": "Failure code (separates promotion-, rollback- and abort-unverified for research tables)."
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Real error text."
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    }
+  }
+}

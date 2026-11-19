@@ -1,0 +1,90 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d09_run_failed_without_failure",
+  "kind": "Run",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "FAILED run without a failure record",
+  "replaces_or_wraps": "runs/<id>/run.json outcome 'running' (pipeline/orchestrator.py)",
+  "defect": "D9",
+  "derived_from": "run.active_diagnosing",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/status",
+      "value": "FAILED"
+    },
+    {
+      "op": "replace",
+      "path": "/finished_at",
+      "value": "2026-11-19T10:09:00.000Z"
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "run_context.schema.json#/$defs/Run",
+    "rule": "FAILED => outcome null, failure set, finished_at set",
+    "at": ""
+  },
+  "instance": {
+    "kind": "Run",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000004",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "created_at": "2026-11-19T10:01:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "version": 1,
+    "updated_at": "2026-11-19T10:01:00.000Z",
+    "incident_id": "00000000-0000-7000-8000-000000000020",
+    "environment_id": "00000000-0000-7000-8000-000000000013",
+    "display_label": "ordersvc-20261119t100100z",
+    "purpose": "repair",
+    "requested_by": "user:00000000-0000-7000-8000-0000000000f0",
+    "request_key": "req-000000000004",
+    "request": {
+      "artifact": {
+        "sha256": "762d4aacda3fa816cf341533346cbd362a1770adb2f383c9c4fc448ebddada0c",
+        "size_bytes": 175,
+        "media_type": "application/json",
+        "role": "config",
+        "store": "runtime",
+        "redaction": "none",
+        "retention": "operational"
+      },
+      "diag_mode": "live",
+      "patch_mode": "live",
+      "model": "synthetic-model-7b",
+      "n_patches": 3,
+      "research_protocol_sha256": null
+    },
+    "status": "FAILED",
+    "outcome": null,
+    "not_released_reason": null,
+    "failure": null,
+    "run_context_id": "00000000-0000-7000-8000-000000000030",
+    "run_context_sha256": "b44b8b5d28c1f341d52b20d27ecf6d560431248573e7745b15125730bcf15d81",
+    "baseline": {
+      "v1": {
+        "id": "00000000-0000-7000-8000-000000000040",
+        "content_sha256": "e55fe197559541433d6b47e2fe020cb2cff101fcb1b1b962700979d63ce2dc9a"
+      },
+      "v2": {
+        "id": "00000000-0000-7000-8000-000000000041",
+        "content_sha256": "507de2ed7f010aa27b7727633f12cd6a76796035a2e24b82f7cfabfcd300d191"
+      },
+      "v3": {
+        "id": "00000000-0000-7000-8000-000000000042",
+        "content_sha256": "1ac4ec9ef858a964e43e6523eead1381cfbd26124a054ffcb9427f5205afc5e8"
+      }
+    },
+    "selection_id": null,
+    "selected_candidate_id": null,
+    "cancel_requested_at": null,
+    "queued_at": "2026-11-19T10:01:00.000Z",
+    "started_at": "2026-11-19T10:01:02.000Z",
+    "finished_at": "2026-11-19T10:09:00.000Z"
+  }
+}

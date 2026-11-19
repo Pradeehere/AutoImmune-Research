@@ -93,6 +93,13 @@ The prototype does not simulate execution downstream of bypassed guards. In part
 * Any mismatch between diff target and baseline source returns `INCONCLUSIVE` and recommends `ESCALATE`. Coincidentally matching method names or guards in unrelated classes never establish a result.
 * Non-Java diffs (`.py`, `.xml`, `.yml`) return `UNSUPPORTED_DIFF` and `ESCALATE`.
 
+### 6a. Overloads, Comments and Contract Class (cra-v0.2, P01 RESEARCH-TOOLS-15)
+* Hunks are grouped by method identity (its line range), never by name: hunks in two overloads of one method are two methods and return `INCONCLUSIVE` / `ESCALATE`.
+* The candidate method is matched by name **and** parameter types; an intact overload never stands in for the weakened one.
+* Comments (and string literals) are masked before any guard is matched, so a commented-out full guard is never evidence of a preserved guard.
+* A contract file must declare the thrown exception class; otherwise the contract oracle is `UNAVAILABLE` (with `unavailable_reason`) and the result escalates.
+* Every report carries `cra_version`. cra-v0.1 reports (no such field) could return `NO_RIPPLE_DETECTED` in these three cases, contrary to the safety invariants below.
+
 ### 7. Strict Diff Validation
 * Rejects multi-file diffs, corrupt hunk headers, and malformed markers with `UNSUPPORTED_DIFF`.
 

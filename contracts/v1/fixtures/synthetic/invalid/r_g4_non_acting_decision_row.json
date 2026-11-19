@@ -1,0 +1,79 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "r_g4_non_acting_decision_row",
+  "kind": "Decision",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "offline evaluation stored as a Decision row",
+  "replaces_or_wraps": "runs/<id>/<cand>/decision.json (pipeline/decide.py decide-v1)",
+  "defect": "R-G4",
+  "derived_from": "decision.auto_apply",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/acting",
+      "value": false
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_keyword",
+    "keyword": "const",
+    "at": "/acting"
+  },
+  "instance": {
+    "kind": "Decision",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000082",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:14:30.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "content_sha256": "cdaf502a57d65562f6366292570636115e0a9ae5183991552c7c2750a1194e8e",
+    "candidate_id": "00000000-0000-7000-8000-000000000060",
+    "decision_input_id": "00000000-0000-7000-8000-000000000080",
+    "decision_input_sha256": "e1c0cf9d6077909fd197042ab62a9d44f3b60f0d06acff4b908ab3e7b3b12f0f",
+    "policy": {
+      "policy_version_id": "00000000-0000-7000-8000-000000000038",
+      "policy_id": "B3",
+      "policy_label": "B3:decide-v1+9c7da1ee",
+      "implementation": "decide-v1",
+      "config_sha256": "9c7da1ee661a9dc6a1c4f67b4a086e2483115274fb5e40d47a8df76e37d4e557",
+      "input_contract": "din-1",
+      "gate_suite": "gs-2"
+    },
+    "basis": {
+      "gate_statuses": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "scope_status": "admissible",
+      "diagnosed_file_resolved": true,
+      "outside_diagnosed_file": false,
+      "sensitive_path_touched": false,
+      "diff_within_limit": true,
+      "samples_disagree": null,
+      "new_findings": {
+        "low": 0,
+        "high": 0
+      }
+    },
+    "tier": "low",
+    "decision": "AUTO_APPLY",
+    "reasons": [
+      {
+        "code": "all_clear",
+        "text": "all gates passed with no new findings; 4-line diff inside the diagnosed file src/main/java/com/example/orders/OrderService.java"
+      }
+    ],
+    "acting": false
+  }
+}

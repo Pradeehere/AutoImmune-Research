@@ -14,6 +14,11 @@ Supported Syntax Subset:
 - Grounded against exceptions carrying Spring `@ResponseStatus` annotations.
 
 Standard library only. No external parser or runtime execution dependencies.
+
+CRA_VERSION cra-v0.2 (P01, RESEARCH-TOOLS-15): hunks are grouped by method identity (its line range), not by name, so
+two overloads are two methods; the candidate method is matched by name AND parameter types; comments are stripped
+before any guard is matched, so a commented-out full guard is never evidence; a contract file must declare the thrown
+exception class. cra-v0.1 reports (no cra_version field) could return NO_RIPPLE_DETECTED in those cases.
 """
 from __future__ import annotations
 
@@ -25,6 +30,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+CRA_VERSION = "cra-v0.2"
 
 
 @dataclass
@@ -314,6 +321,24 @@ def find_enclosing_method(source_text: str, target_line: int) -> JavaMethodScope
     return None
 
 
+def method_parameter_types(scope: JavaMethodScope) -> tuple[str, ...]:
+    """Parameter types of a method from its header (spacing normalised), for overload matching."""
+    header = " ".join(_clean_java_code(scope.signature))
+    m = re.search(r"\(([^)]*)\)", header)
+    if not m or not m.group(1).strip():
+        return ()
+    types = []
+    for param in m.group(1).split(","):
+        parts = [w for w in param.split() if w != "final" and not w.startswith("@")]
+        types.append("".join(parts[:-1]) if len(parts) >= 2 else "".join(parts))
+    return tuple(types)
+
+
+def strip_comments(text: str) -> str:
+    """Java text with comments (and string literals) masked by spaces: only code can be guard evidence."""
+    return "\n".join(_clean_java_code(text or ""))
+
+
 @dataclass
 class ContractOracle:
     status: str                         # "AVAILABLE" | "UNAVAILABLE"
@@ -321,6 +346,7 @@ class ContractOracle:
     expected_http_status: int | None = None
     reason: str | None = None
     grounding_file: str | None = None
+    unavailable_reason: str | None = None
 
 
 def resolve_contract_oracle(
@@ -348,6 +374,14 @@ def resolve_contract_oracle(
         return ContractOracle(status="UNAVAILABLE", exception_class=exception_name)
 
     content = target_file.read_text(encoding="utf-8", errors="replace")
+    declared = extract_declared_type_names(content)
+    if exception_name not in declared:
+        return ContractOracle(
+            status="UNAVAILABLE",
+            exception_class=exception_name,
+            grounding_file=str(target_file),
+            unavailable_reason=f"contract file declares {declared or 'no type'}, not {exception_name}",
+        )
 
     status_re = re.compile(
         r"@ResponseStatus\s*\(\s*(?:(?:code|value)\s*=\s*)?(?:HttpStatus\.)?([A-Z_]+|\d+)",
@@ -423,6 +457,7 @@ class CRAReport:
     overall_verdict: str                # "CONTRACT_VIOLATION" | "NO_RIPPLE_DETECTED" | "INCONCLUSIVE"
     recommendation: str                 # "ESCALATE" | "REVIEW_REQUIRED"
     recommendation_reason: str
+    cra_version: str = CRA_VERSION
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -571,9 +606,11 @@ def analyze_causal_ripple(
             )
         hunk_scopes.append(hunk_scope)
 
-    distinct_method_names = {s.name for s in hunk_scopes}
-    if len(distinct_method_names) > 1:
-        sorted_methods = sorted(distinct_method_names)
+    # Group by method identity (line range), not by name: two overloads are two methods (RESEARCH-TOOLS-15)
+    distinct_scopes = {(s.start_line, s.end_line): s for s in hunk_scopes}
+    if len(distinct_scopes) > 1:
+        sorted_methods = [f"{s.name}({', '.join(method_parameter_types(s))}) lines {s.start_line}-{s.end_line}"
+                          for _, s in sorted(distinct_scopes.items())]
         return CRAReport(
             analysis_timestamp=now_ts,
             status="INCONCLUSIVE",
@@ -598,8 +635,8 @@ def analyze_causal_ripple(
     param_name = scope.parameter_name
     param_type = scope.parameter_type
 
-    # 3. Restrict analysis strictly to the enclosing method's slice
-    baseline_method_text = scope.method_text
+    # 3. Restrict analysis strictly to the enclosing method's slice (comments masked: only code is evidence)
+    baseline_method_text = strip_comments(scope.method_text)
 
     # Extract diff modifications strictly belonging to this method
     method_added_lines: list[str] = []
@@ -609,8 +646,8 @@ def analyze_causal_ripple(
             method_added_lines.extend(h.added_lines)
             method_removed_lines.extend(h.removed_lines)
 
-    added_text = "\n".join(method_added_lines)
-    removed_text = "\n".join(method_removed_lines)
+    added_text = strip_comments("\n".join(method_added_lines))
+    removed_text = strip_comments("\n".join(method_removed_lines))
 
     # 4. Require positive evidence of baseline predicate strictly in baseline_method_text
     blank_check_re = re.compile(
@@ -652,9 +689,12 @@ def analyze_causal_ripple(
     candidate_method_text = ""
     if candidate_source_text:
         cand_methods = extract_all_methods(candidate_source_text)
-        cand_matching = [m for m in cand_methods if m.name == method_name]
-        if cand_matching:
-            candidate_method_text = cand_matching[0].method_text
+        # same name AND parameter types: an intact overload never stands in for the target (RESEARCH-TOOLS-15)
+        target_types = method_parameter_types(scope)
+        cand_matching = [m for m in cand_methods
+                         if m.name == method_name and method_parameter_types(m) == target_types]
+        if len(cand_matching) == 1:
+            candidate_method_text = strip_comments(cand_matching[0].method_text)
 
     candidate_search_corpus = added_text + ("\n" + candidate_method_text if candidate_method_text else "")
 

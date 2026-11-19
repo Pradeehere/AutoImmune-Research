@@ -1,0 +1,130 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d11_publication_parent_digest_stale",
+  "kind": "ResearchSnapshot",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "publication derived from a snapshot digest that does not exist",
+  "replaces_or_wraps": "frontend hard-coded claims + export_ui_data.py fallbacks",
+  "defect": "D11",
+  "derived_from": "research_snapshot.publication",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/parents/0/snapshot_sha256",
+      "value": "f2c8ebe7a138925ec0917339673974b43d432083e2026bcaf90766bfb7aed9c9"
+    },
+    {
+      "op": "replace",
+      "path": "/content_sha256",
+      "value": "b67be4dbdcb2beb102ba732afb5f39701e14538a08a41c573cdbdfbfa55dde91"
+    }
+  ],
+  "expected_failure": {
+    "type": "reference_check",
+    "check": "pinned_refs",
+    "world": "replace"
+  },
+  "instance": {
+    "kind": "ResearchSnapshot",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000d2",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": null,
+    "created_at": "2026-11-19T10:40:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "b67be4dbdcb2beb102ba732afb5f39701e14538a08a41c573cdbdfbfa55dde91",
+    "layer": "publication",
+    "label": "synthetic-publication",
+    "study": {
+      "study_id": "synthetic-study",
+      "protocol_id": "protocol-v99",
+      "protocol_sha256": "ea2c064917793572a7f47a456a3f52d502200f1a1a08f7323e056ebddc1ddffe"
+    },
+    "parents": [
+      {
+        "snapshot_id": "00000000-0000-7000-8000-0000000000d1",
+        "snapshot_sha256": "f2c8ebe7a138925ec0917339673974b43d432083e2026bcaf90766bfb7aed9c9"
+      }
+    ],
+    "supersedes": null,
+    "visibility": "team_private",
+    "selection": null,
+    "members_manifest": null,
+    "exclusions_manifest": null,
+    "inputs_sealed_at": null,
+    "label_set": null,
+    "inputs": [
+      {
+        "name": "runtime_export",
+        "ref": {
+          "sha256": "f0f74706d96d917236a8488ab93a95f3a87d13b13151bc72b422cbe0d7996665",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "export",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "study"
+        },
+        "row_count": 2
+      }
+    ],
+    "inputs_digest": "f5a08513eba036618ac6bdebfdfb23c3d290df6552712ed7904120c2f79de4ae",
+    "generator": {
+      "tool": "analyse.py",
+      "tool_version": "1",
+      "code_sha256": "93ab6810ac1ac2b48db664cbf00d42e949ddede8fa3750b5a6d6128003fcfc80",
+      "git_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "command": "python analyse.py --snapshot",
+      "params_sha256": null,
+      "seeds": [
+        7
+      ]
+    },
+    "outputs": [],
+    "tables": [],
+    "metrics": [
+      {
+        "metric_id": "rq1.udr.b3.llm_live.candidate",
+        "rq": "RQ1",
+        "cohort_function": "cohort-v2",
+        "cohort": "llm_live",
+        "unit_of_analysis": "candidate_occurrence",
+        "population_id": "auto_applied",
+        "condition": {
+          "policy_label": "B3:decide-v1+9c7da1ee",
+          "gate_suite": "gs-2",
+          "input_contract": "din-1"
+        },
+        "gate_id": null,
+        "unit": "rate",
+        "value": 0.5,
+        "status": "available",
+        "numerator": 1,
+        "denominator": 2,
+        "interval": null,
+        "source": {
+          "table_id": "rq1.policies",
+          "artifact_sha256": null,
+          "selector": "policy=B3"
+        },
+        "notes": "synthetic number, not a result"
+      }
+    ],
+    "claims": [
+      {
+        "claim_id": "C01",
+        "text": "synthetic claim backed by a metric",
+        "metric_ids": [
+          "rq1.udr.b3.llm_live.candidate"
+        ],
+        "status": "unverified"
+      }
+    ],
+    "sealed_at": "2026-11-19T10:40:00.000Z",
+    "sealed_by": "user:00000000-0000-7000-8000-0000000000f2",
+    "snapshot_sha256": "ee946894328722998f2cc1bbf41ca36cef9dbbac2c35eab271096f860573a823"
+  }
+}

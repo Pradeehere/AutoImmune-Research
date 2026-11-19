@@ -2,6 +2,7 @@ import React from 'react';
 import { Hammer, ListChecks, ScanSearch, ShieldCheck, Target } from 'lucide-react';
 import InkOrbitFeatures from '../../components/ui/ink-orbit-features';
 import { EvidenceSnapshot } from '../../types/evidence';
+import { cohortUnits, evidenceRunCount, faultCatalog, firstStops, fmtNum, funnel, meta, toNum } from '../../lib/evidence';
 
 // The component's palette mapped onto the app's theme tokens, so it follows the
 // site's light/dark toggle rather than its own prefers-color-scheme check.
@@ -35,15 +36,32 @@ const gateGlyph = (Icon: typeof Hammer) => (
 
 const GATES = ['V0', 'V1', 'V2', 'V3'] as const;
 
-export const PipelineFeatures: React.FC<{ snapshot: EvidenceSnapshot }> = ({ snapshot }) => {
-  const meta = snapshot.metadata;
-  const stops = snapshot.first_stop_distribution ?? {};
-  const units = meta.total_units;
+/** Units of a cohort still in after each gate, from its recorded first stops; [] when unknown. */
+function remainingAfterGates(snapshot: EvidenceSnapshot, cohort: 'llm' | 'scripted'): number[] {
+  const rows = funnel(firstStops(snapshot), cohort, cohortUnits(snapshot, cohort));
+  const start = rows[0]?.reached;
+  if (start == null) return [];
+  const out = [start];
+  for (const g of GATES) {
+    const r = rows.find((x) => x.stop === g);
+    if (r?.reached == null || r.stopped == null) return [];
+    out.push(r.reached - r.stopped);
+  }
+  return out;
+}
 
-  // Units still in after each gate, from the recorded first-stop distribution.
-  const remaining = GATES.reduce<number[]>((acc, g) => [...acc, acc[acc.length - 1] - (stops[g] ?? 0)], [units]);
+export const PipelineFeatures: React.FC<{ snapshot: EvidenceSnapshot }> = ({ snapshot }) => {
+  const m = meta(snapshot);
+  const rows = toNum(m.total_evidence_rows);
+  const runs = toNum(m.total_runs_recorded);
+  const runsWithRows = evidenceRunCount(snapshot);
+  const faults = faultCatalog(snapshot);
+
+  // The AI-written cohort is the research subject; the chart follows it, the text names both cohorts.
+  const llm = remainingAfterGates(snapshot, 'llm');
+  const scripted = remainingAfterGates(snapshot, 'scripted');
   const pointNames = ['start', 'after V0', 'after V1', 'after V2', 'after V3'];
-  const passAll = remaining[remaining.length - 1];
+  const last = (v: number[]) => (v.length ? v[v.length - 1] : null);
 
   return (
     <section aria-label="Pipeline at a glance" className="w-full border-b border-line">
@@ -54,24 +72,26 @@ export const PipelineFeatures: React.FC<{ snapshot: EvidenceSnapshot }> = ({ sna
         title={'Every patch *earns*\nits deploy'}
         style={TOKEN_STYLE}
         flow={{
-          nodes: [
-            { badge: 'F01', name: 'F01 · customer search null guard' },
-            { badge: 'F04', name: 'F04 · catalog health indicator config' },
-            { badge: 'F06', name: 'F06 · discount threshold boundary' },
-          ],
-          reportCount: meta.total_evidence_rows,
+          nodes: faults.map((f) => ({
+            badge: f.id,
+            name: `${f.name}${f.excludedRuns > 0 ? ` (${f.excludedRuns} excluded run${f.excludedRuns > 1 ? 's' : ''})` : ''}`,
+          })),
+          reportCount: rows,
           live: false,
-          reportTitle: (n) => `${n} EVIDENCE ROWS`,
-          ariaLabel: 'Incidents from three seeded faults flow through AutoImmune into recorded evidence rows',
+          reportTitle: (n) => (n == null ? 'EVIDENCE ROWS: UNKNOWN' : `${n} EVIDENCE ROWS`),
+          ariaLabel: `Incidents from ${faults.length} injected faults flow through AutoImmune into recorded evidence rows`,
         }}
         collaboration={{
           title: 'Detect and diagnose',
           description:
-            'Rule-based checks on the running service raise an incident for each seeded fault. A model is used only to diagnose it and draft candidate patches.',
+            'Rule-based checks on the running service raise an incident for each injected fault. A model is used only to diagnose it and draft candidate patches.',
         }}
         reports={{
-          title: 'One evidence row per candidate',
-          description: `Gate results, the decision and the deploy outcome are recorded for every candidate: ${meta.total_evidence_rows} rows across ${meta.total_runs_recorded} runs.`,
+          title: 'One evidence row per run and candidate',
+          description:
+            `Gate results, the decision and the deploy outcome are recorded for every evaluated candidate: ${fmtNum(rows)} evidence rows. ` +
+            `The snapshot holds ${fmtNum(runs)} run directories` +
+            (runsWithRows != null ? `, ${runsWithRows} of which contributed rows.` : '; runs that stopped before evaluating a candidate add no rows.'),
         }}
         integrations={{
           title: 'Four gates, in order',
@@ -83,10 +103,12 @@ export const PipelineFeatures: React.FC<{ snapshot: EvidenceSnapshot }> = ({ sna
           idleText: 'V0 → V3',
         }}
         insights={{
-          title: 'Gate attrition',
-          description: `Of ${units} deduplicated units, how many are still in after each gate. ${passAll} pass all four.`,
-          values: remaining,
-          forecastFrom: remaining.length,
+          title: 'Gate attrition (AI-written units)',
+          description:
+            `Of ${fmtNum(llm[0] ?? null)} AI-written units, how many are still in after each gate: ${fmtNum(last(llm))} pass all four. ` +
+            `Hand-built: ${fmtNum(scripted[0] ?? null)} units, ${fmtNum(last(scripted))} pass all four.`,
+          values: llm,
+          forecastFrom: llm.length,
           pointLabel: (i, v) => `${pointNames[i] ?? ''} · ${v} left`,
         }}
       />

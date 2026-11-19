@@ -1,0 +1,87 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d03_diagnosis_diagnosed_file_differs_from_top_cause",
+  "kind": "Diagnosis",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "diagnosed_file names OrderController while the rank-1 cause is OrderService",
+  "replaces_or_wraps": "providers.Diagnosis from diagnose() (pipeline/providers.py)",
+  "defect": "D3",
+  "derived_from": "diagnosis.live_resolved",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/content_sha256",
+      "value": "4c34916e340f2124d97551006ac7ac493746216ce7cc28fd15042ebecd295fee"
+    },
+    {
+      "op": "replace",
+      "path": "/diagnosed_file/path",
+      "value": "src/main/java/com/example/orders/OrderController.java"
+    },
+    {
+      "op": "replace",
+      "path": "/diagnosed_file/sha256",
+      "value": "d4f8154af33ec4fb33ccc932c62018c49d5dd639ee04e6fd0742f7fd4439942f"
+    }
+  ],
+  "expected_failure": {
+    "type": "reference_check",
+    "check": "diagnosed_file_in_source_manifest",
+    "world": "replace"
+  },
+  "instance": {
+    "kind": "Diagnosis",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000050",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:07:10.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "content_sha256": "4c34916e340f2124d97551006ac7ac493746216ce7cc28fd15042ebecd295fee",
+    "incident_id": "00000000-0000-7000-8000-000000000020",
+    "provider_mode": "live",
+    "producer_kind": "llm_live",
+    "localisation_source": "model",
+    "status": "ok",
+    "model": "synthetic-model-7b",
+    "causes": [
+      {
+        "rank": 1,
+        "path": "src/main/java/com/example/orders/OrderService.java",
+        "line": 42,
+        "reason": "total rounds before summing",
+        "evidence": "probe order-total returned 9.00 instead of 10.00",
+        "path_check": "valid",
+        "file_sha256": "510f4115253adf430e531199109dd760c8c0e597dd13736ab29a1b1464bb8365"
+      }
+    ],
+    "diagnosed_file": {
+      "path": "src/main/java/com/example/orders/OrderController.java",
+      "sha256": "d4f8154af33ec4fb33ccc932c62018c49d5dd639ee04e6fd0742f7fd4439942f",
+      "path_class": "production"
+    },
+    "samples": [
+      {
+        "sample_index": 0,
+        "temperature": 0,
+        "rank1_path": "src/main/java/com/example/orders/OrderService.java",
+        "llm_call_ids": [
+          "00000000-0000-7000-8000-000000000052"
+        ]
+      }
+    ],
+    "samples_disagree": null,
+    "llm_call_ids": [
+      "00000000-0000-7000-8000-000000000052"
+    ],
+    "prompt_sha256": "e6257328967da51a0740e1ab7236a2be58d5f35913200ab113e3c0f74ae7f28a"
+  }
+}

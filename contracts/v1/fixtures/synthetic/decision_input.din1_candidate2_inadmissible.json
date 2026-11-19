@@ -1,0 +1,95 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "decision_input.din1_candidate2_inadmissible",
+  "kind": "DecisionInput",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "inputs of the inadmissible candidate",
+  "replaces_or_wraps": "the arguments of pipeline/decide.py decide() (never stored today)",
+  "instance": {
+    "kind": "DecisionInput",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000081",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:14:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "content_sha256": "f5fdc0527606dd176eaf263e75fbf91c3839d690d58d922713a02dd736c288bb",
+    "contract": "din-1",
+    "candidate": {
+      "id": "00000000-0000-7000-8000-000000000061",
+      "content_sha256": "4b0c5e6e1fbe33f6bbdb337e4dff9580c94b08e0edd1bc736c7a3ec09906b0fd"
+    },
+    "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7",
+    "gates": {
+      "V0": {
+        "gate_result": {
+          "id": "00000000-0000-7000-8000-000000000074",
+          "content_sha256": "f02071fd8ec6198bc748562c01d7da09966d7730249d33191fad7b7d6da83619"
+        },
+        "status": "not_run"
+      },
+      "V1": {
+        "gate_result": {
+          "id": "00000000-0000-7000-8000-000000000075",
+          "content_sha256": "5f5b713f4cb364355e6f4580aae59105ee1baa4b60b835beea8256ae35be7c16"
+        },
+        "status": "not_run"
+      },
+      "V2": {
+        "gate_result": {
+          "id": "00000000-0000-7000-8000-000000000076",
+          "content_sha256": "9aaf022d3d781b5348c554d7f333c49866b6c9b45cbb0856f09249338d325d0b"
+        },
+        "status": "not_run"
+      },
+      "V3": {
+        "gate_result": {
+          "id": "00000000-0000-7000-8000-000000000077",
+          "content_sha256": "cb2cf0d328e4be7a74b7b28a663b2bcc480f94cf79cf90c91110ae497fbac042"
+        },
+        "status": "not_run"
+      },
+      "V4": null
+    },
+    "v3_new_findings": null,
+    "diagnosis": {
+      "diagnosis": {
+        "id": "00000000-0000-7000-8000-000000000050",
+        "content_sha256": "22c6b2fc115389b97f18baf0104afb6477e56f0b931bd61e7de39e55645586e5"
+      },
+      "diag_mode": "live",
+      "samples_disagree": null,
+      "resolution": "in_manifest_production",
+      "diagnosed_file": {
+        "path": "src/main/java/com/example/orders/OrderService.java",
+        "sha256": "510f4115253adf430e531199109dd760c8c0e597dd13736ab29a1b1464bb8365",
+        "path_class": "production"
+      },
+      "file_as_stated": null
+    },
+    "patch": {
+      "diff_sha256": "8cd55971d9a97fec0b7d05d4a5e8e867361faea5e2402a83a6e1906b753841a8",
+      "files_touched": [
+        ".mvn/maven.config"
+      ],
+      "diff_lines": 1,
+      "scope_status": "inadmissible"
+    },
+    "config": {
+      "max_diff_lines": 20,
+      "sensitive_paths": [
+        "application.properties",
+        "security/"
+      ],
+      "sensitive_paths_sha256": "7877040122dc92e5d3a10baf5cfbf288c5fb6a99e549ea7252eb75a9e5fe196c"
+    }
+  }
+}

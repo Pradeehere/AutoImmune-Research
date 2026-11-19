@@ -1,0 +1,102 @@
+==============================================================================
+AUTOIMMUNE
+AUTOMATED SOFTWARE REPAIR ENGINE
+------------------------------------------------------------------------------
+Run ID:         f06-rule-scripted-20261119t170441z
+Fault:          F06
+Diagnosis Mode: rule
+Patch Mode:     scripted
+Execution Mode: FULL END-TO-END PIPELINE (Stages 1-10)
+(no LLM: rule/scripted results)
+==============================================================================
+
+------------------------------------------------------------------------------
+[01/10] BASELINE INITIALIZATION
+  Stage [1/10]  (+1s)
+
+------------------------------------------------------------------------------
+[02/10] HEALTH CHECK
+  Stage [2/10]  (+1s)
+  {'image': 'order-service:baseline', 'image_id': 'sha256:319a08d14a86a1815cf694360bc6ee8e8faf8bf38231107c18de2c95829bc743', 'already_running': True}
+
+------------------------------------------------------------------------------
+[03/10] FAULT INJECTION & INCIDENT DETECTION
+  Stage [3/10]  (+1s)
+  running order-service:f06-rule-scripted-20261119t170441z-faulty (answering after 5.4s)
+  detection probes (selected by fault id): ['order2-discount-at-threshold']
+  incident: rule=probe_mismatch endpoint=/api/orders/2/discount status=200 -> runs/f06-rule-scripted-20261119t170441z/incident.json
+
+------------------------------------------------------------------------------
+[04/10] AI DIAGNOSIS & PATCH GENERATION
+  Stage [4/10]  (+21s)
+  diagnosis: app/src/main/java/com/autoimmune/orders/OrderService.java:None (oracle_localisation=True, top1_hit=None, top3_hit=None, samples=0, samples_disagree=None)
+  6 candidates: F06-scripted-fd6a948c, F06-scripted-b16cfed7, F06-scripted-05420f6c, F06-scripted-81484cbc, F06-scripted-0d38b9b9, F06-scripted-7509cb64
+
+------------------------------------------------------------------------------
+[05/10] SANDBOX VALIDATION � V0 TO V3
+  Stage [5/10]  (+21s)
+
+CANDIDATE ID               | V0       | V1       | V2       | V3       | DECISION      
+---------------------------+----------+----------+----------+----------+---------------
+F06-scripted-fd6a948c      | PASS     | PASS     | PASS     | PASS     | AUTO_APPLY
+F06-scripted-b16cfed7      | PASS     | FAIL     | -  | -  | REJECT
+F06-scripted-05420f6c      | PASS     | PASS     | PASS     | FAIL     | REJECT
+F06-scripted-81484cbc      | PASS     | PASS     | PASS     | PASS     | AUTO_APPLY
+F06-scripted-0d38b9b9      | PASS     | PASS     | FAIL     | -  | REJECT
+F06-scripted-7509cb64      | PASS     | PASS     | PASS     | PASS     | AUTO_APPLY
+
+
+------------------------------------------------------------------------------
+[06/10] CANDIDATE SELECTION
+  Stage [6/10]  (+574s)
+  --candidate F06-scripted-7509cb64 chosen by the operator (AUTO_APPLY): ['F06-scripted-7509cb64']
+
+------------------------------------------------------------------------------
+[07/10] DEPLOYMENT & HEALTH MONITORING
+  Stage [7/10]  (+574s)
+  F06-scripted-7509cb64: deploying (AUTO_APPLY)
+  F06-scripted-7509cb64: rolled back in 8.3s: probe order2-discount-at-threshold took 3016 ms, limit 2000 ms
+
+------------------------------------------------------------------------------
+[08/10] EVIDENCE COLLECTION
+  Stage [8/10]  (+609s)
+  6 rows -> <scratch>/lab\run2\results\evidence.jsonl and runs/f06-rule-scripted-20261119t170441z/evidence.jsonl
+
+------------------------------------------------------------------------------
+[09/10] BASELINE RESTORATION
+  Stage [9/10]  (+610s)
+  order-service:baseline restored, health check UP after 7.3s
+
+------------------------------------------------------------------------------
+[10/10] EXECUTION SUMMARY
+  Stage [10/10]  (+620s)
+
+==============================================================================
+AUTOIMMUNE EXECUTION SUMMARY (620s)
+------------------------------------------------------------------------------
+Run ID:               f06-rule-scripted-20261119t170441z
+Fault:                F06
+
+Candidates Generated: 6
+Validation Passed:    3
+Validation Failed:    3
+Auto Apply:           3
+Escalated:            0
+Rejected:             3
+
+Deployment Status:    rolled back (F06-scripted-7509cb64)
+Baseline Status:      order-service:baseline restored, health check UP after 7.3s
+Evidence Saved:       <scratch>/lab\run2\results\evidence.jsonl & runs/f06-rule-scripted-20261119t170441z/evidence.jsonl
+------------------------------------------------------------------------------
+Final Status:         ROLLED BACK: health window breached, previous image restored
+==============================================================================
+
+| candidate             | V0   | V1   | V2      | V3      | tier | decision   | deployed | result                                                                              |
+|-----------------------|------|------|---------|---------|------|------------|----------|-------------------------------------------------------------------------------------|
+| F06-scripted-fd6a948c | pass | pass | pass    | pass    | low  | AUTO_APPLY | no       | not chosen                                                                          |
+| F06-scripted-b16cfed7 | pass | fail | not_run | not_run | high | REJECT     | no       | not deployed (REJECT)                                                               |
+| F06-scripted-05420f6c | pass | pass | pass    | fail    | high | REJECT     | no       | not deployed (REJECT)                                                               |
+| F06-scripted-81484cbc | pass | pass | pass    | pass    | low  | AUTO_APPLY | no       | not chosen                                                                          |
+| F06-scripted-0d38b9b9 | pass | pass | fail    | not_run | high | REJECT     | no       | not deployed (REJECT)                                                               |
+| F06-scripted-7509cb64 | pass | pass | pass    | pass    | low  | AUTO_APPLY | yes      | rolled back in 8.3s: probe order2-discount-at-threshold took 3016 ms, limit 2000 ms |
+F06 rollback run exit=0 elapsed=620s

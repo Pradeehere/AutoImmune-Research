@@ -1,0 +1,12 @@
+...............................                                          [100%]
+============================= slowest 8 durations =============================
+760.04s setup    tests/test_sandbox.py::test_scripted_candidate_gates[F06-correct]
+101.96s call     tests/test_sandbox.py::test_existing_class_check_catches_a_narrowed_suite_even_if_the_policy_were_relaxed
+92.41s call     tests/test_sandbox.py::test_nosemgrep_comment_cannot_hide_runtime_exec
+90.91s call     tests/test_sandbox.py::test_report_evidence_catches_ignored_failures_even_if_the_policy_were_relaxed
+18.58s call     tests/test_sandbox.py::test_report_evidence_catches_skipped_tests_even_if_the_policy_were_relaxed
+5.59s call     tests/test_sandbox.py::test_timeout_kills_and_removes_container
+3.89s call     tests/test_sandbox.py::test_network_check_detects_access_when_network_allowed
+3.08s call     tests/test_sandbox.py::test_network_is_blocked_inside_sandbox
+31 passed, 841 deselected in 1083.00s (0:18:03)
+docker suite exit=0 elapsed=1084s

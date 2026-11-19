@@ -1,6 +1,13 @@
 # Live demo script (about 10–13 minutes, depending on gate speed and how long the approval takes)
 
 ## A. One hour before: checklist
+
+> **Phase 1 notice (2026-11-19).** `analyse.py --check` currently reports STALE on purpose: the analysis code is
+> now `analyse-v2` and the published `results/` were built by v1 from older evidence. Regenerating replaces
+> published tables, which needs the integration owner's approval first (see
+> `docs/final_upgrade/reports/PHASE_01_REPORT.md`, section P01.5). Until then do not run `analyse.py` without
+> `--out <scratch folder>`. Lab runs should use `--data-dir <scratch folder>` so they do not append to the
+> evidence file.
 Run these in the project folder (PowerShell). Every step must succeed before the demo.
 
 ```

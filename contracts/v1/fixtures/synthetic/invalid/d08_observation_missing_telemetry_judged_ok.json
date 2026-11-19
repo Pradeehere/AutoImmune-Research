@@ -1,0 +1,84 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d08_observation_missing_telemetry_judged_ok",
+  "kind": "Observation",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "missing telemetry treated as healthy",
+  "replaces_or_wraps": "pipeline/deploy.py health_window() samples",
+  "defect": "D8",
+  "derived_from": "observation.release_monitor_ok",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/metrics",
+      "value": {
+        "available": false,
+        "window_s": null,
+        "requests": null,
+        "p95_ms": null,
+        "share_5xx_bp": null,
+        "reason_unavailable": "scrape failed"
+      }
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "observation.schema.json#",
+    "rule": "metrics present and unavailable => verdict is not ok (missing telemetry is never good)",
+    "at": ""
+  },
+  "instance": {
+    "kind": "Observation",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000022",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:29:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "17eec5d4730d612508b770a076b6828e329281bce07d7d5b5dabfc59b51e65d5",
+    "release_id": "00000000-0000-7000-8000-0000000000a0",
+    "observer": "release_monitor",
+    "check_seq": 2,
+    "observed_at": "2026-11-19T10:29:00.000Z",
+    "gap_ms": 3000,
+    "target": {
+      "environment_id": "00000000-0000-7000-8000-000000000013",
+      "slot": "green",
+      "container_name": "ai-ordersvc-lab-green",
+      "running_image_digest": "sha256:51c1ef28afaff6a389c858d06a05f2da22990efed37d981fd5ff70e588c20826",
+      "expected_image_digest": "sha256:51c1ef28afaff6a389c858d06a05f2da22990efed37d981fd5ff70e588c20826"
+    },
+    "readiness": {
+      "http": 200,
+      "status_value": "UP",
+      "latency_ms": 5,
+      "ok": true,
+      "error": null
+    },
+    "probes": [
+      {
+        "probe_id": "order-total",
+        "http": 200,
+        "latency_ms": 8,
+        "body_ok": true,
+        "latency_ok": true,
+        "body_excerpt": null,
+        "error": null
+      }
+    ],
+    "metrics": {
+      "available": false,
+      "window_s": null,
+      "requests": null,
+      "p95_ms": null,
+      "share_5xx_bp": null,
+      "reason_unavailable": "scrape failed"
+    },
+    "verdict": "ok",
+    "breaches": []
+  }
+}

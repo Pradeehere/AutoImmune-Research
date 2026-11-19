@@ -1,0 +1,227 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d02_adapter_java_without_pom_protected",
+  "kind": "TargetAdapterManifest",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "pom.xml editable by a candidate",
+  "replaces_or_wraps": "pipeline/sandbox.py hard-coded mvn/semgrep commands, images and app/ layout",
+  "defect": "D2",
+  "derived_from": "target_adapter.java_maven",
+  "mutation": [
+    {
+      "op": "remove",
+      "path": "/default_protected/0"
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "target_adapter.schema.json#",
+    "rule": "java-maven: default_protected contains every S-G3/D2 entry (build files, wrapper, Docker, tests, scanner ignores, test-classpath hooks, migrations, logging config, scripts, binaries)",
+    "at": ""
+  },
+  "instance": {
+    "kind": "TargetAdapterManifest",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000010",
+    "created_at": "2026-11-19T10:00:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "eb42dc5da50c4ee82d63cd988ad9939fb560f195e418849e3e735b6916fa3dfe",
+    "interface_version": "target-adapter-v1",
+    "adapter_id": "java-maven",
+    "adapter_version": "1.0.0",
+    "implementation_sha256": "260dc1447de345c55d97b9b5d45779fb37e22481f987cad175368b9eae9c40df",
+    "support_level": "experimental",
+    "ecosystem": {
+      "language": "java",
+      "language_version": "17",
+      "build_tool": "maven",
+      "test_framework": "junit5",
+      "runtime": "temurin-17"
+    },
+    "images": {
+      "build_test": "maven@sha256:29bfdcec51c41baf5d07698b615543c07422fda5dbf31cd89708002eb90b8437",
+      "scan": "semgrep/semgrep@sha256:16c1fb9ef4edcbc75420aff9cb9f0e576fc3891bebf7786c54a74e49c82aa3c6",
+      "runtime_base": "eclipse-temurin@sha256:014c036aec0063017d00c4267fa2aed4638f709c51c07080d90ca0d7eb011fcf"
+    },
+    "commands": [
+      {
+        "command_id": "mvn.compile",
+        "phase": "compile",
+        "argv": [
+          "mvn",
+          "-o",
+          "-B",
+          "-q",
+          "-Dmaven.repo.local=/deps/repository",
+          "-Duser.home=/tmp",
+          "-Dstyle.color=never",
+          "compile"
+        ],
+        "profile": "validate",
+        "network": "none",
+        "timeout_s_default": 300,
+        "writes": [
+          "target/**"
+        ]
+      },
+      {
+        "command_id": "mvn.test.selected",
+        "phase": "test_reproducers",
+        "argv": [
+          "mvn",
+          "-o",
+          "-B",
+          "-Dmaven.repo.local=/deps/repository",
+          "-Duser.home=/tmp",
+          "-Dstyle.color=never",
+          "-DskipTests=false",
+          "-Dmaven.test.skip=false",
+          "-DfailIfNoTests=true",
+          "-Dsurefire.failIfNoSpecifiedTests=true",
+          "-Dtest={test_selector}",
+          "test"
+        ],
+        "profile": "validate",
+        "network": "none",
+        "timeout_s_default": 300,
+        "writes": [
+          "target/**"
+        ]
+      },
+      {
+        "command_id": "mvn.test.all",
+        "phase": "test_suite",
+        "argv": [
+          "mvn",
+          "-o",
+          "-B",
+          "-Dmaven.repo.local=/deps/repository",
+          "-Duser.home=/tmp",
+          "-Dstyle.color=never",
+          "-DskipTests=false",
+          "-Dmaven.test.skip=false",
+          "-DfailIfNoTests=true",
+          "test"
+        ],
+        "profile": "validate",
+        "network": "none",
+        "timeout_s_default": 600,
+        "writes": [
+          "target/**"
+        ]
+      },
+      {
+        "command_id": "mvn.package",
+        "phase": "package",
+        "argv": [
+          "mvn",
+          "-o",
+          "-B",
+          "-q",
+          "-Dmaven.repo.local=/deps/repository",
+          "-Duser.home=/tmp",
+          "-Dstyle.color=never",
+          "-Dmaven.test.skip=true",
+          "package"
+        ],
+        "profile": "build",
+        "network": "none",
+        "timeout_s_default": 900,
+        "writes": [
+          "target/**"
+        ]
+      }
+    ],
+    "default_production_roots": [
+      "src/main/java/**",
+      "src/main/resources/application*.properties",
+      "src/main/resources/application*.yml",
+      "src/main/resources/application*.yaml"
+    ],
+    "default_test_roots": [
+      "src/test/**"
+    ],
+    "default_protected": [
+      "**/.mvn/**",
+      "**/mvnw*",
+      "**/settings.xml",
+      "**/Dockerfile*",
+      "**/.dockerignore",
+      "**/src/test/**",
+      "**/.semgrepignore",
+      "**/.semgrep*",
+      ".github/**",
+      ".git/**",
+      ".gitattributes",
+      ".gitmodules",
+      "**/src/main/resources/junit-platform.properties",
+      "**/src/main/resources/META-INF/services/**",
+      "**/META-INF/spring.factories",
+      "**/META-INF/spring/**",
+      "**/src/main/resources/db/migration/**",
+      "**/logback*.xml",
+      "**/*.sh",
+      "**/*.bat",
+      "**/*.cmd",
+      "**/*.ps1",
+      "**/*.jar",
+      "**/*.class",
+      "**/*.war",
+      "**/*.so",
+      "**/*.dll",
+      "**/toolchains.xml",
+      "**/src/main/resources/META-INF/**",
+      "**/application-test*.properties",
+      "**/application-test*.yml",
+      "**/application-test*.yaml",
+      "**/.env*",
+      "**/*.pem",
+      "**/*.key",
+      "**/*.p12",
+      "**/*.jks",
+      "**/docker-compose*",
+      "**/compose*.yml",
+      "**/compose*.yaml",
+      "**/Makefile",
+      "**/.gitlab-ci.yml",
+      "**/Jenkinsfile"
+    ],
+    "test_reports": {
+      "format": "junit-xml",
+      "globs": [
+        "target/surefire-reports/TEST-*.xml"
+      ]
+    },
+    "scan": {
+      "scanner": "semgrep",
+      "scanner_version": "1.100.0",
+      "disable_suppressions_flag": "--disable-nosem",
+      "trusted_ignore_file": true
+    },
+    "capabilities": {
+      "source_acquire": true,
+      "build": true,
+      "test": true,
+      "test_selection": true,
+      "test_inventory": true,
+      "scan": true,
+      "scan_coverage": true,
+      "package": true,
+      "deploy": true,
+      "health": true,
+      "metrics": true,
+      "logs": true,
+      "canary": false,
+      "rollback": true
+    },
+    "contract_tests": {
+      "suite_version": "adapter-ct-1",
+      "passed": false,
+      "passed_at_commit": null,
+      "report": null
+    }
+  }
+}

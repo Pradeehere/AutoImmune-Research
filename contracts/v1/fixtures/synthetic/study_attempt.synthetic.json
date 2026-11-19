@@ -1,0 +1,29 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "study_attempt.synthetic",
+  "kind": "StudyAttempt",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "planned-versus-executed study matrix entry (P11)",
+  "replaces_or_wraps": "nothing today",
+  "instance": {
+    "kind": "StudyAttempt",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000e7",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": null,
+    "created_at": "2026-11-19T10:41:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "3ea471d6482534dd65f14f8cce3bdd06d287ce270b34bc0476753fa5a6448547",
+    "run_id": null,
+    "attempt_token": "000000000000000000000000000000a1",
+    "case_id": "00000000-0000-7000-8000-0000000000e0",
+    "planned_no": 1,
+    "model_family": "synthetic-model",
+    "call_index": 0,
+    "status": "executed",
+    "reason": null
+  }
+}

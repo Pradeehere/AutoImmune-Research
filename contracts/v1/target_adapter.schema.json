@@ -1,0 +1,935 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autoimmune.local/contracts/v1/target_adapter.schema.json",
+  "title": "AutoImmune kernel-v1: TargetAdapter manifest v1",
+  "description": "Platform-level adapter manifest (code artifact, not tenant data). Identity = adapter_id@adapter_version + implementation_sha256. Adapters only plan commands and parse evidence; the kernel function gate_verdict() decides every status, so an adapter cannot weaken PASS rules.",
+  "x-status": "PROPOSED for P02 integration sign-off (not frozen until the owner approves)",
+  "x-kinds": {
+    "TargetAdapterManifest": "#"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "id",
+    "created_at",
+    "created_by",
+    "origin",
+    "legacy",
+    "content_sha256",
+    "interface_version",
+    "adapter_id",
+    "adapter_version",
+    "implementation_sha256",
+    "support_level",
+    "ecosystem",
+    "images",
+    "commands",
+    "default_production_roots",
+    "default_test_roots",
+    "default_protected",
+    "test_reports",
+    "scan",
+    "capabilities",
+    "contract_tests"
+  ],
+  "properties": {
+    "kind": {
+      "const": "TargetAdapterManifest",
+      "description": "Kind discriminator."
+    },
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion",
+      "const": 1,
+      "description": "Schema version of this kind (1 in kernel-v1)."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Server-assigned creation time."
+    },
+    "created_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Writer."
+    },
+    "origin": {
+      "$ref": "common.schema.json#/$defs/Origin",
+      "description": "runtime | legacy_import | synthetic_fixture."
+    },
+    "legacy": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/LegacyOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null exactly when origin = legacy_import."
+    },
+    "content_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+    },
+    "interface_version": {
+      "const": "target-adapter-v1",
+      "description": "Python Protocol version the adapter implements."
+    },
+    "adapter_id": {
+      "$ref": "common.schema.json#/$defs/AdapterId",
+      "description": "Registered adapter."
+    },
+    "adapter_version": {
+      "$ref": "common.schema.json#/$defs/Semver",
+      "description": "Bumped on any behaviour change."
+    },
+    "implementation_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "Hash of the adapter module source (LF-normalised)."
+    },
+    "support_level": {
+      "enum": [
+        "supported",
+        "experimental",
+        "benchmark_only"
+      ],
+      "description": "experimental until contract_tests.passed; benchmark_only = source-only, never deployed."
+    },
+    "ecosystem": {
+      "$ref": "#/$defs/AdapterEcosystem",
+      "description": "Matrix row."
+    },
+    "images": {
+      "$ref": "common.schema.json#/$defs/AdapterImages",
+      "description": "Digest-pinned toolchain images."
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AdapterCommand"
+      },
+      "minItems": 1,
+      "description": "Allowlist."
+    },
+    "default_production_roots": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/Glob"
+      },
+      "minItems": 1,
+      "description": "Patchable production code, e.g. src/main/java/**."
+    },
+    "default_test_roots": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/Glob"
+      },
+      "description": "Test sources (never patchable by a candidate)."
+    },
+    "default_protected": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/Glob"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Never patchable by a candidate. ProjectSpec may add, never remove (D2, D4, D5)."
+    },
+    "test_reports": {
+      "$ref": "#/$defs/TestReportSpec",
+      "description": "Positive test evidence location (D1)."
+    },
+    "scan": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ScanSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Scanner contract; null if capabilities.scan is false."
+    },
+    "capabilities": {
+      "$ref": "#/$defs/Capabilities",
+      "description": "What the engine may do with this target."
+    },
+    "contract_tests": {
+      "$ref": "#/$defs/ContractTests",
+      "description": "Contract-test record."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/Envelope"
+    },
+    {
+      "if": {
+        "properties": {
+          "adapter_id": {
+            "const": "java-maven"
+          }
+        },
+        "required": [
+          "adapter_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "default_protected": {
+            "allOf": [
+              {
+                "contains": {
+                  "const": "**/pom.xml"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/.mvn/**"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/mvnw*"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/settings.xml"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/Dockerfile*"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/.dockerignore"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/src/test/**"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/.semgrepignore"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/.semgrep*"
+                }
+              },
+              {
+                "contains": {
+                  "const": ".github/**"
+                }
+              },
+              {
+                "contains": {
+                  "const": ".git/**"
+                }
+              },
+              {
+                "contains": {
+                  "const": ".gitattributes"
+                }
+              },
+              {
+                "contains": {
+                  "const": ".gitmodules"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/src/main/resources/junit-platform.properties"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/src/main/resources/META-INF/services/**"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/META-INF/spring.factories"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/META-INF/spring/**"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/src/main/resources/db/migration/**"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/logback*.xml"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*.sh"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*.bat"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*.cmd"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*.ps1"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*.jar"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*.class"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*.war"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*.so"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*.dll"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "adapter_id": {
+            "const": "python-pytest"
+          }
+        },
+        "required": [
+          "adapter_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "default_protected": {
+            "allOf": [
+              {
+                "contains": {
+                  "const": "**/pyproject.toml"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/setup.py"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/setup.cfg"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/tox.ini"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/pytest.ini"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/noxfile.py"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/requirements*.txt"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/constraints*.txt"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*.lock"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/Pipfile*"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/conftest.py"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/tests/**"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/test/**"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/test_*.py"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*_test.py"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/sitecustomize.py"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/usercustomize.py"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*.pth"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/.semgrepignore"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/.semgrep*"
+                }
+              },
+              {
+                "contains": {
+                  "const": ".github/**"
+                }
+              },
+              {
+                "contains": {
+                  "const": ".git/**"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/Dockerfile*"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/.dockerignore"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*.sh"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*.so"
+                }
+              },
+              {
+                "contains": {
+                  "const": "**/*.pyd"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "support_level": {
+            "const": "supported"
+          }
+        },
+        "required": [
+          "support_level"
+        ]
+      },
+      "then": {
+        "properties": {
+          "contract_tests": {
+            "properties": {
+              "passed": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "capabilities": {
+            "properties": {
+              "scan": {
+                "const": true
+              }
+            },
+            "required": [
+              "scan"
+            ]
+          }
+        },
+        "required": [
+          "capabilities"
+        ]
+      },
+      "then": {
+        "properties": {
+          "scan": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  ],
+  "x-schema-rules": [
+    "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+    "java-maven: default_protected contains every S-G3/D2 entry (build files, wrapper, Docker, tests, scanner ignores, test-classpath hooks, migrations, logging config, scripts, binaries)",
+    "python-pytest: default_protected contains every S-G3/D2 entry (packaging, conftest, site hooks, .pth, tests, scanner ignores, Docker, scripts, binaries)",
+    "support_level supported => contract_tests.passed true",
+    "capabilities.scan true => scan contract present"
+  ],
+  "x-invariants": [
+    "every ProjectSpec.commands.* id exists in commands",
+    "commands with phase test_* write JUnit XML to test_reports.globs",
+    "implementation_sha256 matches the loaded adapter module"
+  ],
+  "x-plane": "runtime",
+  "$defs": {
+    "Capabilities": {
+      "type": "object",
+      "description": "Capability flags. Anything false is refused by the engine, never emulated.",
+      "additionalProperties": false,
+      "properties": {
+        "source_acquire": {
+          "type": "boolean",
+          "description": "Produces a SourceManifest from a pinned revision without executing repository code."
+        },
+        "build": {
+          "type": "boolean",
+          "description": "Allowlisted offline compile (V0)."
+        },
+        "test": {
+          "type": "boolean",
+          "description": "Allowlisted offline test run with JUnit XML reports (V1/V2)."
+        },
+        "test_selection": {
+          "type": "boolean",
+          "description": "Runs named tests only (V1 reproducers)."
+        },
+        "test_inventory": {
+          "type": "boolean",
+          "description": "Emits the executed-test-id inventory (needed for the V2 baseline rule, S-G2)."
+        },
+        "scan": {
+          "type": "boolean",
+          "description": "Pinned scanner + ruleset (V3)."
+        },
+        "scan_coverage": {
+          "type": "boolean",
+          "description": "Reports scanned/skipped files so coverage can be verified (D4)."
+        },
+        "package": {
+          "type": "boolean",
+          "description": "Produces a deployable artifact in the isolated build profile (D5)."
+        },
+        "deploy": {
+          "type": "boolean",
+          "description": "Lab release adapter available. false for source-only and benchmark-only targets."
+        },
+        "health": {
+          "type": "boolean",
+          "description": "Readiness + behavioural probes."
+        },
+        "metrics": {
+          "type": "boolean",
+          "description": "Prometheus-format metrics."
+        },
+        "logs": {
+          "type": "boolean",
+          "description": "Bounded, redacted container logs / stack traces for incidents."
+        },
+        "canary": {
+          "type": "boolean",
+          "description": "Weighted traffic routing (optional, P08)."
+        },
+        "rollback": {
+          "type": "boolean",
+          "description": "Swap back to a recorded baseline digest and verify it."
+        }
+      },
+      "required": [
+        "source_acquire",
+        "build",
+        "test",
+        "test_selection",
+        "test_inventory",
+        "scan",
+        "scan_coverage",
+        "package",
+        "deploy",
+        "health",
+        "metrics",
+        "logs",
+        "canary",
+        "rollback"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "deploy": {
+                "const": true
+              }
+            },
+            "required": [
+              "deploy"
+            ]
+          },
+          "then": {
+            "properties": {
+              "package": {
+                "const": true
+              },
+              "health": {
+                "const": true
+              },
+              "rollback": {
+                "const": true
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "canary": {
+                "const": true
+              }
+            },
+            "required": [
+              "canary"
+            ]
+          },
+          "then": {
+            "properties": {
+              "deploy": {
+                "const": true
+              },
+              "metrics": {
+                "const": true
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "test": {
+                "const": true
+              }
+            },
+            "required": [
+              "test"
+            ]
+          },
+          "then": {
+            "properties": {
+              "test_inventory": {
+                "const": true
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "scan": {
+                "const": true
+              }
+            },
+            "required": [
+              "scan"
+            ]
+          },
+          "then": {
+            "properties": {
+              "scan_coverage": {
+                "const": true
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "deploy => package, health and rollback",
+        "canary => deploy and metrics",
+        "test => test_inventory (positive evidence needs executed ids)",
+        "scan => scan_coverage"
+      ]
+    },
+    "AdapterCommand": {
+      "type": "object",
+      "description": "One allowlisted, argv-only command. API callers can never supply commands.",
+      "additionalProperties": false,
+      "properties": {
+        "command_id": {
+          "$ref": "common.schema.json#/$defs/CommandId",
+          "description": "Stable id referenced by ProjectSpec.commands."
+        },
+        "phase": {
+          "enum": [
+            "compile",
+            "test_reproducers",
+            "test_suite",
+            "scan",
+            "package",
+            "inventory"
+          ],
+          "description": "Pipeline phase."
+        },
+        "argv": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "minItems": 1,
+          "maxItems": 40,
+          "description": "Fixed exec-form argv, no shell. The only placeholder is {test_selector}, filled from validated TestIds."
+        },
+        "profile": {
+          "enum": [
+            "validate",
+            "scan",
+            "build"
+          ],
+          "description": "Runner isolation profile."
+        },
+        "network": {
+          "const": "none",
+          "description": "All adapter commands run with --network none."
+        },
+        "timeout_s_default": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 3600,
+          "description": "Default timeout; ProjectSpec.limits may only lower it."
+        },
+        "writes": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/Glob"
+          },
+          "description": "Scratch outputs the command may write (e.g. target/**)."
+        }
+      },
+      "required": [
+        "command_id",
+        "phase",
+        "argv",
+        "profile",
+        "network",
+        "timeout_s_default",
+        "writes"
+      ]
+    },
+    "TestReportSpec": {
+      "type": "object",
+      "description": "Where positive test evidence is read from (D1).",
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "const": "junit-xml",
+          "description": "JUnit XML only in v1 (Surefire and pytest --junitxml both emit it)."
+        },
+        "globs": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/Glob"
+          },
+          "minItems": 1,
+          "description": "Where reports appear, e.g. target/surefire-reports/TEST-*.xml."
+        }
+      },
+      "required": [
+        "format",
+        "globs"
+      ]
+    },
+    "ScanSpec": {
+      "type": "object",
+      "description": "Scanner contract (D4).",
+      "additionalProperties": false,
+      "properties": {
+        "scanner": {
+          "const": "semgrep",
+          "description": "v1 scanner."
+        },
+        "scanner_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Pinned version, e.g. 1.100.0."
+        },
+        "disable_suppressions_flag": {
+          "const": "--disable-nosem",
+          "description": "Always passed (D4)."
+        },
+        "trusted_ignore_file": {
+          "type": "boolean",
+          "description": "The worker writes its own .semgrepignore at the scan root; candidate and default ignore files are never used."
+        }
+      },
+      "required": [
+        "scanner",
+        "scanner_version",
+        "disable_suppressions_flag",
+        "trusted_ignore_file"
+      ]
+    },
+    "AdapterEcosystem": {
+      "type": "object",
+      "description": "Ecosystem row of the support matrix.",
+      "additionalProperties": false,
+      "properties": {
+        "language": {
+          "enum": [
+            "java",
+            "python"
+          ],
+          "description": "v1 matrix."
+        },
+        "language_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "e.g. 17, 3.12."
+        },
+        "build_tool": {
+          "enum": [
+            "maven",
+            "pip"
+          ],
+          "description": "v1 matrix."
+        },
+        "test_framework": {
+          "enum": [
+            "junit5",
+            "pytest"
+          ],
+          "description": "v1 matrix."
+        },
+        "runtime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "e.g. temurin-17, cpython-3.12."
+        }
+      },
+      "required": [
+        "language",
+        "language_version",
+        "build_tool",
+        "test_framework",
+        "runtime"
+      ]
+    },
+    "ContractTests": {
+      "type": "object",
+      "description": "Adapter contract-test record (replaces a separate CapabilityVerification kind).",
+      "additionalProperties": false,
+      "properties": {
+        "suite_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Adapter contract-test suite version."
+        },
+        "passed": {
+          "type": "boolean",
+          "description": "All adapter contract tests passed on a real sample service."
+        },
+        "passed_at_commit": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/GitCommit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Engine commit the tests passed at."
+        },
+        "report": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/RuntimeArtifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Report (role capability_report)."
+        }
+      },
+      "required": [
+        "suite_version",
+        "passed",
+        "passed_at_commit",
+        "report"
+      ]
+    }
+  }
+}

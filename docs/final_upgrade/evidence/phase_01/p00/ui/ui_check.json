@@ -1,0 +1,182 @@
+[
+ {
+  "route": "/",
+  "label": "normal",
+  "console_errors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "page_errors": [],
+  "bad_responses": [],
+  "failed_requests": [],
+  "status": 200,
+  "load_ms": 2688,
+  "title": "AutoImmune Research Console",
+  "body_text_len": 9505,
+  "text_head": "AutoImmune Research Prototype Introduction How It Works Research Problem Evaluation & RQ Project Team OBSERVE \u2192 DETECT \u2192 REPAIR \u2192 GATE \u2192 DEPLOY AUTO IMMUNE. ",
+  "screenshot": "ui/normal__.png"
+ },
+ {
+  "route": "/console",
+  "label": "normal",
+  "console_errors": [],
+  "page_errors": [],
+  "bad_responses": [],
+  "failed_requests": [],
+  "status": 200,
+  "load_ms": 2600,
+  "title": "AutoImmune Research Console",
+  "body_text_len": 5006,
+  "text_head": "AutoImmune \u2190 Project Home Overview Pipeline Explorer Patch Inspector Research Results Risk Estimation Validation Cost ANALYSE: STALE VALIDATE VALIDATION-GATED ",
+  "screenshot": "ui/normal__console.png"
+ },
+ {
+  "route": "/console/explorer",
+  "label": "normal",
+  "console_errors": [],
+  "page_errors": [],
+  "bad_responses": [],
+  "failed_requests": [],
+  "status": 200,
+  "load_ms": 4389,
+  "title": "AutoImmune Research Console",
+  "body_text_len": 9173,
+  "text_head": "AutoImmune \u2190 Project Home Overview Pipeline Explorer Patch Inspector Research Results Risk Estimation Validation Cost ANALYSE: STALE Filter runs: Filter by Faul",
+  "screenshot": "ui/normal__console_explorer.png"
+ },
+ {
+  "route": "/console/inspector",
+  "label": "normal",
+  "console_errors": [],
+  "page_errors": [],
+  "bad_responses": [],
+  "failed_requests": [],
+  "status": 200,
+  "load_ms": 2575,
+  "title": "AutoImmune Research Console",
+  "body_text_len": 24291,
+  "text_head": "AutoImmune \u2190 Project Home Overview Pipeline Explorer Patch Inspector Research Results Risk Estimation Validation Cost ANALYSE: STALE Filter candidates: Filter b",
+  "screenshot": "ui/normal__console_inspector.png"
+ },
+ {
+  "route": "/console/results",
+  "label": "normal",
+  "console_errors": [],
+  "page_errors": [],
+  "bad_responses": [],
+  "failed_requests": [],
+  "status": 200,
+  "load_ms": 2539,
+  "title": "AutoImmune Research Console",
+  "body_text_len": 4816,
+  "text_head": "AutoImmune \u2190 Project Home Overview Pipeline Explorer Patch Inspector Research Results Risk Estimation Validation Cost ANALYSE: STALE Empirical Research Results ",
+  "screenshot": "ui/normal__console_results.png"
+ },
+ {
+  "route": "/console/risk-estimation",
+  "label": "normal",
+  "console_errors": [],
+  "page_errors": [],
+  "bad_responses": [],
+  "failed_requests": [],
+  "status": 200,
+  "load_ms": 2451,
+  "title": "AutoImmune Research Console",
+  "body_text_len": 18151,
+  "text_head": "AutoImmune \u2190 Project Home Overview Pipeline Explorer Patch Inspector Research Results Risk Estimation Validation Cost ANALYSE: STALE Risk Estimation RQ2: can t",
+  "screenshot": "ui/normal__console_risk-estimation.png"
+ },
+ {
+  "route": "/console/validation-cost",
+  "label": "normal",
+  "console_errors": [],
+  "page_errors": [],
+  "bad_responses": [],
+  "failed_requests": [],
+  "status": 200,
+  "load_ms": 2278,
+  "title": "AutoImmune Research Console",
+  "body_text_len": 6024,
+  "text_head": "AutoImmune \u2190 Project Home Overview Pipeline Explorer Patch Inspector Research Results Risk Estimation Validation Cost ANALYSE: STALE Validation Cost RQ3: which",
+  "screenshot": "ui/normal__console_validation-cost.png"
+ },
+ {
+  "route": "/console",
+  "label": "snapshot404",
+  "console_errors": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "page_errors": [],
+  "bad_responses": [
+   "404 http://localhost:4173/data/evidence_snapshot.json"
+  ],
+  "failed_requests": [],
+  "status": 200,
+  "load_ms": 2267,
+  "title": "AutoImmune Research Console",
+  "body_text_len": 109,
+  "text_head": "Evidence Loading Error HTTP 404: Failed to load evidence snapshot Run: python tools/export_ui_data.py Retry",
+  "screenshot": "ui/snapshot404__console.png"
+ },
+ {
+  "route": "/console",
+  "label": "snapshot500",
+  "console_errors": [
+   "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ],
+  "page_errors": [],
+  "bad_responses": [
+   "500 http://localhost:4173/data/evidence_snapshot.json"
+  ],
+  "failed_requests": [],
+  "status": 200,
+  "load_ms": 2299,
+  "title": "AutoImmune Research Console",
+  "body_text_len": 109,
+  "text_head": "Evidence Loading Error HTTP 500: Failed to load evidence snapshot Run: python tools/export_ui_data.py Retry",
+  "screenshot": "ui/snapshot500__console.png"
+ },
+ {
+  "route": "/console",
+  "label": "snapshotCorrupt",
+  "console_errors": [],
+  "page_errors": [],
+  "bad_responses": [],
+  "failed_requests": [],
+  "status": 200,
+  "load_ms": 2276,
+  "title": "AutoImmune Research Console",
+  "body_text_len": 138,
+  "text_head": "Evidence Loading Error Expected property name or '}' in JSON at position 14 (line 1 column 15) Run: python tools/export_ui_data.py Retry",
+  "screenshot": "ui/snapshotCorrupt__console.png"
+ },
+ {
+  "route": "/console/results",
+  "label": "snapshotEmpty",
+  "console_errors": [],
+  "page_errors": [
+   "TypeError: Cannot read properties of undefined (reading 'analyse_check')"
+  ],
+  "bad_responses": [],
+  "failed_requests": [],
+  "status": 200,
+  "load_ms": 2214,
+  "title": "AutoImmune Research Console",
+  "body_text_len": 0,
+  "text_head": "",
+  "screenshot": "ui/snapshotEmpty__console_results.png"
+ },
+ {
+  "route": "/console/risk-estimation",
+  "label": "snapshotEmpty",
+  "console_errors": [],
+  "page_errors": [],
+  "bad_responses": [],
+  "failed_requests": [],
+  "status": 200,
+  "load_ms": 2233,
+  "title": "AutoImmune Research Console",
+  "body_text_len": 361,
+  "text_head": "AutoImmune \u2190 Project Home Overview Pipeline Explorer Patch Inspector Research Results Risk Estimation Validation Cost ANALYSE: STALE Risk Estimation These resu",
+  "screenshot": "ui/snapshotEmpty__console_risk-estimation.png"
+ }
+]

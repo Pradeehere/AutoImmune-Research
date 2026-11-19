@@ -1,0 +1,41 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "candidate_selection.select_v1_1",
+  "kind": "CandidateSelection",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "deterministic selection of at most one candidate (K16)",
+  "replaces_or_wraps": "runs/<id>/choice.json (pipeline/orchestrator.py choose())",
+  "instance": {
+    "kind": "CandidateSelection",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000084",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:15:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "ec77818ea442cbe6b1b218a8b186a083e824a82070cde08dafca603e4d917681",
+    "rule": "select-v1.1",
+    "considered": [
+      {
+        "candidate_id": "00000000-0000-7000-8000-000000000060",
+        "ordinal": 1,
+        "decision": "AUTO_APPLY",
+        "diff_lines": 4
+      },
+      {
+        "candidate_id": "00000000-0000-7000-8000-000000000061",
+        "ordinal": 2,
+        "decision": "REJECT",
+        "diff_lines": 1
+      }
+    ],
+    "chosen": [
+      "00000000-0000-7000-8000-000000000060"
+    ],
+    "note": "AUTO_APPLY with the fewest diff lines, tie broken by ordinal"
+  }
+}

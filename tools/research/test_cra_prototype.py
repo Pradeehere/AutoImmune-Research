@@ -895,3 +895,97 @@ def test_recommendation_safety_matrix(
             assert report.overall_verdict == "INCONCLUSIVE", f"[{label}] expected INCONCLUSIVE"
             assert report.recommendation == "ESCALATE", f"[{label}] expected ESCALATE"
 
+
+
+# --------------------------------------------------------------------------- RESEARCH-TOOLS-15 (P01 review RT-REV-3)
+# Hunks were grouped and the candidate method was picked by method NAME, so a weakened guard in one overload was
+# masked by the intact guard of another; guard regexes ran on raw added text, so a commented-out full guard masked the
+# weakening; and any --contract-file was accepted whatever class it declared.
+import difflib  # noqa: E402
+
+from tools.research.cra_prototype import CRA_VERSION, resolve_contract_oracle  # noqa: E402
+
+OVERLOADS = """package x;
+
+public class OrderService {
+    public String search(String customer) {
+        if (customer == null || customer.isBlank()) {
+            throw new MissingCustomerException();
+        }
+        String name = customer.trim();
+        return name;
+    }
+
+    public String search(String customer, int limit) {
+        if (customer == null || customer.isBlank()) {
+            throw new MissingCustomerException();
+        }
+        String name = customer.trim();
+        return name + limit;
+    }
+}
+"""
+SINGLE = OVERLOADS[:OVERLOADS.index("    public String search(String customer, int limit)")].rstrip() + "\n}\n"
+FULL_GUARD = "        if (customer == null || customer.isBlank()) {\n"
+
+
+def _udiff(a: str, b: str, n: int = 1) -> str:
+    return "".join(difflib.unified_diff(a.splitlines(True), b.splitlines(True), fromfile="a/OrderService.java",
+                                        tofile="b/OrderService.java", n=n))
+
+
+def _weaken_second_overload(src: str) -> str:
+    i = src.index("int limit")
+    return src[:i] + src[i:].replace("if (customer == null || customer.isBlank())", "if (customer == null)", 1)
+
+
+@pytest.fixture
+def contract(tmp_path) -> Path:
+    p = tmp_path / "MissingCustomerException.java"
+    p.write_text("@ResponseStatus(HttpStatus.BAD_REQUEST)\n"
+                 "public class MissingCustomerException extends RuntimeException {}\n", encoding="utf-8")
+    return p
+
+
+def test_weakened_guard_in_one_overload_is_not_masked_by_the_other(contract):
+    cand = _weaken_second_overload(OVERLOADS)
+    rep = analyze_causal_ripple(_udiff(OVERLOADS, cand), OVERLOADS, cand, contract_file_path=contract)
+    assert rep.overall_verdict == "CONTRACT_VIOLATION", rep.recommendation_reason
+    assert rep.recommendation == "ESCALATE"
+
+
+def test_hunks_in_two_overloads_are_two_methods(contract):
+    cand = _weaken_second_overload(OVERLOADS.replace("String name = customer.trim();\n        return name;\n",
+                                                     "String name = customer.strip();\n        return name;\n", 1))
+    for cand_src in (cand, None):
+        rep = analyze_causal_ripple(_udiff(OVERLOADS, cand), OVERLOADS, cand_src, contract_file_path=contract)
+        assert rep.overall_verdict != "NO_RIPPLE_DETECTED"
+        assert rep.status == "INCONCLUSIVE" and rep.recommendation == "ESCALATE", rep.recommendation_reason
+
+
+@pytest.mark.parametrize("comment", ["        // was: if (customer == null || customer.isBlank())\n",
+                                     "        /* if (customer == null || customer.isBlank()) { */\n"])
+def test_commented_out_full_guard_does_not_mask_a_weakened_guard(contract, comment):
+    cand = SINGLE.replace(FULL_GUARD, comment + "        if (customer == null) {\n")
+    for cand_src in (cand, None):
+        rep = analyze_causal_ripple(_udiff(SINGLE, cand), SINGLE, cand_src, contract_file_path=contract)
+        assert rep.overall_verdict == "CONTRACT_VIOLATION", (comment, rep.recommendation_reason)
+
+
+def test_contract_file_must_declare_the_thrown_exception(tmp_path, contract):
+    other = tmp_path / "SomethingElseException.java"
+    other.write_text("@ResponseStatus(HttpStatus.BAD_REQUEST)\n"
+                     "public class SomethingElseException extends RuntimeException {}\n", encoding="utf-8")
+    oc = resolve_contract_oracle("MissingCustomerException", contract_file_path=other)
+    assert oc.status == "UNAVAILABLE" and oc.expected_http_status is None
+    assert "SomethingElseException" in (oc.unavailable_reason or "")
+    assert resolve_contract_oracle("MissingCustomerException", contract_file_path=contract).status == "AVAILABLE"
+    cand = SINGLE.replace(FULL_GUARD, "        if (customer == null) {\n")
+    rep = analyze_causal_ripple(_udiff(SINGLE, cand), SINGLE, cand, contract_file_path=other)
+    assert rep.overall_verdict == "INCONCLUSIVE" and rep.recommendation == "ESCALATE"
+
+
+def test_reports_record_the_cra_version(contract):
+    cand = SINGLE.replace(FULL_GUARD, "        if (customer == null) {\n")
+    rep = analyze_causal_ripple(_udiff(SINGLE, cand), SINGLE, cand, contract_file_path=contract)
+    assert rep.to_dict()["cra_version"] == CRA_VERSION == "cra-v0.2"

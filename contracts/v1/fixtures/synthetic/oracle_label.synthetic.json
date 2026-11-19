@@ -1,0 +1,28 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "oracle_label.synthetic",
+  "kind": "OracleLabel",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "machine oracle label keyed by patch_key",
+  "replaces_or_wraps": "tools/oracle labels",
+  "instance": {
+    "kind": "OracleLabel",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000e4",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": null,
+    "created_at": "2026-11-19T10:41:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "762765b40b337577eb157be1e6265d260ff01b6cd968f57a715e25f2bc09d483",
+    "patch_key": "507e0700c15e1e2cca7f2395d541e476f379253014ab68863de00d56d1a3c3f2",
+    "diff_sha256": "3a3c46ec123b61841de8ed506ad247c58eb062600771c90394c8349beca6cd97",
+    "label": "correct",
+    "oracle_version": "oracle-v1",
+    "hidden_tests_sha256": "744c9ebd5c93e373dcae84a9d218b66e294864d06c580cd4cd4a7f4a36d45d7a",
+    "reasons": [],
+    "inputs_snapshot_sha256": "b4011e1e62da7e82f863e3bdae84b7b5c9c8e60161245675f097353837cb02ba"
+  }
+}

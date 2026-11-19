@@ -1,0 +1,63 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d08_environment_quarantined_without_reason",
+  "kind": "Environment",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "quarantine without a recorded reason",
+  "replaces_or_wraps": "pipeline/deploy.py global container name / host port 18080",
+  "defect": "D8",
+  "derived_from": "environment.lab_approval_required",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/quarantined",
+      "value": true
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "project_spec.schema.json#/$defs/Environment",
+    "rule": "quarantined => quarantine_reason set",
+    "at": ""
+  },
+  "instance": {
+    "kind": "Environment",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000013",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "created_at": "2026-11-19T10:00:40.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "version": 3,
+    "updated_at": "2026-11-19T10:30:00.000Z",
+    "name": "lab",
+    "env_kind": "lab",
+    "deploy_mode": "lab_container",
+    "release_mode": "approval_required",
+    "release_policy": {
+      "approval_ttl_s": 14400,
+      "auth_freshness_s": 900,
+      "health_window_s": 6,
+      "check_interval_s": 3,
+      "latency_limit_ms": 2000,
+      "telemetry_required": false,
+      "canary_steps": null
+    },
+    "current": {
+      "image_digest": "sha256:51c1ef28afaff6a389c858d06a05f2da22990efed37d981fd5ff70e588c20826",
+      "source_revision": null,
+      "promoted_by_release_id": "00000000-0000-7000-8000-0000000000a0",
+      "verified_at": "2026-11-19T10:30:00.000Z"
+    },
+    "port_block": [
+      18080,
+      18089
+    ],
+    "kill_switch": false,
+    "quarantined": true,
+    "quarantine_reason": null
+  }
+}

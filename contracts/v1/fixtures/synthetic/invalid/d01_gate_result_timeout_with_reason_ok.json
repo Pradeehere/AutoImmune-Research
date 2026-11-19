@@ -1,0 +1,142 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d01_gate_result_timeout_with_reason_ok",
+  "kind": "GateResult",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "a timeout is not a pass: reason must be timeout",
+  "replaces_or_wraps": "runs/<id>/<cand>/gates.json V1 (pipeline/sandbox.py: mvn exit code only)",
+  "defect": "D1",
+  "derived_from": "gate_result.candidate_v1_pass",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/status",
+      "value": "timeout"
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "gate_result.schema.json#",
+    "rule": "timeout => reason timeout",
+    "at": ""
+  },
+  "instance": {
+    "kind": "GateResult",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000071",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:11:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "content_sha256": "24fe110f1d55b022e5d2c080b82a25ee3a2149ab4ecf4e7f7456f4eb3a31bcff",
+    "subject": {
+      "type": "candidate",
+      "candidate_id": "00000000-0000-7000-8000-000000000060"
+    },
+    "gate_id": "V1",
+    "gate_version": 2,
+    "gate_suite": "gs-2",
+    "execution_mode": "first_stop",
+    "attempt": 1,
+    "status": "timeout",
+    "reason_code": "ok",
+    "reason": "synthetic V1 pass",
+    "evidence_grade": "positive",
+    "runner": {
+      "profile": "validate",
+      "image_digest": "sha256:29bfdcec51c41baf5d07698b615543c07422fda5dbf31cd89708002eb90b8437",
+      "container_name": "ai-ordersvc-000000000003-c0-v1-a1",
+      "network": "none",
+      "exit_code": 0,
+      "timed_out": false
+    },
+    "timing": {
+      "started_at": "2026-11-19T10:11:00.000Z",
+      "finished_at": "2026-11-19T10:11:00.900Z",
+      "wall_ms": 4000,
+      "queue_ms": 120,
+      "cpu_ms": null,
+      "max_rss_bytes": null,
+      "cache_state": "warm",
+      "abandoned": false
+    },
+    "evidence": {
+      "type": "test",
+      "command_id": "mvn.test.selected",
+      "selector": "reproducers",
+      "report_format": "junit-xml",
+      "reports": [
+        {
+          "sha256": "1deb4602eeefa49b792d5bb4664590e1eab38b356da1dcac3e8a412eea384cfd",
+          "size_bytes": 512,
+          "media_type": "application/xml",
+          "role": "test_report",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "operational"
+        }
+      ],
+      "counts": {
+        "discovered": 1,
+        "executed": 1,
+        "passed": 1,
+        "failed": 0,
+        "errored": 0,
+        "skipped": 0
+      },
+      "executed_ids_sha256": "ddd61c31da7e11fddb2889f3b49e8201b1440536b0291c0d6fed1e9c45e2c652",
+      "executed_ids_ref": {
+        "sha256": "53642effd129a9f37f44f7734a9897da1701f7fc65894bdf587570956355fa00",
+        "size_bytes": 512,
+        "media_type": "text/plain",
+        "role": "test_inventory",
+        "store": "runtime",
+        "redaction": "none",
+        "retention": "operational"
+      },
+      "required_test_ids": [
+        "com.example.orders.OrderTotalsReproducerTest"
+      ],
+      "required_missing": [],
+      "required_failed": [],
+      "baseline_comparison": {
+        "baseline_gate_result": {
+          "id": "00000000-0000-7000-8000-000000000040",
+          "content_sha256": "e55fe197559541433d6b47e2fe020cb2cff101fcb1b1b962700979d63ce2dc9a"
+        },
+        "baseline_status": "fail",
+        "baseline_reason_code": "tests_failed",
+        "baseline_executed": 1,
+        "baseline_skipped": 0,
+        "missing_ids_count": null,
+        "skipped_increase": null
+      },
+      "runner_summary": {
+        "tests_run": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "not_run_because": null,
+    "logs": [
+      {
+        "sha256": "d39e4873f9face02ad1b5a11b861f9d9a9e3b5c083ccac801267530ad13a803e",
+        "size_bytes": 512,
+        "media_type": "text/plain",
+        "role": "gate_log",
+        "store": "runtime",
+        "redaction": "none",
+        "retention": "operational"
+      }
+    ]
+  }
+}

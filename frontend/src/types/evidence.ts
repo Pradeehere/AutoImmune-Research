@@ -15,8 +15,8 @@ export interface GateSet {
 }
 
 export interface DecisionRecord {
-  tier?: "low" | "medium" | "high" | string;
-  decision?: "AUTO_APPLY" | "ESCALATE" | "REJECT" | string;
+  tier?: "low" | "medium" | "high" | string | null;
+  decision?: "AUTO_APPLY" | "ESCALATE" | "REJECT" | string | null;
   reasons?: string[];
   policy_version?: string;
   patch_meta?: {
@@ -25,27 +25,36 @@ export interface DecisionRecord {
   };
 }
 
+/**
+ * One candidate record: a (run_id, candidate_id) pair. Candidate ids repeat across runs.
+ * Schema 2 fields are optional; `deployed` / `rolled_back` null means unknown (schema 2).
+ */
 export interface CandidateRecord {
   candidate_id: string;
   run_id: string;
-  fault_id?: string;
+  fault_id?: string | null;
   cohort: "scripted" | "llm";
-  diag_mode?: string;
-  patch_mode?: string;
-  model?: string;
-  diff_lines?: number;
+  diag_mode?: string | null;
+  patch_mode?: string | null;
+  model?: string | null;
+  diff_lines?: number | null;
   files_touched?: string[];
   gates: GateSet;
-  passed_all_gates?: boolean;
-  decision: DecisionRecord;
+  passed_all_gates?: boolean | null;
+  decision: DecisionRecord | null;
   approval_source?: string | null;
-  deployed?: boolean;
+  approval_answer?: string | null;
+  deployed?: boolean | null;
   outcome?: "promoted" | "rolled back" | string | null;
-  rolled_back?: boolean;
+  deploy_outcome?: string | null;
+  rolled_back?: boolean | null;
   recovery_s?: number | null;
-  first_stop?: string;
-  offline_oracle_label?: string;
-  offline_oracle_note?: string;
+  first_stop?: string | null;
+  first_stop_note?: string | null;
+  candidate_kind?: string | null;
+  in_evidence?: boolean | null;
+  offline_oracle_label?: string | null;
+  offline_oracle_note?: string | null;
   diff_snippet?: string | null;
   has_deploy_artifact?: boolean;
   has_rollback_artifact?: boolean;
@@ -54,7 +63,8 @@ export interface CandidateRecord {
 export interface TimelineStage {
   id: string;
   name: string;
-  status: "pass" | "fail" | "error" | "skipped" | "not_run";
+  /** Schema 2 adds "unknown" (not recorded either way). */
+  status: "pass" | "fail" | "error" | "skipped" | "not_run" | "unknown" | string;
   details: string;
 }
 
@@ -93,15 +103,32 @@ export interface DiagnosisRecord {
   attempts?: any[];
 }
 
+export interface RunDeployment {
+  candidate_id: string;
+  deploy_outcome?: string | null;
+  deployed?: boolean | null;
+  deploy_outcome_source?: string | null;
+  swap_started_at?: string | null;
+  deploy?: any;
+  rollback?: any;
+}
+
 export interface RunRecord {
   run_id: string;
-  fault_id?: string;
-  diag_mode?: string;
-  patch_mode?: string;
-  model?: string;
+  fault_id?: string | null;
+  fault_name?: string | null;
+  fault_description?: string | null;
+  /** export-v2: the artifact the fault name and description were read from. Absent in schema 1 (hand-typed names). */
+  fault_source?: string | null;
+  headline?: string | null;
+  plain_outcome?: string | null;
+  diag_mode?: string | null;
+  patch_mode?: string | null;
+  model?: string | null;
   started_at?: string;
   ended_at?: string;
-  outcome?: string;
+  outcome?: string | null;
+  outcome_detail?: string | null;
   config?: any;
   provenance?: {
     git_head?: string;
@@ -114,11 +141,14 @@ export interface RunRecord {
   incident?: IncidentRecord | null;
   diagnosis?: DiagnosisRecord | null;
   candidates: CandidateRecord[];
+  /** Schema 2: one entry per deployed candidate, chronological. */
+  deployments?: RunDeployment[] | null;
   deploy_artifact?: any;
   rollback_artifact?: any;
+  deploy_artifact_candidate_id?: string | null;
   timeline_stages: TimelineStage[];
   is_excluded?: boolean;
-  exclusion_reason?: string;
+  exclusion_reason?: string | null;
 }
 
 export interface CaseStudy {
@@ -134,47 +164,79 @@ export interface CaseStudy {
   decision_result: string;
   health_result: string;
   oracle_ground_truth: string;
-  research_takeaway: string;
+  /** Schema 1 only: authored text, not shown by the console. */
+  research_takeaway?: string;
+  /** Schema 2: the rule that selected the candidate, and the artifact behind each field. */
+  selection_rule?: string;
+  sources?: Record<string, string>;
+  fault_description?: string | null;
+  approval?: string | null;
 }
 
+/**
+ * The exported evidence snapshot. Schema 1 has no schema_version; schema 2 is export-v2.
+ * Any field may be missing from a partial snapshot: read it through src/lib/evidence.ts, which
+ * turns a missing value into "unknown" instead of a number.
+ */
 export interface EvidenceSnapshot {
+  schema_version?: number;
   metadata: {
-    title: string;
-    subtitle: string;
-    exported_at: string;
-    git: {
-      head: string;
-      branch: string;
-      dirty: boolean;
+    title?: string;
+    subtitle?: string;
+    exported_at?: string;
+    snapshot_schema_version?: number;
+    export_version?: string;
+    analysis_version?: string;
+    git?: {
+      head?: string;
+      branch?: string;
+      dirty?: boolean | null;
+      error?: string;
     };
-    analyse_check: {
-      status: string;
-      exit_code: number;
-      message: string;
+    analyse_check?: {
+      status?: string;
+      exit_code?: number;
+      message?: string;
+      stale_files?: string[];
+      checked_dir?: string;
     };
-    acceptance_as_of: string;
-    total_runs_recorded: number;
-    total_evidence_rows: number;
-    total_units: number;
-    scripted_units_count: number;
-    llm_units_count: number;
-    distinct_faults: string[];
-    provenance_note: string;
+    acceptance_as_of?: string;
+    total_runs_recorded?: number;
+    total_evidence_rows?: number;
+    total_units?: number;
+    scripted_units_count?: number;
+    llm_units_count?: number;
+    replay_duplicate_units_count?: number;
+    distinct_faults?: string[];
+    provenance_note?: string;
+    data_sources?: Record<string, string | null>;
+    deprecated_fields?: Record<string, string>;
   };
-  acceptance: any;
+  acceptance?: any;
   runs: RunRecord[];
   candidates: CandidateRecord[];
-  case_studies: CaseStudy[];
-  policies: any[];
-  gate_stats: Record<string, any>;
-  first_stop_distribution: Record<string, number>;
-  deployments: any[];
-  rollbacks: any[];
-  approvals: any[];
-  research_questions: Array<{
+  case_studies?: CaseStudy[];
+  policies?: Array<Record<string, string>>;
+  /** Schema 1 only (pooled across cohorts). */
+  gate_stats?: Record<string, any>;
+  /** Schema 2. */
+  gate_stats_by_cohort?: Record<string, Record<string, any>>;
+  /** Pooled across cohorts; deprecated alias in schema 2. Use first_stop_by_cohort. */
+  first_stop_distribution?: Record<string, number>;
+  first_stop_distribution_pooled?: Record<string, number>;
+  /** Schema 2: first stop of each research unit, per cohort. */
+  first_stop_by_cohort?: Record<string, Record<string, number>>;
+  gate_incremental?: Array<Record<string, string>>;
+  unsafe_first_stop?: Array<Record<string, string>>;
+  intervals?: Array<Record<string, string>>;
+  deployments?: Array<Record<string, string>>;
+  rollbacks?: Array<Record<string, string>>;
+  approvals?: Array<Record<string, string>>;
+  research_questions?: Array<{
     id: string;
     question: string;
     summary: string;
+    source?: string;
   }>;
   /** Copied verbatim by tools/export_ui_data.py from results/risk/risk_estimation.json. */
   risk_estimation?: ResearchExtension<RiskEstimationData>;
@@ -264,10 +326,13 @@ export interface RiskCandidate {
   model_probability: number | null;
   model_probability_note: string;
   feature_values: Record<string, number>;
+  /** risk-v2: inputs whose 0 in feature_values is an imputation (the evidence row records them as unknown). */
+  feature_imputed?: string[];
   inputs: {
     diff_lines: number | null;
     files_touched: string[];
-    new_findings_count: number;
+    /** null when V3 produced no findings list (not run, error, timeout): unknown, never 0. */
+    new_findings_count: number | null;
     sensitive_matches: string[];
   };
   oracle_label: string | null;

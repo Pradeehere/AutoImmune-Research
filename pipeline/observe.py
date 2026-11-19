@@ -4,12 +4,19 @@
 
 Each entry records the HTTP status, the returned value, the latency in ms and, for 4xx/5xx or transport
 errors, the error body or exception. observe.py only measures; detector.py decides what is bad.
+
+Every request goes through bounded_get() unless a caller injects its own http_get: the response must be COMPLETE
+within the request timeout (a total deadline, not requests' per-socket-read timeout). A service that drips its
+answer is therefore cut off at the timeout and shows up as a slow/failed request (a latency breach), and only a
+frozen observer can make one request outlast its timeout by the suspension() margin (P00 finding D8).
+The service is addressed on 127.0.0.1, the only interface its port is published on.
 """
 from __future__ import annotations
 
 import json
 import math
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -22,10 +29,53 @@ REPO = Path(__file__).resolve().parents[1]
 BODY_LIMIT = 500
 HEALTH_TIMEOUT_S = 5.0
 SUSPEND_FACTOR = 3
+# observer-v2 (P01): every request has a TOTAL deadline (bounded_get) and the service is addressed on 127.0.0.1.
+# observer-v1 (unversioned artifacts): requests' per-socket-read timeout only, http://localhost.
+OBSERVER_VERSION = "observer-v2"
 
 
 def request_timeout_s(cfg: dict) -> float:
     return max(HEALTH_TIMEOUT_S, 2.5 * cfg["latency_limit_ms"] / 1000)
+
+
+def bounded_get(url: str, timeout: float, *, get=None, chunk_size: int = 8192):
+    """requests.get with a TOTAL deadline of `timeout` seconds for the complete response.
+
+    requests' own timeout bounds each socket wait, not the whole response, so a service that sends a byte every few
+    seconds could make one request last arbitrarily long, and suspension() would then mistake a slow service for a
+    frozen observer. Here the body is read in a worker thread; if it is not complete within `timeout`,
+    requests.Timeout is raised (the caller records a failed, slow request) and the worker stops at its next chunk.
+    Returns the requests.Response with its body already read (.text / .json() work as usual)."""
+    get = get or requests.get
+    box: dict = {}
+    done, cancel = threading.Event(), threading.Event()
+
+    def work() -> None:
+        try:
+            r = get(url, timeout=timeout, stream=True)
+            try:
+                parts = []
+                for chunk in r.iter_content(chunk_size):
+                    if cancel.is_set():
+                        return
+                    parts.append(chunk)
+                r._content = b"".join(parts)          # exactly what requests does when it reads .content
+                r._content_consumed = True
+                box["r"] = r
+            finally:
+                r.close()
+        except BaseException as e:                    # handed to the caller below
+            box["e"] = e
+        finally:
+            done.set()
+
+    threading.Thread(target=work, name="bounded-get", daemon=True).start()
+    if not done.wait(timeout):
+        cancel.set()
+        raise requests.Timeout(f"no complete response from {url} within {timeout:.1f}s (total deadline)")
+    if "e" in box:
+        raise box["e"]
+    return box["r"]
 
 
 def suspension(gap_s: float | None, check: dict, interval_s: float, cfg: dict) -> dict | None:
@@ -33,8 +83,9 @@ def suspension(gap_s: float | None, check: dict, interval_s: float, cfg: dict) -
 
     Two signs, both a gap much longer than the check interval (SUSPEND_FACTOR x):
       - the time from the end of the previous check to the start of this one, normally <= interval_s;
-      - one request lasting longer than its own timeout plus that margin, which a slow or hung service
-        cannot cause (the request would have timed out first).
+      - one request lasting longer than its own timeout plus that margin, which a slow, dripping or hung service
+        cannot cause: bounded_get() ends every request at its total deadline, so a slow service is a latency
+        breach. (Valid for requests made through bounded_get; an injected http_get must keep the same bound.)
     """
     margin = SUSPEND_FACTOR * interval_s
     if gap_s is not None and gap_s > margin:
@@ -58,7 +109,7 @@ def load_probes(repo: Path = REPO) -> list[dict]:
 
 
 def base_url(cfg: dict) -> str:
-    return f"http://localhost:{cfg['host_port']}"
+    return f"http://127.0.0.1:{cfg['host_port']}"
 
 
 def same_value(expected: str, actual: str) -> bool:
@@ -123,8 +174,9 @@ def request_snapshot(text: str, exclude_prefix: str = "/actuator") -> dict:
     return {"counts": counts, "buckets": buckets}
 
 
-def scrape(cfg: dict, http_get=requests.get, clock=time.monotonic) -> dict:
+def scrape(cfg: dict, http_get=None, clock=time.monotonic) -> dict:
     """GET /actuator/prometheus (full body, not truncated) -> {"http", "ms", "snapshot" or None, "error"}."""
+    http_get = http_get or bounded_get
     start = clock()
     try:
         r = http_get(base_url(cfg) + "/actuator/prometheus", timeout=HEALTH_TIMEOUT_S)
@@ -137,8 +189,9 @@ def scrape(cfg: dict, http_get=requests.get, clock=time.monotonic) -> dict:
     return {"http": 200, "ms": ms, "snapshot": request_snapshot(r.text), "error": None}
 
 
-def check(cfg: dict | None = None, probes: list[dict] | None = None, *, http_get=requests.get,
+def check(cfg: dict | None = None, probes: list[dict] | None = None, *, http_get=None,
           clock=time.monotonic) -> dict:
+    http_get = http_get or bounded_get
     cfg = cfg or load_config()
     probes = load_probes() if probes is None else probes
     timeout = request_timeout_s(cfg)

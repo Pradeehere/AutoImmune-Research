@@ -1,0 +1,645 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autoimmune.local/contracts/v1/approval.schema.json",
+  "title": "AutoImmune kernel-v1: Approval v1",
+  "description": "Human approval request and verdict bound to exact content (D7). One reviewer in v1.",
+  "x-status": "PROPOSED for P02 integration sign-off (not frozen until the owner approves)",
+  "x-kinds": {
+    "Approval": "#"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "id",
+    "tenant_id",
+    "project_id",
+    "run_id",
+    "created_at",
+    "created_by",
+    "origin",
+    "legacy",
+    "source_revision",
+    "candidate_id",
+    "decision_id",
+    "request_reason",
+    "binding",
+    "binding_sha256",
+    "status",
+    "run_requested_by",
+    "requested_at",
+    "expires_at",
+    "decided_at",
+    "reviewer",
+    "binding_sha256_seen",
+    "comment",
+    "invalidated_reason",
+    "consumed_at",
+    "consumed_by_release_id",
+    "version",
+    "updated_at"
+  ],
+  "properties": {
+    "kind": {
+      "const": "Approval",
+      "description": "Kind discriminator."
+    },
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion",
+      "const": 1,
+      "description": "Schema version of this kind (1 in kernel-v1)."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+    },
+    "tenant_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning tenant."
+    },
+    "project_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning project."
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning run."
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Server-assigned creation time."
+    },
+    "created_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Writer."
+    },
+    "origin": {
+      "$ref": "common.schema.json#/$defs/Origin",
+      "description": "runtime | legacy_import | synthetic_fixture."
+    },
+    "legacy": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/LegacyOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null exactly when origin = legacy_import."
+    },
+    "source_revision": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/SourceRevision"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Source this object refers to; null only if legacy."
+    },
+    "candidate_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Candidate."
+    },
+    "decision_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Decision."
+    },
+    "request_reason": {
+      "enum": [
+        "escalate_decision",
+        "release_mode_requires_approval"
+      ],
+      "description": "ESCALATE, or AUTO_APPLY under release_mode approval_required."
+    },
+    "binding": {
+      "$ref": "#/$defs/ApprovalBinding",
+      "description": "Binding."
+    },
+    "binding_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "sha256(canonical_json_v1(binding)); shown in the UI and echoed by the client."
+    },
+    "status": {
+      "enum": [
+        "PENDING",
+        "APPROVED",
+        "REJECTED",
+        "EXPIRED",
+        "INVALIDATED",
+        "CONSUMED"
+      ],
+      "description": "Lifecycle (state_machines.json approval)."
+    },
+    "run_requested_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Copied from Run for separation of duties."
+    },
+    "requested_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Requested."
+    },
+    "expires_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "requested_at + approval_ttl_s."
+    },
+    "decided_at": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Verdict time."
+    },
+    "reviewer": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Reviewer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null iff an authenticated human decided."
+    },
+    "binding_sha256_seen": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Sha256"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Hash the reviewer's client displayed and echoed."
+    },
+    "comment": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 2000
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Reviewer comment (plain text)."
+    },
+    "invalidated_reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "candidate_changed",
+            "policy_changed",
+            "source_changed",
+            "baseline_changed",
+            "build_input_changed",
+            "run_cancelled",
+            "spec_changed",
+            "environment_quarantined"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Why invalidated."
+    },
+    "consumed_at": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Consumption time."
+    },
+    "consumed_by_release_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Single use (UNIQUE)."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "CAS counter; every update is conditional on the previous version."
+    },
+    "updated_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Last change (server clock)."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/Envelope"
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "APPROVED",
+              "REJECTED",
+              "CONSUMED"
+            ]
+          },
+          "origin": {
+            "enum": [
+              "runtime",
+              "synthetic_fixture"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "origin"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reviewer": {
+            "type": "object"
+          },
+          "decided_at": {
+            "type": "string"
+          },
+          "binding_sha256_seen": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "PENDING"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reviewer": {
+            "type": "null"
+          },
+          "decided_at": {
+            "type": "null"
+          },
+          "binding_sha256_seen": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "CONSUMED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "consumed_at": {
+            "type": "string"
+          },
+          "consumed_by_release_id": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "consumed_at": {
+            "type": "null"
+          },
+          "consumed_by_release_id": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "INVALIDATED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "invalidated_reason": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "invalidated_reason": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "enum": [
+              "runtime",
+              "synthetic_fixture"
+            ]
+          }
+        },
+        "required": [
+          "origin"
+        ]
+      },
+      "then": {
+        "properties": {
+          "binding": {
+            "properties": {
+              "run_context_sha256": {
+                "type": "string"
+              },
+              "source_manifest_sha256": {
+                "type": "string"
+              },
+              "build_input_sha256": {
+                "type": "string"
+              },
+              "policy_version_id": {
+                "type": "string"
+              },
+              "approval_nonce": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "const": "legacy_import"
+          }
+        },
+        "required": [
+          "origin"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reviewer": {
+            "type": "null"
+          },
+          "legacy": {
+            "properties": {
+              "flags": {
+                "contains": {
+                  "const": "approval_unauthenticated"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "x-schema-rules": [
+    "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+    "non-legacy decided statuses => authenticated reviewer, decided_at and echoed binding hash",
+    "PENDING => no reviewer or verdict yet",
+    "CONSUMED <=> consumed_at and consumed_by_release_id set",
+    "INVALIDATED <=> invalidated_reason set",
+    "non-legacy => full binding (context, manifest, build inputs, policy version, nonce)",
+    "legacy => flagged approval_unauthenticated and no reviewer"
+  ],
+  "x-invariants": [
+    "reviewer.principal != run_requested_by (separation of duties)",
+    "binding_sha256 == sha256(canonical_json_v1(binding)) and binding_sha256_seen == binding_sha256",
+    "decided_at - reviewer.authn.auth_time <= auth_freshness_s; decided_at < expires_at",
+    "APPROVED -> CONSUMED at most once: UPDATE ... WHERE status='APPROVED' AND expires_at > now()",
+    "partial UNIQUE(decision_id) WHERE status IN (PENDING, APPROVED)"
+  ],
+  "x-plane": "runtime",
+  "$defs": {
+    "ApprovalBinding": {
+      "type": "object",
+      "description": "Exactly what an approval authorises (D7).",
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "$ref": "common.schema.json#/$defs/PinnedRef",
+          "description": "PatchCandidate approved."
+        },
+        "candidate_diff_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Exact diff approved."
+        },
+        "decision": {
+          "$ref": "common.schema.json#/$defs/PinnedRef",
+          "description": "Decision approved."
+        },
+        "decision_input_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Its input hash."
+        },
+        "policy_label": {
+          "$ref": "common.schema.json#/$defs/PolicyLabel",
+          "description": "Policy in force."
+        },
+        "policy_version_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "PolicyVersion row (null only on legacy)."
+        },
+        "run_context_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "RunContext content hash (null only on legacy)."
+        },
+        "source_manifest_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tree (null only on legacy)."
+        },
+        "environment_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Environment the release will target."
+        },
+        "expected_baseline_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/ImageDigest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What must still be running at release time."
+        },
+        "build_input_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "H(source_manifest_sha256, diff_sha256, recipe_sha256, toolchain image digests): the reviewer approves the inputs of the image that will run (S-G7). Null only on legacy."
+        },
+        "approval_nonce": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/OpaqueToken"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Per-request nonce (null only on legacy)."
+        }
+      },
+      "required": [
+        "candidate",
+        "candidate_diff_sha256",
+        "decision",
+        "decision_input_sha256",
+        "policy_label",
+        "policy_version_id",
+        "run_context_sha256",
+        "source_manifest_sha256",
+        "environment_id",
+        "expected_baseline_digest",
+        "build_input_sha256",
+        "approval_nonce"
+      ]
+    },
+    "Authn": {
+      "type": "object",
+      "description": "Authentication facts recorded by the API from the session, never supplied by the client.",
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "enum": [
+            "oidc",
+            "local_password"
+          ],
+          "description": "No api_token: a script holding a token can never approve (S-G12)."
+        },
+        "auth_time": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Authentication time; must be within ReleasePolicy.auth_freshness_s of decided_at."
+        },
+        "session_ref_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Hash of the session id (never the token)."
+        },
+        "channel": {
+          "enum": [
+            "web_ui",
+            "cli_authenticated"
+          ],
+          "description": "Interactive channel. Piped stdin is not a channel."
+        }
+      },
+      "required": [
+        "method",
+        "auth_time",
+        "session_ref_sha256",
+        "channel"
+      ]
+    },
+    "Reviewer": {
+      "type": "object",
+      "description": "Authenticated human reviewer.",
+      "additionalProperties": false,
+      "properties": {
+        "principal": {
+          "$ref": "common.schema.json#/$defs/UserPrincipal",
+          "description": "Must be a human user."
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "viewer",
+              "operator",
+              "reviewer",
+              "admin"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "contains": {
+            "const": "reviewer"
+          },
+          "description": "Roles at decision time; must include reviewer."
+        },
+        "authn": {
+          "$ref": "#/$defs/Authn",
+          "description": "Authentication."
+        }
+      },
+      "required": [
+        "principal",
+        "roles",
+        "authn"
+      ]
+    }
+  }
+}

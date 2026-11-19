@@ -43,3 +43,28 @@ def test_generated_reports_exist():
     assert paper_pdf.is_file(), f"Missing {paper_pdf}"
     assert review_pdf.stat().st_size > 10000
     assert paper_pdf.stat().st_size > 20000
+
+
+# --------------------------------------------------------------------------- P01 regressions (TESTS-TOOLING-1)
+
+def _pdf_text(md: str, tmp_path, title="Doc Title") -> bytes:
+    out = tmp_path / "x.pdf"
+    render_markdown_to_pdf(md, out, title)
+    return out.read_bytes()
+
+
+def test_verdict_heading_is_rendered_as_written_never_as_a_hardcoded_card(tmp_path):
+    data = _pdf_text("# T\n### Final Verdict: NOT READY FOR SUBMISSION\nbody\n", tmp_path)
+    assert b"(Final Verdict: NOT READY FOR SUBMISSION) Tj" in data
+    assert b"FINAL AUDIT VERDICT" not in data
+    for invented in (b"0.002569", b"100 Primary Units", b"Fully Reproducible"):
+        assert invented not in data, invented
+
+
+def test_running_header_uses_the_document_title_not_a_hardcoded_claim(tmp_path):
+    md = "# T\n" + "\n".join(f"Paragraph {i} " + "word " * 40 for i in range(120))
+    data = _pdf_text(md, tmp_path, title="My Paper Title")
+    assert b"/Count 1 " not in data                     # several pages, so the running header is drawn
+    assert b"(My Paper Title) Tj" in data
+    assert b"Paper Readiness - Final Academic Review" not in data
+    assert b"Research Consortium" not in data

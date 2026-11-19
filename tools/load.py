@@ -4,7 +4,8 @@
 
 Request mix (weights): order list, totals, discounts, searches by name, and --no-customer-share of searches
 without a customer (a buggy client). Healthy, those get 400; with F01 injected they get 500.
-Prints a status summary every 30 s and at the end.
+Prints a status summary every 30 s and at the end. Requests go to 127.0.0.1, the only interface the app's
+port is published on.
 """
 import argparse
 import random
@@ -31,6 +32,8 @@ def main() -> None:
     ap.add_argument("--no-customer-share", type=float, default=0.1)
     ap.add_argument("--seed", type=int, default=7)
     args = ap.parse_args()
+    if args.rps <= 0 or args.seconds <= 0 or not 0 <= args.no_customer_share <= 1:
+        ap.error("--seconds and --rps must be positive and --no-customer-share between 0 and 1")
     rng = random.Random(args.seed)
     url = base_url(load_config())
     paths, weights = zip(*MIX)

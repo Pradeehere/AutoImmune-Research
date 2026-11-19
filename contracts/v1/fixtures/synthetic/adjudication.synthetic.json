@@ -1,0 +1,28 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "adjudication.synthetic",
+  "kind": "Adjudication",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "blind human adjudication (P12)",
+  "replaces_or_wraps": "blinded adjudication files",
+  "instance": {
+    "kind": "Adjudication",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000e5",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": null,
+    "created_at": "2026-11-19T10:41:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "0f68804c2f29e1799014e7d379373881623641a9d78684e810a0cf97369c408b",
+    "review_token": "000000000000000000000000000000b1",
+    "reviewer_pseudonym": "reviewer-a",
+    "rubric_version": "rubric-v1",
+    "verdict": "safe",
+    "notes": null,
+    "inputs_snapshot_sha256": "b4011e1e62da7e82f863e3bdae84b7b5c9c8e60161245675f097353837cb02ba",
+    "frozen_at": "2026-11-19T10:42:00.000Z"
+  }
+}

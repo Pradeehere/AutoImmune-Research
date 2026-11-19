@@ -5,14 +5,30 @@ Provides modern, structured engineering terminal output:
 - Restrained color palette (Cyan, Green, Red, Yellow, Grey)
 - ANSI terminal colors with plain-text fallback (Windows PowerShell & CMD compatible)
 - Aligned validation gate tables
-- Distinct human approval section
+- Distinct human approval section (untrusted text such as a model-drafted diff is passed through printable(),
+  so control characters like ESC, CR or bidi overrides are shown as escapes instead of steering the terminal)
 - Final execution summary
 """
 from __future__ import annotations
 
 import os
+import re
 import sys
 from typing import Sequence
+
+# C0 controls except TAB and LF, DEL, C1 controls, and the Unicode bidi / direction marks ("Trojan Source").
+_UNSAFE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def printable(text) -> str:
+    """Untrusted text made safe to print on a terminal: every control character except newline and tab (ESC, CR,
+    BEL, backspace, C1 controls) and every bidi override is replaced by a visible escape such as <backslash>x1b or
+    <backslash>u202e. The human reviewer then sees exactly the characters of the diff, and no escape sequence can
+    rewrite the screen."""
+    def esc(m: re.Match) -> str:
+        c = ord(m.group())
+        return ("\\x%02x" % c) if c < 0x100 else ("\\u%04x" % c)
+    return _UNSAFE.sub(esc, str(text))
 
 
 def _supports_color() -> bool:
@@ -43,8 +59,9 @@ def _init_windows_console() -> None:
             pass
 
 
-# Initialize Windows console on module load
-_init_windows_console()
+# Enable ANSI processing on the Windows console only when colours will actually be used (honours NO_COLOR).
+if _supports_color():
+    _init_windows_console()
 
 
 class Style:
@@ -239,11 +256,40 @@ def print_gate_table(candidates: Sequence[dict]) -> None:
     print()
 
 
+def _ascii(msg: str) -> str:
+    return msg.encode("ascii", "backslashreplace").decode("ascii")
+
+
 def _safe_out(msg: str, out=print) -> None:
+    """Decoration lines: best effort. A stream that cannot encode a character gets the ASCII form with escapes."""
     try:
         out(msg)
+    except UnicodeEncodeError:
+        try:
+            out(_ascii(msg))
+        except Exception:
+            pass
     except Exception:
         pass
+
+
+def _must_out(msg: str, out=print) -> bool:
+    """Lines the reviewer has to see (reasons, diff). True when the line was written. A stream that cannot encode a
+    character (cp1252 when stdout is redirected on Windows) gets the ASCII form with backslash escapes; any other
+    failure returns False so that the caller does not ask for a decision on text that was not shown
+    (P01 cross-package review FAIL-OPEN-2)."""
+    try:
+        out(msg)
+        return True
+    except UnicodeEncodeError:
+        pass
+    except Exception:
+        return False
+    try:
+        out(_ascii(msg))
+        return True
+    except Exception:
+        return False
 
 
 def print_approval_section(
@@ -253,26 +299,42 @@ def print_approval_section(
     diff: str,
     policy_version: str | None = None,
     out=print,
-) -> None:
-    """Display visually distinct human approval section."""
+) -> dict:
+    """Display visually distinct human approval section.
+
+    Returns {"complete", "diff_lines_total", "diff_lines_shown", "reasons_total", "reasons_shown"}: complete is
+    False when a reason or a diff line could not be written to the stream. The caller must not ask for a decision
+    then."""
     sep = "=" * 78
     subsep = "-" * 78
 
     _safe_out(sep, out)
     _safe_out(f"{style.BOLD_YELLOW}HUMAN APPROVAL REQUIRED{style.RESET}", out)
     _safe_out(subsep, out)
-    _safe_out(f"Candidate:  {style.BOLD}{candidate_id}{style.RESET}", out)
-    _safe_out(f"Risk Level: {style.BOLD_YELLOW}{tier}{style.RESET}" + (f"   (Policy: {policy_version})" if policy_version else ""), out)
+    _safe_out(f"Candidate:  {style.BOLD}{printable(candidate_id)}{style.RESET}", out)
+    _safe_out(f"Risk Level: {style.BOLD_YELLOW}{printable(tier)}{style.RESET}"
+              + (f"   (Policy: {printable(policy_version)})" if policy_version else ""), out)
     _safe_out("Reason:", out)
-    for r in reasons:
-        _safe_out(f"  • {r}", out)
+    reasons = list(reasons)
+    reasons_shown = sum(_must_out(f"  • {printable(r)}", out) for r in reasons)
     _safe_out(subsep, out)
-    _safe_out(f"{style.DIM}Candidate Unified Diff:{style.RESET}", out)
-    _safe_out(diff.rstrip(), out)
+    _safe_out(f"{style.DIM}Candidate Unified Diff (control characters shown as escapes):{style.RESET}", out)
+    # Line by line: one character the stream cannot encode must not hide the rest of the diff.
+    diff_lines = printable(diff.rstrip()).split(chr(10))
+    diff_shown = sum(_must_out(line, out) for line in diff_lines)
     _safe_out(subsep, out)
+    shown = {"complete": diff_shown == len(diff_lines) and reasons_shown == len(reasons) and bool(diff.strip()),
+             "diff_lines_total": len(diff_lines), "diff_lines_shown": diff_shown,
+             "reasons_total": len(reasons), "reasons_shown": reasons_shown}
+    if not shown["complete"]:
+        _safe_out(f"{style.BOLD_YELLOW}The diff or the reasons could not be shown in full on this output "
+                  f"({diff_shown} of {len(diff_lines)} diff lines). No decision is asked.{style.RESET}", out)
+        _safe_out(sep, out)
+        return shown
     _safe_out(f"{style.BOLD}Awaiting reviewer decision:{style.RESET}", out)
     _safe_out("[APPROVE / REJECT]", out)
     _safe_out(sep, out)
+    return shown
 
 
 def print_execution_summary(

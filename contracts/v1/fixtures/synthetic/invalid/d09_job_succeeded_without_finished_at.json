@@ -1,0 +1,63 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d09_job_succeeded_without_finished_at",
+  "kind": "Job",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "terminal job without finished_at",
+  "replaces_or_wraps": "in-process call sequence of pipeline/orchestrator.py",
+  "defect": "D9",
+  "derived_from": "job.release_execute_succeeded",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/finished_at",
+      "value": null
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "job.schema.json#",
+    "rule": "SUCCEEDED/CANCELLED => finished_at set",
+    "at": ""
+  },
+  "instance": {
+    "kind": "Job",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000b0",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:18:30.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "version": 4,
+    "updated_at": "2026-11-19T10:30:00.000Z",
+    "job_kind": "release.execute",
+    "payload": {
+      "run_id": "00000000-0000-7000-8000-000000000003",
+      "candidate_id": "00000000-0000-7000-8000-000000000060",
+      "decision_id": "00000000-0000-7000-8000-000000000082",
+      "approval_id": "00000000-0000-7000-8000-000000000090",
+      "environment_id": "00000000-0000-7000-8000-000000000013",
+      "release_id": null,
+      "staging_ref_sha256": null,
+      "image_digest": null,
+      "onboarding_request_id": null
+    },
+    "idempotency_key": "release:00000000-0000-7000-8000-000000000090",
+    "model_egress": false,
+    "status": "SUCCEEDED",
+    "priority": 5,
+    "not_before": "2026-11-19T10:18:30.000Z",
+    "attempts": 1,
+    "max_attempts": 3,
+    "lease": null,
+    "cancel_requested": false,
+    "last_error": null,
+    "enqueued_at": "2026-11-19T10:18:30.000Z",
+    "first_started_at": "2026-11-19T10:18:31.000Z",
+    "finished_at": null
+  }
+}

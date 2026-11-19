@@ -1,0 +1,53 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "legacy.candidate_selection_deploy_each",
+  "kind": "CandidateSelection",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "imported --deploy-each choice (legacy only)",
+  "replaces_or_wraps": "runs/<id>/choice.json (pipeline/orchestrator.py choose(deploy_each=True))",
+  "instance": {
+    "kind": "CandidateSelection",
+    "schema_version": 1,
+    "id": "00000000-0000-5000-8000-000000000217",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-5000-8000-000000000200",
+    "created_at": "2026-11-19T10:15:00.000Z",
+    "created_by": "legacy:synthetic-fixture",
+    "origin": "legacy_import",
+    "legacy": {
+      "source_file": "results/evidence.jsonl",
+      "source_sha256": "71cf651511b399465b8d97ab311a6f6f9f2d5bbe0fc68efccbf2f13836cf40ac",
+      "line_no": 7,
+      "line_sha256": "59b1a24f3ec262e27dbe7e6eb60ce35c828d10df58dee6c33b23fe96f739ff96",
+      "evidence_schema_version": 2,
+      "run_id": "synthetic-f99-rule-scripted-20261119t100000z",
+      "candidate_id": null,
+      "original_timestamp": "2026-11-19T10:00:00+00:00",
+      "policy_version": "decide-v1+9c7da1ee",
+      "approval_source": null,
+      "deploy_outcome": null,
+      "new_findings_count": null,
+      "new_findings_max_severity": null,
+      "identity_quality": "content_hash",
+      "flags": [
+        "timestamp_normalised"
+      ]
+    },
+    "content_sha256": "fdd9c0d7edd77303150fb7a83605b615f1e6d647a0619a10c3e0b5b0478ffda1",
+    "rule": "deploy-each-legacy",
+    "considered": [
+      {
+        "candidate_id": "00000000-0000-5000-8000-000000000210",
+        "ordinal": 1,
+        "decision": "AUTO_APPLY",
+        "diff_lines": 4
+      }
+    ],
+    "chosen": [
+      "00000000-0000-5000-8000-000000000210"
+    ],
+    "note": "--deploy-each: all AUTO_APPLY candidates, fewest diff lines first"
+  }
+}

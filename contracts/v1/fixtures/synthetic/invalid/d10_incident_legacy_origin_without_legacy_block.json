@@ -1,0 +1,78 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d10_incident_legacy_origin_without_legacy_block",
+  "kind": "Incident",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "legacy origin without provenance block",
+  "replaces_or_wraps": "runs/<id>/incident.json (pipeline/detector.py)",
+  "defect": "D10",
+  "derived_from": "incident.probe_mismatch_resolved",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/origin",
+      "value": "legacy_import"
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "common.schema.json#/$defs/Envelope",
+    "rule": "origin legacy_import => legacy is a LegacyOrigin, id is UUIDv5, created_by is legacy:*",
+    "at": ""
+  },
+  "instance": {
+    "kind": "Incident",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000020",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "created_at": "2026-11-19T10:02:05.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "legacy_import",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "version": 3,
+    "updated_at": "2026-11-19T10:30:00.000Z",
+    "environment_id": "00000000-0000-7000-8000-000000000013",
+    "running_image_digest": "sha256:c4c290b590235c48ef728871b2a57f3336d9aff85a2fad81f9e926720e9d76fa",
+    "trigger": {
+      "type": "probe_mismatch",
+      "rule_version": "probe-rules-1",
+      "detector_version": "detector-1"
+    },
+    "symptom": {
+      "kind": "probe_mismatch",
+      "endpoint": "/orders/1",
+      "http_status": 200,
+      "expected": "{\"total\": 10.00}",
+      "actual": "{\"total\": 9.00}",
+      "failing_test_ids": [],
+      "supplied_tests": [],
+      "stack_trace": null,
+      "stack_trace_excerpt": null
+    },
+    "fingerprint": "e338b436b47b59afeb8f9325762696294763e93f555d65b6aa65321561bb79ef",
+    "observation_ids": [
+      "00000000-0000-7000-8000-000000000021"
+    ],
+    "dedup": {
+      "first_seen_at": "2026-11-19T10:02:00.000Z",
+      "last_seen_at": "2026-11-19T10:02:00.000Z",
+      "occurrences": 1
+    },
+    "raw": {
+      "sha256": "f74142f64f32f0636f9ff29e0f65ed4d370f377ff1a465bf43862395ba880f17",
+      "size_bytes": 512,
+      "media_type": "application/json",
+      "role": "incident_raw",
+      "store": "runtime",
+      "redaction": "none",
+      "retention": "operational"
+    },
+    "status": "RESOLVED"
+  }
+}

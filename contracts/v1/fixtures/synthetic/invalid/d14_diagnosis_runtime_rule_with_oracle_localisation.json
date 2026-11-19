@@ -1,0 +1,67 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d14_diagnosis_runtime_rule_with_oracle_localisation",
+  "kind": "Diagnosis",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "runtime diagnosis copying the oracle file",
+  "replaces_or_wraps": "pipeline/providers.py rule provider",
+  "defect": "D14",
+  "derived_from": "diagnosis.rule_stack_trace",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/localisation_source",
+      "value": "oracle_legacy"
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "diagnosis.schema.json#",
+    "rule": "non-legacy: no oracle_legacy localisation and no unchecked cause paths (D14, D3)",
+    "at": ""
+  },
+  "instance": {
+    "kind": "Diagnosis",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000051",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000005",
+    "created_at": "2026-11-19T10:07:10.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "content_sha256": "9dcf320399b073435a0f37fcad7d701e2ab1623fc8213cc5777b51434b4db55b",
+    "incident_id": "00000000-0000-7000-8000-000000000020",
+    "provider_mode": "rule",
+    "producer_kind": "rule_engine",
+    "localisation_source": "oracle_legacy",
+    "status": "ok",
+    "model": null,
+    "causes": [
+      {
+        "rank": 1,
+        "path": "src/main/java/com/example/orders/OrderService.java",
+        "line": 42,
+        "reason": "top application frame",
+        "evidence": "synthetic stack frame",
+        "path_check": "valid",
+        "file_sha256": "510f4115253adf430e531199109dd760c8c0e597dd13736ab29a1b1464bb8365"
+      }
+    ],
+    "diagnosed_file": {
+      "path": "src/main/java/com/example/orders/OrderService.java",
+      "sha256": "510f4115253adf430e531199109dd760c8c0e597dd13736ab29a1b1464bb8365",
+      "path_class": "production"
+    },
+    "samples": [],
+    "samples_disagree": null,
+    "llm_call_ids": [],
+    "prompt_sha256": null
+  }
+}

@@ -9,9 +9,22 @@ health_window_s: 30
 check_interval_s: 3
 poll_interval_s: 5
 consecutive_failures: 2
+# decide-v2: case-insensitive; "dir/" = a directory component, a bare name = a glob on the file name.
 sensitive_paths:
   - "application.properties"
   - "security/"
+  - "application*.properties"
+  - "application*.yml"
+  - "application*.yaml"
+  - "bootstrap*.properties"
+  - "logback*.xml"
+  - "Dockerfile"
+  - "pom.xml"
+# Patch scope (gates-v2 V0 policy, decide-v2): a candidate diff may only touch regular files under these roots;
+# any path component starting with "." (.mvn, .semgrepignore, ...), binary patches, symlinks, mode changes,
+# renames and copies are refused at V0 before `git apply --check`. The diagnosed file must also lie under them.
+allowed_patch_roots:
+  - "app/src/main/"
 # Sandbox: timeout per gate container, in seconds (V3 applies it to each of its two Semgrep scans).
 # A timeout is never a pass.
 gate_timeouts_s:

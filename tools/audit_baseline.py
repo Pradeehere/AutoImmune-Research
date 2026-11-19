@@ -6,9 +6,15 @@ Records, without changing anything in the repository:
   - git HEAD, branch and the working-tree / index changes;
   - SHA-256 of the source archive (if given), code, config, fault assets, evidence, reports and cache files;
   - toolchain versions (a missing tool is recorded as "missing", never as a pass);
-  - evidence row counts, duplicate candidate ids and candidate ids reused across runs;
+  - evidence row counts, duplicate candidate ids and candidate ids reused across runs, and the analysis units
+    (analyse.units_of, exclusion manifest applied) with the number of rows collapsed into them;
   - per-run artifact status (evidence rows, error.json step and message);
   - whether results/pilot_report.md was generated from the current results/evidence.jsonl.
+
+Schema 2 (P01): adds analysis_units / rows_collapsed_into_analysis_units / rows_in_excluded_runs (the legacy
+rows_superseded_by_latest_row_rule keys on (fault_id, candidate_id), the pre-F-05 rule, which is NOT the analysis
+unit), and the report-staleness check reads the current pilot_report.md format ("N raw rows"); in schema 1 it
+silently returned checked=false for every current report.
 
 Integrity: hidden_tests/ directories and labels.json files are never opened or hashed. Only their presence
 is counted, so the manifest itself cannot leak oracle content. Paths are repo-relative; the archive is
@@ -28,7 +34,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-SCHEMA_VERSION = 1
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+import analyse  # noqa: E402  (repo root: the analysis-unit definition lives there, one definition only)
+
+SCHEMA_VERSION = 2
 FORBIDDEN_PARTS = ("hidden_tests", "labels.json")
 WIN_DIR = re.compile(r"[A-Za-z]:\\(?:[^\\\n]*\\)+")   # local absolute directory prefix (may contain spaces)
 HASHED_GLOBS = (
@@ -129,6 +139,14 @@ def oracle_presence(repo: Path) -> dict:
 def evidence_summary(path: Path) -> dict:
     rows = [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     per_key = Counter((r.get("fault_id"), r.get("candidate_id")) for r in rows)
+    excluded = set(analyse.load_analysis_exclusions(path))
+    try:
+        eligible = analyse.eligible_rows(rows, excluded)
+        n_units = len(analyse.research_units(analyse.units_of(rows, excluded)))   # analyse-v2 population
+        collapsed, units_error = len(eligible) - n_units, None
+    except (KeyError, TypeError) as exc:      # rows without the fields analyse needs: unknown, never 0
+        n_units = collapsed = None
+        units_error = f"analysis units not computable: {type(exc).__name__} {exc}"
     runs_per_id: dict[str, set] = defaultdict(set)
     models_per_id: dict[str, set] = defaultdict(set)
     for r in rows:
@@ -141,6 +159,12 @@ def evidence_summary(path: Path) -> dict:
         "rows": len(rows),
         "distinct_fault_candidate": len(per_key),
         "rows_superseded_by_latest_row_rule": len(rows) - len(per_key),
+        "rows_superseded_key": "(fault_id, candidate_id): legacy pre-F-05 rule, not the analysis unit",
+        "analysis_units": n_units,
+        "rows_collapsed_into_analysis_units": collapsed,
+        "analysis_units_error": units_error,
+        "rows_in_excluded_runs": sum(1 for r in rows if r.get("run_id") in excluded),
+        "invalid_rows": sum(1 for r in rows if r.get("run_id") not in excluded and r.get("invalid")),
         "candidate_ids_reused_across_runs": reused,
         "candidate_ids_with_multiple_models": multi_model,
         "has_patch_sha256_field": any("patch_sha256" in r for r in rows),
@@ -194,7 +218,7 @@ def report_staleness(report: Path, evidence: Path) -> dict:
     """pilot_report.md prints the first 12 hex chars of the evidence sha256 it was generated from."""
     if not report.exists() or not evidence.exists():
         return {"checked": False}
-    m = re.search(r"evidence\.jsonl` sha256 `([0-9a-f]{6,64})`: (\d+) rows", report.read_text(encoding="utf-8"))
+    m = re.search(r"evidence\.jsonl` sha256 `([0-9a-f]{6,64})`: (\d+) (?:raw )?rows", report.read_text(encoding="utf-8"))
     actual = sha256_file(evidence)
     if not m:
         return {"checked": False, "reason": "no evidence hash line found in report"}

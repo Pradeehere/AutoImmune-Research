@@ -1,0 +1,145 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d12_protocol_split_manifest_in_runtime_store",
+  "kind": "ProtocolVersion",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "development/confirmatory split stored with runtime data",
+  "replaces_or_wraps": "docs/protocol_v1.md (prose only today)",
+  "defect": "D12",
+  "derived_from": "protocol_version.synthetic",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/split_manifest/store",
+      "value": "runtime"
+    },
+    {
+      "op": "replace",
+      "path": "/split_manifest/retention",
+      "value": "study"
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_keyword",
+    "keyword": "const",
+    "at": "/split_manifest/store"
+  },
+  "instance": {
+    "kind": "ProtocolVersion",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000d8",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": null,
+    "created_at": "2026-11-19T10:00:01.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "d4866f7a5dc5c7f33786906cd8faf36253cf3f783bacd48d288f523311b03667",
+    "protocol_id": "protocol-v99",
+    "document": {
+      "sha256": "ea2c064917793572a7f47a456a3f52d502200f1a1a08f7323e056ebddc1ddffe",
+      "size_bytes": 512,
+      "media_type": "text/markdown",
+      "role": "protocol_document",
+      "store": "runtime",
+      "redaction": "none",
+      "retention": "permanent"
+    },
+    "document_sha256": "ea2c064917793572a7f47a456a3f52d502200f1a1a08f7323e056ebddc1ddffe",
+    "frozen_at": "2026-11-19T10:00:01.000Z",
+    "approved_by": [
+      "user:00000000-0000-7000-8000-0000000000f2"
+    ],
+    "preregistration_ref": null,
+    "policy_versions": [
+      {
+        "name": "B3",
+        "version": "B3:decide-v1+9c7da1ee",
+        "sha256": "9c7da1ee661a9dc6a1c4f67b4a086e2483115274fb5e40d47a8df76e37d4e557"
+      },
+      {
+        "name": "B4",
+        "version": "B4:evidence-tier-v1",
+        "sha256": "0e952f7165abb0c3b6bbc16a061c52476ca94ea2c15c6b07941f7e6f2313c606"
+      }
+    ],
+    "gate_suites": [
+      "gs-2"
+    ],
+    "prompt_sets": [
+      {
+        "name": "prompts",
+        "version": "1",
+        "sha256": "21d8c3c340dcf09dad363e75adea897b1851ecd48403f487e4cb5053ec14d57d"
+      }
+    ],
+    "model_pins": [
+      {
+        "name": "synthetic-model-7b",
+        "version": "1",
+        "sha256": null
+      }
+    ],
+    "config_pins": [
+      {
+        "name": "adapter_manifest",
+        "sha256": "24f08483d277f8f5262adb780d476e358495c8ef9fa41cde1fe7f0646952525a"
+      },
+      {
+        "name": "decision_policy",
+        "sha256": "c3a7df9d78748a63488e64a2f3971c25f55e3227dcfd688181eae290312fc300"
+      },
+      {
+        "name": "detector",
+        "sha256": "ffdf47015cd9c32783a814064f6c2a6f360dc9b532216cdb97fb5e75fb10352e"
+      },
+      {
+        "name": "gate_plan",
+        "sha256": "2b4685ccd3a80acfe33a7121206b3d882b91e9abfcee2f4e280be05568e2ab63"
+      },
+      {
+        "name": "probes",
+        "sha256": "d3107ed618c853a64b8f12afc4b8fb90b4dd76db935be0edb5048ca904cc9845"
+      },
+      {
+        "name": "project_spec",
+        "sha256": "b561baa6775f058e985e2a6788f302e961f509620f7fa1d24660f2445c421132"
+      },
+      {
+        "name": "runner_profiles",
+        "sha256": "539621aadce6163122772109a6c3f76b3c191c6b88c96824274fc82a0dc20545"
+      },
+      {
+        "name": "scanner_rules",
+        "sha256": "d5b697296721f6cd0f2b782825f1cc46e26f7fff3b86cbf9085921e57c504775"
+      }
+    ],
+    "cohort_function": "cohort-v2",
+    "unit_definitions": {
+      "name": "units",
+      "version": "1",
+      "sha256": "aa4bf2686e7fa602dcdff31c3fe3b41b099dcc3cf8824647443e6c7fc15bd788"
+    },
+    "split_manifest": {
+      "sha256": "77a2c906fb08b2c155204375d9593039344fd7c4df253ce9ce6acb47a12e5ca4",
+      "size_bytes": 512,
+      "media_type": "application/json",
+      "role": "split_manifest",
+      "store": "runtime",
+      "redaction": "none",
+      "retention": "study"
+    },
+    "analysis_plan": {
+      "sha256": "7413217b408d31fb210341a48f125bb38cc84c40172f562913a13de2fa47f08b",
+      "size_bytes": 512,
+      "media_type": "text/markdown",
+      "role": "analysis_plan",
+      "store": "runtime",
+      "redaction": "none",
+      "retention": "permanent"
+    },
+    "alpha": 0.05,
+    "cost_ratio_unsafe_to_review": 10
+  }
+}

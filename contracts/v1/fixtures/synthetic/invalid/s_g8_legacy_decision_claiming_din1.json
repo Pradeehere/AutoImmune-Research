@@ -1,0 +1,96 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "s_g8_legacy_decision_claiming_din1",
+  "kind": "Decision",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "imported decision claiming the kernel input contract",
+  "replaces_or_wraps": "runs/<id>/<cand>/decision.json (pipeline/decide.py)",
+  "defect": "S-G8",
+  "derived_from": "legacy.decision_b3",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/policy/input_contract",
+      "value": "din-1"
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "decision.schema.json#",
+    "rule": "legacy => din-0 / gs-legacy-1; non-legacy => din-1 / gs-2",
+    "at": ""
+  },
+  "instance": {
+    "kind": "Decision",
+    "schema_version": 1,
+    "id": "00000000-0000-5000-8000-000000000214",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-5000-8000-000000000200",
+    "created_at": "2026-11-19T10:14:30.000Z",
+    "created_by": "legacy:synthetic-fixture",
+    "origin": "legacy_import",
+    "legacy": {
+      "source_file": "results/evidence.jsonl",
+      "source_sha256": "71cf651511b399465b8d97ab311a6f6f9f2d5bbe0fc68efccbf2f13836cf40ac",
+      "line_no": 7,
+      "line_sha256": "59b1a24f3ec262e27dbe7e6eb60ce35c828d10df58dee6c33b23fe96f739ff96",
+      "evidence_schema_version": 2,
+      "run_id": "synthetic-f99-rule-scripted-20261119t100000z",
+      "candidate_id": "SYN-scripted-000000a1",
+      "original_timestamp": "2026-11-19T10:00:00+00:00",
+      "policy_version": "decide-v1+9c7da1ee",
+      "approval_source": null,
+      "deploy_outcome": null,
+      "new_findings_count": null,
+      "new_findings_max_severity": null,
+      "identity_quality": "content_hash",
+      "flags": [
+        "oracle_assisted_decision",
+        "timestamp_normalised"
+      ]
+    },
+    "source_revision": null,
+    "content_sha256": "52fc161ad17f4906e963c3da27054c69346b2378acff0a83c0863fbe4b1e3e90",
+    "candidate_id": "00000000-0000-5000-8000-000000000210",
+    "decision_input_id": "00000000-0000-5000-8000-000000000213",
+    "decision_input_sha256": "758c1eeab8e51387c5df6b361279dfda938c09364926dd648446757d468ada0c",
+    "policy": {
+      "policy_version_id": null,
+      "policy_id": "B3",
+      "policy_label": "B3:decide-v1+9c7da1ee",
+      "implementation": "decide-v1",
+      "config_sha256": "9c7da1ee661a9dc6a1c4f67b4a086e2483115274fb5e40d47a8df76e37d4e557",
+      "input_contract": "din-1",
+      "gate_suite": "gs-legacy-1"
+    },
+    "basis": {
+      "gate_statuses": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "scope_status": "not_checked",
+      "diagnosed_file_resolved": false,
+      "outside_diagnosed_file": false,
+      "sensitive_path_touched": false,
+      "diff_within_limit": true,
+      "samples_disagree": null,
+      "new_findings": {
+        "low": 0,
+        "high": 0
+      }
+    },
+    "tier": "low",
+    "decision": "AUTO_APPLY",
+    "reasons": [
+      {
+        "code": "legacy",
+        "text": "all gates passed with no new findings; 4-line diff inside the diagnosed file src/main/java/com/example/orders/OrderService.java"
+      }
+    ],
+    "acting": true
+  }
+}

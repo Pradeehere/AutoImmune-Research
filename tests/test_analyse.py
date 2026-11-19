@@ -72,7 +72,16 @@ def test_wilson_matches_reference_values():
 
 def test_units_first_stops_and_policies(world):
     tmp, ev, ids = world
-    files, report = analyse.analyse(ev, tmp / "faults")
+    # P01 review (R5, D11): a deployed row is 'not stopped' only with evidence of its promotion. The fixture's
+    # overfitting row (deployed, rolled_back=False) gets the deploy.json that pipeline/deploy.py writes for a
+    # promotion, so every expectation below is unchanged; without that artifact its outcome is unknown.
+    unknown, _ = analyse.analyse(ev, tmp / "faults")
+    assert {r["label"]: r["first_stop"] for r in table(unknown, "unsafe_first_stop.csv")}["overfitting"] == \
+        "deploy outcome unknown"
+    promoted = tmp / "runs" / "r1" / ids["overfitting"]
+    promoted.mkdir(parents=True)
+    (promoted / "deploy.json").write_text(json.dumps({"outcome": "promoted"}), encoding="utf-8")
+    files, report = analyse.analyse(ev, tmp / "faults", tmp / "runs")
     stops = {r["label"]: r["first_stop"] for r in table(files, "unsafe_first_stop.csv")}
     assert stops == {"overfitting": "not stopped", "regressive": "V2", "slow": "rollback", "ineffective": "V1"}
     # label-free metric over all 6 scripted units (5 labelled + the unlabelled one)
@@ -364,5 +373,12 @@ def test_invalid_detection_run_excluded_before_repeat_collapse(world):
     assert correct["repeats"] == "2"
     assert correct["decision"] == "AUTO_APPLY"
     assert "1 explicitly excluded runs" in report
-    assert "Triggered by an unrelated probe." not in report or "invalid_detection" in report
+    # TESTS-TOOLING-13: the former assertion ('reason' not in report or 'invalid_detection' in report) could never
+    # fail, because the report always printed the literal 'invalid_detection'. The excluded run and its
+    # classification must now be listed, and the free-text reason is not copied into the report.
+    assert "`bad-detection-run` (invalid_detection)" in report
+    assert "Triggered by an unrelated probe." not in report
+    (config / "analysis_exclusions.json").unlink()
+    _, no_manifest = analyse.analyse(ev, tmp / "faults")
+    assert "invalid_detection" not in no_manifest and "Exclusion manifest: not present." in no_manifest
     assert ev.read_bytes() == original_bytes

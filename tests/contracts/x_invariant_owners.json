@@ -1,0 +1,511 @@
+{
+  "$comment": "I-17: every x-invariants string of contracts/v1/*.schema.json mapped to exactly one owner. reference_check:<name> = executable reference implementation in tests/contracts/test_contracts_v1.py (with >= 1 negative fixture); db_constraint:<Pxx>:<planned test id> = a constraint/trigger the named package must create and test; planned:<Pxx>:<planned test id> = a code check the named package owns; contract_test:<test function> = an existing contract test. test_every_x_invariant_is_owned fails on any unmapped or stale string. PROPOSED.",
+  "status": "PROPOSED",
+  "entries": [
+    {
+      "schema": "approval.schema.json",
+      "invariant": "reviewer.principal != run_requested_by (separation of duties)",
+      "owner": "reference_check:approval_binding"
+    },
+    {
+      "schema": "approval.schema.json",
+      "invariant": "binding_sha256 == sha256(canonical_json_v1(binding)) and binding_sha256_seen == binding_sha256",
+      "owner": "reference_check:approval_binding"
+    },
+    {
+      "schema": "approval.schema.json",
+      "invariant": "decided_at - reviewer.authn.auth_time <= auth_freshness_s; decided_at < expires_at",
+      "owner": "reference_check:approval_binding"
+    },
+    {
+      "schema": "approval.schema.json",
+      "invariant": "APPROVED -> CONSUMED at most once: UPDATE ... WHERE status='APPROVED' AND expires_at > now()",
+      "owner": "planned:P08:approval-consume-single-use-cas"
+    },
+    {
+      "schema": "approval.schema.json",
+      "invariant": "partial UNIQUE(decision_id) WHERE status IN (PENDING, APPROVED)",
+      "owner": "reference_check:natural_keys_unique"
+    },
+    {
+      "schema": "common.schema.json",
+      "invariant": "executed == passed + failed + errored; discovered >= executed + skipped",
+      "owner": "reference_check:test_counts"
+    },
+    {
+      "schema": "common.schema.json",
+      "invariant": "copied fields equal the pinned baseline GateResult (content_sha256 recomputed); the pinned result is the baseline-subject result of the same run and gate",
+      "owner": "reference_check:gate_bindings"
+    },
+    {
+      "schema": "common.schema.json",
+      "invariant": "missing_ids_count is computed from the two test_inventory artifacts, not from counts",
+      "owner": "planned:P03:adapter-test-inventory-diff"
+    },
+    {
+      "schema": "common.schema.json",
+      "invariant": "runner_summary agrees with counts: tests_run == executed + skipped, failures == failed, errors == errored, skipped == skipped",
+      "owner": "reference_check:test_counts"
+    },
+    {
+      "schema": "common.schema.json",
+      "invariant": "coverage_complete == (files_scanned == files_expected and scanned_paths_sha256 == expected_paths_sha256 and changed_files_unscanned == [])",
+      "owner": "reference_check:scan_consistency"
+    },
+    {
+      "schema": "decision.schema.json",
+      "invariant": "recomputing policy(DecisionInput) reproduces tier, decision and reasons exactly (integrity alarm otherwise): din-1 B3 = scope precheck (inadmissible => REJECT, reason inadmissible_candidate) then decide-v1 over the pinned gate statuses, the resolved diagnosed file and DinConfig; opt-in real-data test: decide-v1 over runs/*/*/decision.json gives 240/240",
+      "owner": "reference_check:decision_recomputes"
+    },
+    {
+      "schema": "decision.schema.json",
+      "invariant": "basis equals the facts derived from the pinned DecisionInput; DinPatch equals the pinned PatchCandidate (files, diff_lines, scope, diff hash); DinDiagnosis.diagnosed_file equals the pinned Diagnosis",
+      "owner": "reference_check:decision_recomputes"
+    },
+    {
+      "schema": "decision.schema.json",
+      "invariant": "UNIQUE(candidate_id) for acting decisions",
+      "owner": "reference_check:natural_keys_unique"
+    },
+    {
+      "schema": "decision.schema.json",
+      "invariant": "policy equals RunContext.policy",
+      "owner": "reference_check:decision_recomputes"
+    },
+    {
+      "schema": "decision.schema.json",
+      "invariant": "sensitive_paths_sha256 == sha256(canonical_json_v1(sorted(sensitive_paths))); the policy label suffix == decide-v1 policy_version({max_diff_lines, sensitive_paths})",
+      "owner": "reference_check:decision_recomputes"
+    },
+    {
+      "schema": "decision.schema.json",
+      "invariant": "every pinned ref resolves and its content_sha256 matches (else integrity_violation)",
+      "owner": "reference_check:pinned_refs"
+    },
+    {
+      "schema": "decision.schema.json",
+      "invariant": "diagnosed_file.path is in the RunContext SourceManifest with class production and the same sha256",
+      "owner": "reference_check:diagnosed_file_in_source_manifest"
+    },
+    {
+      "schema": "decision.schema.json",
+      "invariant": "UNIQUE(candidate_id, contract)",
+      "owner": "reference_check:natural_keys_unique"
+    },
+    {
+      "schema": "decision.schema.json",
+      "invariant": "every gates[g] pins the candidate-subject GateResult of the same run and gate with the highest attempt, and status equals it; source_manifest_sha256 == RunContext(run_id).source_revision.source_manifest_sha256",
+      "owner": "reference_check:gate_bindings"
+    },
+    {
+      "schema": "decision.schema.json",
+      "invariant": "at most one active_runtime policy per project",
+      "owner": "db_constraint:P04:policy-version-one-active-runtime"
+    },
+    {
+      "schema": "decision.schema.json",
+      "invariant": "UNIQUE(policy_label)",
+      "owner": "db_constraint:P04:policy-version-unique-label"
+    },
+    {
+      "schema": "diagnosis.schema.json",
+      "invariant": "diagnosed_file != null <=> causes[0].path_check == 'valid' and diagnosed_file.path == causes[0].path and diagnosed_file.sha256 == the manifest digest",
+      "owner": "reference_check:diagnosed_file_in_source_manifest"
+    },
+    {
+      "schema": "diagnosis.schema.json",
+      "invariant": "UNIQUE(run_id): one diagnosis per run in v1",
+      "owner": "reference_check:natural_keys_unique"
+    },
+    {
+      "schema": "diagnosis.schema.json",
+      "invariant": "UNIQUE(run_id, stage, sample_index, attempt_no) spanning job retries",
+      "owner": "reference_check:natural_keys_unique"
+    },
+    {
+      "schema": "diagnosis.schema.json",
+      "invariant": "count(mode=live rows of the run) <= RunContext.provider.max_calls_per_run, else budget_exhausted",
+      "owner": "planned:P07:llm-call-budget"
+    },
+    {
+      "schema": "diagnosis.schema.json",
+      "invariant": "request bytes contain only allowlisted IncidentSymptom fields, manifest production sources and (for draft) Diagnosis causes; never ids, legacy objects or evaluator data",
+      "owner": "planned:P07:prompt-input-allowlist"
+    },
+    {
+      "schema": "event.schema.json",
+      "invariant": "UNIQUE(stream.type, stream.id, stream_seq)",
+      "owner": "reference_check:natural_keys_unique"
+    },
+    {
+      "schema": "event.schema.json",
+      "invariant": "runtime DB roles have INSERT + SELECT only; a trigger rejects UPDATE/DELETE",
+      "owner": "db_constraint:P04:event-insert-only-trigger"
+    },
+    {
+      "schema": "event.schema.json",
+      "invariant": "stream_seq == previous EventStreamHead.last_seq + 1 in the same transaction",
+      "owner": "db_constraint:P04:outbox-gapless-stream-seq"
+    },
+    {
+      "schema": "gate_result.schema.json",
+      "invariant": "baseline_comparison pins the baseline-subject GateResult of the same run and gate and its copies equal it; missing_ids_count computed from the two test_inventory artifacts",
+      "owner": "reference_check:gate_bindings"
+    },
+    {
+      "schema": "gate_result.schema.json",
+      "invariant": "V3 pass => ruleset_sha256 == RunContext config_bundle[scanner_rules].sha256",
+      "owner": "reference_check:scan_consistency"
+    },
+    {
+      "schema": "gate_result.schema.json",
+      "invariant": "runner.image_digest equals the RunContext runner image for its profile",
+      "owner": "planned:P06:runner-image-digest-pin"
+    },
+    {
+      "schema": "gate_result.schema.json",
+      "invariant": "a fail/inconclusive is never relabelled pass by any later step (insert-only)",
+      "owner": "db_constraint:P04:gate-result-insert-only-trigger"
+    },
+    {
+      "schema": "gate_result.schema.json",
+      "invariant": "baseline V3 is scanned once per run and reused for every candidate",
+      "owner": "planned:P06:baseline-scan-reuse"
+    },
+    {
+      "schema": "gate_result.schema.json",
+      "invariant": "UNIQUE(run_id, subject.type, subject.candidate_id, gate_id, attempt); a DecisionInput pins the highest attempt",
+      "owner": "reference_check:natural_keys_unique"
+    },
+    {
+      "schema": "gate_result.schema.json",
+      "invariant": "runner.container_name starts with RunContext(run_id).resource_namespace + '-'",
+      "owner": "reference_check:lease_fencing"
+    },
+    {
+      "schema": "gate_result.schema.json",
+      "invariant": "V3: scanner_version == TargetAdapterManifest.scan.scanner_version; a candidate's baseline_findings == the patched_findings of the run's pinned baseline V3",
+      "owner": "reference_check:scan_consistency"
+    },
+    {
+      "schema": "incident.schema.json",
+      "invariant": "partial UNIQUE(project_id, environment_id, fingerprint) WHERE status IN (OPEN, REPAIRING): a duplicate webhook/poll increments dedup.occurrences instead of opening a second incident",
+      "owner": "db_constraint:P04:incident-open-fingerprint-unique"
+    },
+    {
+      "schema": "incident.schema.json",
+      "invariant": "RESOLVED only in the transaction that makes a Release PROMOTED",
+      "owner": "planned:P08:incident-resolved-with-promotion"
+    },
+    {
+      "schema": "job.schema.json",
+      "invariant": "attempts <= max_attempts",
+      "owner": "db_constraint:P05:job-attempts-check"
+    },
+    {
+      "schema": "job.schema.json",
+      "invariant": "a release.execute retry never re-runs blind: it starts the Release in RECONCILING",
+      "owner": "planned:P08:release-retry-reconciles"
+    },
+    {
+      "schema": "job.schema.json",
+      "invariant": "every job-scoped write transaction first runs SELECT ... FOR UPDATE on (id, status RUNNING, lease token); 0 rows => rollback and stop (self-fence)",
+      "owner": "planned:P05:job-self-fence"
+    },
+    {
+      "schema": "job.schema.json",
+      "invariant": "UNIQUE(tenant_id, job_kind, idempotency_key); release.reconcile keys are reconcile:<release_id>:<n> with n <= 3",
+      "owner": "reference_check:natural_keys_unique"
+    },
+    {
+      "schema": "job.schema.json",
+      "invariant": "acquire in the same transaction that locks the Environment row and checks quarantine/kill switch",
+      "owner": "planned:P08:lease-acquire-locks-environment"
+    },
+    {
+      "schema": "job.schema.json",
+      "invariant": "Docker objects carry label io.autoimmune.lease_token; lower tokens are stale",
+      "owner": "planned:P08:docker-lease-labels"
+    },
+    {
+      "schema": "job.schema.json",
+      "invariant": "holder_kind equals the job_kind of holder_job_id",
+      "owner": "reference_check:lease_fencing"
+    },
+    {
+      "schema": "observation.schema.json",
+      "invariant": "expected_image_digest != null and running_image_digest != expected => breach foreign_image",
+      "owner": "reference_check:observation_consistency"
+    },
+    {
+      "schema": "observation.schema.json",
+      "invariant": "verdict ok => metrics.available when the release policy has telemetry_required",
+      "owner": "reference_check:observation_consistency"
+    },
+    {
+      "schema": "observation.schema.json",
+      "invariant": "probe_id set == the ProjectSpec.health.probes ids pinned by RunContext(run_id) (or the project's current spec); verdict ok => running_image_digest == expected_image_digest",
+      "owner": "reference_check:observation_consistency"
+    },
+    {
+      "schema": "patch_candidate.schema.json",
+      "invariant": "scope admissible => every parsed path is a RelPath under production_roots, not protected/test, change in {modify, add, delete}, modify/delete => path in SourceManifest, add => path not in it, file_count <= max_patch_files, diff_bytes <= max_patch_bytes; recomputed from the pinned ProjectSpec/TargetAdapterManifest/SourceManifest of RunContext(run_id); an inadmissible candidate has only not_run/inadmissible_candidate GateResults",
+      "owner": "reference_check:admission_recomputed"
+    },
+    {
+      "schema": "patch_candidate.schema.json",
+      "invariant": "UNIQUE(run_id, ordinal); duplicates are kept and marked via duplicate_of (protocol v1 counts every returned patch)",
+      "owner": "reference_check:natural_keys_unique"
+    },
+    {
+      "schema": "patch_candidate.schema.json",
+      "invariant": "scripted candidates of a run: ordinal == 1 + rank of diff_sha256 (ascending)",
+      "owner": "reference_check:scripted_ordinals"
+    },
+    {
+      "schema": "patch_candidate.schema.json",
+      "invariant": "chosen = the AUTO_APPLY with the fewest diff_lines (tie: lowest ordinal), else the first ESCALATE in the same order, else none",
+      "owner": "planned:P09:select-v1.1-reference"
+    },
+    {
+      "schema": "project_spec.schema.json",
+      "invariant": "protected = adapter.default_protected UNION adapter.default_test_roots UNION paths.extra_protected UNION paths.test_roots; a spec cannot remove a default (RunContext.admission.protected_globs_sha256)",
+      "owner": "reference_check:derived_hashes"
+    },
+    {
+      "schema": "project_spec.schema.json",
+      "invariant": "production_roots resolved against the SourceManifest share no file with protected or test roots",
+      "owner": "planned:P03:registration-root-overlap"
+    },
+    {
+      "schema": "project_spec.schema.json",
+      "invariant": "every commands.* id exists in the pinned adapter manifest",
+      "owner": "reference_check:spec_adapter_binding"
+    },
+    {
+      "schema": "project_spec.schema.json",
+      "invariant": "health non-null => adapter capability health",
+      "owner": "reference_check:spec_adapter_binding"
+    },
+    {
+      "schema": "project_spec.schema.json",
+      "invariant": "no evaluator/benchmark field names anywhere (ban-list contract test)",
+      "owner": "contract_test:test_runtime_kinds_carry_no_evaluator_field_names"
+    },
+    {
+      "schema": "project_spec.schema.json",
+      "invariant": "max_calls_per_run <= diag_samples * (max_retries + 1) + (max_retries + 1)",
+      "owner": "planned:P03:spec-llm-budget-arithmetic"
+    },
+    {
+      "schema": "project_spec.schema.json",
+      "invariant": "deploy_mode != none => the pinned adapter has capability deploy",
+      "owner": "reference_check:spec_adapter_binding"
+    },
+    {
+      "schema": "project_spec.schema.json",
+      "invariant": "current changes only in the same transaction as a Release PROMOTED (or a recorded reconcile)",
+      "owner": "planned:P08:environment-current-with-promotion"
+    },
+    {
+      "schema": "project_spec.schema.json",
+      "invariant": "quarantined is set in the same transaction as a Release UNVERIFIED",
+      "owner": "planned:P08:quarantine-with-unverified"
+    },
+    {
+      "schema": "project_spec.schema.json",
+      "invariant": "one non-terminal OnboardingRequest per (tenant_id, slug)",
+      "owner": "db_constraint:P04:onboarding-request-active-slug-unique"
+    },
+    {
+      "schema": "release.schema.json",
+      "invariant": "PROMOTED => verification.expected_digest == candidate_build.image_digest == verification.running_digest; Environment.current updated in the same transaction",
+      "owner": "reference_check:release_consistency"
+    },
+    {
+      "schema": "release.schema.json",
+      "invariant": "ROLLED_BACK => rollback.target_digest == baseline.image_digest == rollback.verification.expected_digest == rollback.verification.running_digest",
+      "owner": "reference_check:release_consistency"
+    },
+    {
+      "schema": "release.schema.json",
+      "invariant": "UNVERIFIED => Environment.quarantined set in the same transaction",
+      "owner": "planned:P08:quarantine-with-unverified"
+    },
+    {
+      "schema": "release.schema.json",
+      "invariant": "candidate_build.build_input_sha256 == ApprovalBinding.build_input_sha256 (basis approved)",
+      "owner": "reference_check:approval_binding"
+    },
+    {
+      "schema": "release.schema.json",
+      "invariant": "every write except the API's abort_requested_at flag is fenced: UPDATE ... WHERE version AND status AND the environment lease token is current; lease.environment_lease_token <= EnvironmentLease.token and equals the token of every release.cutover_intent Event; lease.job_id is a release.execute/release.reconcile Job of the same run and candidate",
+      "owner": "reference_check:lease_fencing"
+    },
+    {
+      "schema": "release.schema.json",
+      "invariant": "partial UNIQUE(environment_id) WHERE status non-terminal; UNIQUE(candidate_id, environment_id); one Release per run (K16)",
+      "owner": "reference_check:natural_keys_unique"
+    },
+    {
+      "schema": "release.schema.json",
+      "invariant": "decision_id is an acting Decision of candidate_id: AUTO_APPLY when basis auto_apply, ESCALATE or AUTO_APPLY when basis approved; RunContext(run_id).release.deploy_allowed",
+      "owner": "reference_check:release_consistency"
+    },
+    {
+      "schema": "release.schema.json",
+      "invariant": "build_input_sha256 == sha256(canonical_json_v1({source_manifest_sha256, diff_sha256, recipe_sha256}))",
+      "owner": "reference_check:derived_hashes"
+    },
+    {
+      "schema": "release.schema.json",
+      "invariant": "verified => running_digest == expected_digest",
+      "owner": "reference_check:release_consistency"
+    },
+    {
+      "schema": "release.schema.json",
+      "invariant": "checks_done == len(observation_ids) >= ceil(window_s / interval_s); window_s/interval_s equal RunContext.release; every observation is an ok Observation of this release",
+      "owner": "reference_check:release_consistency"
+    },
+    {
+      "schema": "research_snapshot.schema.json",
+      "invariant": "label_set.labels_frozen_at > inputs_sealed_at; every OracleLabel/Adjudication of the set has created_at > inputs_sealed_at; B4/B5 artifacts frozen before labels_frozen_at (labels-after-inputs)",
+      "owner": "planned:P12:labels-after-inputs"
+    },
+    {
+      "schema": "research_snapshot.schema.json",
+      "invariant": "study datasets: every member run's research_tag matches the protocol pins unless a ProtocolDeviation covers it",
+      "owner": "planned:P11:dataset-protocol-pins"
+    },
+    {
+      "schema": "research_snapshot.schema.json",
+      "invariant": "stale = an ancestor superseded/withdrawn or a newer sealed snapshot with the same label (API flag)",
+      "owner": "planned:P16:snapshot-stale-flag"
+    },
+    {
+      "schema": "research_snapshot.schema.json",
+      "invariant": "public_ok never contains labels, diffs, logs, reviewer ids or hidden-test data",
+      "owner": "contract_test:test_research_allowlist_keeps_evaluator_data_out_of_runtime_and_public"
+    },
+    {
+      "schema": "research_snapshot.schema.json",
+      "invariant": "every Claim.metric_ids entry is a metric of the same snapshot or of a pinned parent; a verified Claim cites only available metrics",
+      "owner": "reference_check:snapshot_metrics"
+    },
+    {
+      "schema": "research_snapshot.schema.json",
+      "invariant": "available rate: numerator <= denominator and |value - numerator/denominator| <= 1e-9 (builder check)",
+      "owner": "reference_check:snapshot_metrics"
+    },
+    {
+      "schema": "research_snapshot.schema.json",
+      "invariant": "document_sha256 == document.sha256",
+      "owner": "reference_check:derived_hashes"
+    },
+    {
+      "schema": "research_snapshot.schema.json",
+      "invariant": "insert-only once frozen",
+      "owner": "db_constraint:P04:protocol-version-insert-only-trigger"
+    },
+    {
+      "schema": "research_snapshot.schema.json",
+      "invariant": "every study RunContext with research_tag.protocol_sha256 == document_sha256 has config_bundle[name].sha256 == pin unless a ProtocolDeviation lists the run",
+      "owner": "reference_check:protocol_config_pins"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "insert-only (DB trigger rejects UPDATE/DELETE); readers recompute content_sha256",
+      "owner": "db_constraint:P04:run-context-insert-only-trigger"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "config_bundle names == the full set of 11 units (project_spec, adapter_manifest, decision_policy, gate_plan, scanner_rules, probes, detector, prompts, provider, release_policy, runner_profiles), each exactly once (schema contains-rules) and strictly sorted; probes.sha256 == sha256(canonical_json_v1(ProjectSpec.health.probes))",
+      "owner": "reference_check:derived_hashes"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "source_revision.source_manifest_sha256 == SourceManifest.manifest_sha256",
+      "owner": "reference_check:derived_hashes"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "when an environment is set, source manifest == Environment.current.source_revision (the run repairs what is actually running)",
+      "owner": "planned:P05:run-prepare-repairs-running-source"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "study purposes: research_tag pins match the ProtocolVersion pins or a ProtocolDeviation covers them",
+      "owner": "reference_check:protocol_config_pins"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "admission hashes and limits are recomputed from the pinned TargetAdapterManifest and ProjectSpec",
+      "owner": "reference_check:derived_hashes"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "max_calls_per_run <= diag_samples * (max_retries + 1) + (max_retries + 1)",
+      "owner": "reference_check:derived_hashes"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "paths unique case-insensitively",
+      "owner": "reference_check:derived_hashes"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "no path matching evaluator patterns (faults/, hidden_tests/, labels.json, oracle*) is ever listed; finding one fails registration/acquisition (D12, D14)",
+      "owner": "planned:P03:source-acquisition-evaluator-refusal"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "manifest_sha256 == sha256(canonical_json(files)); file_count == len(files)",
+      "owner": "reference_check:derived_hashes"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "terminal rows are immutable (DB trigger)",
+      "owner": "db_constraint:P04:run-terminal-immutable-trigger"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "partial UNIQUE(incident_id) WHERE status is non-terminal (one active repair per incident)",
+      "owner": "reference_check:natural_keys_unique"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "a run that FAILED in VALIDATING_BASELINE has zero LlmCall rows",
+      "owner": "planned:P05:no-model-call-before-baseline"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "request equals RunContext(run_context_id): purpose, provider.diag_mode/patch_mode/model/n_patches, research_tag.protocol_sha256",
+      "owner": "reference_check:run_request_bound"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "baseline v1/v2/v3 pin baseline-subject GateResults of this run: V1 fail/tests_failed, V2 pass, V3 pass with coverage_complete",
+      "owner": "reference_check:gate_bindings"
+    },
+    {
+      "schema": "run_context.schema.json",
+      "invariant": "study/study_ablation: the run starts only while its BenchmarkExecution holds the EnvironmentLease (holder_kind benchmark_stage) and that lease is held until the run is terminal and the environment is verified back on the baseline digest",
+      "owner": "reference_check:lease_fencing"
+    },
+    {
+      "schema": "target_adapter.schema.json",
+      "invariant": "every ProjectSpec.commands.* id exists in commands",
+      "owner": "reference_check:spec_adapter_binding"
+    },
+    {
+      "schema": "target_adapter.schema.json",
+      "invariant": "commands with phase test_* write JUnit XML to test_reports.globs",
+      "owner": "planned:P03:adapter-contract-junit-reports"
+    },
+    {
+      "schema": "target_adapter.schema.json",
+      "invariant": "implementation_sha256 matches the loaded adapter module",
+      "owner": "planned:P03:adapter-implementation-hash"
+    }
+  ]
+}

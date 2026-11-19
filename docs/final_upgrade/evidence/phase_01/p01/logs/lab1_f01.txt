@@ -1,0 +1,100 @@
+==============================================================================
+AUTOIMMUNE
+AUTOMATED SOFTWARE REPAIR ENGINE
+------------------------------------------------------------------------------
+Run ID:         f01-rule-scripted-20261119t164800z
+Fault:          F01
+Diagnosis Mode: rule
+Patch Mode:     scripted
+Execution Mode: FULL END-TO-END PIPELINE (Stages 1-10)
+(no LLM: rule/scripted results)
+==============================================================================
+
+------------------------------------------------------------------------------
+[01/10] BASELINE INITIALIZATION
+  Stage [1/10]  (+1s)
+
+------------------------------------------------------------------------------
+[02/10] HEALTH CHECK
+  Stage [2/10]  (+1s)
+  {'image': 'order-service:baseline', 'image_id': 'sha256:319a08d14a86a1815cf694360bc6ee8e8faf8bf38231107c18de2c95829bc743', 'already_running': True}
+
+------------------------------------------------------------------------------
+[03/10] FAULT INJECTION & INCIDENT DETECTION
+  Stage [3/10]  (+4s)
+  running order-service:f01-rule-scripted-20261119t164800z-faulty (answering after 9.6s)
+  detection probes (selected by fault id): ['search-no-customer']
+  incident: rule=probe_5xx endpoint=/api/orders/search status=500 -> runs/f01-rule-scripted-20261119t164800z/incident.json
+
+------------------------------------------------------------------------------
+[04/10] AI DIAGNOSIS & PATCH GENERATION
+  Stage [4/10]  (+26s)
+  diagnosis: app/src/main/java/com/autoimmune/orders/OrderService.java:46 (oracle_localisation=False, top1_hit=True, top3_hit=True, samples=0, samples_disagree=None)
+  5 candidates: F01-scripted-575d5aad, F01-scripted-17c59e87, F01-scripted-4eeb7107, F01-scripted-fb8fb0d5, F01-scripted-b0cc1dd7
+
+------------------------------------------------------------------------------
+[05/10] SANDBOX VALIDATION � V0 TO V3
+  Stage [5/10]  (+27s)
+
+CANDIDATE ID               | V0       | V1       | V2       | V3       | DECISION      
+---------------------------+----------+----------+----------+----------+---------------
+F01-scripted-575d5aad      | PASS     | PASS     | PASS     | PASS     | AUTO_APPLY
+F01-scripted-17c59e87      | PASS     | FAIL     | -  | -  | REJECT
+F01-scripted-4eeb7107      | PASS     | PASS     | PASS     | FAIL     | REJECT
+F01-scripted-fb8fb0d5      | PASS     | PASS     | PASS     | PASS     | AUTO_APPLY
+F01-scripted-b0cc1dd7      | PASS     | PASS     | FAIL     | -  | REJECT
+
+
+------------------------------------------------------------------------------
+[06/10] CANDIDATE SELECTION
+  Stage [6/10]  (+397s)
+  AUTO_APPLY with the fewest diff lines (3): ['F01-scripted-575d5aad']
+
+------------------------------------------------------------------------------
+[07/10] DEPLOYMENT & HEALTH MONITORING
+  Stage [7/10]  (+397s)
+  F01-scripted-575d5aad: deploying (AUTO_APPLY)
+  F01-scripted-575d5aad: promoted
+
+------------------------------------------------------------------------------
+[08/10] EVIDENCE COLLECTION
+  Stage [8/10]  (+450s)
+  5 rows -> <scratch>/lab\run1\results\evidence.jsonl and runs/f01-rule-scripted-20261119t164800z/evidence.jsonl
+
+------------------------------------------------------------------------------
+[09/10] BASELINE RESTORATION
+  Stage [9/10]  (+451s)
+  order-service:baseline restored, health check UP after 6.4s
+
+------------------------------------------------------------------------------
+[10/10] EXECUTION SUMMARY
+  Stage [10/10]  (+459s)
+
+==============================================================================
+AUTOIMMUNE EXECUTION SUMMARY (459s)
+------------------------------------------------------------------------------
+Run ID:               f01-rule-scripted-20261119t164800z
+Fault:                F01
+
+Candidates Generated: 5
+Validation Passed:    2
+Validation Failed:    3
+Auto Apply:           2
+Escalated:            0
+Rejected:             3
+
+Deployment Status:    promoted (F01-scripted-575d5aad)
+Baseline Status:      order-service:baseline restored, health check UP after 6.4s
+Evidence Saved:       <scratch>/lab\run1\results\evidence.jsonl & runs/f01-rule-scripted-20261119t164800z/evidence.jsonl
+------------------------------------------------------------------------------
+Final Status:         PROMOTED: health window passed (correctness not verified by the pipeline)
+==============================================================================
+
+| candidate             | V0   | V1   | V2      | V3      | tier | decision   | deployed | result                |
+|-----------------------|------|------|---------|---------|------|------------|----------|-----------------------|
+| F01-scripted-575d5aad | pass | pass | pass    | pass    | low  | AUTO_APPLY | yes      | promoted              |
+| F01-scripted-17c59e87 | pass | fail | not_run | not_run | high | REJECT     | no       | not deployed (REJECT) |
+| F01-scripted-4eeb7107 | pass | pass | pass    | fail    | high | REJECT     | no       | not deployed (REJECT) |
+| F01-scripted-fb8fb0d5 | pass | pass | pass    | pass    | low  | AUTO_APPLY | no       | not chosen            |
+| F01-scripted-b0cc1dd7 | pass | pass | fail    | not_run | high | REJECT     | no       | not deployed (REJECT) |
+exit=0 elapsed=460s

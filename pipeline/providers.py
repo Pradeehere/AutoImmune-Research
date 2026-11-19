@@ -4,15 +4,24 @@ Modes
 -----
 rule      diagnose only. Top application stack frame of the incident; for incidents without a stack
           trace (probe mismatch, health DOWN) the fault's diagnosed_file from faults/<id>/fault.json,
-          i.e. oracle localisation. Never an LLM result.
+          i.e. oracle localisation (Diagnosis.oracle_localisation=True). The cause's reason says so but names
+          neither the fault id nor its path. Never an LLM result.
 scripted  draft_patches only. Patches read from faults/<id>/candidates/*.diff. Never an LLM result.
 replay    diagnose and draft_patches from cache/, keyed by sha256(CACHE_KEY_VERSION, provider, model, prompt,
           temperature, sample index). No network. A missing entry is an error; an entry recorded under an older
           key scheme (version 1 had no version in the key and no cache_key_version field) is reported as a
           version mismatch, not as a bare miss. Old entries are never rewritten: re-record them with mode=live.
+          Replay always uses the ORIGINAL entry <key>.json and records in the attempt any later versions
+          (cache_later_versions). A truncated or otherwise unparseable entry is ProviderError("corrupt cache
+          entry ..."), never a transport retry.
 live      diagnose and draft_patches via an OpenAI-compatible /chat/completions endpoint configured by
-          LLM_BASE_URL, LLM_MODEL, LLM_API_KEY (Ollama or a hosted API). Every response is saved to cache/
-          with a cache_key_version field.
+          LLM_BASE_URL, LLM_MODEL, LLM_API_KEY (Ollama or a hosted API). Every non-empty response is saved to
+          cache/ with a cache_key_version field, never over an existing entry: a temp file is linked into place
+          only if <key>.json is absent; if it exists with a different response the new one is saved as
+          <key>.<UTC-stamp>.json (cache_write 'new_version'), with the same response it is reused
+          ('reused_identical'). Each attempt records the cache_file it used. A null (or non-text) reply is a
+          failed attempt ("empty response"), counted against the retry budget and not cached; an empty string
+          is, as before, cached and rejected as an invalid response.
 
 Each result carries provider_mode, so diag_mode and patch_mode are recorded separately by the caller.
 Every patch is checked with `git apply --check` against a temp copy of app/ with the fault injected.
@@ -30,13 +39,28 @@ raw_diff_sha256 and diff_sha256 (of the text actually apply-checked) let analysi
 normalized-valid rates separately. Normalization is deterministic and never calls the model; there is no
 repair loop. Scripted patches are not LLM output and keep format_status None.
 
+Candidate ids
+-------------
+scripted  f"{fault}-scripted-{sha8}", sha8 = sha256(candidate file)[:8] (unchanged; candidate_id_version None).
+live/replay  CANDIDATE_ID_VERSION 2: f"{fault}-{mode}-{i}-{sha8}", i = position in the model's answer, sha8 =
+          sha256(gated diff, i.e. Patch.diff after format check)[:8]. Version 1 (patches.json without
+          candidate_id_version) was f"{fault}-{mode}-{i}" and named different patches in different runs.
+          A patch whose gated diff equals an earlier one of the same draft is kept and gets duplicate_of.
+
+Patch prompt (PATCH_PROMPT_VERSION 2)
+-------------------------------------
+Causes pass through scrub_causes() before they are serialised: fault ids, faults/ paths, hidden-test, label and
+oracle words and fault.json field names become [redacted] (recorded per patch in prompt_scrubs), and a cause file
+under faults/ is refused. Clean causes serialise exactly as in version 1, so recorded cache keys still replay.
+
 Integrity: this module never reads faults/<id>/hidden_tests/ or labels.json, and refuses source files
 from those paths. candidate_kind (scripted only) is for records and analysis, never for the decision engine.
 
 Incident contract (produced by detector.py):
     {"kind": "exception" | "probe_mismatch" | "health_down" | ..., "fault_id": "F01",
      "stack_trace": "...", "endpoint": "...", "status": 500, "expected": ..., "actual": ..., ...}
-fault_id is used for rule-mode fallback and is stripped before any prompt is built.
+fault_id is used for rule-mode fallback and is stripped before any prompt is built; the patch prompt also scrubs the
+diagnosis causes (see above).
 """
 from __future__ import annotations
 
@@ -68,10 +92,35 @@ FORBIDDEN_PARTS = ("hidden_tests", "labels.json")
 CACHE_KEY_VERSION = 2                # 1 = original scheme, without a version in the key material
 CONTEXT = 3                          # context lines compute_hunk_ranges adds where a hunk has none
 NORMALIZER_VERSION = 3               # bump whenever the normalize_diff() rules change
+CANDIDATE_ID_VERSION = 2             # LLM ids. 1 = positional f"{fault}-{mode}-{i}" (patches.json without the field);
+                                     # 2 = f"{fault}-{mode}-{i}-{sha8}", sha8 = sha256(gated diff)[:8]
+PATCH_PROMPT_VERSION = 2             # 1 = causes serialised verbatim; 2 = causes passed through scrub_causes() first
 
 
 class ProviderError(RuntimeError):
     """A provider could not produce a valid result. The message says why."""
+
+
+class EmptyResponse(Exception):
+    """The model's reply (live) or the cached reply (replay) is null or otherwise not text. It is a failed attempt
+    that counts against the retry budget; record holds the attempt's cache fields.
+
+    An empty or blank STRING is deliberately not this: as before, it is cached and rejected by _parse_json as an
+    invalid response, whose error text goes into the corrective retry prompt and so into the next cache key.
+    Changing that would change live retries and break replay of runs recorded with such a reply."""
+
+    def __init__(self, message: str, record: dict):
+        super().__init__(message)
+        self.record = record
+
+
+def _no_text(content) -> str | None:
+    """Why content is not a usable reply text, or None if it is a string (possibly empty)."""
+    if content is None:
+        return "is null"
+    if not isinstance(content, str):
+        return f"is not text ({type(content).__name__})"
+    return None
 
 
 @dataclass
@@ -118,6 +167,11 @@ class Patch:
     raw_diff: str | None = None             # original diff, kept only when format_status == "normalized"
     normalizer_version: int | None = None   # set when the normalizer was tried (status != raw_valid)
     normalizer_rules: list[str] = field(default_factory=list)  # rules that fired, in order
+    # Identity and prompt provenance (live/replay only; None/[] for scripted, whose ids are unversioned).
+    candidate_id_version: int | None = None  # CANDIDATE_ID_VERSION; absent in older patches.json means version 1
+    duplicate_of: str | None = None          # id of an earlier patch of the same draft with the same gated diff
+    patch_prompt_version: int | None = None  # PATCH_PROMPT_VERSION of the prompt this patch was drafted from
+    prompt_scrubs: list[str] = field(default_factory=list)  # what scrub_causes() removed from that prompt
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -157,15 +211,72 @@ def _load_fault(repo: Path, fault_id: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+# Text that would tell a model which experiment it is in (PATCH_PROMPT_VERSION 2). Applied in this order, so a faults/
+# path is removed whole before its parts (hidden_tests, F06) are matched on their own.
+REDACTED = "[redacted]"
+_SCRUB_RULES = (
+    ("faults_path", re.compile(r"(?i)(?<![\w.-])faults[/\\][^\s\"'`,;()\[\]{}<>]*")),
+    ("hidden_tests", re.compile(r"(?i)[\w./\\-]*hidden[\w./\\-]*")),
+    ("labels", re.compile(r"(?i)[\w./\\-]*label[\w./\\-]*")),
+    ("oracle", re.compile(r"(?i)[\w-]*oracle[\w-]*")),
+    ("fault_definition", re.compile(r"(?i)\bfault[\s_-]*(?:definition|package|catalog(?:ue)?)s?\b")),
+    ("fault_metadata", re.compile(r"\b(?:diagnosed_file|expected_symptom|target_test|candidate_kind)\b")),
+    ("fault_id", re.compile(r"(?<![A-Za-z0-9])F\d{2,}(?!\d)")),
+)
+_FAULT_TREE = re.compile(r"(?i)(?:^|/)faults/f\d{2,}(?:/|$)")
+
+
+def scrub_text(text: str) -> tuple[str, list[str]]:
+    """Replace fault ids, faults/ paths, hidden-test, label and oracle words, and fault.json field names with
+    REDACTED. Returns (text, names of the rules that fired). Clean text comes back unchanged."""
+    fired = []
+    for name, rx in _SCRUB_RULES:
+        text, n = rx.subn(REDACTED, text)
+        if n:
+            fired.append(name)
+    return text, fired
+
+
+def scrub_causes(causes: list[Cause]) -> tuple[list[dict], list[str]]:
+    """Causes as prompt dicts with reason and evidence scrubbed (scrub_text), plus what fired, as
+    'causes[i].field: rule'. A cause file under faults/ or naming hidden tests or labels is refused outright:
+    such a file is never a repair target and must never be shown to a model."""
+    out, fired = [], []
+    for i, cause in enumerate(causes):
+        d = asdict(cause)
+        norm = str(d["file"]).replace("\\", "/").lower()   # case-insensitive: Windows paths are (review R2)
+        if (norm.lstrip("./").startswith("faults/") or _FAULT_TREE.search(norm)
+                or any(p.lower() in norm for p in FORBIDDEN_PARTS)):
+            raise ProviderError(f"refusing to put cause file {d['file']!r} in a patch prompt: fault definitions, "
+                                f"hidden tests and labels are never given to a provider")
+        for key in ("reason", "evidence"):
+            if isinstance(d[key], str):
+                d[key], rules = scrub_text(d[key])
+                fired += [f"causes[{i}].{key}: {r}" for r in rules]
+        out.append(d)
+    return out, fired
+
+
 def check_patches(patches: list[Patch], fault_id: str, repo: Path = REPO) -> list[Patch]:
-    """Set applies/apply_error on each patch: git apply --check against app/ with inject.diff applied."""
+    """Set applies/apply_error on each patch: git apply --check against app/ with inject.diff applied.
+
+    git runs with the sandbox's isolated environment (sandbox._git_env): inside an enclosing work tree git would
+    silently skip 'diff --git' patches and exit 0, so every candidate would "apply" (P00 finding G6). The inject is
+    also checked to have changed the tree. This flag is advisory; gate V0 in the sandbox is the authority."""
+    from pipeline import sandbox            # local import: providers stays importable without the sandbox's deps
     inject = repo / "faults" / fault_id / "inject.diff"
     with tempfile.TemporaryDirectory(prefix="autoimmune-apply-") as tmp:
         work = Path(tmp)
         shutil.copytree(repo / "app", work / "app", ignore=shutil.ignore_patterns("target"))
-        res = subprocess.run(["git", "apply", str(inject)], cwd=work, capture_output=True, text=True)
+        env = sandbox._git_env(work)
+        before = {f: f.read_bytes() for f in sorted((work / "app").rglob("*")) if f.is_file()}
+        res = subprocess.run(["git", "apply", str(inject)], cwd=work, capture_output=True, text=True, env=env)
         if res.returncode != 0:
             raise ProviderError(f"{inject} does not apply to app/: {res.stderr.strip()}")
+        after = {f: f.read_bytes() for f in sorted((work / "app").rglob("*")) if f.is_file()}
+        if after == before:
+            raise ProviderError(f"{inject} applied without changing app/ (git skipped it?); refusing to check "
+                                f"candidates against an uninjected tree")
         for p in patches:
             if not p.diff.strip():
                 p.applies, p.apply_error = False, "empty diff"
@@ -173,7 +284,7 @@ def check_patches(patches: list[Patch], fault_id: str, repo: Path = REPO) -> lis
             diff = p.diff if p.diff.endswith("\n") else p.diff + "\n"
             # Bytes, not text mode: on Windows text-mode stdin turns \n into \r\n and git apply rejects hunks.
             res = subprocess.run(["git", "apply", "--check", "-"], cwd=work, input=diff.encode("utf-8"),
-                                 capture_output=True)
+                                 capture_output=True, env=env)
             p.applies = res.returncode == 0
             stderr = res.stderr.decode("utf-8", "replace").strip()
             p.apply_error = None if p.applies else (stderr or f"git apply exited {res.returncode}")
@@ -456,9 +567,12 @@ class RuleProvider:
             raise ProviderError("rule mode: incident has no stack trace with application frames and no fault_id")
         fault = _load_fault(self.repo, fault_id)
         detail = {k: incident[k] for k in ("kind", "endpoint", "status", "expected", "actual") if k in incident}
+        # The reason names neither the fault nor its path (E1): it can reach a patch prompt when an LLM drafts
+        # patches for a rule diagnosis. Diagnosis.oracle_localisation records where the file came from.
+        kind, _ = scrub_text(str(incident.get("kind", "unknown")))
         return [Cause(rank=1, file=fault["diagnosed_file"], line=None,
-                      reason=f"no stack trace for a {incident.get('kind', 'unknown')} incident; "
-                             f"oracle localisation from faults/{fault_id}/fault.json diagnosed_file",
+                      reason=f"no stack trace for a {kind} incident; oracle localisation: file copied from the "
+                             f"fault definition, not derived from incident evidence",
                       evidence=json.dumps(detail, sort_keys=True))]
 
     def draft_patches(self, diagnosis, source_files, fault_id, n=3, incident=None):
@@ -585,6 +699,8 @@ def _parse_json(text: str) -> tuple[object, list[str]]:
     code_fence_removed, leading_text_ignored (text before the first '{'), trailing_text_ignored:<what> (a complete
     JSON value followed by anything else, e.g. a stray ']'). Anything else raises ValueError."""
     repairs: list[str] = []
+    if not isinstance(text, str):
+        raise ValueError(f"reply is not text ({type(text).__name__})")
     stripped = text.strip()
     fence = re.match(r"^```(?:json)?\s*(.*?)\s*```$", stripped, re.DOTALL)
     if fence:
@@ -673,7 +789,15 @@ class LLMProvider:
         n: int,
         incident: dict | None = None,
     ) -> list[dict]:
-        causes = [asdict(c) for c in diagnosis.causes]
+        return self._patch_prompt(diagnosis, source_files, n, incident)[0]
+
+    def _patch_prompt(self, diagnosis: Diagnosis, source_files: dict[str, str], n: int,
+                      incident: dict | None = None) -> tuple[list[dict], list[str]]:
+        """(messages, scrubs). Causes are scrubbed before serialising (PATCH_PROMPT_VERSION 2); clean causes give
+        exactly the version-1 text, so cache keys recorded by earlier runs still replay."""
+        causes, scrubs = scrub_causes(diagnosis.causes)
+        if scrubs:
+            log.warning("patch prompt: removed identifying text from the diagnosis (%s)", "; ".join(scrubs))
         # Only operational incident information is exposed.
         # Never send fault IDs or evaluator/oracle metadata.
         allowed_incident_fields = (
@@ -695,7 +819,7 @@ class LLMProvider:
         return [
             {"role": "system", "content": PATCH_SYSTEM.replace("{n}", str(n))},
             {"role": "user", "content": user},
-        ]
+        ], scrubs
 
     # ---- cache
 
@@ -715,14 +839,94 @@ class LLMProvider:
     def _cache_path(self, key: str) -> Path:
         return self.cache_dir / f"{key}.json"
 
+    def _later_versions(self, key: str) -> list[str]:
+        """Names of the <key>.<UTC-stamp>.json entries live mode wrote because <key>.json already held a different
+        response, oldest first."""
+        if not self.cache_dir.is_dir():
+            return []
+        pattern = re.compile(re.escape(key) + r"\.\d{8}T\d{12}Z\.json")
+        return sorted(p.name for p in self.cache_dir.glob(f"{key}.*.json") if pattern.fullmatch(p.name))
+
+    @staticmethod
+    def _read_entry(path: Path) -> dict:
+        """A cache entry as a dict. Unparseable content is a ProviderError naming the file, never a retry."""
+        try:
+            text = path.read_text(encoding="utf-8")
+            entry = json.loads(text)
+        except ValueError as e:                          # JSONDecodeError and UnicodeDecodeError
+            raise ProviderError(f"corrupt cache entry {path.name}: {type(e).__name__}: {e} (truncated or "
+                                f"not JSON). It is left as it is; re-record with mode=live.") from e
+        except OSError as e:
+            raise ProviderError(f"cannot read cache entry {path.name}: {e}") from e
+        if not isinstance(entry, dict):
+            raise ProviderError(f"corrupt cache entry {path.name}: a JSON {type(entry).__name__}, not an object")
+        return entry
+
+    def _same_response(self, path: Path, response: str) -> bool:
+        try:
+            return self._read_entry(path).get("response") == response
+        except ProviderError as e:
+            log.warning("cache: cannot compare with %s (%s); keeping it and writing a new version", path.name, e)
+            return False
+
+    def _publish(self, dest: Path, text: str) -> bool:
+        """Write text to dest only if dest does not exist: write a temp file, then link it into place, which fails
+        rather than replace an existing file (NTFS and POSIX alike). Returns False when dest already existed."""
+        fd, tmp_name = tempfile.mkstemp(dir=self.cache_dir, prefix=f".{dest.stem}.", suffix=".tmp")
+        tmp = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+                f.flush()
+                os.fsync(f.fileno())
+            try:
+                os.link(tmp, dest)
+            except FileExistsError:
+                return False
+            except OSError:                              # no hard links here: exclusive create still never replaces
+                try:
+                    with open(dest, "xb") as f:
+                        f.write(tmp.read_bytes())
+                except FileExistsError:
+                    return False
+            return True
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def _store(self, key: str, entry: dict) -> tuple[str, str]:
+        """Save a live response. An existing entry is never overwritten (E7). Returns (file name, status):
+        'created' (<key>.json was absent), 'reused_identical' (an existing version of this key already holds the
+        same response) or 'new_version' (<key>.<UTC-stamp>.json, because <key>.json holds a different one)."""
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        original = self._cache_path(key)
+        if self._publish(original, json.dumps(entry, indent=2, ensure_ascii=False)):
+            return original.name, "created"
+        for path in [original] + [self.cache_dir / name for name in self._later_versions(key)]:
+            if self._same_response(path, entry["response"]):
+                return path.name, "reused_identical"
+        versioned = {**entry, "version_of": original.name}
+        while True:
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            path = self.cache_dir / f"{key}.{stamp}.json"
+            if self._publish(path, json.dumps(versioned, indent=2, ensure_ascii=False)):
+                log.warning("cache: %s already holds a different response; this one is saved as %s (replay "
+                            "keeps using the original)", original.name, path.name)
+                return path.name, "new_version"
+
     def _fetch(self, messages: list[dict], key: str, temperature: float | None = None,
-               sample_index: int = 0) -> str:
-        """temperature overrides self.temperature for the HTTP request (and is recorded in the cache entry).
-        sample_index is only used to look up an entry recorded under the version-1 key scheme."""
+               sample_index: int = 0) -> tuple[str, dict]:
+        """Returns (response text, cache record for the attempt). temperature overrides self.temperature for the
+        HTTP request (and is recorded in the cache entry). sample_index is only used to look up an entry recorded
+        under the version-1 key scheme. A null or non-text reply raises EmptyResponse; nothing is cached for it."""
         eff_temp = temperature if temperature is not None else self.temperature
         if self.mode == "replay":
             path = self._cache_path(key)
+            later = self._later_versions(key)
             if not path.is_file():
+                if later:
+                    raise ProviderError(
+                        f"replay cache: the original entry {path.name} is missing but later version(s) {later} "
+                        f"exist. Replay uses only the original entry; it does not guess which version a run used.")
                 legacy = self._cache_path(self.cache_key(messages, sample_index, temperature, version=1))
                 if legacy.is_file():
                     raise ProviderError(
@@ -733,13 +937,21 @@ class LLMProvider:
                     f"replay cache miss: {path} not found (provider={self.base_url}, model={self.model}, "
                     f"temperature={eff_temp}, cache_key_version={CACHE_KEY_VERSION}). "
                     f"Record it first with mode=live.")
-            entry = json.loads(path.read_text(encoding="utf-8"))
+            entry = self._read_entry(path)
             if entry.get("cache_key_version") != CACHE_KEY_VERSION:
                 raise ProviderError(
                     f"replay cache version mismatch: {path.name} has cache_key_version="
                     f"{entry.get('cache_key_version')!r}, but this code uses {CACHE_KEY_VERSION}. "
                     f"Re-record with mode=live.")
-            return entry["response"]
+            if "response" not in entry:
+                raise ProviderError(f"corrupt cache entry {path.name}: no 'response' field")
+            record = {"cache_file": path.name, "cache_later_versions": later}
+            if later:
+                log.warning("replay: using the original entry %s; later version(s) %s exist", path.name, later)
+            text = entry["response"]
+            if _no_text(text):
+                raise EmptyResponse(f"cached response in {path.name} {_no_text(text)}", record)
+            return text, record
 
         headers = {"Content-Type": "application/json"}
         if self._api_key:
@@ -748,13 +960,17 @@ class LLMProvider:
         resp = requests.post(f"{self.base_url}/chat/completions", json=body, headers=headers,
                              timeout=HTTP_TIMEOUT_S)
         resp.raise_for_status()
-        text = resp.json()["choices"][0]["message"]["content"]
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            text = resp.json()["choices"][0]["message"]["content"]
+        except TypeError as e:                           # e.g. "choices": null; KeyError/IndexError pass through
+            raise ValueError(f"unexpected response shape: {e}") from e
+        if _no_text(text):
+            raise EmptyResponse(f"message content {_no_text(text)}", {"cache_file": None, "cache_write": None})
         entry = {"key": key, "cache_key_version": CACHE_KEY_VERSION, "provider": self.base_url, "model": self.model, "temperature": eff_temp,
                  "messages": messages, "response": text,
                  "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-        self._cache_path(key).write_text(json.dumps(entry, indent=2, ensure_ascii=False), encoding="utf-8")
-        return text
+        name, status = self._store(key, entry)
+        return text, {"cache_file": name, "cache_write": status}
 
     # ---- bounded retry loop
 
@@ -765,14 +981,21 @@ class LLMProvider:
         for attempt in range(1, MAX_RETRIES + 2):
             key = self.cache_key(messages, sample_index=sample_index, override_temperature=sample_temp)
             try:
-                text = self._fetch(messages, key, temperature=sample_temp, sample_index=sample_index)
+                text, cache_record = self._fetch(messages, key, temperature=sample_temp, sample_index=sample_index)
             except ProviderError:
-                raise
+                raise                                    # incl. corrupt cache entries: never retried as transport
+            except EmptyResponse as e:
+                # Same prompt again, like a transport error; the empty reply is not cached (live).
+                err = f"empty response: {e}"
+                attempts.append({"attempt": attempt, "cache_key": key, "raw_sha256": None, "ok": False,
+                                 "error": err, **e.record})
+                log.warning("%s attempt %d/%d failed: %s", what, attempt, MAX_RETRIES + 1, err)
+                continue
             except (requests.RequestException, KeyError, IndexError, ValueError) as e:
                 err = f"transport error: {type(e).__name__}: {e}"
                 waited = _rate_limit_wait(e, attempt) if attempt <= MAX_RETRIES else None
                 attempts.append({"attempt": attempt, "cache_key": key, "raw_sha256": None, "ok": False,
-                                 "error": err, "waited_s": waited})
+                                 "error": err, "waited_s": waited, "cache_file": None})
                 log.warning("%s attempt %d/%d failed: %s", what, attempt, MAX_RETRIES + 1, err)
                 continue
             try:
@@ -783,7 +1006,7 @@ class LLMProvider:
             except (ValueError, jsonschema.ValidationError) as e:
                 err = f"invalid response: {e.message if isinstance(e, jsonschema.ValidationError) else e}"
                 attempts.append({"attempt": attempt, "cache_key": key, "raw_sha256": _sha256(text), "ok": False,
-                                 "error": err})
+                                 "error": err, **cache_record})
                 log.warning("%s attempt %d/%d failed: %s", what, attempt, MAX_RETRIES + 1, err)
                 messages = messages + [
                     {"role": "assistant", "content": text},
@@ -791,7 +1014,7 @@ class LLMProvider:
                                                 "Reply again with JSON only, in exactly the requested shape."}]
                 continue
             attempts.append({"attempt": attempt, "cache_key": key, "raw_sha256": _sha256(text), "ok": True,
-                             "error": None, "parse_repairs": repairs})
+                             "error": None, "parse_repairs": repairs, **cache_record})
             if repairs:
                 log.info("%s accepted with recorded parse repairs %s", what, repairs)
             return data, attempts          # attempts[-1] is the accepted response
@@ -866,22 +1089,29 @@ class LLMProvider:
             if len(data["patches"]) > n:
                 raise ValueError(f"asked for {n} patches, got {len(data['patches'])}")
 
-        data, attempts = self._request_json(
-            self.patch_messages(diagnosis, source_files, n, incident=incident),
-            PATCHES_SCHEMA,
-            "draft_patches",
-            at_most_n,
-        )
+        messages, scrubs = self._patch_prompt(diagnosis, source_files, n, incident)
+        data, attempts = self._request_json(messages, PATCHES_SCHEMA, "draft_patches", at_most_n)
         if len(data["patches"]) < n:
             log.warning("draft_patches: asked for %d patches, model returned %d", n, len(data["patches"]))
         raw_sha = attempts[-1]["raw_sha256"]
         targets = {c.file for c in diagnosis.causes}
         patches = []
+        first_with_diff: dict[str, str] = {}
         for i, p in enumerate(data["patches"], start=1):
             patch = apply_format_check(
-                Patch(candidate_id=f"{fault_id}-{self.mode}-{i}", diff=p["diff"], explanation=p["explanation"],
-                      provider_mode=self.mode, model=self.model, attempts=attempts, raw_output_sha256=raw_sha),
+                Patch(candidate_id="", diff=p["diff"], explanation=p["explanation"],
+                      provider_mode=self.mode, model=self.model, attempts=attempts, raw_output_sha256=raw_sha,
+                      candidate_id_version=CANDIDATE_ID_VERSION, patch_prompt_version=PATCH_PROMPT_VERSION,
+                      prompt_scrubs=list(scrubs)),
                 targets, source_files)
+            # Content-addressed id (E8): the position keeps ids unique within the draft, sha8 of the gated diff
+            # (the text the gates will see) ties the id to the content across runs.
+            patch.candidate_id = f"{fault_id}-{self.mode}-{i}-{patch.diff_sha256[:8]}"
+            first = first_with_diff.setdefault(patch.diff_sha256, patch.candidate_id)
+            if first != patch.candidate_id:
+                patch.duplicate_of = first
+                log.warning("patch %s has the same gated diff as %s: kept, marked duplicate_of",
+                            patch.candidate_id, first)
             if patch.format_status != "raw_valid":
                 log.info("patch %s format %s (%s; rules %s)", patch.candidate_id, patch.format_status,
                          "; ".join(patch.format_problems), patch.normalizer_rules)

@@ -126,7 +126,8 @@ def test_rows_carry_schema_version_and_patch_hash():
                     patch_meta={"diff_lines": 2, "files_touched": ["a"]},
                     decision={"tier": "high", "decision": "REJECT", "reasons": ["V1 failed"]})
     validate_row(row)
-    assert row["schema_version"] == 2
+    # P01: writers produce schema_version 3 (shared contract); readers still accept 2 and unversioned rows
+    assert row["schema_version"] == 3
     assert row["patch_sha256"] == hashlib.sha256(b"--- a\n+++ b\n").hexdigest()
 
 
@@ -134,3 +135,129 @@ def test_extra_field_still_rejected():
     """additionalProperties is still False: no unlisted field may enter the evidence row."""
     with pytest.raises(InvalidEvidenceRow, match="refused at"):
         validate_row(_row(**{"label": "correct"}))
+
+
+# ====================================================================== P01: schema_version 3 (P00 E2-E6, W2)
+
+import threading  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from pipeline import record  # noqa: E402
+from pipeline.providers import Cause, Diagnosis, Patch  # noqa: E402
+
+
+def _llm_row(n_samples=3, diag_attempts=4, patch_attempts=2, **kw):
+    diag = Diagnosis(causes=[Cause(1, SVC, 3, "r", "e")], provider_mode="live", model="diag-model",
+                     attempts=[{"attempt": i} for i in range(diag_attempts)])
+    patch = Patch(candidate_id="F06-live-1", diff="--- a\n+++ b\n", explanation="x", provider_mode="replay",
+                  model="patch-model", attempts=[{"attempt": i} for i in range(patch_attempts)])
+    return build_row(run_id="r", fault_id="F06", gates=_gates([]), diagnosis=diag, patch=patch,
+                     patch_meta={"diff_lines": 2, "files_touched": [SVC]},
+                     decision=Decision("low", "AUTO_APPLY", ("ok",), "decide-v1+abc"),
+                     diag_samples=n_samples, model=diag.model,
+                     llm_attempts=len(diag.attempts) // n_samples, **kw)
+
+
+def test_E2_llm_attempt_counts_and_patch_model_are_recorded_separately():
+    row = _llm_row()
+    validate_row(row)
+    assert row["llm_attempts"] == 1                       # legacy: floored per-sample diagnosis attempts (4 // 3)
+    assert row["diag_attempts"] == 4 and row["patch_attempts"] == 2      # every HTTP attempt, retries included
+    assert (row["model"], row["patch_model"]) == ("diag-model", "patch-model")
+    rule = build_row(run_id="r", fault_id="F06", gates=_gates([]), diagnosis={"provider_mode": "rule"},
+                     patch={"candidate_id": "c", "provider_mode": "scripted", "model": None, "attempts": []},
+                     patch_meta={"diff_lines": 1, "files_touched": []},
+                     decision={"tier": "low", "decision": "AUTO_APPLY", "reasons": ["x"]})
+    assert (rule["diag_attempts"], rule["patch_attempts"], rule["patch_model"]) == (None, None, None)
+
+
+def test_versions_and_approval_answer_come_from_their_sources():
+    gates = {**_gates([]), "gates_version": "gates-v2"}
+    row = build_row(run_id="r", fault_id="F04", gates=gates, diagnosis={"provider_mode": "rule"},
+                    patch={"candidate_id": "c", "provider_mode": "scripted"},
+                    patch_meta={"files_touched": [], "diff_lines": 1},
+                    decision=Decision("medium", "ESCALATE", ("x",), "decide-v2+abcd1234"),
+                    approval={"answer": "reject", "approval_source": "human_cli"}, deployed=False,
+                    awaiting_review=False, deploy_outcome="human_rejected", gates_only=False)
+    validate_row(row)
+    assert (row["gates_version"], row["policy_version"]) == ("gates-v2", "decide-v2+abcd1234")
+    assert (row["approval_answer"], row["deploy_outcome"]) == ("reject", "human_rejected")
+    legacy_gates = build_row(run_id="r", fault_id="F04", gates=_gates([]), diagnosis={"provider_mode": "rule"},
+                             patch={"candidate_id": "c", "provider_mode": "scripted"},
+                             patch_meta={"files_touched": [], "diff_lines": 1},
+                             decision={"tier": "low", "decision": "AUTO_APPLY", "reasons": ["x"]})
+    assert legacy_gates["gates_version"] is None          # null = legacy gates-v1 behaviour
+
+
+@pytest.mark.parametrize("bad, where", [({"deploy_outcome": "promoted-ish"}, "deploy_outcome"),
+                                        ({"approval_answer": "yes"}, "approval_answer"),
+                                        ({"superseded": "no"}, "superseded"),
+                                        ({"schema_version": 2}, "schema_version")])
+def test_schema3_fields_are_checked(bad, where):
+    with pytest.raises(InvalidEvidenceRow, match=re.escape(f"refused at {where}")):
+        validate_row(_row(**bad))
+
+
+def test_stdin_noninteractive_is_a_recordable_approval_source():
+    validate_row(_row(approval_source="stdin_noninteractive", approval_answer="approve",
+                      deploy_outcome="awaiting_review"))
+
+
+def test_legacy_rows_read_back_with_unknown_not_false(tmp_path):
+    v2 = {k: v for k, v in _row().items() if k not in record.V3_FIELDS}
+    v2["schema_version"] = 2
+    pre_s0 = {k: v for k, v in v2.items() if k not in ("schema_version", "patch_sha256")}
+    path = tmp_path / "evidence.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in (pre_s0, v2)) + "\n", encoding="utf-8")
+    rows = record.read_rows(path)
+    assert [r["schema_version"] for r in rows] == [None, 2]
+    for r in rows:
+        assert all(r[f] is None for f in record.V3_FIELDS)        # unknown, never False / 0
+    path.write_text(json.dumps({**v2, "schema_version": 99}) + "\n", encoding="utf-8")
+    with pytest.raises(InvalidEvidenceRow, match="schema_version"):
+        record.read_rows(path)
+
+
+def test_E6_append_rows_writes_nothing_when_any_row_is_invalid(tmp_path):
+    path = tmp_path / "evidence.jsonl"
+    with pytest.raises(InvalidEvidenceRow, match="row 2"):
+        record.append_rows([_row(candidate_id="a"), _row(candidate_id="b"), _row(decision="MAYBE")], path)
+    assert not path.exists()
+    record.append_rows([_row(candidate_id="a"), _row(candidate_id="b")], path)
+    assert [json.loads(x)["candidate_id"] for x in path.read_text(encoding="utf-8").splitlines()] == ["a", "b"]
+
+
+def test_E6_concurrent_writers_never_interleave(tmp_path):
+    path = tmp_path / "evidence.jsonl"
+    batches = [[_row(candidate_id=f"w{w}-{i}", reasons=["x" * 5000]) for i in range(5)] for w in range(6)]
+    threads = [threading.Thread(target=record.append_rows, args=(b, path)) for b in batches]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    lines = path.read_text(encoding="utf-8").splitlines()
+    ids = [json.loads(x)["candidate_id"] for x in lines]                  # every line is one whole row
+    assert len(ids) == 30
+    for w in range(6):                                                    # each batch landed contiguously
+        pos = [ids.index(f"w{w}-{i}") for i in range(5)]
+        assert pos == list(range(pos[0], pos[0] + 5))
+
+
+def test_W2_default_evidence_path_is_resolved_when_writing(tmp_path, monkeypatch):
+    monkeypatch.delenv("AUTOIMMUNE_DATA_DIR", raising=False)
+    monkeypatch.setattr(record, "EVIDENCE_PATH", tmp_path / "moved" / "evidence.jsonl")
+    record.append_row(_row())
+    assert (tmp_path / "moved" / "evidence.jsonl").is_file()
+    monkeypatch.setenv("AUTOIMMUNE_DATA_DIR", str(tmp_path / "data"))
+    record.append_row(_row())
+    assert (tmp_path / "data" / "results" / "evidence.jsonl").is_file()
+    root, runs, ev = record.data_paths(tmp_path / "explicit")
+    assert (root, runs, ev) == (tmp_path / "explicit", tmp_path / "explicit" / "runs",
+                                tmp_path / "explicit" / "results" / "evidence.jsonl")
+
+
+def test_default_repository_paths_are_unchanged(monkeypatch):
+    monkeypatch.delenv("AUTOIMMUNE_DATA_DIR", raising=False)
+    root, runs, ev = record.data_paths()
+    assert ev == record.EVIDENCE_PATH == Path(record.REPO) / "results" / "evidence.jsonl"
+    assert runs == Path(record.REPO) / "runs"

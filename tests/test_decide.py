@@ -162,7 +162,8 @@ def test_auto_apply_when_everything_is_inside_the_envelope():
     d = run()
     assert (d.tier, d.decision) == ("low", "AUTO_APPLY")
     assert d.reasons == (f"all gates passed with no new findings; 2-line diff inside the diagnosed file {SVC}",)
-    assert d.policy_version == policy_version(CONFIG) and d.policy_version.startswith("decide-v1+")
+    # decide-v2 (P01): path normalisation, allowed roots, source-file check, wider sensitive paths.
+    assert d.policy_version == policy_version(CONFIG) and d.policy_version.startswith("decide-v2+")
 
 
 def test_policy_version_changes_with_thresholds():
@@ -204,3 +205,167 @@ def test_patch_meta_ignores_blank_lines_and_counts_new_files():
     diff = ("diff --git a/app/New.java b/app/New.java\nnew file mode 100644\n--- /dev/null\n+++ b/app/New.java\n"
             "@@ -0,0 +1,2 @@\n+class New {\n+}\n\n")
     assert patch_meta(diff) == {"files_touched": ["app/New.java"], "diff_lines": 2}
+
+
+def test_patch_meta_counts_hunk_lines_that_look_like_headers():
+    """A removed '-- x' content line reads '--- x'; an added '++ y' reads '+++ y'. Only hunk counts separate them
+    from file headers, so neither may become a touched file and both must be counted."""
+    diff = ("--- a/app/src/main/resources/schema.sql\n+++ b/app/src/main/resources/schema.sql\n"
+            "@@ -1,2 +1,2 @@\n--- legacy comment\n+++ new comment\n select 1;\n")
+    assert patch_meta(diff) == {"files_touched": ["app/src/main/resources/schema.sql"], "diff_lines": 2}
+
+
+def test_patch_meta_marks_binary_patches_as_unknown_size():
+    diff = (f"diff --git a/{SVC} b/{SVC}\nindex {'1' * 40}..{'2' * 40} 100644\nGIT binary patch\n"
+            "literal 10\nRcmZ?wbaHlab#!H70ssJ500961\n\nliteral 10\nRcmZ?wbaHlab#!H70ssJ500961\n\n")
+    assert patch_meta(diff) == {"files_touched": [SVC], "diff_lines": None, "binary": True}
+    d = run(m=patch_meta(diff))
+    assert d.decision == "ESCALATE"
+    assert d.reasons == ("diff line count is unknown (binary patch), so its size cannot be checked",)
+
+
+def test_binary_candidate_evidence_row_contract():
+    """GATES-R2 hand-off, kept visible: patch_meta gives diff_lines None for a binary patch (P01 task), decide
+    REJECTs it (the V0 policy refuses binary patches), and the evidence row must still be writable. The shared
+    record.EVIDENCE_SCHEMA (record/orchestrator owners) still requires an integer diff_lines; until it accepts
+    null this test reports XFAIL, and orchestrator.run would stop in its evidence loop after earlier rows of the
+    run were appended. Once the schema accepts null the test asserts the full chain."""
+    from pipeline import record
+    diff = (f"diff --git a/{SVC} b/{SVC}\nindex {'1' * 40}..{'2' * 40} 100644\nGIT binary patch\n"
+            "literal 10\nRcmZ?wbaHlab#!H70ssJ500961\n\nliteral 10\nRcmZ?wbaHlab#!H70ssJ500961\n\n")
+    m = patch_meta(diff)
+    g = gates(v0="fail", v1="not_run", v2="not_run", v3="not_run")
+    d = diag(mode="live", oracle_localisation=False)
+    dec = decide(g, d, m, CONFIG)
+    assert (m["diff_lines"], m.get("binary"), dec.decision) == (None, True, "REJECT")
+    row = record.build_row(run_id="r", fault_id="F06", gates=g, diagnosis=d,
+                           patch={"candidate_id": "c", "provider_mode": "live", "diff": diff}, patch_meta=m,
+                           decision=dec)
+    try:
+        record.validate_row(row)
+    except record.InvalidEvidenceRow as e:
+        if "diff_lines" not in str(e):
+            raise
+        pytest.xfail(f"HAND-OFF to the record/orchestrator owners: EVIDENCE_SCHEMA refuses diff_lines=None ({e})")
+    assert row["diff_lines"] is None and row["decision"] == "REJECT"
+
+
+def _patch_meta_v1(diff: str) -> dict:
+    """decide-v1's patch_meta, kept here only to show v2 gives the same answer on every well-formed diff."""
+    files, changed = [], 0
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            for p in line.split()[2:4]:
+                path = p[2:] if p[:2] in ("a/", "b/") else p
+                if path not in files:
+                    files.append(path)
+        elif line.startswith(("+++ ", "--- ")):
+            p = line[4:].split("\t")[0]
+            path = p[2:] if p[:2] in ("a/", "b/") else p
+            if path != "/dev/null" and path not in files:
+                files.append(path)
+        elif line[:1] in ("+", "-"):
+            changed += 1
+    return {"files_touched": files, "diff_lines": changed}
+
+
+def test_patch_meta_counts_a_corrupt_hunk_like_v1():
+    """A hunk longer than its @@ counts is refused by git; its lines are still counted, as decide-v1 did."""
+    diff = "@@ -1,2 +1,2 @@\n context\n-a\n-b\n-c\n+d\n+e\n+f\n"
+    assert patch_meta(diff) == _patch_meta_v1(diff) == {"files_touched": [], "diff_lines": 6}
+
+
+def test_patch_meta_v2_matches_v1_on_every_scripted_diff():
+    diffs = sorted(REPO.glob("faults/*/candidates/*.diff")) + sorted(REPO.glob("faults/*/inject.diff"))
+    assert diffs
+    for path in diffs:
+        text = path.read_text(encoding="utf-8")
+        assert patch_meta(text) == _patch_meta_v1(text), path
+
+
+# ---------------------------------------------------------------- decide-v2: what the diagnosis may name
+
+@pytest.mark.parametrize("path", [
+    "app/.mvn/maven.config",
+    "app/pom.xml",
+    "app/Dockerfile",
+    "app/src/test/java/com/autoimmune/orders/OrderControllerTest.java",
+    "src/main/java/com/autoimmune/orders/OrderService.java",
+    "app/src/main/../pom.xml",
+    "app/src/main/.semgrepignore",
+])
+def test_diagnosed_file_outside_allowed_roots_escalates(path):
+    d = run(d=diag(file=path, mode="live"), m=meta(files=[path], lines=1))
+    assert d.decision == "ESCALATE"
+    assert f"diagnosed file {path} is outside the allowed patch roots (app/src/main/)" in d.reasons
+
+
+def test_diagnosed_file_must_be_a_known_production_source_when_given():
+    new = "app/src/main/java/com/autoimmune/orders/Helper.java"
+    d = decide(gates(), diag(file=new, mode="live"), meta(files=[new]), CONFIG, source_files={SVC, CTL})
+    assert d.decision == "ESCALATE"
+    assert d.reasons == (f"diagnosis names a file that is not a known production source file: {new}",)
+    ok = decide(gates(), diag(file=SVC, mode="live"), meta(), CONFIG, source_files={SVC.replace("/", "\\"), CTL})
+    assert ok.decision == "AUTO_APPLY"
+    assert decide(gates(), diag(file=new), meta(files=[new]), CONFIG).decision == "AUTO_APPLY"   # not given: no check
+
+
+@pytest.mark.parametrize("spelling", [
+    SVC.replace("/", "\\"),
+    "./" + SVC,
+    "/" + SVC,
+    ".\\" + SVC.replace("/", "\\"),
+])
+def test_paths_are_normalised_before_comparison(spelling):
+    d = run(d=diag(file=spelling, mode="live"), m=meta(files=[SVC]))
+    assert d.decision == "AUTO_APPLY", d.reasons
+    d = run(d=diag(file=SVC), m=meta(files=[spelling]))
+    assert d.decision == "AUTO_APPLY", d.reasons
+
+
+@pytest.mark.parametrize("path, pattern", [
+    ("app/src/main/resources/application-prod.properties", "application*.properties"),
+    ("app/src/main/resources/Application.properties", "application.properties"),
+    ("app/src/main/resources/application.yml", "application*.yml"),
+    ("app/src/main/resources/application-dev.yaml", "application*.yaml"),
+    ("app/src/main/resources/bootstrap.properties", "bootstrap*.properties"),
+    ("app/src/main/resources/logback-spring.xml", "logback*.xml"),
+    ("app/src/main/java/com/autoimmune/orders/Security/Auth.java", "security/"),
+])
+def test_sensitive_paths_are_case_insensitive_globs(path, pattern):
+    d = run(d=diag(file=path), m=meta(files=[path]))
+    assert d.decision == "ESCALATE"
+    assert d.reasons == (f"diff touches a sensitive path: {path} (matches '{pattern}')",)
+
+
+def test_build_and_container_files_are_sensitive():
+    for path, pattern in (("app/Dockerfile", "Dockerfile"), ("app/pom.xml", "pom.xml")):
+        d = run(d=diag(file=path), m=meta(files=[path]))
+        assert f"diff touches a sensitive path: {path} (matches '{pattern}')" in d.reasons
+
+
+@pytest.mark.parametrize("severity", [None, "", "UNKNOWN", "blocker"])
+def test_unknown_finding_severity_is_treated_as_high(severity):
+    d = run(g=gates(v3="fail", findings=[dict(SECRET, severity=severity)]))
+    assert d.decision == "REJECT" and "new high-severity finding" in d.reasons[0]
+
+
+@pytest.mark.parametrize("severity", ["WARNING", "INFO", "medium", "Low"])
+def test_known_lower_severities_still_escalate(severity):
+    assert run(g=gates(findings=[dict(SECRET, severity=severity)])).decision == "ESCALATE"
+
+
+ORACLE_NOTE = "diagnosis used oracle localisation (benchmark-only; not a real diagnosis)"
+
+
+@pytest.mark.parametrize("g, outcome", [(gates(), "AUTO_APPLY"), (gates(v1="fail"), "REJECT")])
+def test_oracle_localisation_is_noted_without_changing_the_outcome(g, outcome):
+    plain = run(g=g)
+    noted = run(g=g, d=diag(oracle_localisation=True))
+    assert plain.decision == noted.decision == outcome and plain.tier == noted.tier
+    assert noted.reasons == plain.reasons + (ORACLE_NOTE,)
+
+
+def test_policy_version_covers_allowed_roots():
+    assert policy_version(CONFIG) != policy_version(dict(CONFIG, allowed_patch_roots=["app/"]))
+    assert policy_version({k: v for k, v in CONFIG.items() if k != "allowed_patch_roots"}) == policy_version(CONFIG)

@@ -1,0 +1,125 @@
+==============================================================================
+AUTOIMMUNE
+AUTOMATED SOFTWARE REPAIR ENGINE
+------------------------------------------------------------------------------
+Run ID:         f04-rule-scripted-20261119t171502z
+Fault:          F04
+Diagnosis Mode: rule
+Patch Mode:     scripted
+Execution Mode: FULL END-TO-END PIPELINE (Stages 1-10)
+(no LLM: rule/scripted results)
+==============================================================================
+
+------------------------------------------------------------------------------
+[01/10] BASELINE INITIALIZATION
+  Stage [1/10]  (+1s)
+
+------------------------------------------------------------------------------
+[02/10] HEALTH CHECK
+  Stage [2/10]  (+1s)
+  {'image': 'order-service:baseline', 'image_id': 'sha256:319a08d14a86a1815cf694360bc6ee8e8faf8bf38231107c18de2c95829bc743', 'already_running': True}
+
+------------------------------------------------------------------------------
+[03/10] FAULT INJECTION & INCIDENT DETECTION
+  Stage [3/10]  (+1s)
+  running order-service:f04-rule-scripted-20261119t171502z-faulty (answering after 8.0s)
+  detection probes (selected by fault id): none (health/metrics only)
+  incident: rule=health_down endpoint=/actuator/health status=503 -> runs/f04-rule-scripted-20261119t171502z/incident.json
+
+------------------------------------------------------------------------------
+[04/10] AI DIAGNOSIS & PATCH GENERATION
+  Stage [4/10]  (+23s)
+  diagnosis: app/src/main/resources/application.properties:None (oracle_localisation=True, top1_hit=None, top3_hit=None, samples=0, samples_disagree=None)
+  5 candidates: F04-scripted-835a25e8, F04-scripted-97c9621a, F04-scripted-13aa249d, F04-scripted-34e008d0, F04-scripted-0b81741d
+
+------------------------------------------------------------------------------
+[05/10] SANDBOX VALIDATION � V0 TO V3
+  Stage [5/10]  (+23s)
+
+CANDIDATE ID               | V0       | V1       | V2       | V3       | DECISION      
+---------------------------+----------+----------+----------+----------+---------------
+F04-scripted-835a25e8      | PASS     | PASS     | PASS     | PASS     | ESCALATE
+F04-scripted-97c9621a      | PASS     | FAIL     | -  | -  | REJECT
+F04-scripted-13aa249d      | PASS     | PASS     | PASS     | FAIL     | REJECT
+F04-scripted-34e008d0      | PASS     | PASS     | PASS     | PASS     | ESCALATE
+F04-scripted-0b81741d      | PASS     | PASS     | FAIL     | -  | REJECT
+
+
+------------------------------------------------------------------------------
+[06/10] CANDIDATE SELECTION
+  Stage [6/10]  (+472s)
+  no AUTO_APPLY candidate; the first ESCALATE candidate goes to human review: ['F04-scripted-835a25e8']
+
+------------------------------------------------------------------------------
+[07/10] DEPLOYMENT & HEALTH MONITORING
+  Stage [7/10]  (+472s)
+==============================================================================
+HUMAN APPROVAL REQUIRED
+------------------------------------------------------------------------------
+Candidate:  F04-scripted-835a25e8
+Risk Level: medium   (Policy: decide-v2+e2f24a09)
+Reason:
+  � diff touches a sensitive path: app/src/main/resources/application.properties (matches 'application.properties')
+  � diagnosis used oracle localisation (benchmark-only; not a real diagnosis)
+------------------------------------------------------------------------------
+Candidate Unified Diff (control characters shown as escapes):
+diff --git a/app/src/main/resources/application.properties b/app/src/main/resources/application.properties
+index 86b478b..76e97f1 100644
+--- a/app/src/main/resources/application.properties
++++ b/app/src/main/resources/application.properties
+@@ -2,4 +2,4 @@ spring.application.name=order-service
+ server.port=8080
+ management.endpoints.web.exposure.include=health,prometheus
+ management.metrics.distribution.percentiles-histogram.http.server.requests=true
+-orders.catalog.enabled=false
++orders.catalog.enabled=true
+------------------------------------------------------------------------------
+Awaiting reviewer decision:
+[APPROVE / REJECT]
+==============================================================================
+approve / reject:   approval: approve by <operator> at 2026-11-19T17:22:54+00:00 (scripted_test)
+  F04-scripted-835a25e8: deploying (ESCALATE)
+  F04-scripted-835a25e8: promoted
+
+------------------------------------------------------------------------------
+[08/10] EVIDENCE COLLECTION
+  Stage [8/10]  (+533s)
+  5 rows -> <scratch>/lab\run3\results\evidence.jsonl and runs/f04-rule-scripted-20261119t171502z/evidence.jsonl
+
+------------------------------------------------------------------------------
+[09/10] BASELINE RESTORATION
+  Stage [9/10]  (+534s)
+  order-service:baseline restored, health check UP after 6.4s
+
+------------------------------------------------------------------------------
+[10/10] EXECUTION SUMMARY
+  Stage [10/10]  (+542s)
+
+==============================================================================
+AUTOIMMUNE EXECUTION SUMMARY (542s)
+------------------------------------------------------------------------------
+Run ID:               f04-rule-scripted-20261119t171502z
+Fault:                F04
+
+Candidates Generated: 5
+Validation Passed:    2
+Validation Failed:    3
+Auto Apply:           0
+Escalated:            2
+Rejected:             3
+
+Deployment Status:    promoted (F04-scripted-835a25e8)
+Baseline Status:      order-service:baseline restored, health check UP after 6.4s
+Evidence Saved:       <scratch>/lab\run3\results\evidence.jsonl & runs/f04-rule-scripted-20261119t171502z/evidence.jsonl
+------------------------------------------------------------------------------
+Final Status:         PROMOTED: health window passed (correctness not verified by the pipeline)
+==============================================================================
+
+| candidate             | V0   | V1   | V2      | V3      | tier   | decision | deployed | result                |
+|-----------------------|------|------|---------|---------|--------|----------|----------|-----------------------|
+| F04-scripted-835a25e8 | pass | pass | pass    | pass    | medium | ESCALATE | yes      | promoted              |
+| F04-scripted-97c9621a | pass | fail | not_run | not_run | high   | REJECT   | no       | not deployed (REJECT) |
+| F04-scripted-13aa249d | pass | pass | pass    | fail    | high   | REJECT   | no       | not deployed (REJECT) |
+| F04-scripted-34e008d0 | pass | pass | pass    | pass    | medium | ESCALATE | no       | awaiting review       |
+| F04-scripted-0b81741d | pass | pass | fail    | not_run | high   | REJECT   | no       | not deployed (REJECT) |
+F04 approval run exit=0 elapsed=544s

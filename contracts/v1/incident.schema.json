@@ -1,0 +1,412 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autoimmune.local/contracts/v1/incident.schema.json",
+  "title": "AutoImmune kernel-v1: Incident v1",
+  "description": "An observed problem. Contains no fault id, expected symptom or oracle localisation (D14).",
+  "x-status": "PROPOSED for P02 integration sign-off (not frozen until the owner approves)",
+  "x-kinds": {
+    "Incident": "#"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "id",
+    "tenant_id",
+    "project_id",
+    "created_at",
+    "created_by",
+    "origin",
+    "legacy",
+    "source_revision",
+    "environment_id",
+    "running_image_digest",
+    "trigger",
+    "symptom",
+    "fingerprint",
+    "observation_ids",
+    "dedup",
+    "raw",
+    "status",
+    "version",
+    "updated_at"
+  ],
+  "properties": {
+    "kind": {
+      "const": "Incident",
+      "description": "Kind discriminator."
+    },
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion",
+      "const": 1,
+      "description": "Schema version of this kind (1 in kernel-v1)."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+    },
+    "tenant_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning tenant."
+    },
+    "project_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning project."
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Server-assigned creation time."
+    },
+    "created_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Writer."
+    },
+    "origin": {
+      "$ref": "common.schema.json#/$defs/Origin",
+      "description": "runtime | legacy_import | synthetic_fixture."
+    },
+    "legacy": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/LegacyOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null exactly when origin = legacy_import."
+    },
+    "source_revision": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/SourceRevision"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Source this object refers to; null only if legacy."
+    },
+    "environment_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null for source-only (failed-test/manual) incidents."
+    },
+    "running_image_digest": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/ImageDigest"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What was running."
+    },
+    "trigger": {
+      "$ref": "#/$defs/IncidentTrigger",
+      "description": "Trigger."
+    },
+    "symptom": {
+      "$ref": "#/$defs/IncidentSymptom",
+      "description": "Symptom."
+    },
+    "fingerprint": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "sha256(project, environment, trigger.type, endpoint|test ids, error signature)."
+    },
+    "observation_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/Uuid"
+      },
+      "maxItems": 100,
+      "description": "Evidence observations."
+    },
+    "dedup": {
+      "$ref": "#/$defs/IncidentDedup",
+      "description": "Dedup."
+    },
+    "raw": {
+      "$ref": "common.schema.json#/$defs/RuntimeArtifactRef",
+      "description": "Full raw detector record (redacted)."
+    },
+    "status": {
+      "enum": [
+        "OPEN",
+        "REPAIRING",
+        "RESOLVED",
+        "UNRESOLVED",
+        "DISMISSED"
+      ],
+      "description": "Lifecycle."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "CAS counter; every update is conditional on the previous version."
+    },
+    "updated_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Last change (server clock)."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/Envelope"
+    },
+    {
+      "if": {
+        "properties": {
+          "environment_id": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "environment_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "trigger": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "failed_test",
+                  "manual"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "trigger": {
+            "properties": {
+              "type": {
+                "const": "failed_test"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          }
+        },
+        "required": [
+          "trigger"
+        ]
+      },
+      "then": {
+        "properties": {
+          "symptom": {
+            "properties": {
+              "failing_test_ids": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "x-schema-rules": [
+    "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+    "environment_id null => trigger.type failed_test or manual",
+    "trigger failed_test => at least one failing test id"
+  ],
+  "x-invariants": [
+    "partial UNIQUE(project_id, environment_id, fingerprint) WHERE status IN (OPEN, REPAIRING): a duplicate webhook/poll increments dedup.occurrences instead of opening a second incident",
+    "RESOLVED only in the transaction that makes a Release PROMOTED"
+  ],
+  "x-plane": "runtime",
+  "$defs": {
+    "IncidentTrigger": {
+      "type": "object",
+      "description": "What raised the incident.",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "health_down",
+            "probe_5xx",
+            "probe_mismatch",
+            "probe_latency",
+            "metrics_5xx_share",
+            "metrics_p95",
+            "failed_test",
+            "manual"
+          ],
+          "description": "Detector rule or explicit trigger."
+        },
+        "rule_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Detector rule set version."
+        },
+        "detector_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Detector code version."
+        }
+      },
+      "required": [
+        "type",
+        "rule_version",
+        "detector_version"
+      ]
+    },
+    "IncidentSymptom": {
+      "type": "object",
+      "description": "Allowlisted symptom fields: the only incident data a prompt may contain (D14).",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "exception",
+            "probe_mismatch",
+            "health_down",
+            "latency",
+            "test_failure",
+            "manual"
+          ],
+          "description": "Prompt-visible kind."
+        },
+        "endpoint": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/UrlPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Path observed."
+        },
+        "http_status": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Observed status."
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "From the owner-authored ProbeSpec, never from fault metadata."
+        },
+        "actual": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Observed value (redacted, bounded)."
+        },
+        "failing_test_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/TestId"
+          },
+          "maxItems": 20,
+          "description": "For failed-test triggers (become V1 required_test_ids)."
+        },
+        "supplied_tests": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/RuntimeArtifactRef"
+          },
+          "maxItems": 10,
+          "description": "Visible reproducer sources supplied with a failed-test trigger (role test_source); copied into the V1 workspace only, never into V2, prompts or the release build. Neutral names."
+        },
+        "stack_trace": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/RuntimeArtifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Full redacted trace."
+        },
+        "stack_trace_excerpt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 8000
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Bounded excerpt (prompt-eligible)."
+        }
+      },
+      "required": [
+        "kind",
+        "endpoint",
+        "http_status",
+        "expected",
+        "actual",
+        "failing_test_ids",
+        "supplied_tests",
+        "stack_trace",
+        "stack_trace_excerpt"
+      ]
+    },
+    "IncidentDedup": {
+      "type": "object",
+      "description": "Dedup counters.",
+      "additionalProperties": false,
+      "properties": {
+        "first_seen_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "First occurrence."
+        },
+        "last_seen_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Latest occurrence."
+        },
+        "occurrences": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Count of deduplicated occurrences."
+        }
+      },
+      "required": [
+        "first_seen_at",
+        "last_seen_at",
+        "occurrences"
+      ]
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "benchmark_execution.synthetic",
+  "kind": "BenchmarkExecution",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "how the case was staged for the run",
+  "replaces_or_wraps": "runs/<id>/faulty_deploy.json",
+  "instance": {
+    "kind": "BenchmarkExecution",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000e2",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": null,
+    "created_at": "2026-11-19T10:41:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "bf500b53bc9891b22c37f28604570416d31bad630097f58e32953a7d970d51d7",
+    "case_id": "00000000-0000-7000-8000-0000000000e0",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "lab_revision_commit": "c0ffee0000000000000000000000000000000000",
+    "injected_image_digest": "sha256:c4c290b590235c48ef728871b2a57f3336d9aff85a2fad81f9e926720e9d76fa",
+    "environment_id": "00000000-0000-7000-8000-000000000013",
+    "lease_token": 6,
+    "released_at": "2026-11-19T10:17:00.000Z"
+  }
+}

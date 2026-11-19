@@ -1,0 +1,1814 @@
+{
+  "contract": "kernel-v1/event-catalog",
+  "schema_version": 1,
+  "status": "PROPOSED (P02 api task, 2026-11-19). Not implemented. Requires integration-owner sign-off; the kernel (event.schema.json, state_machines.json) is normative and this catalog only annotates it.",
+  "event_schema": "event.schema.json",
+  "state_machines": "state_machines.json",
+  "openapi": "openapi.yaml",
+  "doc": "../../docs/final_upgrade/architecture/05_api_and_events.md",
+  "delivery": {
+    "write": "exactly once per state change: the Event row is inserted in the same PostgreSQL transaction as the change (transactional outbox), with stream_seq taken from the EventStreamHead row lock (gapless, commit order). Exceptions: security events for REJECTED writes are written in a separate audit transaction (API-5).",
+    "read": "at-least-once to every consumer (SSE reconnect, list replay). Consumers deduplicate.",
+    "dedupe_key": "(stream.type, stream.id, stream_seq); equivalently Event.id. SSE id = '<stream.type>:<stream.id>:<stream_seq>'.",
+    "producer_idempotency": "Event.idempotency_key is UNIQUE per stream when set; a retried producer transaction that re-inserts the same key fails and is rolled back as a whole, so a retried stage cannot emit an event twice.",
+    "ordering": "Total order inside one stream (stream_seq). No order across streams; occurred_at is the DB clock and is a hint only; use causation_id for causality.",
+    "commands": "Events are never commands. No component changes state because it consumed an event; work is driven only by Job rows claimed with FOR UPDATE SKIP LOCKED. Duplicate delivery therefore cannot duplicate an effect.",
+    "content": "EventData carries ids, states, codes, digests and a <= 500 char detail only; never diffs, logs, prompts, model output, secrets, fault ids or labels."
+  },
+  "ordering_key": {
+    "run": "stream.id = Run.id: everything that happens to one run, its jobs, candidates, gates, decisions, approval and release.",
+    "environment": "stream.id = Environment.id: lease, kill switch, quarantine, reconcile.",
+    "project": "stream.id = project_id: incidents (opened, deduplicated, dismissed), project-level integrity events, project-scoped snapshots.",
+    "tenant": "stream.id = tenant_id: maintenance jobs and tenant-level snapshots. Admin only."
+  },
+  "producers": {
+    "control_plane_api": "FastAPI control plane. Executes authenticated commands only (no Docker socket, no repository code, no model egress). Fenced by CAS on version/status.",
+    "detector": "Detector loop in the worker supervisor (Observation/Incident producer). CAS only.",
+    "worker": "Trusted worker supervisor executing a job while holding that job's lease. Every write transaction first re-checks (job id, RUNNING, lease token) FOR UPDATE.",
+    "release_worker": "Release handler holding the environment lease. Every Release write and every Docker mutation is fenced by the environment lease token.",
+    "reaper": "Periodic maintenance.reap job: lease expiry, approval expiry/staleness, stall detection, labelled resource cleanup. Idempotent; CAS only.",
+    "offline_evaluator": "Offline evaluator (research plane). NOT an owner in state_machines.json and read-only on the runtime schema (03 section 8.9); listed only for snapshot.* (API-4)."
+  },
+  "consumers": {
+    "console_ui": "Browser console (P17) through the API SSE endpoint streamEvents and listStreamEvents; display only, deduplicates by SSE id.",
+    "offline_evaluator": "Dataset builder (P04/P11/P15) reading sealed run streams of study runs for timing and provenance; reads after the run is terminal, never during a run.",
+    "security_audit": "Admin/security review of category security and environment audit events (P06/P18); read-only query."
+  },
+  "events": [
+    {
+      "event_type": "run.requested",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "control_plane_api",
+        "detector"
+      ],
+      "transitions": [
+        "R1",
+        "R2"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Run",
+          "schema_ref": "run_context.schema.json#/$defs/Run",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "to_state"
+      ],
+      "producer_idempotency_key": "run.requested:<run_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "Written in the R1/R2 transaction together with the Run row, the run.prepare Job and Incident -> REPAIRING. API: createRun (Idempotency-Key is stored as Run.request_key).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "run.state_changed",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "control_plane_api",
+        "reaper",
+        "release_worker",
+        "worker"
+      ],
+      "transitions": [
+        "R3",
+        "R4",
+        "R5",
+        "R6",
+        "R7",
+        "R8",
+        "R9",
+        "R10",
+        "R11",
+        "R12",
+        "R13",
+        "R14",
+        "R15",
+        "R16",
+        "R17",
+        "R18",
+        "R24",
+        "R21",
+        "R22",
+        "R19.PREPARING",
+        "R20.PREPARING",
+        "R23.PREPARING",
+        "R19.VALIDATING_BASELINE",
+        "R20.VALIDATING_BASELINE",
+        "R23.VALIDATING_BASELINE",
+        "R19.DIAGNOSING",
+        "R20.DIAGNOSING",
+        "R23.DIAGNOSING",
+        "R19.DRAFTING",
+        "R20.DRAFTING",
+        "R23.DRAFTING",
+        "R19.VALIDATING",
+        "R20.VALIDATING",
+        "R23.VALIDATING",
+        "R19.DECIDING",
+        "R20.DECIDING",
+        "R23.DECIDING",
+        "R25"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Run",
+          "schema_ref": "run_context.schema.json#/$defs/Run",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "from_state",
+        "to_state",
+        "reason_code"
+      ],
+      "producer_idempotency_key": "run.state_changed:<run_id>:<from_state>:<to_state>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "One per Run transition. reason_code = RunFailure.category on FAILED, Run.outcome on COMPLETED, null otherwise.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "run.cancel_requested",
+      "category": "audit",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Run",
+          "schema_ref": "run_context.schema.json#/$defs/Run",
+          "content_sha256": "null (mutable kind)"
+        },
+        {
+          "kind": "Release",
+          "schema_ref": "release.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code",
+        "detail"
+      ],
+      "producer_idempotency_key": "run.cancel_requested:<run_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "API cancelRun sets Run.cancel_requested_at (and Job.cancel_requested). While RELEASING it sets Release.abort_requested_at instead (03 run notes); subject is then the Release and reason_code = release_abort_requested. The worker honours it at the next checkpoint (R23, J8, L15/L12).",
+      "kernel_issues": [
+        "API-3"
+      ]
+    },
+    {
+      "event_type": "run.stalled",
+      "category": "audit",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "reaper"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Run",
+          "schema_ref": "run_context.schema.json#/$defs/Run",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "to_state",
+        "reason_code"
+      ],
+      "producer_idempotency_key": "run.stalled:<run_id>:<re-enqueued job id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "Reaper stall detection re-enqueued the idempotent job of a non-terminal run with no job, approval or release (03 run notes).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "context.frozen",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "worker"
+      ],
+      "transitions": [
+        "R4"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "RunContext",
+          "schema_ref": "run_context.schema.json",
+          "content_sha256": "set"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [],
+      "producer_idempotency_key": "context.frozen:<run_context_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "RunContext + SourceManifest inserted; subject.content_sha256 = RunContext.content_sha256 (D13).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "baseline.recorded",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "worker"
+      ],
+      "transitions": [
+        "R5"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Run",
+          "schema_ref": "run_context.schema.json#/$defs/Run",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code"
+      ],
+      "producer_idempotency_key": "baseline.recorded:<run_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "Run.baseline pinned (baseline V1 fail/tests_failed, V2 pass, V3 pass). A rejected baseline (R6) emits only run.state_changed with reason_code = RunFailure.category.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "provider.call_recorded",
+      "category": "audit",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "worker"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "LlmCall",
+          "schema_ref": "diagnosis.schema.json#/$defs/LlmCall",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "to_state",
+        "reason_code"
+      ],
+      "producer_idempotency_key": "provider.call_recorded:<llm_call_id>:<outcome>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "Only run.diagnose / run.draft jobs (model_egress). to_state = LlmCall.outcome. Never contains prompts or model output (raw_restricted artifacts). Replay rows are recorded too and are not live attempts.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "diagnosis.recorded",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "worker"
+      ],
+      "transitions": [
+        "R7"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Diagnosis",
+          "schema_ref": "diagnosis.schema.json",
+          "content_sha256": "set"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "to_state"
+      ],
+      "producer_idempotency_key": "diagnosis.recorded:<diagnosis_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "to_state = Diagnosis.status (ok | unknown).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "candidate.recorded",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "worker"
+      ],
+      "transitions": [
+        "R8"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "PatchCandidate",
+          "schema_ref": "patch_candidate.schema.json",
+          "content_sha256": "set"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code"
+      ],
+      "producer_idempotency_key": "candidate.recorded:<candidate_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "One per PatchCandidate; reason_code = scope-v1 admission verdict code (admissible or the first violation).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "gate.completed",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "worker"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "GateResult",
+          "schema_ref": "gate_result.schema.json",
+          "content_sha256": "set"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "to_state",
+        "reason_code",
+        "detail"
+      ],
+      "producer_idempotency_key": "gate.completed:<gate_result_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "to_state = GateResult.status (pass|fail|error|timeout|not_run|inconclusive), reason_code = GateResult.reason_code, detail = '<gate_id> <subject.type>'. Only 'pass' is a pass (D1).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "decision.recorded",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "worker"
+      ],
+      "transitions": [
+        "R10",
+        "R11",
+        "R12"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Decision",
+          "schema_ref": "decision.schema.json",
+          "content_sha256": "set"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "to_state",
+        "reason_code"
+      ],
+      "producer_idempotency_key": "decision.recorded:<decision_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "to_state = Decision.decision (REJECT|ESCALATE|AUTO_APPLY), reason_code = first reason code. Written by the pure decide() step; the API never writes decisions.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "selection.recorded",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "worker"
+      ],
+      "transitions": [
+        "R10",
+        "R11",
+        "R12"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "CandidateSelection",
+          "schema_ref": "patch_candidate.schema.json#/$defs/CandidateSelection",
+          "content_sha256": "set"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code"
+      ],
+      "producer_idempotency_key": "selection.recorded:<selection_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "Deterministic CandidateSelection (one release at most per run, K16).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "approval.requested",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "worker"
+      ],
+      "transitions": [
+        "A1"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Approval",
+          "schema_ref": "approval.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "to_state",
+        "reason_code"
+      ],
+      "producer_idempotency_key": "approval.requested:<approval_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "to_state PENDING; reason_code = Approval.request_reason. The binding_sha256 is on the Approval row, not in the event.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "approval.decided",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [
+        "A2",
+        "A3"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Approval",
+          "schema_ref": "approval.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "from_state",
+        "to_state"
+      ],
+      "producer_idempotency_key": "approval.decided:<approval_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "Only from approveCandidate / rejectCandidate (authenticated interactive user, role reviewer, SoD, echoed binding hash, fresh auth).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "approval.expired",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "reaper"
+      ],
+      "transitions": [
+        "A4",
+        "A5"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Approval",
+          "schema_ref": "approval.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "from_state",
+        "to_state"
+      ],
+      "producer_idempotency_key": "approval.expired:<approval_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "approval.invalidated",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "control_plane_api",
+        "reaper",
+        "release_worker"
+      ],
+      "transitions": [
+        "A6",
+        "A7",
+        "A9"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Approval",
+          "schema_ref": "approval.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "from_state",
+        "to_state",
+        "reason_code"
+      ],
+      "producer_idempotency_key": "approval.invalidated:<approval_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "reason_code = Approval.invalidated_reason.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "approval.consumed",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "release_worker"
+      ],
+      "transitions": [
+        "A8"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Approval",
+          "schema_ref": "approval.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "from_state",
+        "to_state"
+      ],
+      "producer_idempotency_key": "approval.consumed:<approval_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "Single use: written in the L1 preflight transaction.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "release.state_changed",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "reaper",
+        "release_worker"
+      ],
+      "transitions": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9",
+        "L10",
+        "L11",
+        "L13",
+        "L14",
+        "L16",
+        "L17",
+        "L18",
+        "L19",
+        "L15.PLANNED",
+        "L15.BUILDING",
+        "L15.SMOKE_TESTING",
+        "L12.CANARY",
+        "L12.CUTTING_OVER",
+        "L12.MONITORING",
+        "L12.PROMOTING",
+        "L20.PLANNED",
+        "L20.BUILDING",
+        "L20.SMOKE_TESTING",
+        "L20.CANARY",
+        "L20.CUTTING_OVER",
+        "L20.MONITORING",
+        "L20.PROMOTING",
+        "L20.ROLLING_BACK",
+        "L20.RECONCILING",
+        "L22.PLANNED",
+        "L22.BUILDING",
+        "L22.SMOKE_TESTING",
+        "L22.CANARY",
+        "L22.CUTTING_OVER",
+        "L22.MONITORING",
+        "L22.PROMOTING",
+        "L22.ROLLING_BACK",
+        "L22.RECONCILING"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Release",
+          "schema_ref": "release.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "from_state",
+        "to_state",
+        "reason_code"
+      ],
+      "producer_idempotency_key": "release.state_changed:<release_id>:<release version after the change>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "from_state null for L0 (creation). reason_code = ReleaseFailure / RollbackRecord reason code where present. The API never moves a Release. The key carries the Release version, so the RECONCILING self-loop (L20.RECONCILING, once per lease takeover) never collides (C5). L22.* is the reaper's bounded end.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "release.cutover_intent",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "release_worker"
+      ],
+      "transitions": [
+        "L5",
+        "L6"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Release",
+          "schema_ref": "release.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "to_state",
+        "candidate_digest",
+        "baseline_digest"
+      ],
+      "producer_idempotency_key": "release.cutover_intent:<release_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "Committed BEFORE any route/container switch, with lease_token and both digests (schema rule, S-G4). Reconciliation keys on it (L16-L19).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "release.effect_applied",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "release_worker"
+      ],
+      "transitions": [
+        "L8",
+        "L9"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Release",
+          "schema_ref": "release.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "candidate_digest",
+        "weight_pct",
+        "reason_code"
+      ],
+      "producer_idempotency_key": "release.effect_applied:<release_id>:<effect seq>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "One per Docker/route effect (switch, canary weight, rollback switch); weight_pct 100 for a full switch, 0 after a rollback switch.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "release.verification_recorded",
+      "category": "state",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "release_worker"
+      ],
+      "transitions": [
+        "L11",
+        "L13",
+        "L18"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Release",
+          "schema_ref": "release.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "to_state",
+        "candidate_digest",
+        "baseline_digest"
+      ],
+      "producer_idempotency_key": "release.verification_recorded:<release_id>:<to_state>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "Verification of the running digest (PROMOTED or ROLLED_BACK). An unverified outcome is UNVERIFIED, never success (D8).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "job.claimed",
+      "category": "state",
+      "stream_types": [
+        "run",
+        "tenant"
+      ],
+      "producers": [
+        "worker"
+      ],
+      "transitions": [
+        "J2"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Job",
+          "schema_ref": "job.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "from_state",
+        "to_state"
+      ],
+      "producer_idempotency_key": "job.claimed:<job_id>:<attempt>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "lease_token = the new job lease token. maintenance.reap jobs (no run) use the tenant stream.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "job.state_changed",
+      "category": "state",
+      "stream_types": [
+        "run",
+        "tenant"
+      ],
+      "producers": [
+        "control_plane_api",
+        "detector",
+        "reaper",
+        "worker"
+      ],
+      "transitions": [
+        "J1a",
+        "J1b",
+        "J1c",
+        "J1d",
+        "J1e",
+        "J3",
+        "J4",
+        "J5",
+        "J6",
+        "J7",
+        "J8",
+        "J9",
+        "J10"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Job",
+          "schema_ref": "job.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "from_state",
+        "to_state",
+        "reason_code"
+      ],
+      "producer_idempotency_key": "job.state_changed:<job_id>:<attempt>:<to_state>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "from_state null on creation (J1a-J1e). reason_code = JobError.category on retry/failure.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "job.lease_lost",
+      "category": "audit",
+      "stream_types": [
+        "run",
+        "tenant"
+      ],
+      "producers": [
+        "reaper"
+      ],
+      "transitions": [
+        "J9",
+        "J10"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Job",
+          "schema_ref": "job.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code"
+      ],
+      "producer_idempotency_key": "job.lease_lost:<job_id>:<lease token>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "Reaper expired a lease (J9/J10). A self-fenced worker commits nothing (state_machines job notes), so self-fencing is a metric/log, never an event (m2).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "lease.acquired",
+      "category": "state",
+      "stream_types": [
+        "environment"
+      ],
+      "producers": [
+        "release_worker"
+      ],
+      "transitions": [
+        "L0"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "EnvironmentLease",
+          "schema_ref": "job.schema.json#/$defs/EnvironmentLease",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code"
+      ],
+      "producer_idempotency_key": "lease.acquired:<environment_id>:<token>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "The only strict lock (one per environment). reason_code = takeover when acquired after expiry of a previous holder (L20).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "lease.released",
+      "category": "state",
+      "stream_types": [
+        "environment"
+      ],
+      "producers": [
+        "release_worker"
+      ],
+      "transitions": [
+        "L11",
+        "L13",
+        "L18"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "EnvironmentLease",
+          "schema_ref": "job.schema.json#/$defs/EnvironmentLease",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code"
+      ],
+      "producer_idempotency_key": "lease.released:<environment_id>:<token>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "state_machines.json names the release only on L11/L13/L18. Release of the lease on ABORTED and UNVERIFIED terminals is not specified (API-6); proposed: released in the terminal transaction. An expired lease is not 'released': the next holder takes over (lease.acquired reason takeover).",
+      "kernel_issues": [
+        "API-6"
+      ]
+    },
+    {
+      "event_type": "lease.stale_write_rejected",
+      "category": "security",
+      "stream_types": [
+        "run",
+        "environment"
+      ],
+      "producers": [
+        "release_worker",
+        "worker"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "security_audit"
+      ],
+      "subject": [
+        {
+          "kind": "Job",
+          "schema_ref": "job.schema.json",
+          "content_sha256": "null (mutable kind)"
+        },
+        {
+          "kind": "EnvironmentLease",
+          "schema_ref": "job.schema.json#/$defs/EnvironmentLease",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code",
+        "detail"
+      ],
+      "producer_idempotency_key": "lease.stale_write_rejected:<lease kind>:<stale token>:<observer>",
+      "visibility": "private",
+      "retention": "permanent",
+      "notes": "A fenced write matched 0 rows, or reconciliation found Docker objects labelled with a lower io.autoimmune.lease_token. Must be written in a separate audit transaction because the rejected transaction rolled back. Observers: the new lease holder or the reconciler (never the API).",
+      "kernel_issues": [
+        "API-5"
+      ]
+    },
+    {
+      "event_type": "environment.kill_switch_changed",
+      "category": "audit",
+      "stream_types": [
+        "environment"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Environment",
+          "schema_ref": "project_spec.schema.json#/$defs/Environment",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "from_state",
+        "to_state",
+        "detail"
+      ],
+      "producer_idempotency_key": "environment.kill_switch_changed:<environment_id>:<environment version>",
+      "visibility": "project_members",
+      "retention": "permanent",
+      "notes": "API setKillSwitch. from_state/to_state = off|on; detail = operator reason (plain text).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "environment.quarantined",
+      "category": "state",
+      "stream_types": [
+        "environment"
+      ],
+      "producers": [
+        "release_worker"
+      ],
+      "transitions": [
+        "L14",
+        "L19",
+        "R18"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Environment",
+          "schema_ref": "project_spec.schema.json#/$defs/Environment",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code",
+        "detail"
+      ],
+      "producer_idempotency_key": "environment.quarantined:<environment_id>:<release_id>",
+      "visibility": "project_members",
+      "retention": "permanent",
+      "notes": "Same transaction as the Release UNVERIFIED. Blocks releases until a recorded manual reconcile.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "environment.reconciled",
+      "category": "audit",
+      "stream_types": [
+        "environment"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "security_audit"
+      ],
+      "subject": [
+        {
+          "kind": "Environment",
+          "schema_ref": "project_spec.schema.json#/$defs/Environment",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "from_state",
+        "to_state",
+        "candidate_digest",
+        "detail"
+      ],
+      "producer_idempotency_key": "environment.reconciled:<environment_id>:<environment version>",
+      "visibility": "project_members",
+      "retention": "permanent",
+      "notes": "API recordEnvironmentReconcile (admin): clears quarantine; candidate_digest carries the observed running digest recorded by the admin (EventData.candidate_digest description widened; observed_digest is a contracts/v2 proposal).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "incident.opened",
+      "category": "state",
+      "stream_types": [
+        "project"
+      ],
+      "producers": [
+        "control_plane_api",
+        "detector"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Incident",
+          "schema_ref": "incident.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "to_state",
+        "reason_code"
+      ],
+      "producer_idempotency_key": "incident.opened:<incident_id>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "reason_code = trigger.type. Contains no fault id, expected symptom from fault metadata or oracle localisation (D14).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "incident.deduplicated",
+      "category": "audit",
+      "stream_types": [
+        "project"
+      ],
+      "producers": [
+        "control_plane_api",
+        "detector"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Incident",
+          "schema_ref": "incident.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code"
+      ],
+      "producer_idempotency_key": "incident.deduplicated:<incident_id>:<occurrences>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "Partial UNIQUE(project_id, environment_id, fingerprint) hit: dedup.occurrences incremented instead of a second incident.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "incident.state_changed",
+      "category": "state",
+      "stream_types": [
+        "run",
+        "project"
+      ],
+      "producers": [
+        "control_plane_api",
+        "detector",
+        "reaper",
+        "release_worker",
+        "worker"
+      ],
+      "transitions": [
+        "R1",
+        "R2",
+        "R6",
+        "R12",
+        "R14",
+        "R15",
+        "R16",
+        "R17",
+        "R18",
+        "R24",
+        "R21",
+        "R22",
+        "R19.PREPARING",
+        "R20.PREPARING",
+        "R23.PREPARING",
+        "R19.VALIDATING_BASELINE",
+        "R20.VALIDATING_BASELINE",
+        "R23.VALIDATING_BASELINE",
+        "R19.DIAGNOSING",
+        "R20.DIAGNOSING",
+        "R23.DIAGNOSING",
+        "R19.DRAFTING",
+        "R20.DRAFTING",
+        "R23.DRAFTING",
+        "R19.VALIDATING",
+        "R20.VALIDATING",
+        "R23.VALIDATING",
+        "R19.DECIDING",
+        "R20.DECIDING",
+        "R23.DECIDING"
+      ],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Incident",
+          "schema_ref": "incident.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "from_state",
+        "to_state"
+      ],
+      "producer_idempotency_key": "incident.state_changed:<incident_id>:<incident version>",
+      "visibility": "project_members",
+      "retention": "follows_stream",
+      "notes": "Written on the run stream when caused by a run transition (same transaction); on the project stream for the operator dismissal (OPEN|UNRESOLVED -> DISMISSED, API dismissIncident), which has no state-machine id (03 section 6).",
+      "kernel_issues": [
+        "API-11"
+      ]
+    },
+    {
+      "event_type": "integrity.violation",
+      "category": "security",
+      "stream_types": [
+        "run",
+        "project"
+      ],
+      "producers": [
+        "control_plane_api",
+        "release_worker",
+        "worker"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "security_audit"
+      ],
+      "subject": [
+        {
+          "kind": "*",
+          "schema_ref": null,
+          "content_sha256": "the expected (pinned) hash of any insert-only kind"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code",
+        "detail"
+      ],
+      "producer_idempotency_key": "integrity.violation:<subject id>:<observer>",
+      "visibility": "private",
+      "retention": "permanent",
+      "notes": "A PinnedRef content_sha256 recomputation failed (S-G9) or evaluator material was found in a runtime input (D12/D14). Subject = the object whose hash failed (any insert-only kind). Run FAILED integrity_violation, never retried.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "artifact.integrity_failed",
+      "category": "security",
+      "stream_types": [
+        "run",
+        "project"
+      ],
+      "producers": [
+        "control_plane_api",
+        "release_worker",
+        "worker"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "security_audit"
+      ],
+      "subject": [],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code",
+        "detail"
+      ],
+      "producer_idempotency_key": "artifact.integrity_failed:<artifact sha256>:<observer>",
+      "visibility": "private",
+      "retention": "permanent",
+      "notes": "Stored bytes do not hash to their ArtifactRef.sha256 on read (API download or worker). subject null; the artifact sha256 goes into detail (API-10).",
+      "kernel_issues": [
+        "API-10"
+      ]
+    },
+    {
+      "event_type": "approval.binding_mismatch",
+      "category": "security",
+      "stream_types": [
+        "run"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "security_audit"
+      ],
+      "subject": [
+        {
+          "kind": "Approval",
+          "schema_ref": "approval.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code",
+        "detail"
+      ],
+      "producer_idempotency_key": "approval.binding_mismatch:<approval_id>:<request id>",
+      "visibility": "private",
+      "retention": "permanent",
+      "notes": "approve/reject with binding_sha256_seen != binding_sha256: 409 binding_mismatch and this event in a separate audit transaction (the verdict transaction is not committed).",
+      "kernel_issues": [
+        "API-5"
+      ]
+    },
+    {
+      "event_type": "snapshot.sealed",
+      "category": "audit",
+      "stream_types": [
+        "tenant",
+        "project"
+      ],
+      "producers": [
+        "offline_evaluator"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "ResearchSnapshot",
+          "schema_ref": "research_snapshot.schema.json",
+          "content_sha256": "set"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "detail"
+      ],
+      "producer_idempotency_key": "snapshot.sealed:<snapshot_id>",
+      "visibility": "project_members",
+      "retention": "permanent",
+      "notes": "detail = snapshot label. Producer has no write path to the runtime event table in kernel-v1.",
+      "kernel_issues": [
+        "API-4"
+      ]
+    },
+    {
+      "event_type": "snapshot.withdrawn",
+      "category": "audit",
+      "stream_types": [
+        "tenant",
+        "project"
+      ],
+      "producers": [
+        "offline_evaluator"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "ResearchSnapshot",
+          "schema_ref": "research_snapshot.schema.json",
+          "content_sha256": "set"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code",
+        "detail"
+      ],
+      "producer_idempotency_key": "snapshot.withdrawn:<snapshot_id>",
+      "visibility": "project_members",
+      "retention": "permanent",
+      "notes": "Makes the snapshot and its descendants stale (API stale flag). Same producer gap as snapshot.sealed.",
+      "kernel_issues": [
+        "API-4"
+      ]
+    },
+    {
+      "event_type": "project.onboarding_requested",
+      "category": "audit",
+      "stream_types": [
+        "tenant"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "OnboardingRequest",
+          "schema_ref": "project_spec.schema.json#/$defs/OnboardingRequest",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "detail"
+      ],
+      "producer_idempotency_key": "project.onboarding_requested:<onboarding_request_id>",
+      "visibility": "project_members",
+      "retention": "permanent",
+      "notes": "createOnboardingRequest (admin). detail = requested slug. Closes API-1/ADP-11 together with OnboardingRequest.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "project.capability_checked",
+      "category": "audit",
+      "stream_types": [
+        "tenant"
+      ],
+      "producers": [
+        "worker"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "OnboardingRequest",
+          "schema_ref": "project_spec.schema.json#/$defs/OnboardingRequest",
+          "content_sha256": "null (mutable kind)"
+        },
+        {
+          "kind": "Job",
+          "schema_ref": "job.schema.json",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code",
+        "detail"
+      ],
+      "producer_idempotency_key": "project.capability_checked:<onboarding_request_id>:<check job attempt>",
+      "visibility": "project_members",
+      "retention": "permanent",
+      "notes": "project.check job finished; reason_code = passed | failed.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "project.spec_registered",
+      "category": "audit",
+      "stream_types": [
+        "project"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "ProjectSpec",
+          "schema_ref": "project_spec.schema.json",
+          "content_sha256": "set"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "detail"
+      ],
+      "producer_idempotency_key": "project.spec_registered:<project_spec_id>",
+      "visibility": "project_members",
+      "retention": "permanent",
+      "notes": "Admin approved an OnboardingRequest (or a new spec version); detail = slug and spec_version.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "environment.created",
+      "category": "audit",
+      "stream_types": [
+        "environment"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "offline_evaluator"
+      ],
+      "subject": [
+        {
+          "kind": "Environment",
+          "schema_ref": "project_spec.schema.json#/$defs/Environment",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "to_state",
+        "detail"
+      ],
+      "producer_idempotency_key": "environment.created:<environment_id>",
+      "visibility": "project_members",
+      "retention": "permanent",
+      "notes": "createEnvironment (admin); to_state = release_mode.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "environment.release_mode_changed",
+      "category": "security",
+      "stream_types": [
+        "environment"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "security_audit"
+      ],
+      "subject": [
+        {
+          "kind": "Environment",
+          "schema_ref": "project_spec.schema.json#/$defs/Environment",
+          "content_sha256": "null (mutable kind)"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "from_state",
+        "to_state",
+        "detail"
+      ],
+      "producer_idempotency_key": "environment.release_mode_changed:<environment_id>:<environment version>",
+      "visibility": "private",
+      "retention": "permanent",
+      "notes": "Reserved for v2: v1 offers no operation that changes release_mode (it is set only at createEnvironment); the type exists so a later change is never unaudited.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "policy.status_changed",
+      "category": "security",
+      "stream_types": [
+        "tenant"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "security_audit"
+      ],
+      "subject": [
+        {
+          "kind": "PolicyVersion",
+          "schema_ref": "decision.schema.json#/$defs/PolicyVersion",
+          "content_sha256": "set"
+        }
+      ],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "from_state",
+        "to_state",
+        "detail"
+      ],
+      "producer_idempotency_key": "policy.status_changed:<policy_version_id>:<to_state>",
+      "visibility": "private",
+      "retention": "permanent",
+      "notes": "PolicyVersion freeze / active_runtime (runtime_signoff) / retire, by an admin.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "auth.login_succeeded",
+      "category": "security",
+      "stream_types": [
+        "tenant"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "security_audit"
+      ],
+      "subject": [],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "detail"
+      ],
+      "producer_idempotency_key": "auth.login_succeeded:<session_ref_sha256>",
+      "visibility": "private",
+      "retention": "permanent",
+      "notes": "POST /v1/auth/login or /v1/auth/reauth (local_password). detail = principal; never the password or session id.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "auth.login_failed",
+      "category": "security",
+      "stream_types": [
+        "tenant"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "security_audit"
+      ],
+      "subject": [],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "reason_code",
+        "detail"
+      ],
+      "producer_idempotency_key": "auth.login_failed:<attempt id>",
+      "visibility": "private",
+      "retention": "permanent",
+      "notes": "Failed login or re-authentication; reason_code = bad_credentials | locked | disabled.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "auth.role_changed",
+      "category": "security",
+      "stream_types": [
+        "tenant"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "security_audit"
+      ],
+      "subject": [],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "from_state",
+        "to_state",
+        "detail"
+      ],
+      "producer_idempotency_key": "auth.role_changed:<user id>:<user version>",
+      "visibility": "private",
+      "retention": "permanent",
+      "notes": "Admin granted or revoked a role (from_state/to_state = role sets as text).",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "auth.user_disabled",
+      "category": "security",
+      "stream_types": [
+        "tenant"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "security_audit"
+      ],
+      "subject": [],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "detail"
+      ],
+      "producer_idempotency_key": "auth.user_disabled:<user id>:<user version>",
+      "visibility": "private",
+      "retention": "permanent",
+      "notes": "Admin disabled a user; sessions revoked.",
+      "kernel_issues": []
+    },
+    {
+      "event_type": "auth.bootstrap_used",
+      "category": "security",
+      "stream_types": [
+        "tenant"
+      ],
+      "producers": [
+        "control_plane_api"
+      ],
+      "transitions": [],
+      "consumers": [
+        "console_ui",
+        "security_audit"
+      ],
+      "subject": [],
+      "payload_schema_ref": "event.schema.json#/$defs/EventData",
+      "data_fields": [
+        "detail"
+      ],
+      "producer_idempotency_key": "auth.bootstrap_used:<bootstrap token sha256>",
+      "visibility": "private",
+      "retention": "permanent",
+      "notes": "The single-use CLI bootstrap token created the first admin (ADR-KI-6 / SEC-KI-2 closed for v1).",
+      "kernel_issues": []
+    }
+  ]
+}

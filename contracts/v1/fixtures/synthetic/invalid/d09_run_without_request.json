@@ -1,0 +1,70 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d09_run_without_request",
+  "kind": "Run",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "a runtime run that never recorded the caller request",
+  "replaces_or_wraps": "runs/<id>/run.json + summary.json (pipeline/orchestrator.py)",
+  "defect": "D9",
+  "derived_from": "run.completed_promoted",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/request",
+      "value": null
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "run_context.schema.json#/$defs/Run",
+    "rule": "non-legacy => request recorded",
+    "at": ""
+  },
+  "instance": {
+    "kind": "Run",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000003",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "created_at": "2026-11-19T10:01:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "version": 12,
+    "updated_at": "2026-11-19T10:30:00.000Z",
+    "incident_id": "00000000-0000-7000-8000-000000000020",
+    "environment_id": "00000000-0000-7000-8000-000000000013",
+    "display_label": "ordersvc-20261119t100000z",
+    "purpose": "repair",
+    "requested_by": "user:00000000-0000-7000-8000-0000000000f0",
+    "request_key": "req-000000000003",
+    "request": null,
+    "status": "COMPLETED",
+    "outcome": "PROMOTED",
+    "not_released_reason": null,
+    "failure": null,
+    "run_context_id": "00000000-0000-7000-8000-000000000030",
+    "run_context_sha256": "b44b8b5d28c1f341d52b20d27ecf6d560431248573e7745b15125730bcf15d81",
+    "baseline": {
+      "v1": {
+        "id": "00000000-0000-7000-8000-000000000040",
+        "content_sha256": "e55fe197559541433d6b47e2fe020cb2cff101fcb1b1b962700979d63ce2dc9a"
+      },
+      "v2": {
+        "id": "00000000-0000-7000-8000-000000000041",
+        "content_sha256": "507de2ed7f010aa27b7727633f12cd6a76796035a2e24b82f7cfabfcd300d191"
+      },
+      "v3": {
+        "id": "00000000-0000-7000-8000-000000000042",
+        "content_sha256": "1ac4ec9ef858a964e43e6523eead1381cfbd26124a054ffcb9427f5205afc5e8"
+      }
+    },
+    "selection_id": "00000000-0000-7000-8000-000000000084",
+    "selected_candidate_id": "00000000-0000-7000-8000-000000000060",
+    "cancel_requested_at": null,
+    "queued_at": "2026-11-19T10:01:00.000Z",
+    "started_at": "2026-11-19T10:01:01.000Z",
+    "finished_at": "2026-11-19T10:30:00.000Z"
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d07_approval_binding_changed_after_review",
+  "kind": "Approval",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "binding swapped to another candidate after the reviewer saw it",
+  "replaces_or_wraps": "pipeline/deploy.py approve_cli() + approval.json (unauthenticated, unbound today)",
+  "defect": "D7",
+  "derived_from": "approval.consumed",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/binding/candidate",
+      "value": {
+        "id": "00000000-0000-7000-8000-000000000061",
+        "content_sha256": "4b0c5e6e1fbe33f6bbdb337e4dff9580c94b08e0edd1bc736c7a3ec09906b0fd"
+      }
+    }
+  ],
+  "expected_failure": {
+    "type": "reference_check",
+    "check": "approval_binding",
+    "world": "replace"
+  },
+  "instance": {
+    "kind": "Approval",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000090",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:16:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "version": 3,
+    "updated_at": "2026-11-19T10:19:00.000Z",
+    "candidate_id": "00000000-0000-7000-8000-000000000060",
+    "decision_id": "00000000-0000-7000-8000-000000000082",
+    "request_reason": "release_mode_requires_approval",
+    "binding": {
+      "candidate": {
+        "id": "00000000-0000-7000-8000-000000000061",
+        "content_sha256": "4b0c5e6e1fbe33f6bbdb337e4dff9580c94b08e0edd1bc736c7a3ec09906b0fd"
+      },
+      "candidate_diff_sha256": "3a3c46ec123b61841de8ed506ad247c58eb062600771c90394c8349beca6cd97",
+      "decision": {
+        "id": "00000000-0000-7000-8000-000000000082",
+        "content_sha256": "cdaf502a57d65562f6366292570636115e0a9ae5183991552c7c2750a1194e8e"
+      },
+      "decision_input_sha256": "e1c0cf9d6077909fd197042ab62a9d44f3b60f0d06acff4b908ab3e7b3b12f0f",
+      "policy_label": "B3:decide-v1+9c7da1ee",
+      "policy_version_id": "00000000-0000-7000-8000-000000000038",
+      "run_context_sha256": "b44b8b5d28c1f341d52b20d27ecf6d560431248573e7745b15125730bcf15d81",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7",
+      "environment_id": "00000000-0000-7000-8000-000000000013",
+      "expected_baseline_digest": "sha256:c4c290b590235c48ef728871b2a57f3336d9aff85a2fad81f9e926720e9d76fa",
+      "build_input_sha256": "60b81845c88f9bab982f142ba56618c4926bf25be33f5390a8df12035e8f78d8",
+      "approval_nonce": "00000000000000000000000000000001"
+    },
+    "binding_sha256": "8b369548bbf6bdce41c9e530a41ff1ff951c3d6d14481828a01f6252a9f8467c",
+    "status": "CONSUMED",
+    "run_requested_by": "user:00000000-0000-7000-8000-0000000000f0",
+    "requested_at": "2026-11-19T10:16:00.000Z",
+    "expires_at": "2026-11-19T14:16:00.000Z",
+    "decided_at": "2026-11-19T10:18:00.000Z",
+    "reviewer": {
+      "principal": "user:00000000-0000-7000-8000-0000000000f1",
+      "roles": [
+        "reviewer"
+      ],
+      "authn": {
+        "method": "local_password",
+        "auth_time": "2026-11-19T10:17:00.000Z",
+        "session_ref_sha256": "0a2bcc522d925b71be4d0aff8436eee664641cb2fe1da10ec54ca154aafa0e9b",
+        "channel": "web_ui"
+      }
+    },
+    "binding_sha256_seen": "8b369548bbf6bdce41c9e530a41ff1ff951c3d6d14481828a01f6252a9f8467c",
+    "comment": "diff reviewed in the console",
+    "invalidated_reason": null,
+    "consumed_at": "2026-11-19T10:19:00.000Z",
+    "consumed_by_release_id": "00000000-0000-7000-8000-0000000000a0"
+  }
+}

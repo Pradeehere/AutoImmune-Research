@@ -1,0 +1,973 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autoimmune.local/contracts/v1/diagnosis.schema.json",
+  "title": "AutoImmune kernel-v1: Diagnosis v1 (and LlmCall)",
+  "description": "Output of diagnose(). Paths are untrusted until checked against the manifest.",
+  "x-status": "PROPOSED for P02 integration sign-off (not frozen until the owner approves)",
+  "x-kinds": {
+    "Diagnosis": "#",
+    "LlmCall": "#/$defs/LlmCall"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "id",
+    "tenant_id",
+    "project_id",
+    "run_id",
+    "created_at",
+    "created_by",
+    "origin",
+    "legacy",
+    "source_revision",
+    "content_sha256",
+    "incident_id",
+    "provider_mode",
+    "producer_kind",
+    "localisation_source",
+    "status",
+    "model",
+    "causes",
+    "diagnosed_file",
+    "samples",
+    "samples_disagree",
+    "llm_call_ids",
+    "prompt_sha256"
+  ],
+  "properties": {
+    "kind": {
+      "const": "Diagnosis",
+      "description": "Kind discriminator."
+    },
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion",
+      "const": 1,
+      "description": "Schema version of this kind (1 in kernel-v1)."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+    },
+    "tenant_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning tenant."
+    },
+    "project_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning project."
+    },
+    "run_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning run."
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Server-assigned creation time."
+    },
+    "created_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Writer."
+    },
+    "origin": {
+      "$ref": "common.schema.json#/$defs/Origin",
+      "description": "runtime | legacy_import | synthetic_fixture."
+    },
+    "legacy": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/LegacyOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null exactly when origin = legacy_import."
+    },
+    "source_revision": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/SourceRevision"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Source this object refers to; null only if legacy."
+    },
+    "content_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+    },
+    "incident_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Incident."
+    },
+    "provider_mode": {
+      "$ref": "common.schema.json#/$defs/DiagMode",
+      "description": "diag_mode."
+    },
+    "producer_kind": {
+      "$ref": "common.schema.json#/$defs/DiagProducerKind",
+      "description": "cohort-v2 producer (R-G1)."
+    },
+    "localisation_source": {
+      "$ref": "common.schema.json#/$defs/LocalisationSource",
+      "description": "Where the diagnosed location came from."
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "unknown",
+        "failed"
+      ],
+      "description": "unknown = no evidence-based localisation (e.g. rule mode without an application stack frame). Never oracle localisation."
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 120
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Model (live/replay)."
+    },
+    "causes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Cause"
+      },
+      "maxItems": 3,
+      "description": "Sample 0 causes, rank order."
+    },
+    "diagnosed_file": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/DiagnosedFile"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null iff causes[0].path_check == valid (D3)."
+    },
+    "samples": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DiagnosisSample"
+      },
+      "maxItems": 5,
+      "description": "All samples."
+    },
+    "samples_disagree": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null when one sample or rule mode."
+    },
+    "llm_call_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/Uuid"
+      },
+      "description": "All calls (rule mode: none)."
+    },
+    "prompt_sha256": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Sha256"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Hash of the exact first-attempt messages."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/Envelope"
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "causes": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "unknown",
+              "failed"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "diagnosed_file": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "provider_mode": {
+            "const": "rule"
+          }
+        },
+        "required": [
+          "provider_mode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "producer_kind": {
+            "const": "rule_engine"
+          },
+          "llm_call_ids": {
+            "maxItems": 0
+          },
+          "model": {
+            "type": "null"
+          },
+          "localisation_source": {
+            "enum": [
+              "stack_trace",
+              "none",
+              "oracle_legacy"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "provider_mode": {
+            "const": "live"
+          }
+        },
+        "required": [
+          "provider_mode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "producer_kind": {
+            "const": "llm_live"
+          },
+          "model": {
+            "type": "string"
+          },
+          "localisation_source": {
+            "enum": [
+              "model",
+              "none"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "provider_mode": {
+            "const": "replay"
+          }
+        },
+        "required": [
+          "provider_mode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "producer_kind": {
+            "const": "llm_replay"
+          },
+          "model": {
+            "type": "string"
+          },
+          "localisation_source": {
+            "enum": [
+              "model",
+              "none"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "origin": {
+            "enum": [
+              "runtime",
+              "synthetic_fixture"
+            ]
+          }
+        },
+        "required": [
+          "origin"
+        ]
+      },
+      "then": {
+        "properties": {
+          "localisation_source": {
+            "not": {
+              "const": "oracle_legacy"
+            }
+          },
+          "causes": {
+            "items": {
+              "properties": {
+                "path_check": {
+                  "not": {
+                    "const": "unchecked"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "x-schema-rules": [
+    "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+    "status ok => >= 1 cause",
+    "status unknown/failed => diagnosed_file null",
+    "provider_mode rule <=> producer_kind rule_engine; no model, no LLM calls, localisation from stack trace / none / oracle_legacy",
+    "provider_mode live => producer_kind llm_live, localisation model/none",
+    "provider_mode replay => producer_kind llm_replay, localisation model/none",
+    "non-legacy: no oracle_legacy localisation and no unchecked cause paths (D14, D3)"
+  ],
+  "x-invariants": [
+    "diagnosed_file != null <=> causes[0].path_check == 'valid' and diagnosed_file.path == causes[0].path and diagnosed_file.sha256 == the manifest digest",
+    "UNIQUE(run_id): one diagnosis per run in v1"
+  ],
+  "x-plane": "runtime",
+  "$defs": {
+    "Cause": {
+      "type": "object",
+      "description": "One ranked cause.",
+      "additionalProperties": false,
+      "properties": {
+        "rank": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3,
+          "description": "1 = most likely."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Path exactly as the model/rule produced it (untrusted)."
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Line."
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Untrusted text."
+        },
+        "evidence": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Untrusted text."
+        },
+        "path_check": {
+          "enum": [
+            "valid",
+            "not_in_manifest",
+            "outside_production_roots",
+            "protected",
+            "malformed",
+            "unchecked"
+          ],
+          "description": "Worker-computed against the SourceManifest (D3); unchecked = legacy only."
+        },
+        "file_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Manifest digest when path_check = valid."
+        }
+      },
+      "required": [
+        "rank",
+        "path",
+        "line",
+        "reason",
+        "evidence",
+        "path_check",
+        "file_sha256"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "path_check": {
+                "const": "valid"
+              }
+            },
+            "required": [
+              "path_check"
+            ]
+          },
+          "then": {
+            "properties": {
+              "file_sha256": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "file_sha256": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "path_check valid <=> file_sha256 set"
+      ]
+    },
+    "DiagnosisSample": {
+      "type": "object",
+      "description": "One diagnosis sample (H1 agreement).",
+      "additionalProperties": false,
+      "properties": {
+        "sample_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "Index."
+        },
+        "temperature": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Temperature."
+        },
+        "rank1_path": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Rank-1 path of this sample (raw)."
+        },
+        "llm_call_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/Uuid"
+          },
+          "description": "Calls of this sample."
+        }
+      },
+      "required": [
+        "sample_index",
+        "temperature",
+        "rank1_path",
+        "llm_call_ids"
+      ]
+    },
+    "LlmCall": {
+      "type": "object",
+      "description": "Ledger row for every model attempt (live or replay): intent before sending, completed once.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "LlmCall",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning project."
+        },
+        "run_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning run."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "stage": {
+          "enum": [
+            "diagnose",
+            "draft"
+          ],
+          "description": "Only these two stages may call a model."
+        },
+        "sample_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "Diagnosis sample index (0 for draft)."
+        },
+        "attempt_no": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3,
+          "description": "Attempt within the bounded retry budget for (run, stage, sample), counted ACROSS job retries: <= max_retries + 1 (R-G2)."
+        },
+        "issued_by_job_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Job that issued it (audit only; not part of the unique key)."
+        },
+        "mode": {
+          "enum": [
+            "live",
+            "replay"
+          ],
+          "description": "replay never touches the network."
+        },
+        "counts_as_live_attempt": {
+          "type": "boolean",
+          "description": "true iff mode live; replay is never counted as a new call."
+        },
+        "replay_of_call_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Replay: the original live LlmCall."
+        },
+        "replay_of_cache_entry_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Replay of a legacy cache entry without a ledger row."
+        },
+        "cache_key": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "providers.cache_key (content-addressed, run-independent)."
+        },
+        "cache_key_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Key scheme."
+        },
+        "endpoint_host": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 253
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Host."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Model."
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Temperature used."
+        },
+        "tools_offered": {
+          "const": false,
+          "description": "No tool definitions are sent (fixed LLM boundary)."
+        },
+        "prompt_leak_check": {
+          "const": "passed",
+          "description": "R-G7 scan of the exact request bytes (fault ids, hidden_test, labels.json, oracle) ran clean before sending; a hit blocks the send."
+        },
+        "request": {
+          "$ref": "common.schema.json#/$defs/RuntimeArtifactRef",
+          "description": "Exact messages sent (role prompt, runtime store, raw_restricted)."
+        },
+        "response": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/RuntimeArtifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Raw response bytes (role raw_model_output)."
+        },
+        "outcome": {
+          "enum": [
+            "ok",
+            "invalid_response",
+            "transport_error",
+            "rate_limited",
+            "timeout",
+            "lost_in_flight"
+          ],
+          "description": "Inserted as lost_in_flight (pessimistic intent) BEFORE sending; updated exactly once by the issuing worker. A crash leaves lost_in_flight, which still counts as an attempt."
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Error text."
+        },
+        "parse_repairs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "description": "Recorded deterministic parse repairs."
+        },
+        "started_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Sent."
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Answered."
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Latency."
+        },
+        "waited_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Rate-limit wait before this attempt."
+        },
+        "prompt_tokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Usage if reported."
+        },
+        "completion_tokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Usage if reported."
+        },
+        "content_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set in the single completion update; null while lost_in_flight."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "CAS counter; every update is conditional on the previous version."
+        },
+        "updated_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Last change (server clock)."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "run_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "stage",
+        "sample_index",
+        "attempt_no",
+        "issued_by_job_id",
+        "mode",
+        "counts_as_live_attempt",
+        "replay_of_call_id",
+        "replay_of_cache_entry_sha256",
+        "cache_key",
+        "cache_key_version",
+        "endpoint_host",
+        "model",
+        "temperature",
+        "tools_offered",
+        "prompt_leak_check",
+        "request",
+        "response",
+        "outcome",
+        "error",
+        "parse_repairs",
+        "started_at",
+        "finished_at",
+        "latency_ms",
+        "waited_ms",
+        "prompt_tokens",
+        "completion_tokens",
+        "content_sha256",
+        "version",
+        "updated_at"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        },
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "live"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "counts_as_live_attempt": {
+                "const": true
+              },
+              "replay_of_call_id": {
+                "type": "null"
+              },
+              "replay_of_cache_entry_sha256": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "replay"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "counts_as_live_attempt": {
+                "const": false
+              }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "replay_of_call_id": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "replay_of_cache_entry_sha256": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "lost_in_flight"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "properties": {
+              "response": {
+                "type": "null"
+              },
+              "content_sha256": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "content_sha256": {
+                "type": "string"
+              },
+              "finished_at": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+        "mode live => counts_as_live_attempt true and no replay link",
+        "mode replay => counts_as_live_attempt false and linked to the original call or cache entry",
+        "outcome lost_in_flight => no response and no content hash; other outcomes => content hash set"
+      ],
+      "x-invariants": [
+        "UNIQUE(run_id, stage, sample_index, attempt_no) spanning job retries",
+        "count(mode=live rows of the run) <= RunContext.provider.max_calls_per_run, else budget_exhausted",
+        "request bytes contain only allowlisted IncidentSymptom fields, manifest production sources and (for draft) Diagnosis causes; never ids, legacy objects or evaluator data"
+      ],
+      "x-plane": "runtime"
+    }
+  }
+}

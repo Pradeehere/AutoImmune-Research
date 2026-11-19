@@ -1,0 +1,559 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autoimmune.local/contracts/v1/event.schema.json",
+  "title": "AutoImmune kernel-v1: Event v1 (and EventStreamHead)",
+  "description": "Append-only audit/outbox record written in the same transaction as the state change it describes.",
+  "x-status": "PROPOSED for P02 integration sign-off (not frozen until the owner approves)",
+  "x-kinds": {
+    "Event": "#",
+    "EventStreamHead": "#/$defs/EventStreamHead"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "id",
+    "tenant_id",
+    "project_id",
+    "run_id",
+    "created_at",
+    "created_by",
+    "origin",
+    "legacy",
+    "content_sha256",
+    "stream",
+    "stream_seq",
+    "event_type",
+    "category",
+    "occurred_at",
+    "actor",
+    "causation_id",
+    "correlation_id",
+    "idempotency_key",
+    "lease_token",
+    "subject",
+    "data",
+    "visibility"
+  ],
+  "properties": {
+    "kind": {
+      "const": "Event",
+      "description": "Kind discriminator."
+    },
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion",
+      "const": 1,
+      "description": "Schema version of this kind (1 in kernel-v1)."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+    },
+    "tenant_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning tenant."
+    },
+    "project_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Owning project (null = platform or study level)."
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Owning run, if any."
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Server-assigned creation time."
+    },
+    "created_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Writer."
+    },
+    "origin": {
+      "$ref": "common.schema.json#/$defs/Origin",
+      "description": "runtime | legacy_import | synthetic_fixture."
+    },
+    "legacy": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/LegacyOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null exactly when origin = legacy_import."
+    },
+    "content_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+    },
+    "stream": {
+      "$ref": "#/$defs/EventStream",
+      "description": "Stream."
+    },
+    "stream_seq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Gapless per stream, assigned under the stream-head row lock. SSE id = <stream type>:<stream id>:<seq>."
+    },
+    "event_type": {
+      "enum": [
+        "run.requested",
+        "run.state_changed",
+        "run.cancel_requested",
+        "run.stalled",
+        "context.frozen",
+        "baseline.recorded",
+        "provider.call_recorded",
+        "diagnosis.recorded",
+        "candidate.recorded",
+        "gate.completed",
+        "decision.recorded",
+        "selection.recorded",
+        "approval.requested",
+        "approval.decided",
+        "approval.expired",
+        "approval.invalidated",
+        "approval.consumed",
+        "release.state_changed",
+        "release.cutover_intent",
+        "release.effect_applied",
+        "release.verification_recorded",
+        "job.claimed",
+        "job.state_changed",
+        "job.lease_lost",
+        "lease.acquired",
+        "lease.released",
+        "lease.stale_write_rejected",
+        "environment.kill_switch_changed",
+        "environment.quarantined",
+        "environment.reconciled",
+        "incident.opened",
+        "incident.deduplicated",
+        "incident.state_changed",
+        "integrity.violation",
+        "artifact.integrity_failed",
+        "approval.binding_mismatch",
+        "snapshot.sealed",
+        "snapshot.withdrawn",
+        "project.onboarding_requested",
+        "project.capability_checked",
+        "project.spec_registered",
+        "environment.created",
+        "environment.release_mode_changed",
+        "policy.status_changed",
+        "auth.login_succeeded",
+        "auth.login_failed",
+        "auth.role_changed",
+        "auth.user_disabled",
+        "auth.bootstrap_used"
+      ],
+      "description": "Type."
+    },
+    "category": {
+      "enum": [
+        "state",
+        "audit",
+        "security"
+      ],
+      "description": "Category."
+    },
+    "occurred_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "When it happened (DB clock)."
+    },
+    "actor": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Who caused it."
+    },
+    "causation_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Job id, API request id or causing event."
+    },
+    "correlation_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 64
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Trace id (OpenTelemetry, P07)."
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 200
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "UNIQUE(stream, idempotency_key) when set."
+    },
+    "lease_token": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Fencing token in force, if any."
+    },
+    "subject": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EventSubject"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Subject object."
+    },
+    "data": {
+      "$ref": "#/$defs/EventData",
+      "description": "Payload."
+    },
+    "visibility": {
+      "enum": [
+        "private",
+        "project_members"
+      ],
+      "description": "Public visibility exists only via ResearchSnapshot."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/Envelope"
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "release.cutover_intent"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "lease_token": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "data": {
+            "properties": {
+              "candidate_digest": {
+                "type": "string"
+              },
+              "baseline_digest": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "enum": [
+              "integrity.violation",
+              "artifact.integrity_failed",
+              "lease.stale_write_rejected",
+              "approval.binding_mismatch",
+              "environment.release_mode_changed",
+              "policy.status_changed",
+              "auth.login_succeeded",
+              "auth.login_failed",
+              "auth.role_changed",
+              "auth.user_disabled",
+              "auth.bootstrap_used"
+            ]
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "category": {
+            "const": "security"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "stream": {
+            "properties": {
+              "type": {
+                "const": "run"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          }
+        },
+        "required": [
+          "stream"
+        ]
+      },
+      "then": {
+        "properties": {
+          "run_id": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ],
+  "x-schema-rules": [
+    "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+    "release.cutover_intent => lease token and both digests recorded (S-G4)",
+    "security event types => category security",
+    "run stream => run_id set"
+  ],
+  "x-invariants": [
+    "UNIQUE(stream.type, stream.id, stream_seq)",
+    "runtime DB roles have INSERT + SELECT only; a trigger rejects UPDATE/DELETE",
+    "stream_seq == previous EventStreamHead.last_seq + 1 in the same transaction"
+  ],
+  "x-plane": "runtime",
+  "$defs": {
+    "EventStream": {
+      "type": "object",
+      "description": "Ordering scope of an event.",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "run",
+            "environment",
+            "project",
+            "tenant"
+          ],
+          "description": "Ordering scope."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Stream id (run id, environment id, project id, tenant id)."
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ]
+    },
+    "EventSubject": {
+      "type": "object",
+      "description": "Object the event is about.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Kind of the subject object."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Subject object."
+        },
+        "content_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its content hash when insert-only."
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "content_sha256"
+      ]
+    },
+    "EventData": {
+      "type": "object",
+      "description": "Event payload: references and codes only.",
+      "additionalProperties": false,
+      "properties": {
+        "from_state": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 40
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Previous state."
+        },
+        "to_state": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 40
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "New state."
+        },
+        "reason_code": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Machine reason."
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Short detail. Never diffs, logs, prompts or secrets."
+        },
+        "candidate_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/ImageDigest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Release events: candidate image; environment.reconciled: the running image digest the admin observed (a dedicated observed_digest field is a contracts/v2 proposal)."
+        },
+        "baseline_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/ImageDigest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Release events: baseline image."
+        },
+        "weight_pct": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "release.effect_applied: candidate traffic weight."
+        }
+      },
+      "required": [
+        "from_state",
+        "to_state",
+        "reason_code",
+        "detail",
+        "candidate_digest",
+        "baseline_digest",
+        "weight_pct"
+      ]
+    },
+    "EventStreamHead": {
+      "type": "object",
+      "description": "Stream-head row (S-G10). UPDATE event_streams SET last_seq = last_seq + 1 ... RETURNING last_seq inside the writing transaction gives a gapless, commit-ordered stream_seq for every stream type.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "EventStreamHead",
+          "description": "Kind."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Tenant."
+        },
+        "stream": {
+          "$ref": "#/$defs/EventStream",
+          "description": "Stream (primary key: type + id)."
+        },
+        "last_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Last assigned stream_seq."
+        },
+        "updated_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Last change."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "tenant_id",
+        "stream",
+        "last_seq",
+        "updated_at"
+      ],
+      "x-plane": "runtime"
+    }
+  }
+}

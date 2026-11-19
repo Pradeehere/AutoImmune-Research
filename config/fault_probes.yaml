@@ -1,3 +1,11 @@
+# Detection probes per fault (names from config/probes.yaml), read by pipeline.orchestrator.detection_probes()
+# BEFORE any container is changed. [] = health/metrics-only detection.
+# A fault without an entry, or one that names a probe config/probes.yaml does not define, is refused with
+# "no valid detection probes configured" (P01). F02 (search-alice-uppercase) and F07 (report-path-traversal) are
+# refused on purpose: those probes were removed from probes.yaml after report-path-traversal caused false rollbacks
+# (the healthy baseline answers /api/orders/report with 404). Valid probes for them are deferred to P07/P11.
+# NOTE: selecting detection probes by fault id is label-dependent; run.json and incident.json record
+# detection_probes_selected_by_fault: true so analysis can flag it (label-free detection: P07).
 F01:
   - search-no-customer
 

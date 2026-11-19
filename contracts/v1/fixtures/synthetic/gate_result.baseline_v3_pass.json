@@ -1,0 +1,88 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "gate_result.baseline_v3_pass",
+  "kind": "GateResult",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "baseline V3 scan (scanned once per run)",
+  "replaces_or_wraps": "nothing today (S-G1 baseline gates)",
+  "instance": {
+    "kind": "GateResult",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000042",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:06:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "content_sha256": "1ac4ec9ef858a964e43e6523eead1381cfbd26124a054ffcb9427f5205afc5e8",
+    "subject": {
+      "type": "baseline",
+      "candidate_id": null
+    },
+    "gate_id": "V3",
+    "gate_version": 2,
+    "gate_suite": "gs-2",
+    "execution_mode": "first_stop",
+    "attempt": 1,
+    "status": "pass",
+    "reason_code": "ok",
+    "reason": "synthetic V3 pass",
+    "evidence_grade": "positive",
+    "runner": {
+      "profile": "scan",
+      "image_digest": "sha256:16c1fb9ef4edcbc75420aff9cb9f0e576fc3891bebf7786c54a74e49c82aa3c6",
+      "container_name": "ai-ordersvc-000000000003-base-v3-a1",
+      "network": "none",
+      "exit_code": 0,
+      "timed_out": false
+    },
+    "timing": {
+      "started_at": "2026-11-19T10:06:00.000Z",
+      "finished_at": "2026-11-19T10:06:00.900Z",
+      "wall_ms": 4000,
+      "queue_ms": 120,
+      "cpu_ms": null,
+      "max_rss_bytes": null,
+      "cache_state": "warm",
+      "abandoned": false
+    },
+    "evidence": {
+      "type": "scan",
+      "scanner": "semgrep",
+      "scanner_version": "1.100.0",
+      "ruleset_sha256": "d5b697296721f6cd0f2b782825f1cc46e26f7fff3b86cbf9085921e57c504775",
+      "rules_loaded": 12,
+      "suppressions_disabled": true,
+      "files_expected": 2,
+      "files_scanned": 2,
+      "coverage_complete": true,
+      "files_skipped": [],
+      "changed_files_unscanned": [],
+      "scanner_errors": [],
+      "baseline_findings": 3,
+      "patched_findings": 3,
+      "new_findings": [],
+      "expected_paths_sha256": "a0f8f5dcc6e964ebfe4d781004609e0fc1880aa68896d16f342d5e880462e540",
+      "scanned_paths_sha256": "a0f8f5dcc6e964ebfe4d781004609e0fc1880aa68896d16f342d5e880462e540"
+    },
+    "not_run_because": null,
+    "logs": [
+      {
+        "sha256": "c7186d545bd4ff18a0717d6d4a817ba71744d1cdd09567a3703fcd9add491d12",
+        "size_bytes": 512,
+        "media_type": "text/plain",
+        "role": "gate_log",
+        "store": "runtime",
+        "redaction": "none",
+        "retention": "operational"
+      }
+    ]
+  }
+}

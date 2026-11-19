@@ -203,3 +203,24 @@ def test_healthy_watch_verdict_never_turns_a_failed_check_into_a_pass():
     assert verdict(None, False) == "invalid"                      # baseline not healthy: the window proves nothing
     assert verdict({"rule": "probe_5xx"}, True) == "incident"
     assert verdict({"status": "invalid"}, True) == "invalid"
+
+
+# ====================================================================== P01 (P00 PR2, W2)
+
+def test_PR2_incident_records_that_detection_probes_were_selected_by_fault(tmp_path):
+    notes = {"detection_probes_selected_by_fault": True, "detection_probes": ["order2-discount-at-threshold"],
+             "rule": "must-not-override"}
+    inc = watch(http({**HEALTHY, "/api/orders/2/discount": (200, "1000.00")}), tmp_path, fault_id="F06",
+                annotations=notes)
+    saved = json.loads((tmp_path / "t" / "incident.json").read_text(encoding="utf-8"))
+    assert saved["detection_probes_selected_by_fault"] is True and saved == inc
+    assert saved["rule"] == "probe_mismatch"                      # an annotation never overrides an observation
+    assert saved["observer_version"] == observe.OBSERVER_VERSION == "observer-v2"
+
+
+def test_W2_detector_output_follows_the_data_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTOIMMUNE_DATA_DIR", str(tmp_path / "data"))
+    clock = CLOCK
+    inc = detector.watch(30, run_id="t", cfg=CFG, probes=PROBES, clock=clock, sleep=clock.sleep, logs_fn=lambda: "",
+                         http_get=http({**HEALTHY, "/api/orders/2/discount": (200, "1000.00")}))
+    assert inc is not None and (tmp_path / "data" / "runs" / "t" / "incident.json").is_file()

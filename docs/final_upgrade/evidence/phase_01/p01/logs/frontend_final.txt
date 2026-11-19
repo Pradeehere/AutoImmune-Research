@@ -1,0 +1,79 @@
+# frontend checks on the final merged tree
+## published snapshot as committed (git blob 3512b2a0d8da)
+### npm test (node tests/run-tests.mjs)
+ℹ tests 84
+ℹ suites 18
+ℹ pass 84
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 932.2255
+test files: 4, bundled: 4, bundle failures: 0
+exit 0
+### npx tsc --noEmit
+exit 0
+### npm run build
+✓ 2481 modules transformed.
+✓ built in 10.22s
+exit 0
+### npm run test:e2e (served build, headless Chrome)
+PASS  B1 inspector shows the recorded model  -- f01-live-1/F01-live-1 model=qwen2.5-coder:7b
+PASS  B3 explorer shows no invented incident fields  -- audit-verify-f03
+PASS  B4 inspector selects by (run_id, candidate_id)  -- F01-live-2 second record f01-live-live-20261108t194434z
+PASS  B5 explorer outcome filter matches recorded outcomes  -- 3 runs
+PASS  B6 results page links to the explorer  -- f01-live-live-20261108t195433z
+PASS  B7 empty snapshot renders an error, not a blank page  -- Evidence Loading Error The evidence snapshot has the wrong shape: metadata is m
+PASS  B7 favicon is served  -- no favicon 404
+PASS  R1 no run without a deployment record reads as applied or deployed  -- 59 runs without a deployment record
+PASS  R4 a malformed runs entry leaves the navigation usable  -- navigation kept; the explorer shows its own error; Validation Cost renders
+PASS  R6 regenerate instructions are shell-neutral  -- python analyse.py ; python tools/export_ui_data.py
+PASS  R8 unrecognised stage status is unknown, not a pass  -- audit-verify-f03: "1 Fault Detection Unknown status value: weird_status"
+
+11 passed, 0 failed
+exit 0
+### route check (7 routes + 4 failure scenarios)
+normal          /                          status=200 2257ms text=10189 consoleErr=0 pageErr=0 bad=0 failed=0
+normal          /console                   status=200 2288ms text=5478 consoleErr=0 pageErr=0 bad=0 failed=0
+normal          /console/explorer          status=200 2372ms text=11467 consoleErr=0 pageErr=0 bad=0 failed=0
+normal          /console/inspector         status=200 2292ms text=31844 consoleErr=0 pageErr=0 bad=0 failed=0
+normal          /console/results           status=200 2288ms text=6010 consoleErr=0 pageErr=0 bad=0 failed=0
+normal          /console/risk-estimation   status=200 2279ms text=18363 consoleErr=0 pageErr=0 bad=0 failed=0
+normal          /console/validation-cost   status=200 2270ms text=6024 consoleErr=0 pageErr=0 bad=0 failed=0
+snapshot404     /console                   status=200 2207ms text=109 consoleErr=1 pageErr=0 bad=1 failed=0
+snapshot500     /console                   status=200 2248ms text=109 consoleErr=1 pageErr=0 bad=1 failed=0
+snapshotCorrupt /console                   status=200 2200ms text=179 consoleErr=0 pageErr=0 bad=0 failed=0
+snapshotEmpty   /console/results           status=200 2191ms text=170 consoleErr=0 pageErr=0 bad=0 failed=0
+snapshotEmpty   /console/risk-estimation   status=200 2221ms text=170 consoleErr=0 pageErr=0 bad=0 failed=0
+exit 0
+
+## final regenerated snapshot (schema 2, sha256 a71a374babba), served from a scratch copy of the same build
+### component tests with that snapshot as the published one
+ℹ tests 84
+ℹ pass 84
+ℹ fail 0
+ℹ skipped 0
+test files: 4, bundled: 4, bundle failures: 0
+exit 0
+### e2e
+PASS  R8 unrecognised stage status is unknown, not a pass  -- audit-verify-f03: "1 Fault Detection Unknown status value: weird_status"
+
+11 passed, 0 failed
+exit 0
+### route check
+normal          /                          status=200 2250ms text=10388 consoleErr=0 pageErr=0 bad=0 failed=0
+normal          /console                   status=200 2292ms text=5766 consoleErr=0 pageErr=0 bad=0 failed=0
+normal          /console/explorer          status=200 2263ms text=10865 consoleErr=0 pageErr=0 bad=0 failed=0
+normal          /console/inspector         status=200 2265ms text=30598 consoleErr=0 pageErr=0 bad=0 failed=0
+normal          /console/results           status=200 2283ms text=5949 consoleErr=0 pageErr=0 bad=0 failed=0
+normal          /console/risk-estimation   status=200 2309ms text=19507 consoleErr=0 pageErr=0 bad=0 failed=0
+normal          /console/validation-cost   status=200 2307ms text=6145 consoleErr=0 pageErr=0 bad=0 failed=0
+snapshot404     /console                   status=200 2204ms text=109 consoleErr=1 pageErr=0 bad=1 failed=0
+snapshot500     /console                   status=200 2234ms text=109 consoleErr=1 pageErr=0 bad=1 failed=0
+snapshotCorrupt /console                   status=200 2144ms text=179 consoleErr=0 pageErr=0 bad=0 failed=0
+snapshotEmpty   /console/results           status=200 2207ms text=170 consoleErr=0 pageErr=0 bad=0 failed=0
+snapshotEmpty   /console/risk-estimation   status=200 2167ms text=170 consoleErr=0 pageErr=0 bad=0 failed=0
+exit 0
+### unknown Semgrep count on the Risk Estimation page
+{"candidates":99,"null_counts":63,"first_cell":"unknown (not scanned)","imputed_note_shown":1,"page_mentions_unknown":true}
+exit 0

@@ -1,0 +1,1194 @@
+{
+  "contract": "kernel-v1/state-machines",
+  "schema_version": 1,
+  "description": "Machine-readable state machines of the AutoImmune kernel-v1 (P02). Each transition has exactly one owner component. Generated together with contracts/v1/*.schema.json; prose in docs/final_upgrade/architecture/03_state_machines.md.",
+  "owners": {
+    "control_plane_api": "FastAPI control plane. Executes authenticated commands only (no Docker socket, no repository code, no model egress). Fenced by CAS on version/status.",
+    "detector": "Detector loop in the worker supervisor (Observation/Incident producer). CAS only.",
+    "worker": "Trusted worker supervisor executing a job while holding that job's lease. Every write transaction first re-checks (job id, RUNNING, lease token) FOR UPDATE.",
+    "release_worker": "Release handler holding the environment lease (logical owner; runs as the release.execute / release.reconcile job kinds inside the worker process, no separate container or DB role in v1, M4). Every Release write and every Docker mutation is fenced by the environment lease token, except the API's abort flag: The API's only Release write is UPDATE releases SET abort_requested_at = now() WHERE id = :id AND abort_requested_at IS NULL AND status NOT IN (terminal). It does not change version or status, is not a transition and is not lease-fenced. Every other Release write is lease-fenced.",
+    "reaper": "Periodic maintenance.reap job: lease expiry, approval expiry/staleness, stall detection, labelled resource cleanup, enqueueing release.reconcile for a Release whose release job is DEAD (J1e), and, after the reconcile bound, taking the expired environment lease with a higher token to write Release UNVERIFIED + quarantine (L22.*). It never cuts over, promotes or rolls back. Idempotent; CAS only otherwise."
+  },
+  "general_rules": [
+    "Every transition is ONE database transaction: CAS on (id, version, from-state), the state change, its new facts, the next job(s) and the Event row (transactional outbox). Zero rows updated => 409 illegal_transition / version_conflict, nothing else is written.",
+    "Exactly one owner component may perform a given transition (from, to, event).",
+    "Terminal states have no outgoing transitions; terminal rows are immutable (DB trigger).",
+    "Job execution is at-least-once. An effect is exactly-once only where a unique key plus the fencing token enforce it; Docker side effects and model calls are not exactly-once (idempotent ensure operations, reconciliation, LlmCall intent rows).",
+    "The only strict lock is the EnvironmentLease (one per environment). Runs are isolated by resource_namespace; one non-terminal Run per incident (partial unique index).",
+    "Release fencing exception (C4): The API's only Release write is UPDATE releases SET abort_requested_at = now() WHERE id = :id AND abort_requested_at IS NULL AND status NOT IN (terminal). It does not change version or status, is not a transition and is not lease-fenced. Every other Release write is lease-fenced.",
+    "Recovery (D9): every non-terminal Release state has a lease-takeover transition (L20.*, a release.execute retry or a reaper-enqueued release.reconcile job) and a reaper bound-exhausted transition to UNVERIFIED (L22.*); every Run state in which a job executes has a reaper-owned exit (R20.*, R24, R25)."
+  ],
+  "machines": {
+    "run": {
+      "entity": "Run",
+      "schema_ref": "run_context.schema.json#/$defs/Run",
+      "state_field": "status",
+      "states": [
+        "QUEUED",
+        "PREPARING",
+        "VALIDATING_BASELINE",
+        "DIAGNOSING",
+        "DRAFTING",
+        "VALIDATING",
+        "DECIDING",
+        "AWAITING_APPROVAL",
+        "RELEASING",
+        "COMPLETED",
+        "FAILED",
+        "CANCELLED"
+      ],
+      "initial": "QUEUED",
+      "terminal": [
+        "COMPLETED",
+        "FAILED",
+        "CANCELLED"
+      ],
+      "creation": [
+        {
+          "id": "R1",
+          "to": "QUEUED",
+          "event": "run.requested",
+          "owner": "control_plane_api",
+          "guard": "Idempotency-Key; incident OPEN or UNRESOLVED; no non-terminal run for the incident; tenant queue bound (else 429 queue_full); purpose study/study_ablation: the run's BenchmarkExecution holds the environment lease (holder_kind benchmark_stage), held until the run is terminal and the baseline digest is verified again (D6)",
+          "effects": "insert Run + Job run.prepare; Incident -> REPAIRING"
+        },
+        {
+          "id": "R2",
+          "to": "QUEUED",
+          "event": "incident.auto_run",
+          "owner": "detector",
+          "guard": "DetectionPolicy.auto_run; same guards as R1; purpose study/study_ablation: the run's BenchmarkExecution holds the environment lease (holder_kind benchmark_stage), held until the run is terminal and the baseline digest is verified again (D6)",
+          "effects": "as R1, created_by service:detector"
+        }
+      ],
+      "notes": [
+        "A Run is never cancelled while RELEASING: cancel sets Release.abort_requested_at instead.",
+        "Once a Release row exists, RELEASING ends only through a terminal Release (R17/R18); R24 covers a release job that died before creating one.",
+        "Stall detection: the reaper re-enqueues the idempotent job of a non-terminal run that has no queued or leased job, no PENDING/APPROVED approval and no non-terminal Release (Event run.stalled)."
+      ],
+      "transitions": [
+        {
+          "id": "R3",
+          "from": "QUEUED",
+          "to": "PREPARING",
+          "event": "job.claimed:run.prepare",
+          "owner": "worker",
+          "guard": "worker claimed the run.prepare job",
+          "effects": "Run.started_at",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R4",
+          "from": "PREPARING",
+          "to": "VALIDATING_BASELINE",
+          "event": "context.frozen",
+          "owner": "worker",
+          "guard": "SourceManifest acquired without executing repository code and without evaluator paths; RunContext valid against the schema and sealed; V1 has >= 1 reproducer test id",
+          "effects": "insert SourceManifest + RunContext; Run.run_context_id/sha256; Job run.baseline",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R5",
+          "from": "VALIDATING_BASELINE",
+          "to": "DIAGNOSING",
+          "event": "baseline.reproduced",
+          "owner": "worker",
+          "guard": "baseline V1 = fail(tests_failed), V2 = pass, V3 = pass with coverage_complete (S-G1)",
+          "effects": "Run.baseline pinned refs; Job run.diagnose",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R6",
+          "from": "VALIDATING_BASELINE",
+          "to": "FAILED",
+          "event": "baseline.rejected",
+          "owner": "worker",
+          "guard": "baseline V1 did not fail with tests_failed, V2 did not pass, or V3 inconclusive",
+          "effects": "RunFailure non_reproducing_reproducer | baseline_suite_failing | baseline_scan_inconclusive; zero LlmCall rows; Incident -> UNRESOLVED",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R7",
+          "from": "DIAGNOSING",
+          "to": "DRAFTING",
+          "event": "diagnosis.recorded",
+          "owner": "worker",
+          "guard": "Diagnosis committed (ok or unknown) with all its LlmCall rows; live attempts within max_calls_per_run",
+          "effects": "Job run.draft",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R8",
+          "from": "DRAFTING",
+          "to": "VALIDATING",
+          "event": "candidates.recorded",
+          "owner": "worker",
+          "guard": ">= 1 PatchCandidate committed; scope-v1 admission computed for each",
+          "effects": "one Job candidate.validate per admissible candidate; not_run(inadmissible_candidate) GateResults for the rest",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R9",
+          "from": "VALIDATING",
+          "to": "DECIDING",
+          "event": "validation.completed",
+          "owner": "worker",
+          "guard": "the worker completing the last candidate.validate (run row FOR UPDATE) sees a final GateResult for every planned gate of every candidate",
+          "effects": "Job run.decide",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R10",
+          "from": "DECIDING",
+          "to": "AWAITING_APPROVAL",
+          "event": "decision.requires_approval",
+          "owner": "worker",
+          "guard": "selected candidate is ESCALATE, or AUTO_APPLY under release_mode approval_required; deploy_allowed; kill switch off",
+          "effects": "DecisionInputs, Decisions, CandidateSelection; Approval PENDING (binding computed from pinned objects)",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R11",
+          "from": "DECIDING",
+          "to": "RELEASING",
+          "event": "decision.auto_apply_lab",
+          "owner": "worker",
+          "guard": "selected candidate is AUTO_APPLY; release_mode auto_apply_lab on a lab environment; deploy_allowed; kill switch off; environment not quarantined",
+          "effects": "DecisionInputs, Decisions, CandidateSelection; Job release.execute",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R12",
+          "from": "DECIDING",
+          "to": "COMPLETED",
+          "event": "decision.no_release",
+          "owner": "worker",
+          "guard": "all candidates REJECT (NO_ACCEPTABLE_CANDIDATE), or no release possible (NOT_RELEASED: release_mode disabled/pr_only, no environment, deploy not allowed, non-acting purpose)",
+          "effects": "DecisionInputs, Decisions, CandidateSelection; Incident -> UNRESOLVED",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R13",
+          "from": "AWAITING_APPROVAL",
+          "to": "RELEASING",
+          "event": "approval.approved",
+          "owner": "control_plane_api",
+          "guard": "Approval PENDING -> APPROVED in the same transaction (authenticated reviewer, SoD, echoed binding hash, not expired)",
+          "effects": "Job release.execute",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "R14",
+          "from": "AWAITING_APPROVAL",
+          "to": "COMPLETED",
+          "event": "approval.rejected",
+          "owner": "control_plane_api",
+          "guard": "Approval PENDING -> REJECTED in the same transaction",
+          "effects": "outcome REVIEW_REJECTED; Incident -> UNRESOLVED",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "R15",
+          "from": "AWAITING_APPROVAL",
+          "to": "COMPLETED",
+          "event": "approval.expired",
+          "owner": "reaper",
+          "guard": "now > Approval.expires_at",
+          "effects": "Approval -> EXPIRED; outcome APPROVAL_EXPIRED; Incident -> UNRESOLVED",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "R16",
+          "from": "AWAITING_APPROVAL",
+          "to": "COMPLETED",
+          "event": "approval.binding_stale",
+          "owner": "reaper",
+          "guard": "the PENDING approval's binding is no longer true (new spec version, baseline changed, environment quarantined, policy retired)",
+          "effects": "Approval -> INVALIDATED; outcome APPROVAL_INVALIDATED; Incident -> UNRESOLVED",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "R17",
+          "from": "RELEASING",
+          "to": "COMPLETED",
+          "event": "release.terminal",
+          "owner": "release_worker",
+          "guard": "Release reached PROMOTED, ROLLED_BACK or ABORTED",
+          "effects": "outcome PROMOTED / ROLLED_BACK / RELEASE_ABORTED; Incident -> RESOLVED only on PROMOTED, else UNRESOLVED",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "R18",
+          "from": "RELEASING",
+          "to": "FAILED",
+          "event": "release.unverified",
+          "owner": "release_worker",
+          "guard": "Release reached UNVERIFIED",
+          "effects": "RunFailure release_unverified; Environment.quarantined (same transaction as the Release); Incident -> UNRESOLVED",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "R24",
+          "from": "RELEASING",
+          "to": "FAILED",
+          "event": "release.job_dead_before_plan",
+          "owner": "reaper",
+          "guard": "the release.execute job became DEAD and NO Release row exists for the run (nothing was mutated)",
+          "effects": "RunFailure worker_lost | infra_error; Incident -> UNRESOLVED",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "R21",
+          "from": "QUEUED",
+          "to": "CANCELLED",
+          "event": "run.cancel",
+          "owner": "control_plane_api",
+          "guard": "cancel requested; no job of the run claimed",
+          "effects": "queued jobs CANCELLED; Incident -> UNRESOLVED",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "R22",
+          "from": "AWAITING_APPROVAL",
+          "to": "CANCELLED",
+          "event": "run.cancel",
+          "owner": "control_plane_api",
+          "guard": "cancel requested",
+          "effects": "Approval PENDING -> INVALIDATED(run_cancelled); Incident -> UNRESOLVED",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "R19.PREPARING",
+          "from": "PREPARING",
+          "to": "FAILED",
+          "event": "stage.failed",
+          "owner": "worker",
+          "guard": "non-retryable stage error: source_acquisition, invalid_context, no_reproducer, provider_error, budget_exhausted, no_candidates, integrity_violation (never retried), internal_error",
+          "effects": "Job FAILED; owned containers/workspaces removed; Incident -> UNRESOLVED",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R20.PREPARING",
+          "from": "PREPARING",
+          "to": "FAILED",
+          "event": "job.dead",
+          "owner": "reaper",
+          "guard": "the stage job became DEAD (lease expired with attempts exhausted, or infra retries exhausted)",
+          "effects": "RunFailure worker_lost | infra_error; labelled resources reaped; Incident -> UNRESOLVED",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "R23.PREPARING",
+          "from": "PREPARING",
+          "to": "CANCELLED",
+          "event": "cancel.observed",
+          "owner": "worker",
+          "guard": "Run.cancel_requested_at seen at the next checkpoint (between stages and between gates)",
+          "effects": "owned containers and workspaces removed; Incident -> UNRESOLVED",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R19.VALIDATING_BASELINE",
+          "from": "VALIDATING_BASELINE",
+          "to": "FAILED",
+          "event": "stage.failed",
+          "owner": "worker",
+          "guard": "non-retryable stage error: source_acquisition, invalid_context, no_reproducer, provider_error, budget_exhausted, no_candidates, integrity_violation (never retried), internal_error",
+          "effects": "Job FAILED; owned containers/workspaces removed; Incident -> UNRESOLVED",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R20.VALIDATING_BASELINE",
+          "from": "VALIDATING_BASELINE",
+          "to": "FAILED",
+          "event": "job.dead",
+          "owner": "reaper",
+          "guard": "the stage job became DEAD (lease expired with attempts exhausted, or infra retries exhausted)",
+          "effects": "RunFailure worker_lost | infra_error; labelled resources reaped; Incident -> UNRESOLVED",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "R23.VALIDATING_BASELINE",
+          "from": "VALIDATING_BASELINE",
+          "to": "CANCELLED",
+          "event": "cancel.observed",
+          "owner": "worker",
+          "guard": "Run.cancel_requested_at seen at the next checkpoint (between stages and between gates)",
+          "effects": "owned containers and workspaces removed; Incident -> UNRESOLVED",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R19.DIAGNOSING",
+          "from": "DIAGNOSING",
+          "to": "FAILED",
+          "event": "stage.failed",
+          "owner": "worker",
+          "guard": "non-retryable stage error: source_acquisition, invalid_context, no_reproducer, provider_error, budget_exhausted, no_candidates, integrity_violation (never retried), internal_error",
+          "effects": "Job FAILED; owned containers/workspaces removed; Incident -> UNRESOLVED",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R20.DIAGNOSING",
+          "from": "DIAGNOSING",
+          "to": "FAILED",
+          "event": "job.dead",
+          "owner": "reaper",
+          "guard": "the stage job became DEAD (lease expired with attempts exhausted, or infra retries exhausted)",
+          "effects": "RunFailure worker_lost | infra_error; labelled resources reaped; Incident -> UNRESOLVED",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "R23.DIAGNOSING",
+          "from": "DIAGNOSING",
+          "to": "CANCELLED",
+          "event": "cancel.observed",
+          "owner": "worker",
+          "guard": "Run.cancel_requested_at seen at the next checkpoint (between stages and between gates)",
+          "effects": "owned containers and workspaces removed; Incident -> UNRESOLVED",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R19.DRAFTING",
+          "from": "DRAFTING",
+          "to": "FAILED",
+          "event": "stage.failed",
+          "owner": "worker",
+          "guard": "non-retryable stage error: source_acquisition, invalid_context, no_reproducer, provider_error, budget_exhausted, no_candidates, integrity_violation (never retried), internal_error",
+          "effects": "Job FAILED; owned containers/workspaces removed; Incident -> UNRESOLVED",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R20.DRAFTING",
+          "from": "DRAFTING",
+          "to": "FAILED",
+          "event": "job.dead",
+          "owner": "reaper",
+          "guard": "the stage job became DEAD (lease expired with attempts exhausted, or infra retries exhausted)",
+          "effects": "RunFailure worker_lost | infra_error; labelled resources reaped; Incident -> UNRESOLVED",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "R23.DRAFTING",
+          "from": "DRAFTING",
+          "to": "CANCELLED",
+          "event": "cancel.observed",
+          "owner": "worker",
+          "guard": "Run.cancel_requested_at seen at the next checkpoint (between stages and between gates)",
+          "effects": "owned containers and workspaces removed; Incident -> UNRESOLVED",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R19.VALIDATING",
+          "from": "VALIDATING",
+          "to": "FAILED",
+          "event": "stage.failed",
+          "owner": "worker",
+          "guard": "non-retryable stage error: source_acquisition, invalid_context, no_reproducer, provider_error, budget_exhausted, no_candidates, integrity_violation (never retried), internal_error",
+          "effects": "Job FAILED; owned containers/workspaces removed; Incident -> UNRESOLVED",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R20.VALIDATING",
+          "from": "VALIDATING",
+          "to": "FAILED",
+          "event": "job.dead",
+          "owner": "reaper",
+          "guard": "the stage job became DEAD (lease expired with attempts exhausted, or infra retries exhausted)",
+          "effects": "RunFailure worker_lost | infra_error; labelled resources reaped; Incident -> UNRESOLVED",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "R23.VALIDATING",
+          "from": "VALIDATING",
+          "to": "CANCELLED",
+          "event": "cancel.observed",
+          "owner": "worker",
+          "guard": "Run.cancel_requested_at seen at the next checkpoint (between stages and between gates)",
+          "effects": "owned containers and workspaces removed; Incident -> UNRESOLVED",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R19.DECIDING",
+          "from": "DECIDING",
+          "to": "FAILED",
+          "event": "stage.failed",
+          "owner": "worker",
+          "guard": "non-retryable stage error: source_acquisition, invalid_context, no_reproducer, provider_error, budget_exhausted, no_candidates, integrity_violation (never retried), internal_error",
+          "effects": "Job FAILED; owned containers/workspaces removed; Incident -> UNRESOLVED",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R20.DECIDING",
+          "from": "DECIDING",
+          "to": "FAILED",
+          "event": "job.dead",
+          "owner": "reaper",
+          "guard": "the stage job became DEAD (lease expired with attempts exhausted, or infra retries exhausted)",
+          "effects": "RunFailure worker_lost | infra_error; labelled resources reaped; Incident -> UNRESOLVED",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "R23.DECIDING",
+          "from": "DECIDING",
+          "to": "CANCELLED",
+          "event": "cancel.observed",
+          "owner": "worker",
+          "guard": "Run.cancel_requested_at seen at the next checkpoint (between stages and between gates)",
+          "effects": "owned containers and workspaces removed; Incident -> UNRESOLVED",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "R25",
+          "from": "RELEASING",
+          "to": "FAILED",
+          "event": "release.reconcile_exhausted",
+          "owner": "reaper",
+          "guard": "the Release ended UNVERIFIED through L22.* (reconcile bound reached)",
+          "effects": "RunFailure release_unverified; Incident -> UNRESOLVED (same transaction as L22.*)",
+          "fenced_by": "environment_lease"
+        }
+      ]
+    },
+    "job": {
+      "entity": "Job",
+      "schema_ref": "job.schema.json",
+      "state_field": "status",
+      "states": [
+        "QUEUED",
+        "RUNNING",
+        "SUCCEEDED",
+        "FAILED",
+        "DEAD",
+        "CANCELLED"
+      ],
+      "initial": "QUEUED",
+      "terminal": [
+        "SUCCEEDED",
+        "FAILED",
+        "DEAD",
+        "CANCELLED"
+      ],
+      "creation": [
+        {
+          "id": "J1a",
+          "to": "QUEUED",
+          "event": "job.enqueued_by_api",
+          "owner": "control_plane_api",
+          "guard": "UNIQUE(tenant, job_kind, idempotency_key)",
+          "effects": "run.prepare (R1) or release.execute (R13)"
+        },
+        {
+          "id": "J1b",
+          "to": "QUEUED",
+          "event": "job.enqueued_by_stage",
+          "owner": "worker",
+          "guard": "UNIQUE(tenant, job_kind, idempotency_key); inside the stage-completion transaction",
+          "effects": "next stage job"
+        },
+        {
+          "id": "J1c",
+          "to": "QUEUED",
+          "event": "job.enqueued_by_reaper",
+          "owner": "reaper",
+          "guard": "UNIQUE(tenant, job_kind, idempotency_key)",
+          "effects": "maintenance.reap schedule; stall re-enqueue"
+        },
+        {
+          "id": "J1d",
+          "to": "QUEUED",
+          "event": "job.enqueued_by_detector",
+          "owner": "detector",
+          "guard": "UNIQUE(tenant, job_kind, idempotency_key)",
+          "effects": "run.prepare for an auto_run incident (R2)"
+        },
+        {
+          "id": "J1e",
+          "to": "QUEUED",
+          "event": "job.reconcile_enqueued",
+          "owner": "reaper",
+          "guard": "the release.execute (or previous release.reconcile) job of a Release is DEAD and the Release is non-terminal; fewer than 3 release.reconcile jobs exist for it; UNIQUE(tenant, job_kind, idempotency_key)",
+          "effects": "insert Job release.reconcile {release_id, run_id, candidate_id, environment_id}, idempotency key reconcile:<release_id>:<n> (n = 1..3), model_egress false"
+        }
+      ],
+      "notes": [
+        "Leases: TTL 60 s, heartbeat 15 s, reaper grace 15 s. Self-fencing: after two failed heartbeats or remaining TTL < 20 s the worker starts no new external action and commits nothing more. A self-fenced worker writes no event (job.lease_lost is reaper-only); self-fencing is a metric/log.",
+        "A release.execute retry never re-runs blind: the Release goes to RECONCILING first.",
+        "Gate errors/timeouts are recorded GateResult outcomes, not job failures.",
+        "release.reconcile (J1e) claims the environment lease with a higher token and enters the Release through L20.*; after 3 DEAD reconcile jobs the reaper ends the Release UNVERIFIED (L22.*) and the Run FAILED (R25)."
+      ],
+      "transitions": [
+        {
+          "id": "J2",
+          "from": "QUEUED",
+          "to": "RUNNING",
+          "event": "job.claimed",
+          "owner": "worker",
+          "guard": "FOR UPDATE SKIP LOCKED; not_before <= now; concurrency budget available",
+          "effects": "attempts + 1; new lease token from fencing_seq",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "J3",
+          "from": "QUEUED",
+          "to": "CANCELLED",
+          "event": "job.cancelled",
+          "owner": "control_plane_api",
+          "guard": "run cancel (R21/R22)",
+          "effects": "",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "J4",
+          "from": "RUNNING",
+          "to": "SUCCEEDED",
+          "event": "job.completed",
+          "owner": "worker",
+          "guard": "lease token matches and lease unexpired",
+          "effects": "outputs, next jobs and the run transition in the same transaction",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "J5",
+          "from": "RUNNING",
+          "to": "QUEUED",
+          "event": "job.retry_scheduled",
+          "owner": "worker",
+          "guard": "retryable category (infra, provider transport, lease_lost) and attempts < max_attempts",
+          "effects": "not_before = now + min(300 s, 10 s * 2^(attempts-1)) + jitter(0-5 s)",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "J6",
+          "from": "RUNNING",
+          "to": "FAILED",
+          "event": "job.failed",
+          "owner": "worker",
+          "guard": "non-retryable category (validation, integrity, internal)",
+          "effects": "Run R19 in the same transaction",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "J7",
+          "from": "RUNNING",
+          "to": "DEAD",
+          "event": "job.attempts_exhausted",
+          "owner": "worker",
+          "guard": "retryable error, attempts exhausted",
+          "effects": "Run R20 handled by the reaper sweep",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "J8",
+          "from": "RUNNING",
+          "to": "CANCELLED",
+          "event": "job.cancel_acknowledged",
+          "owner": "worker",
+          "guard": "cancel_requested seen at a checkpoint; never while a Release is ROLLING_BACK",
+          "effects": "",
+          "fenced_by": "job_lease"
+        },
+        {
+          "id": "J9",
+          "from": "RUNNING",
+          "to": "QUEUED",
+          "event": "job.lease_expired",
+          "owner": "reaper",
+          "guard": "lease_expires_at < now - grace and attempts < max_attempts",
+          "effects": "lease cleared; backoff",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "J10",
+          "from": "RUNNING",
+          "to": "DEAD",
+          "event": "job.lease_expired_final",
+          "owner": "reaper",
+          "guard": "lease_expires_at < now - grace and attempts >= max_attempts",
+          "effects": "lease cleared; Run R20",
+          "fenced_by": "cas"
+        }
+      ]
+    },
+    "release": {
+      "entity": "Release",
+      "schema_ref": "release.schema.json",
+      "state_field": "status",
+      "states": [
+        "PLANNED",
+        "BUILDING",
+        "SMOKE_TESTING",
+        "CANARY",
+        "CUTTING_OVER",
+        "MONITORING",
+        "PROMOTING",
+        "ROLLING_BACK",
+        "RECONCILING",
+        "PROMOTED",
+        "ROLLED_BACK",
+        "ABORTED",
+        "UNVERIFIED"
+      ],
+      "initial": "PLANNED",
+      "terminal": [
+        "PROMOTED",
+        "ROLLED_BACK",
+        "ABORTED",
+        "UNVERIFIED"
+      ],
+      "creation": [
+        {
+          "id": "L0",
+          "to": "PLANNED",
+          "event": "release.planned",
+          "owner": "release_worker",
+          "guard": "release.execute claimed; environment lease acquired in the transaction that locks the Environment row (not quarantined, kill switch off); basis valid: AUTO_APPLY + auto_apply_lab, or Approval APPROVED",
+          "effects": "insert Release(lease token, basis, release_mode, baseline digest)"
+        }
+      ],
+      "notes": [
+        "The API can only set Release.abort_requested_at (the one non-fenced Release write, see general_rules) or Environment.kill_switch; it never moves a Release.",
+        "No post-cutover edge leads to ABORTED; PROMOTED is reachable only through verification (L11, L18).",
+        "Docker operations are idempotent ensure operations keyed by labels and digests (ensure_slot, remove_owned, running_digest).",
+        "The lease is released in the terminal transaction of every terminal state, including ABORTED and UNVERIFIED (API-6 closed)."
+      ],
+      "transitions": [
+        {
+          "id": "L1",
+          "from": "PLANNED",
+          "to": "BUILDING",
+          "event": "preflight.passed",
+          "owner": "release_worker",
+          "guard": "recheck ok: binding recomputed and equal, approval unexpired, build_input_sha256 equal, scope-v1 re-run admissible on the exact diff bytes, pinned content hashes intact, running digest == expected baseline, policy active, kill switch off, not quarantined",
+          "effects": "ReleaseRecheck(ok); Approval APPROVED -> CONSUMED (conditional UPDATE, exactly 1 row)",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L2",
+          "from": "PLANNED",
+          "to": "ABORTED",
+          "event": "preflight.failed",
+          "owner": "release_worker",
+          "guard": "any recheck failed",
+          "effects": "ReleaseRecheck(ok=false); Approval APPROVED -> INVALIDATED; failure recheck_failed / admission_recheck_failed / approval_invalid / baseline_drift / kill_switch",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L3",
+          "from": "BUILDING",
+          "to": "SMOKE_TESTING",
+          "event": "build.succeeded",
+          "owner": "release_worker",
+          "guard": "package ran in build-isolated (network none, read-only seed); image built from the adapter template; build_artifact_sha256 + image_digest recorded",
+          "effects": "",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L4",
+          "from": "BUILDING",
+          "to": "ABORTED",
+          "event": "build.failed",
+          "owner": "release_worker",
+          "guard": "build failed or timed out",
+          "effects": "candidate resources removed; failure build_failed / build_timeout",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L5",
+          "from": "SMOKE_TESTING",
+          "to": "CUTTING_OVER",
+          "event": "cutover.intent",
+          "owner": "release_worker",
+          "guard": "candidate container (ephemeral port, no traffic) ready and every probe ok; no canary",
+          "effects": "cutover_intent_at + Event release.cutover_intent{lease_token, candidate_digest, baseline_digest} committed BEFORE the route/container switch (S-G4)",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L6",
+          "from": "SMOKE_TESTING",
+          "to": "CANARY",
+          "event": "canary.intent",
+          "owner": "release_worker",
+          "guard": "smoke ok; canary enabled",
+          "effects": "cutover_intent_at + Event release.cutover_intent before the first weight change",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L7",
+          "from": "SMOKE_TESTING",
+          "to": "ABORTED",
+          "event": "smoke.failed",
+          "owner": "release_worker",
+          "guard": "readiness or a probe failed",
+          "effects": "candidate resources removed; failure smoke_failed",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L8",
+          "from": "CANARY",
+          "to": "CUTTING_OVER",
+          "event": "canary.steps_passed",
+          "owner": "release_worker",
+          "guard": "every step within thresholds with >= min_requests; missing telemetry is a breach",
+          "effects": "each weight change is Event release.effect_applied",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L9",
+          "from": "CUTTING_OVER",
+          "to": "MONITORING",
+          "event": "cutover.verified",
+          "owner": "release_worker",
+          "guard": "switch applied and candidate digest observed serving",
+          "effects": "cutover_at",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L10",
+          "from": "MONITORING",
+          "to": "PROMOTING",
+          "event": "window.passed",
+          "owner": "release_worker",
+          "guard": "health window passed: every check ok; metrics available when telemetry_required",
+          "effects": "",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L11",
+          "from": "PROMOTING",
+          "to": "PROMOTED",
+          "event": "promotion.verified",
+          "owner": "release_worker",
+          "guard": "Verification: running digest of the active slot == candidate digest, readiness and all probes ok in one Observation after the switch, route ok when a router exists",
+          "effects": "Environment.current := candidate; Run R17 (PROMOTED); Incident RESOLVED; lease released",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L13",
+          "from": "ROLLING_BACK",
+          "to": "ROLLED_BACK",
+          "event": "rollback.verified",
+          "owner": "release_worker",
+          "guard": "baseline digest serving in the active slot, readiness and probes ok (Verification)",
+          "effects": "recovery_ms; Run R17 (ROLLED_BACK); lease released",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L14",
+          "from": "ROLLING_BACK",
+          "to": "UNVERIFIED",
+          "event": "rollback.unverifiable",
+          "owner": "release_worker",
+          "guard": "bounded rollback attempts (3) exhausted or state cannot be verified",
+          "effects": "failure rollback_unverified; Environment.quarantined + kill switch; Run R18",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L16",
+          "from": "RECONCILING",
+          "to": "ABORTED",
+          "event": "reconcile.no_intent",
+          "owner": "release_worker",
+          "guard": "cutover_intent_at is null (no candidate traffic was ever switched)",
+          "effects": "labelled candidate resources removed; failure worker_lost_pre_cutover",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L17",
+          "from": "RECONCILING",
+          "to": "ROLLING_BACK",
+          "event": "reconcile.intent_recorded",
+          "owner": "release_worker",
+          "guard": "cutover_intent_at set and the release cannot be verified as promoted",
+          "effects": "RollbackRecord(worker_lost_post_cutover); an interrupted window is incomplete, never passed",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L18",
+          "from": "RECONCILING",
+          "to": "PROMOTED",
+          "event": "reconcile.promotion_verified",
+          "owner": "release_worker",
+          "guard": "reconciled_from PROMOTING and a fresh Verification shows the candidate digest serving with readiness and probes ok",
+          "effects": "as L11",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L19",
+          "from": "RECONCILING",
+          "to": "UNVERIFIED",
+          "event": "reconcile.uninspectable",
+          "owner": "release_worker",
+          "guard": "environment state cannot be inspected after bounded attempts",
+          "effects": "failure abort_baseline_unverified (no intent) or rollback_unverified (intent); quarantine; Run R18",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L15.PLANNED",
+          "from": "PLANNED",
+          "to": "ABORTED",
+          "event": "abort.observed",
+          "owner": "release_worker",
+          "guard": "kill switch on or Release.abort_requested_at set, before any cutover intent",
+          "effects": "candidate resources removed; failure kill_switch / operator_abort",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L15.BUILDING",
+          "from": "BUILDING",
+          "to": "ABORTED",
+          "event": "abort.observed",
+          "owner": "release_worker",
+          "guard": "kill switch on or Release.abort_requested_at set, before any cutover intent",
+          "effects": "candidate resources removed; failure kill_switch / operator_abort",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L15.SMOKE_TESTING",
+          "from": "SMOKE_TESTING",
+          "to": "ABORTED",
+          "event": "abort.observed",
+          "owner": "release_worker",
+          "guard": "kill switch on or Release.abort_requested_at set, before any cutover intent",
+          "effects": "candidate resources removed; failure kill_switch / operator_abort",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L12.CANARY",
+          "from": "CANARY",
+          "to": "ROLLING_BACK",
+          "event": "compensation.started",
+          "owner": "release_worker",
+          "guard": "breach, telemetry missing, observer suspended, ANY exception (try/except BaseException), kill switch, abort request, cutover or verification failed",
+          "effects": "RollbackRecord(reason_code); rollback is never interrupted",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L12.CUTTING_OVER",
+          "from": "CUTTING_OVER",
+          "to": "ROLLING_BACK",
+          "event": "compensation.started",
+          "owner": "release_worker",
+          "guard": "breach, telemetry missing, observer suspended, ANY exception (try/except BaseException), kill switch, abort request, cutover or verification failed",
+          "effects": "RollbackRecord(reason_code); rollback is never interrupted",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L12.MONITORING",
+          "from": "MONITORING",
+          "to": "ROLLING_BACK",
+          "event": "compensation.started",
+          "owner": "release_worker",
+          "guard": "breach, telemetry missing, observer suspended, ANY exception (try/except BaseException), kill switch, abort request, cutover or verification failed",
+          "effects": "RollbackRecord(reason_code); rollback is never interrupted",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L12.PROMOTING",
+          "from": "PROMOTING",
+          "to": "ROLLING_BACK",
+          "event": "compensation.started",
+          "owner": "release_worker",
+          "guard": "breach, telemetry missing, observer suspended, ANY exception (try/except BaseException), kill switch, abort request, cutover or verification failed",
+          "effects": "RollbackRecord(reason_code); rollback is never interrupted",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L20.PLANNED",
+          "from": "PLANNED",
+          "to": "RECONCILING",
+          "event": "lease.taken_over",
+          "owner": "release_worker",
+          "guard": "a new holder (a release.execute retry or a reaper-enqueued release.reconcile job, J1e) acquired the environment lease with a higher token and found the Release non-terminal",
+          "effects": "reconciled_from := found state (kept when already RECONCILING)",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L20.BUILDING",
+          "from": "BUILDING",
+          "to": "RECONCILING",
+          "event": "lease.taken_over",
+          "owner": "release_worker",
+          "guard": "a new holder (a release.execute retry or a reaper-enqueued release.reconcile job, J1e) acquired the environment lease with a higher token and found the Release non-terminal",
+          "effects": "reconciled_from := found state (kept when already RECONCILING)",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L20.SMOKE_TESTING",
+          "from": "SMOKE_TESTING",
+          "to": "RECONCILING",
+          "event": "lease.taken_over",
+          "owner": "release_worker",
+          "guard": "a new holder (a release.execute retry or a reaper-enqueued release.reconcile job, J1e) acquired the environment lease with a higher token and found the Release non-terminal",
+          "effects": "reconciled_from := found state (kept when already RECONCILING)",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L20.CANARY",
+          "from": "CANARY",
+          "to": "RECONCILING",
+          "event": "lease.taken_over",
+          "owner": "release_worker",
+          "guard": "a new holder (a release.execute retry or a reaper-enqueued release.reconcile job, J1e) acquired the environment lease with a higher token and found the Release non-terminal",
+          "effects": "reconciled_from := found state (kept when already RECONCILING)",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L20.CUTTING_OVER",
+          "from": "CUTTING_OVER",
+          "to": "RECONCILING",
+          "event": "lease.taken_over",
+          "owner": "release_worker",
+          "guard": "a new holder (a release.execute retry or a reaper-enqueued release.reconcile job, J1e) acquired the environment lease with a higher token and found the Release non-terminal",
+          "effects": "reconciled_from := found state (kept when already RECONCILING)",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L20.MONITORING",
+          "from": "MONITORING",
+          "to": "RECONCILING",
+          "event": "lease.taken_over",
+          "owner": "release_worker",
+          "guard": "a new holder (a release.execute retry or a reaper-enqueued release.reconcile job, J1e) acquired the environment lease with a higher token and found the Release non-terminal",
+          "effects": "reconciled_from := found state (kept when already RECONCILING)",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L20.PROMOTING",
+          "from": "PROMOTING",
+          "to": "RECONCILING",
+          "event": "lease.taken_over",
+          "owner": "release_worker",
+          "guard": "a new holder (a release.execute retry or a reaper-enqueued release.reconcile job, J1e) acquired the environment lease with a higher token and found the Release non-terminal",
+          "effects": "reconciled_from := found state (kept when already RECONCILING)",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L20.ROLLING_BACK",
+          "from": "ROLLING_BACK",
+          "to": "RECONCILING",
+          "event": "lease.taken_over",
+          "owner": "release_worker",
+          "guard": "a new holder (a release.execute retry or a reaper-enqueued release.reconcile job, J1e) acquired the environment lease with a higher token and found the Release non-terminal",
+          "effects": "reconciled_from := found state (kept when already RECONCILING)",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L20.RECONCILING",
+          "from": "RECONCILING",
+          "to": "RECONCILING",
+          "event": "lease.taken_over",
+          "owner": "release_worker",
+          "guard": "a new holder (a release.execute retry or a reaper-enqueued release.reconcile job, J1e) acquired the environment lease with a higher token and found the Release non-terminal",
+          "effects": "reconciled_from := found state (kept when already RECONCILING)",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L22.PLANNED",
+          "from": "PLANNED",
+          "to": "UNVERIFIED",
+          "event": "release.reconcile_exhausted",
+          "owner": "reaper",
+          "guard": "3 release.reconcile jobs of this Release are DEAD (bound reached) and the environment lease is expired",
+          "effects": "reaper acquires the environment lease with token+1 (fences any zombie holder); failure rollback_unverified (cutover intent recorded) or abort_baseline_unverified (none); Environment.quarantined + kill switch in the same transaction; Run R25; lease released",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L22.BUILDING",
+          "from": "BUILDING",
+          "to": "UNVERIFIED",
+          "event": "release.reconcile_exhausted",
+          "owner": "reaper",
+          "guard": "3 release.reconcile jobs of this Release are DEAD (bound reached) and the environment lease is expired",
+          "effects": "reaper acquires the environment lease with token+1 (fences any zombie holder); failure rollback_unverified (cutover intent recorded) or abort_baseline_unverified (none); Environment.quarantined + kill switch in the same transaction; Run R25; lease released",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L22.SMOKE_TESTING",
+          "from": "SMOKE_TESTING",
+          "to": "UNVERIFIED",
+          "event": "release.reconcile_exhausted",
+          "owner": "reaper",
+          "guard": "3 release.reconcile jobs of this Release are DEAD (bound reached) and the environment lease is expired",
+          "effects": "reaper acquires the environment lease with token+1 (fences any zombie holder); failure rollback_unverified (cutover intent recorded) or abort_baseline_unverified (none); Environment.quarantined + kill switch in the same transaction; Run R25; lease released",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L22.CANARY",
+          "from": "CANARY",
+          "to": "UNVERIFIED",
+          "event": "release.reconcile_exhausted",
+          "owner": "reaper",
+          "guard": "3 release.reconcile jobs of this Release are DEAD (bound reached) and the environment lease is expired",
+          "effects": "reaper acquires the environment lease with token+1 (fences any zombie holder); failure rollback_unverified (cutover intent recorded) or abort_baseline_unverified (none); Environment.quarantined + kill switch in the same transaction; Run R25; lease released",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L22.CUTTING_OVER",
+          "from": "CUTTING_OVER",
+          "to": "UNVERIFIED",
+          "event": "release.reconcile_exhausted",
+          "owner": "reaper",
+          "guard": "3 release.reconcile jobs of this Release are DEAD (bound reached) and the environment lease is expired",
+          "effects": "reaper acquires the environment lease with token+1 (fences any zombie holder); failure rollback_unverified (cutover intent recorded) or abort_baseline_unverified (none); Environment.quarantined + kill switch in the same transaction; Run R25; lease released",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L22.MONITORING",
+          "from": "MONITORING",
+          "to": "UNVERIFIED",
+          "event": "release.reconcile_exhausted",
+          "owner": "reaper",
+          "guard": "3 release.reconcile jobs of this Release are DEAD (bound reached) and the environment lease is expired",
+          "effects": "reaper acquires the environment lease with token+1 (fences any zombie holder); failure rollback_unverified (cutover intent recorded) or abort_baseline_unverified (none); Environment.quarantined + kill switch in the same transaction; Run R25; lease released",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L22.PROMOTING",
+          "from": "PROMOTING",
+          "to": "UNVERIFIED",
+          "event": "release.reconcile_exhausted",
+          "owner": "reaper",
+          "guard": "3 release.reconcile jobs of this Release are DEAD (bound reached) and the environment lease is expired",
+          "effects": "reaper acquires the environment lease with token+1 (fences any zombie holder); failure rollback_unverified (cutover intent recorded) or abort_baseline_unverified (none); Environment.quarantined + kill switch in the same transaction; Run R25; lease released",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L22.ROLLING_BACK",
+          "from": "ROLLING_BACK",
+          "to": "UNVERIFIED",
+          "event": "release.reconcile_exhausted",
+          "owner": "reaper",
+          "guard": "3 release.reconcile jobs of this Release are DEAD (bound reached) and the environment lease is expired",
+          "effects": "reaper acquires the environment lease with token+1 (fences any zombie holder); failure rollback_unverified (cutover intent recorded) or abort_baseline_unverified (none); Environment.quarantined + kill switch in the same transaction; Run R25; lease released",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "L22.RECONCILING",
+          "from": "RECONCILING",
+          "to": "UNVERIFIED",
+          "event": "release.reconcile_exhausted",
+          "owner": "reaper",
+          "guard": "3 release.reconcile jobs of this Release are DEAD (bound reached) and the environment lease is expired",
+          "effects": "reaper acquires the environment lease with token+1 (fences any zombie holder); failure rollback_unverified (cutover intent recorded) or abort_baseline_unverified (none); Environment.quarantined + kill switch in the same transaction; Run R25; lease released",
+          "fenced_by": "environment_lease"
+        }
+      ]
+    },
+    "approval": {
+      "entity": "Approval",
+      "schema_ref": "approval.schema.json",
+      "state_field": "status",
+      "states": [
+        "PENDING",
+        "APPROVED",
+        "REJECTED",
+        "EXPIRED",
+        "INVALIDATED",
+        "CONSUMED"
+      ],
+      "initial": "PENDING",
+      "terminal": [
+        "REJECTED",
+        "EXPIRED",
+        "INVALIDATED",
+        "CONSUMED"
+      ],
+      "creation": [
+        {
+          "id": "A1",
+          "to": "PENDING",
+          "event": "approval.requested",
+          "owner": "worker",
+          "guard": "in the R10 transaction; binding computed from pinned objects; expires_at = requested_at + approval_ttl_s",
+          "effects": "Approval PENDING; partial UNIQUE(decision_id) WHERE status IN (PENDING, APPROVED)"
+        }
+      ],
+      "notes": [
+        "Verdicts come only from the authenticated API (user principal, role reviewer, oidc/local_password, fresh auth, interactive channel). Piped stdin and api tokens are not verdict channels.",
+        "APPROVED is not terminal: it is consumed by a release preflight or expires."
+      ],
+      "transitions": [
+        {
+          "id": "A2",
+          "from": "PENDING",
+          "to": "APPROVED",
+          "event": "approval.approved",
+          "owner": "control_plane_api",
+          "guard": "authenticated user with role reviewer; reviewer != run requester (SoD); echoed binding_sha256 equal (else 409 binding_mismatch + security Event); now < expires_at; auth fresh; Run AWAITING_APPROVAL",
+          "effects": "Run R13; Job release.execute",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "A3",
+          "from": "PENDING",
+          "to": "REJECTED",
+          "event": "approval.rejected",
+          "owner": "control_plane_api",
+          "guard": "same authn/role/SoD/binding rules",
+          "effects": "Run R14",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "A4",
+          "from": "PENDING",
+          "to": "EXPIRED",
+          "event": "approval.expired",
+          "owner": "reaper",
+          "guard": "now > expires_at",
+          "effects": "Run R15",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "A5",
+          "from": "APPROVED",
+          "to": "EXPIRED",
+          "event": "approval.expired",
+          "owner": "reaper",
+          "guard": "now > expires_at and not consumed",
+          "effects": "the queued release preflight then fails (L2)",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "A6",
+          "from": "PENDING",
+          "to": "INVALIDATED",
+          "event": "approval.binding_stale",
+          "owner": "reaper",
+          "guard": "binding no longer true (spec_changed, baseline_changed, environment_quarantined, policy_changed)",
+          "effects": "Run R16",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "A7",
+          "from": "PENDING",
+          "to": "INVALIDATED",
+          "event": "approval.run_cancelled",
+          "owner": "control_plane_api",
+          "guard": "run cancelled (R22)",
+          "effects": "",
+          "fenced_by": "cas"
+        },
+        {
+          "id": "A8",
+          "from": "APPROVED",
+          "to": "CONSUMED",
+          "event": "approval.consumed",
+          "owner": "release_worker",
+          "guard": "release preflight passed (L1); UPDATE ... WHERE status='APPROVED' AND expires_at > now() affects 1 row",
+          "effects": "consumed_by_release_id (UNIQUE: single use)",
+          "fenced_by": "environment_lease"
+        },
+        {
+          "id": "A9",
+          "from": "APPROVED",
+          "to": "INVALIDATED",
+          "event": "approval.preflight_failed",
+          "owner": "release_worker",
+          "guard": "release preflight recheck failed (L2)",
+          "effects": "invalidated_reason candidate_changed / policy_changed / source_changed / baseline_changed / build_input_changed",
+          "fenced_by": "environment_lease"
+        }
+      ]
+    }
+  }
+}

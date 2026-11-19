@@ -105,3 +105,40 @@ def test_manifest_never_opens_hidden_tests_or_labels(tmp_path, monkeypatch):
 
 def test_missing_tool_is_recorded_as_missing_not_ok():
     assert ab.run_cmd(["definitely-not-a-real-tool-xyz", "--version"])["status"] == "missing"
+
+
+# --------------------------------------------------------------------------- P01 regressions (RESEARCH-TOOLS-17)
+
+def test_report_staleness_reads_the_current_report_format(tmp_path):
+    """analyse.py now prints '<sha12>`: N raw rows; ...'; the old regex expected '`: N rows' and never ran."""
+    ev = tmp_path / "evidence.jsonl"
+    write_jsonl(ev, [row("r1", "c1"), row("r1", "c2")])
+    rep = tmp_path / "pilot_report.md"
+    rep.write_text(f"- `results/evidence.jsonl` sha256 `{ab.sha256_file(ev)[:12]}`: 2 raw rows; 0 rows from 0 "
+                   "explicitly excluded runs", encoding="utf-8")
+    s = ab.report_staleness(rep, ev)
+    assert s["checked"] is True and s["stale"] is False and s["report_rows"] == 2
+    rep.write_text("- `results/evidence.jsonl` sha256 `000000000000`: 217 raw rows; 5 rows", encoding="utf-8")
+    s = ab.report_staleness(rep, ev)
+    assert s["checked"] is True and s["stale"] is True and (s["report_rows"], s["current_rows"]) == (217, 2)
+
+
+def test_collapsed_rows_use_the_analysis_unit(tmp_path):
+    """LLM attempts that reuse a candidate id in different runs are separate units (audit F-05); scripted repeats
+    of the same (fault, candidate, diag_mode) collapse; excluded runs are not units."""
+    ts = {"timestamp": "2026-11-01T00:00:00+00:00", **{g: {"status": "pass", "seconds": 1.0}
+                                                       for g in ("v0", "v1", "v2", "v3")}}
+    rows = [row("r1", "F06-live-1", **ts), row("r2", "F06-live-1", **ts),
+            row("s1", "F06-scripted-a", patch_mode="scripted", diag_mode="rule", **ts),
+            row("s2", "F06-scripted-a", patch_mode="scripted", diag_mode="rule", **ts),
+            row("x1", "F06-scripted-a", patch_mode="scripted", diag_mode="rule", **ts)]
+    ev = tmp_path / "results" / "evidence.jsonl"
+    write_jsonl(ev, rows)
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "analysis_exclusions.json").write_text(json.dumps(
+        {"schema_version": 1, "excluded_runs": [{"run_id": "x1", "classification": "invalid_detection",
+                                                 "reason": "test"}]}), encoding="utf-8")
+    s = ab.evidence_summary(ev)
+    assert s["analysis_units"] == 3                       # r1, r2 (LLM) and one scripted unit
+    assert s["rows_collapsed_into_analysis_units"] == 1   # s1 superseded by s2
+    assert s["rows_in_excluded_runs"] == 1

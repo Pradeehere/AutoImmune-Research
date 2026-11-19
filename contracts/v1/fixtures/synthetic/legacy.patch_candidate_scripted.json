@@ -1,0 +1,96 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "legacy.patch_candidate_scripted",
+  "kind": "PatchCandidate",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "imported scripted candidate: admission never checked",
+  "replaces_or_wraps": "runs/<id>/<cand>/candidate.diff + evidence row (pipeline/record.py)",
+  "instance": {
+    "kind": "PatchCandidate",
+    "schema_version": 1,
+    "id": "00000000-0000-5000-8000-000000000210",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-5000-8000-000000000200",
+    "created_at": "2026-11-19T10:09:22.000Z",
+    "created_by": "legacy:synthetic-fixture",
+    "origin": "legacy_import",
+    "legacy": {
+      "source_file": "results/evidence.jsonl",
+      "source_sha256": "71cf651511b399465b8d97ab311a6f6f9f2d5bbe0fc68efccbf2f13836cf40ac",
+      "line_no": 7,
+      "line_sha256": "59b1a24f3ec262e27dbe7e6eb60ce35c828d10df58dee6c33b23fe96f739ff96",
+      "evidence_schema_version": 2,
+      "run_id": "synthetic-f99-rule-scripted-20261119t100000z",
+      "candidate_id": "SYN-scripted-000000a1",
+      "original_timestamp": "2026-11-19T10:00:00+00:00",
+      "policy_version": "decide-v1+9c7da1ee",
+      "approval_source": null,
+      "deploy_outcome": null,
+      "new_findings_count": null,
+      "new_findings_max_severity": null,
+      "identity_quality": "content_hash",
+      "flags": [
+        "patch_sha_recomputed",
+        "pre_s0",
+        "timestamp_normalised"
+      ]
+    },
+    "source_revision": null,
+    "content_sha256": "1bc21ee495ffcc606069a04aa2cb76a1a2a2f55465e85a3bc5eaf91bf8cd335e",
+    "diagnosis_id": "00000000-0000-5000-8000-000000000212",
+    "ordinal": 1,
+    "producer": {
+      "provider_mode": "scripted",
+      "producer_kind": "scripted_fixture",
+      "model": null,
+      "llm_call_id": null,
+      "raw_output_sha256": null,
+      "response_index": null,
+      "scripted_source_sha256": "3a3c46ec123b61841de8ed506ad247c58eb062600771c90394c8349beca6cd97"
+    },
+    "diff": {
+      "sha256": "3a3c46ec123b61841de8ed506ad247c58eb062600771c90394c8349beca6cd97",
+      "size_bytes": 373,
+      "media_type": "text/x-diff",
+      "role": "diff",
+      "store": "runtime",
+      "redaction": "none",
+      "retention": "operational"
+    },
+    "diff_sha256": "3a3c46ec123b61841de8ed506ad247c58eb062600771c90394c8349beca6cd97",
+    "raw_diff_sha256": "3a3c46ec123b61841de8ed506ad247c58eb062600771c90394c8349beca6cd97",
+    "patch_key": "41edf5fd1904751f7f61d5cfeb6e49f29d970999e72f40f7c29fa70937031eb4",
+    "duplicate_of": null,
+    "format": {
+      "status": "raw_valid",
+      "problems": [],
+      "normalizer_version": null,
+      "rules": []
+    },
+    "explanation": "",
+    "parsed": {
+      "files": [
+        {
+          "path": "src/main/java/com/example/orders/OrderService.java",
+          "change": "modify",
+          "added": 2,
+          "removed": 2
+        }
+      ],
+      "diff_lines": 4,
+      "file_count": 1,
+      "diff_bytes": 373
+    },
+    "scope": {
+      "status": "not_checked",
+      "admission_version": "scope-v1",
+      "violations": []
+    },
+    "apply_check": {
+      "status": "applies",
+      "error": null
+    }
+  }
+}

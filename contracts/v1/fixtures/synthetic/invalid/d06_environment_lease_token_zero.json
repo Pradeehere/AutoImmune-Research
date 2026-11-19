@@ -1,0 +1,44 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d06_environment_lease_token_zero",
+  "kind": "EnvironmentLease",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "fencing token must be a positive increasing number",
+  "replaces_or_wraps": "nothing today: fixed container names, no lock (audit D6)",
+  "defect": "D6",
+  "derived_from": "environment_lease.lab",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/token",
+      "value": 0
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_keyword",
+    "keyword": "minimum",
+    "at": "/token"
+  },
+  "instance": {
+    "kind": "EnvironmentLease",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000b8",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "created_at": "2026-11-19T10:18:31.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "version": 12,
+    "updated_at": "2026-11-19T10:29:45.000Z",
+    "environment_id": "00000000-0000-7000-8000-000000000013",
+    "holder_kind": "release_execute",
+    "holder_job_id": "00000000-0000-7000-8000-0000000000b0",
+    "holder_worker": "worker-1",
+    "token": 0,
+    "acquired_at": "2026-11-19T10:18:31.000Z",
+    "renewed_at": "2026-11-19T10:29:45.000Z",
+    "expires_at": "2026-11-19T10:30:45.000Z"
+  }
+}

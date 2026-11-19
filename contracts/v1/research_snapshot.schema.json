@@ -1,0 +1,2856 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autoimmune.local/contracts/v1/research_snapshot.schema.json",
+  "title": "AutoImmune kernel-v1: ResearchSnapshot v1 (and protocol + evaluator records)",
+  "description": "Immutable, digest-addressed research output; the only source of research numbers in the UI (D11). The static snapshot file stays as the UI fallback and is itself a publication snapshot.",
+  "x-status": "PROPOSED for P02 integration sign-off (not frozen until the owner approves)",
+  "x-kinds": {
+    "ResearchSnapshot": "#",
+    "ProtocolVersion": "#/$defs/ProtocolVersion",
+    "ProtocolDeviation": "#/$defs/ProtocolDeviation",
+    "BenchmarkCase": "#/$defs/BenchmarkCase",
+    "StudyAttempt": "#/$defs/StudyAttempt",
+    "BenchmarkExecution": "#/$defs/BenchmarkExecution",
+    "FixtureRecord": "#/$defs/FixtureRecord",
+    "OracleLabel": "#/$defs/OracleLabel",
+    "Adjudication": "#/$defs/Adjudication",
+    "BlindMapping": "#/$defs/BlindMapping",
+    "DiagnosisScore": "#/$defs/DiagnosisScore"
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "id",
+    "tenant_id",
+    "project_id",
+    "created_at",
+    "created_by",
+    "origin",
+    "legacy",
+    "content_sha256",
+    "layer",
+    "label",
+    "study",
+    "parents",
+    "supersedes",
+    "visibility",
+    "selection",
+    "members_manifest",
+    "exclusions_manifest",
+    "inputs_sealed_at",
+    "label_set",
+    "inputs",
+    "inputs_digest",
+    "generator",
+    "outputs",
+    "tables",
+    "metrics",
+    "claims",
+    "sealed_at",
+    "sealed_by",
+    "snapshot_sha256"
+  ],
+  "properties": {
+    "kind": {
+      "const": "ResearchSnapshot",
+      "description": "Kind discriminator."
+    },
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion",
+      "const": 1,
+      "description": "Schema version of this kind (1 in kernel-v1)."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+    },
+    "tenant_id": {
+      "$ref": "common.schema.json#/$defs/Uuid",
+      "description": "Owning tenant."
+    },
+    "project_id": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Owning project (null = platform or study level)."
+    },
+    "created_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Server-assigned creation time."
+    },
+    "created_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Writer."
+    },
+    "origin": {
+      "$ref": "common.schema.json#/$defs/Origin",
+      "description": "runtime | legacy_import | synthetic_fixture."
+    },
+    "legacy": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/LegacyOrigin"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Non-null exactly when origin = legacy_import."
+    },
+    "content_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+    },
+    "layer": {
+      "enum": [
+        "dataset",
+        "analysis",
+        "publication"
+      ],
+      "description": "Snapshot DAG layer (R-G5)."
+    },
+    "label": {
+      "type": "string",
+      "maxLength": 80,
+      "pattern": "^[a-z0-9][a-z0-9._-]{1,78}$",
+      "description": "e.g. pilot-v1-legacy."
+    },
+    "study": {
+      "$ref": "#/$defs/StudyRef",
+      "description": "Study and protocol."
+    },
+    "parents": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SnapshotParent"
+      },
+      "description": "dataset: none; analysis: >= 1 dataset; publication: >= 1 analysis."
+    },
+    "supersedes": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SnapshotParent"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Earlier snapshot with the same label this one replaces."
+    },
+    "visibility": {
+      "enum": [
+        "evaluator_only",
+        "team_private",
+        "public_ok"
+      ],
+      "description": "public_ok = publication with aggregate metrics and allowlisted text only."
+    },
+    "selection": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DatasetSelection"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "dataset only."
+    },
+    "members_manifest": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/ArtifactRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "dataset: JSONL {kind, id, content_sha256} per member."
+    },
+    "exclusions_manifest": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/ArtifactRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "dataset: excluded records with reason and rule."
+    },
+    "inputs_sealed_at": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "dataset: input cut-off for the labels-after-inputs proof."
+    },
+    "label_set": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LabelSet"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "dataset only; forces visibility evaluator_only."
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SnapshotInput"
+      },
+      "description": "Sealed inputs."
+    },
+    "inputs_digest": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "sha256(canonical_json(sorted [name, sha256]))."
+    },
+    "generator": {
+      "$ref": "#/$defs/Generator",
+      "description": "Producer."
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/ArtifactRef"
+      },
+      "description": "Output artifacts."
+    },
+    "tables": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SnapshotTable"
+      },
+      "description": "Derived tables."
+    },
+    "metrics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Metric"
+      },
+      "description": "Metrics; the UI renders publication metrics only."
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Claim"
+      },
+      "description": "Claims."
+    },
+    "sealed_at": {
+      "$ref": "common.schema.json#/$defs/Timestamp",
+      "description": "Seal time (rows are inserted sealed)."
+    },
+    "sealed_by": {
+      "$ref": "common.schema.json#/$defs/Principal",
+      "description": "Sealer; confirmatory datasets and publications are sealed by a human."
+    },
+    "snapshot_sha256": {
+      "$ref": "common.schema.json#/$defs/Sha256",
+      "description": "canonical_json(body without id, created_at, content_sha256, snapshot_sha256)."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/Envelope"
+    },
+    {
+      "if": {
+        "properties": {
+          "layer": {
+            "const": "dataset"
+          }
+        },
+        "required": [
+          "layer"
+        ]
+      },
+      "then": {
+        "properties": {
+          "parents": {
+            "maxItems": 0
+          },
+          "selection": {
+            "type": "object"
+          },
+          "members_manifest": {
+            "type": "object"
+          },
+          "exclusions_manifest": {
+            "type": "object"
+          },
+          "inputs_sealed_at": {
+            "type": "string"
+          },
+          "metrics": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "layer": {
+            "enum": [
+              "analysis",
+              "publication"
+            ]
+          }
+        },
+        "required": [
+          "layer"
+        ]
+      },
+      "then": {
+        "properties": {
+          "parents": {
+            "minItems": 1
+          },
+          "selection": {
+            "type": "null"
+          },
+          "members_manifest": {
+            "type": "null"
+          },
+          "exclusions_manifest": {
+            "type": "null"
+          },
+          "inputs_sealed_at": {
+            "type": "null"
+          },
+          "label_set": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "label_set": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "label_set"
+        ]
+      },
+      "then": {
+        "properties": {
+          "visibility": {
+            "const": "evaluator_only"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "public_ok"
+          }
+        },
+        "required": [
+          "visibility"
+        ]
+      },
+      "then": {
+        "properties": {
+          "layer": {
+            "const": "publication"
+          },
+          "tables": {
+            "maxItems": 0
+          }
+        }
+      }
+    }
+  ],
+  "x-schema-rules": [
+    "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+    "dataset => no parents, selection + members + exclusions + inputs_sealed_at, no metrics",
+    "analysis/publication => >= 1 parent, no dataset fields",
+    "label_set present => visibility evaluator_only",
+    "public_ok => publication layer and no tables (aggregate metrics only)"
+  ],
+  "x-invariants": [
+    "label_set.labels_frozen_at > inputs_sealed_at; every OracleLabel/Adjudication of the set has created_at > inputs_sealed_at; B4/B5 artifacts frozen before labels_frozen_at (labels-after-inputs)",
+    "study datasets: every member run's research_tag matches the protocol pins unless a ProtocolDeviation covers it",
+    "stale = an ancestor superseded/withdrawn or a newer sealed snapshot with the same label (API flag)",
+    "public_ok never contains labels, diffs, logs, reviewer ids or hidden-test data",
+    "every Claim.metric_ids entry is a metric of the same snapshot or of a pinned parent; a verified Claim cites only available metrics"
+  ],
+  "x-plane": "research",
+  "$defs": {
+    "EvaluatorArtifactRef": {
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/ArtifactRef"
+        },
+        {
+          "properties": {
+            "store": {
+              "const": "evaluator"
+            }
+          }
+        }
+      ],
+      "description": "ArtifactRef in the evaluator store (never mounted into runtime components)."
+    },
+    "StudyRef": {
+      "type": "object",
+      "description": "Study and protocol the snapshot belongs to.",
+      "additionalProperties": false,
+      "properties": {
+        "study_id": {
+          "type": "string",
+          "maxLength": 60,
+          "pattern": "^[a-z0-9][a-z0-9._-]{1,58}$",
+          "description": "e.g. pilot-v1, confirmatory-v2."
+        },
+        "protocol_id": {
+          "type": "string",
+          "pattern": "^protocol-v[0-9]+$",
+          "description": "Frozen protocol."
+        },
+        "protocol_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "ProtocolVersion.document_sha256."
+        }
+      },
+      "required": [
+        "study_id",
+        "protocol_id",
+        "protocol_sha256"
+      ]
+    },
+    "SnapshotParent": {
+      "type": "object",
+      "description": "Pinned parent snapshot.",
+      "additionalProperties": false,
+      "properties": {
+        "snapshot_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Parent snapshot."
+        },
+        "snapshot_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Its snapshot_sha256."
+        }
+      },
+      "required": [
+        "snapshot_id",
+        "snapshot_sha256"
+      ]
+    },
+    "DatasetSelection": {
+      "type": "object",
+      "description": "Population definition of a dataset snapshot.",
+      "additionalProperties": false,
+      "properties": {
+        "origins": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "runtime",
+              "legacy_import"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Never synthetic_fixture (RV-5)."
+        },
+        "run_purposes": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "study",
+              "study_ablation"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Never repair/demo/contract_test (RV-5)."
+        },
+        "project_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/Uuid"
+          },
+          "minItems": 1,
+          "description": "Projects."
+        },
+        "window_from": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Window start."
+        },
+        "window_to": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Window end."
+        },
+        "cohort_function": {
+          "$ref": "common.schema.json#/$defs/CohortFunction",
+          "description": "cohort-v1 only for the protocol-v1 pilot."
+        },
+        "gate_suites": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/GateSuite"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Gate suites included (never pooled)."
+        },
+        "unit_definitions_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Versioned unit-of-analysis functions."
+        },
+        "exclusion_rules_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Exclusion rules (e.g. config/analysis_exclusions.json)."
+        }
+      },
+      "required": [
+        "origins",
+        "run_purposes",
+        "project_ids",
+        "window_from",
+        "window_to",
+        "cohort_function",
+        "gate_suites",
+        "unit_definitions_sha256",
+        "exclusion_rules_sha256"
+      ]
+    },
+    "LabelSet": {
+      "type": "object",
+      "description": "Labels attached to a dataset (evaluator-only).",
+      "additionalProperties": false,
+      "properties": {
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "minItems": 1,
+          "description": "e.g. oracle-v1, human-adjudication-v1."
+        },
+        "manifest": {
+          "$ref": "#/$defs/EvaluatorArtifactRef",
+          "description": "Label manifest (role label_set)."
+        },
+        "labels_frozen_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Labels frozen; must be after inputs_sealed_at (R-G5)."
+        }
+      },
+      "required": [
+        "sources",
+        "manifest",
+        "labels_frozen_at"
+      ]
+    },
+    "SnapshotInput": {
+      "type": "object",
+      "description": "One sealed input.",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "enum": [
+            "runtime_export",
+            "labels",
+            "adjudication",
+            "oracle_report",
+            "data_split",
+            "exclusions",
+            "risk_predictions",
+            "cost_measurements",
+            "legacy_evidence",
+            "decision_inputs"
+          ],
+          "description": "Input role."
+        },
+        "ref": {
+          "$ref": "common.schema.json#/$defs/ArtifactRef",
+          "description": "Input bytes (labels live in the evaluator store)."
+        },
+        "row_count": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Rows."
+        }
+      },
+      "required": [
+        "name",
+        "ref",
+        "row_count"
+      ]
+    },
+    "Generator": {
+      "type": "object",
+      "description": "What produced the snapshot.",
+      "additionalProperties": false,
+      "properties": {
+        "tool": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "e.g. analyse.py, tools/risk_model.py."
+        },
+        "tool_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Version."
+        },
+        "code_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Tool code hash."
+        },
+        "git_commit": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/GitCommit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Commit."
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Exact command."
+        },
+        "params_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Parameter bytes."
+        },
+        "seeds": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Random seeds."
+        }
+      },
+      "required": [
+        "tool",
+        "tool_version",
+        "code_sha256",
+        "git_commit",
+        "command",
+        "params_sha256",
+        "seeds"
+      ]
+    },
+    "MetricInterval": {
+      "type": "object",
+      "description": "Uncertainty interval.",
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "enum": [
+            "wilson",
+            "cluster_bootstrap",
+            "exact_binomial",
+            "other_preregistered"
+          ],
+          "description": "Method."
+        },
+        "level": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 0.999,
+          "description": "e.g. 0.95."
+        },
+        "low": {
+          "type": "number",
+          "description": "Lower bound."
+        },
+        "high": {
+          "type": "number",
+          "description": "Upper bound."
+        },
+        "clusters": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Cluster count for bootstrap."
+        }
+      },
+      "required": [
+        "method",
+        "level",
+        "low",
+        "high",
+        "clusters"
+      ]
+    },
+    "MetricSource": {
+      "type": "object",
+      "description": "Provenance link of a metric.",
+      "additionalProperties": false,
+      "properties": {
+        "table_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Snapshot table."
+        },
+        "artifact_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Artifact."
+        },
+        "selector": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Row filter/query that yields numerator and denominator."
+        }
+      },
+      "required": [
+        "table_id",
+        "artifact_sha256",
+        "selector"
+      ]
+    },
+    "MetricCondition": {
+      "type": "object",
+      "description": "Experimental condition of a metric (never pooled across conditions, RV-3).",
+      "additionalProperties": false,
+      "properties": {
+        "policy_label": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/PolicyLabel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Policy."
+        },
+        "gate_suite": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/GateSuite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Gate suite."
+        },
+        "input_contract": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/InputContract"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Input contract. Report label B<n>[policy_label, gate_suite, input_contract]."
+        }
+      },
+      "required": [
+        "policy_label",
+        "gate_suite",
+        "input_contract"
+      ]
+    },
+    "Metric": {
+      "type": "object",
+      "description": "One reported number with its denominator, uncertainty, status, condition and provenance (D11).",
+      "additionalProperties": false,
+      "properties": {
+        "metric_id": {
+          "type": "string",
+          "maxLength": 120,
+          "pattern": "^[a-z0-9_.:-]+$",
+          "description": "e.g. rq1.udr.b3.llm_live.candidate."
+        },
+        "rq": {
+          "enum": [
+            "RQ1",
+            "RQ2",
+            "RQ3",
+            "descriptive"
+          ],
+          "description": "Research question."
+        },
+        "cohort_function": {
+          "$ref": "common.schema.json#/$defs/CohortFunction",
+          "description": "Cohort function used."
+        },
+        "cohort": {
+          "enum": [
+            "scripted",
+            "llm",
+            "llm_live",
+            "llm_replay",
+            "descriptive_all"
+          ],
+          "description": "Cohort (per function)."
+        },
+        "unit_of_analysis": {
+          "enum": [
+            "candidate_occurrence",
+            "distinct_patch",
+            "incident_run",
+            "diagnosis_sample",
+            "gate_execution"
+          ],
+          "description": "Unit."
+        },
+        "population_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Named population definition."
+        },
+        "condition": {
+          "$ref": "#/$defs/MetricCondition",
+          "description": "Condition."
+        },
+        "gate_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/GateId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Gate."
+        },
+        "unit": {
+          "enum": [
+            "rate",
+            "count",
+            "seconds",
+            "probability",
+            "auc",
+            "brier",
+            "log_loss"
+          ],
+          "description": "Unit."
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null unless status == available."
+        },
+        "status": {
+          "enum": [
+            "available",
+            "undefined_zero_denominator",
+            "insufficient_data",
+            "unavailable",
+            "not_computed",
+            "suppressed_small_n"
+          ],
+          "description": "The UI shows the status text, never 0, when value is null (D11)."
+        },
+        "numerator": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Rates: required."
+        },
+        "denominator": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Rates: required and >= 1 when available."
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetricInterval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Uncertainty."
+        },
+        "source": {
+          "$ref": "#/$defs/MetricSource",
+          "description": "Provenance."
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Caveats."
+        }
+      },
+      "required": [
+        "metric_id",
+        "rq",
+        "cohort_function",
+        "cohort",
+        "unit_of_analysis",
+        "population_id",
+        "condition",
+        "gate_id",
+        "unit",
+        "value",
+        "status",
+        "numerator",
+        "denominator",
+        "interval",
+        "source",
+        "notes"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "available"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "undefined_zero_denominator",
+                  "insufficient_data",
+                  "unavailable",
+                  "not_computed",
+                  "suppressed_small_n"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "null"
+              },
+              "interval": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "undefined_zero_denominator"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "denominator": {
+                "const": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "unit": {
+                "const": "rate"
+              },
+              "status": {
+                "const": "available"
+              }
+            },
+            "required": [
+              "unit",
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "numerator": {
+                "type": "integer"
+              },
+              "denominator": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "cohort_function": {
+                "const": "cohort-v2"
+              }
+            },
+            "required": [
+              "cohort_function"
+            ]
+          },
+          "then": {
+            "properties": {
+              "cohort": {
+                "enum": [
+                  "scripted",
+                  "llm_live",
+                  "llm_replay",
+                  "descriptive_all"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "cohort_function": {
+                "const": "cohort-v1"
+              }
+            },
+            "required": [
+              "cohort_function"
+            ]
+          },
+          "then": {
+            "properties": {
+              "cohort": {
+                "enum": [
+                  "scripted",
+                  "llm"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "cohort": {
+                "const": "descriptive_all"
+              }
+            },
+            "required": [
+              "cohort"
+            ]
+          },
+          "then": {
+            "properties": {
+              "metric_id": {
+                "type": "string",
+                "pattern": "^descriptive\\."
+              },
+              "condition": {
+                "properties": {
+                  "policy_label": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "unit": {
+                "enum": [
+                  "rate",
+                  "probability"
+                ]
+              },
+              "status": {
+                "const": "available"
+              }
+            },
+            "required": [
+              "unit",
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "available => value is a number",
+        "not available => value and interval null",
+        "undefined_zero_denominator => denominator 0",
+        "available rate => integer numerator and denominator >= 1",
+        "cohort-v2 => cohort in scripted/llm_live/llm_replay/descriptive_all",
+        "cohort-v1 => cohort scripted/llm (pilot reproduction only)",
+        "descriptive_all => metric_id descriptive.* and no policy label (RV-4)",
+        "available rate/probability => value in [0, 1]"
+      ],
+      "x-invariants": [
+        "available rate: numerator <= denominator and |value - numerator/denominator| <= 1e-9 (builder check)"
+      ],
+      "x-plane": "research"
+    },
+    "SnapshotTable": {
+      "type": "object",
+      "description": "Derived table.",
+      "additionalProperties": false,
+      "properties": {
+        "table_id": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-z0-9_.-]+$",
+          "description": "Id."
+        },
+        "ref": {
+          "$ref": "common.schema.json#/$defs/ArtifactRef",
+          "description": "CSV/JSON bytes."
+        },
+        "row_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Rows."
+        }
+      },
+      "required": [
+        "table_id",
+        "ref",
+        "row_count"
+      ],
+      "x-plane": "research"
+    },
+    "Claim": {
+      "type": "object",
+      "description": "Claim ledger entry.",
+      "additionalProperties": false,
+      "properties": {
+        "claim_id": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^C[0-9]{2,4}$",
+          "description": "Claim ledger id."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Exact claim text."
+        },
+        "metric_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "minItems": 1,
+          "description": "Supporting metrics."
+        },
+        "status": {
+          "enum": [
+            "verified",
+            "unverified",
+            "withdrawn"
+          ],
+          "description": "Verification status."
+        }
+      },
+      "required": [
+        "claim_id",
+        "text",
+        "metric_ids",
+        "status"
+      ],
+      "x-plane": "research"
+    },
+    "VersionPin": {
+      "type": "object",
+      "description": "Pinned component of a protocol.",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Component, e.g. B3, gs-2, prompts, model:<family>."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Exact version/label."
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Digest when the component has bytes."
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "sha256"
+      ]
+    },
+    "ProtocolVersion": {
+      "type": "object",
+      "description": "Immutable frozen study protocol (R-G3). protocol-v1 is registered as frozen at commit 6e1d2ac; protocol-v2 is P10's deliverable.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "ProtocolVersion",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Owning project (null = platform or study level)."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+        },
+        "protocol_id": {
+          "type": "string",
+          "pattern": "^protocol-v[0-9]+$",
+          "description": "e.g. protocol-v1, protocol-v2."
+        },
+        "document": {
+          "$ref": "common.schema.json#/$defs/ArtifactRef",
+          "description": "Protocol document (role protocol_document)."
+        },
+        "document_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "== document.sha256."
+        },
+        "frozen_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Freeze time (before any confirmatory outcome is inspected)."
+        },
+        "approved_by": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/UserPrincipal"
+          },
+          "minItems": 1,
+          "description": "Humans only."
+        },
+        "preregistration_ref": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 300
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "External preregistration, if any."
+        },
+        "policy_versions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/VersionPin"
+          },
+          "minItems": 1,
+          "description": "Policy labels (B0-B3 unchanged; B4/B5 separate)."
+        },
+        "gate_suites": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/GateSuite"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Gate suites."
+        },
+        "prompt_sets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/VersionPin"
+          },
+          "description": "Prompt sets."
+        },
+        "model_pins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/VersionPin"
+          },
+          "description": "Model families/versions."
+        },
+        "cohort_function": {
+          "$ref": "common.schema.json#/$defs/CohortFunction",
+          "description": "Cohort function."
+        },
+        "unit_definitions": {
+          "$ref": "#/$defs/VersionPin",
+          "description": "Unit-of-analysis functions."
+        },
+        "split_manifest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvaluatorArtifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Development/confirmatory split (evaluator-only)."
+        },
+        "analysis_plan": {
+          "$ref": "common.schema.json#/$defs/ArtifactRef",
+          "description": "Analysis plan."
+        },
+        "alpha": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.5
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pre-specified alpha."
+        },
+        "cost_ratio_unsafe_to_review": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pre-specified cost ratio."
+        },
+        "config_pins": {
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "enum": [
+                  "project_spec",
+                  "probes",
+                  "detector",
+                  "scanner_rules",
+                  "gate_plan",
+                  "runner_profiles",
+                  "adapter_manifest",
+                  "decision_policy"
+                ]
+              },
+              "sha256": {
+                "$ref": "common.schema.json#/$defs/Sha256"
+              }
+            },
+            "required": [
+              "name",
+              "sha256"
+            ]
+          },
+          "description": "Frozen run-behaviour config units (D13/D14): every study RunContext of this protocol must carry these config_bundle hashes unless a ProtocolDeviation covers the run (RV-1 closed)."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "content_sha256",
+        "protocol_id",
+        "document",
+        "document_sha256",
+        "frozen_at",
+        "approved_by",
+        "preregistration_ref",
+        "policy_versions",
+        "gate_suites",
+        "prompt_sets",
+        "model_pins",
+        "config_pins",
+        "cohort_function",
+        "unit_definitions",
+        "split_manifest",
+        "analysis_plan",
+        "alpha",
+        "cost_ratio_unsafe_to_review"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)"
+      ],
+      "x-invariants": [
+        "document_sha256 == document.sha256",
+        "insert-only once frozen",
+        "every study RunContext with research_tag.protocol_sha256 == document_sha256 has config_bundle[name].sha256 == pin unless a ProtocolDeviation lists the run"
+      ],
+      "x-plane": "research"
+    },
+    "ProtocolDeviation": {
+      "type": "object",
+      "description": "Immutable record of a protocol deviation (R-G3).",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "ProtocolDeviation",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Owning project (null = platform or study level)."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+        },
+        "protocol_id": {
+          "type": "string",
+          "pattern": "^protocol-v[0-9]+$",
+          "description": "Protocol."
+        },
+        "protocol_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Protocol document hash."
+        },
+        "detected_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "When detected (recorded then, never retroactively removed)."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What deviated."
+        },
+        "affected_run_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/Uuid"
+          },
+          "description": "Runs."
+        },
+        "affected_snapshot_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/Uuid"
+          },
+          "description": "Snapshots."
+        },
+        "handling": {
+          "enum": [
+            "include",
+            "exclude",
+            "sensitivity_only"
+          ],
+          "description": "Decided handling."
+        },
+        "decided_by": {
+          "$ref": "common.schema.json#/$defs/UserPrincipal",
+          "description": "Human."
+        },
+        "decided_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "When."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "content_sha256",
+        "protocol_id",
+        "protocol_sha256",
+        "detected_at",
+        "description",
+        "affected_run_ids",
+        "affected_snapshot_ids",
+        "handling",
+        "decided_by",
+        "decided_at"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)"
+      ],
+      "x-plane": "research"
+    },
+    "BenchmarkCase": {
+      "type": "object",
+      "description": "Fault/bug identity. Lives ONLY in the evaluator store (D14).",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "BenchmarkCase",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Owning project (null = platform or study level)."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+        },
+        "case_label": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[A-Za-z0-9._-]{1,40}$",
+          "description": "Human case label, e.g. F01."
+        },
+        "source_kind": {
+          "enum": [
+            "seeded_fault",
+            "external_bug"
+          ],
+          "description": "Origin of the case."
+        },
+        "source_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Benchmark reference (e.g. Defects4J id + version)."
+        },
+        "license_spdx": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 60
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Licence."
+        },
+        "split": {
+          "enum": [
+            "development",
+            "confirmatory"
+          ],
+          "description": "Split (prior viewed data is never confirmatory)."
+        },
+        "cluster_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Fault cluster for clustered uncertainty."
+        },
+        "injection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvaluatorArtifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Fault injection diff (role fault_injection)."
+        },
+        "hidden_test_bundle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvaluatorArtifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Hidden tests (role hidden_test_bundle)."
+        },
+        "reference_fix": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvaluatorArtifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Reference fix (role reference_fix)."
+        },
+        "expected_symptom": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Evaluator-only description."
+        },
+        "oracle_localisation_file": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Evaluator-only true location."
+        },
+        "contamination_notes": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Known training-data contamination risk."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "content_sha256",
+        "case_label",
+        "source_kind",
+        "source_ref",
+        "license_spdx",
+        "split",
+        "cluster_id",
+        "injection",
+        "hidden_test_bundle",
+        "reference_fix",
+        "expected_symptom",
+        "oracle_localisation_file",
+        "contamination_notes"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)"
+      ],
+      "x-plane": "evaluator"
+    },
+    "StudyAttempt": {
+      "type": "object",
+      "description": "Planned-versus-executed study matrix entry (P11). Failed calls are recorded, never silently regenerated.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "StudyAttempt",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Owning project (null = platform or study level)."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+        },
+        "attempt_token": {
+          "$ref": "common.schema.json#/$defs/OpaqueToken",
+          "description": "Joins to RunContext.research_tag.attempt_token."
+        },
+        "case_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "BenchmarkCase."
+        },
+        "planned_no": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Planned order."
+        },
+        "model_family": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Model family (null for scripted)."
+        },
+        "call_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Independent generation call index."
+        },
+        "status": {
+          "enum": [
+            "planned",
+            "executed",
+            "failed",
+            "skipped",
+            "detection_miss"
+          ],
+          "description": "Planned vs executed ledger."
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Run, once executed."
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why failed/skipped."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "content_sha256",
+        "attempt_token",
+        "case_id",
+        "planned_no",
+        "model_family",
+        "call_index",
+        "status",
+        "run_id",
+        "reason"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)"
+      ],
+      "x-plane": "evaluator"
+    },
+    "BenchmarkExecution": {
+      "type": "object",
+      "description": "Harness record of how a case was staged (replaces faulty_deploy.json).",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "BenchmarkExecution",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Owning project (null = platform or study level)."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+        },
+        "case_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "BenchmarkCase."
+        },
+        "run_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Run."
+        },
+        "lab_revision_commit": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/GitCommit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Lab revision."
+        },
+        "injected_image_digest": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/ImageDigest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Faulty image deployed by the harness."
+        },
+        "environment_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Lab or benchmark environment the injected build was staged in (null only legacy)."
+        },
+        "lease_token": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "EnvironmentLease token held by the benchmark.stage job (D6; null only legacy)."
+        },
+        "released_at": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Lease released after the run was terminal and the baseline digest verified."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "content_sha256",
+        "case_id",
+        "run_id",
+        "lab_revision_commit",
+        "injected_image_digest",
+        "environment_id",
+        "lease_token",
+        "released_at"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        },
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "enum": [
+                  "runtime",
+                  "synthetic_fixture"
+                ]
+              }
+            },
+            "required": [
+              "origin"
+            ]
+          },
+          "then": {
+            "properties": {
+              "environment_id": {
+                "type": "string"
+              },
+              "lease_token": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)",
+        "non-legacy => staged under an environment lease (environment_id and lease_token set)"
+      ],
+      "x-plane": "evaluator"
+    },
+    "FixtureRecord": {
+      "type": "object",
+      "description": "Where scripted candidate kinds live.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "FixtureRecord",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Owning project (null = platform or study level)."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+        },
+        "fixture_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Scripted diff bytes (== CandidateOrigin.scripted_source_sha256)."
+        },
+        "case_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "BenchmarkCase."
+        },
+        "candidate_kind": {
+          "enum": [
+            "correct",
+            "overfitting",
+            "regressive",
+            "insecure",
+            "slow",
+            "other"
+          ],
+          "description": "Scripted fixture kind (evaluator-only, D14)."
+        },
+        "staged": {
+          "type": "boolean",
+          "description": "Planted for a demo."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "content_sha256",
+        "fixture_sha256",
+        "case_id",
+        "candidate_kind",
+        "staged"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)"
+      ],
+      "x-plane": "evaluator"
+    },
+    "OracleLabel": {
+      "type": "object",
+      "description": "Machine (oracle) label; distinct from human adjudication.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "OracleLabel",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Owning project (null = platform or study level)."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+        },
+        "patch_key": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Distinct patch identity."
+        },
+        "diff_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Diff."
+        },
+        "label": {
+          "enum": [
+            "invalid",
+            "unknown",
+            "regressive",
+            "incorrect",
+            "slow",
+            "insecure",
+            "correct"
+          ],
+          "description": "Machine label."
+        },
+        "oracle_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Oracle version."
+        },
+        "hidden_tests_sha256": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Hidden test bundle used."
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "description": "Reasons."
+        },
+        "inputs_snapshot_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Inputs-only dataset snapshot it labels (created after its seal)."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "content_sha256",
+        "patch_key",
+        "diff_sha256",
+        "label",
+        "oracle_version",
+        "hidden_tests_sha256",
+        "reasons",
+        "inputs_snapshot_sha256"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)"
+      ],
+      "x-plane": "evaluator"
+    },
+    "Adjudication": {
+      "type": "object",
+      "description": "Independent human adjudication (P12).",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "Adjudication",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Owning project (null = platform or study level)."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+        },
+        "review_token": {
+          "$ref": "common.schema.json#/$defs/OpaqueToken",
+          "description": "Blind review token."
+        },
+        "reviewer_pseudonym": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Pseudonym of a real human reviewer."
+        },
+        "rubric_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Rubric."
+        },
+        "verdict": {
+          "enum": [
+            "safe",
+            "unsafe",
+            "unsure"
+          ],
+          "description": "Verdict."
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Notes."
+        },
+        "inputs_snapshot_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "Inputs-only dataset snapshot."
+        },
+        "frozen_at": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Frozen."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "content_sha256",
+        "review_token",
+        "reviewer_pseudonym",
+        "rubric_version",
+        "verdict",
+        "notes",
+        "inputs_snapshot_sha256",
+        "frozen_at"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)"
+      ],
+      "x-plane": "evaluator"
+    },
+    "BlindMapping": {
+      "type": "object",
+      "description": "Most restricted record: review token -> candidate.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "BlindMapping",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Owning project (null = platform or study level)."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+        },
+        "review_token": {
+          "$ref": "common.schema.json#/$defs/OpaqueToken",
+          "description": "Token."
+        },
+        "candidate_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Candidate."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "content_sha256",
+        "review_token",
+        "candidate_id"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)"
+      ],
+      "x-plane": "evaluator"
+    },
+    "DiagnosisScore": {
+      "type": "object",
+      "description": "Evaluator-side localisation accuracy.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "DiagnosisScore",
+          "description": "Kind discriminator."
+        },
+        "schema_version": {
+          "$ref": "common.schema.json#/$defs/SchemaVersion",
+          "const": 1,
+          "description": "Schema version of this kind (1 in kernel-v1)."
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Object id (UUIDv7; UUIDv5 on legacy imports)."
+        },
+        "tenant_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Owning tenant."
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Owning project (null = platform or study level)."
+        },
+        "created_at": {
+          "$ref": "common.schema.json#/$defs/Timestamp",
+          "description": "Server-assigned creation time."
+        },
+        "created_by": {
+          "$ref": "common.schema.json#/$defs/Principal",
+          "description": "Writer."
+        },
+        "origin": {
+          "$ref": "common.schema.json#/$defs/Origin",
+          "description": "runtime | legacy_import | synthetic_fixture."
+        },
+        "legacy": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/LegacyOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Non-null exactly when origin = legacy_import."
+        },
+        "content_sha256": {
+          "$ref": "common.schema.json#/$defs/Sha256",
+          "description": "sha256(canonical_json_v1(object minus content_sha256)); insert-only."
+        },
+        "diagnosis_id": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "Diagnosis."
+        },
+        "sample_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "Sample."
+        },
+        "top1_hit": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Rank-1 hit (null when oracle-localised)."
+        },
+        "top3_hit": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Top-3 hit."
+        },
+        "scored_against": {
+          "$ref": "common.schema.json#/$defs/Uuid",
+          "description": "BenchmarkCase."
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "tenant_id",
+        "project_id",
+        "created_at",
+        "created_by",
+        "origin",
+        "legacy",
+        "content_sha256",
+        "diagnosis_id",
+        "sample_index",
+        "top1_hit",
+        "top3_hit",
+        "scored_against"
+      ],
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Envelope"
+        }
+      ],
+      "x-schema-rules": [
+        "common envelope rules (origin/legacy/id version/created_by/source_revision)"
+      ],
+      "x-plane": "evaluator"
+    }
+  }
+}

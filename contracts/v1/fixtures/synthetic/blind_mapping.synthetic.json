@@ -1,0 +1,23 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "blind_mapping.synthetic",
+  "kind": "BlindMapping",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "review token -> candidate (most restricted record)",
+  "replaces_or_wraps": "blinding key files",
+  "instance": {
+    "kind": "BlindMapping",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000e6",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": null,
+    "created_at": "2026-11-19T10:41:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "efd4615c842552959a51e4ac9066717c2e0432b610d4d93d941c19e4c5f52e23",
+    "review_token": "000000000000000000000000000000b1",
+    "candidate_id": "00000000-0000-7000-8000-000000000060"
+  }
+}

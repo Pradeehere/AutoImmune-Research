@@ -1,0 +1,358 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "run_context.study",
+  "kind": "RunContext",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "study-purpose run context with a protocol research tag (R-G3)",
+  "replaces_or_wraps": "run.json config/provenance blocks (pipeline/orchestrator.py)",
+  "instance": {
+    "kind": "RunContext",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000031",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000005",
+    "created_at": "2026-11-19T10:03:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "content_sha256": "3e8671efabade3632179ce1329b73a2317ccbdd9f17d7f68007df5f244f134c2",
+    "incident_id": "00000000-0000-7000-8000-000000000020",
+    "purpose": "study",
+    "project_spec": {
+      "id": "00000000-0000-7000-8000-000000000011",
+      "spec_version": 1,
+      "content_sha256": "5c9856ff93635337039c60823ae9708cffd36a421c6be03b6da782a912cca322"
+    },
+    "adapter": {
+      "adapter_id": "java-maven",
+      "adapter_version": "1.0.0",
+      "manifest_content_sha256": "eb42dc5da50c4ee82d63cd988ad9939fb560f195e418849e3e735b6916fa3dfe",
+      "implementation_sha256": "260dc1447de345c55d97b9b5d45779fb37e22481f987cad175368b9eae9c40df"
+    },
+    "source_manifest": {
+      "id": "00000000-0000-7000-8000-000000000012",
+      "content_sha256": "92b854688b560d997490faec7d9cb0d476f05829b6418bebf4075538e0b53c57"
+    },
+    "source_manifest_artifact": {
+      "sha256": "3a61240be25a4e1edffd47b55c8a7396970bda81fc37c4a33b144d8ab6b5876b",
+      "size_bytes": 512,
+      "media_type": "application/json",
+      "role": "source_manifest",
+      "store": "runtime",
+      "redaction": "none",
+      "retention": "operational"
+    },
+    "engine": {
+      "git_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "git_dirty": false,
+      "code_sha256": "61df8db2b1f2435fcdcafcaccbd90e6d073f357a4d7f0fc8c6b6b071b2970798",
+      "contracts_version": "kernel-v1"
+    },
+    "config_bundle": [
+      {
+        "name": "adapter_manifest",
+        "version": "1",
+        "sha256": "24f08483d277f8f5262adb780d476e358495c8ef9fa41cde1fe7f0646952525a",
+        "ref": {
+          "sha256": "1a5376920bf04745ff59a1a875c50d1d4217006702bfb5a997de782d023e60fa",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "config",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "operational"
+        }
+      },
+      {
+        "name": "decision_policy",
+        "version": "1",
+        "sha256": "c3a7df9d78748a63488e64a2f3971c25f55e3227dcfd688181eae290312fc300",
+        "ref": {
+          "sha256": "d59dff7678034903362346b8edfce53f21cf581cf900891ac7cda9ee30be8571",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "config",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "operational"
+        }
+      },
+      {
+        "name": "detector",
+        "version": "1",
+        "sha256": "ffdf47015cd9c32783a814064f6c2a6f360dc9b532216cdb97fb5e75fb10352e",
+        "ref": {
+          "sha256": "4bea9fafc809b3d0541a8959753e826b53bf456707ba2bf4767d6110c79f58d6",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "config",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "operational"
+        }
+      },
+      {
+        "name": "gate_plan",
+        "version": "1",
+        "sha256": "2b4685ccd3a80acfe33a7121206b3d882b91e9abfcee2f4e280be05568e2ab63",
+        "ref": {
+          "sha256": "77d7032a08b80efc8ed2fd0644555205b43c1a690593f1d2775787f87a4a649d",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "config",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "operational"
+        }
+      },
+      {
+        "name": "probes",
+        "version": "1",
+        "sha256": "d3107ed618c853a64b8f12afc4b8fb90b4dd76db935be0edb5048ca904cc9845",
+        "ref": {
+          "sha256": "2e88f532171829c7101642bafa4d10b6c11012688e49550949fdf6c0e613f1aa",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "config",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "operational"
+        }
+      },
+      {
+        "name": "project_spec",
+        "version": "1",
+        "sha256": "b561baa6775f058e985e2a6788f302e961f509620f7fa1d24660f2445c421132",
+        "ref": {
+          "sha256": "f062635f1d9db770a01051402a034e241af5079db353cea211cb29cd407de076",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "config",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "operational"
+        }
+      },
+      {
+        "name": "prompts",
+        "version": "1",
+        "sha256": "a9c8a45e3a0c3a2aa34e11881c4cd186aa37931b50c1b2bb07f63298884dcb20",
+        "ref": {
+          "sha256": "e137b63a554c087ef3bb46ac0c5ed33c40ed2b2c3765ef44dabffd7094071438",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "config",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "operational"
+        }
+      },
+      {
+        "name": "provider",
+        "version": "1",
+        "sha256": "31e89410de3ea72d4099820e64cf4d44cbe78bc4df936dbb4befcfb78fa97b6a",
+        "ref": {
+          "sha256": "d28b557375429c7074a0de137b8b2275ea718603d2c72059de39cb671e5109d4",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "config",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "operational"
+        }
+      },
+      {
+        "name": "release_policy",
+        "version": "1",
+        "sha256": "51dda510b2eb0030668fa1a53c50e8521c6946c7fb645d8c76099f5d5cfc74a9",
+        "ref": {
+          "sha256": "b5f1ccacaf632e00052f20509bcc25056ea231bb50bd5058b2f9a2a768ebaf04",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "config",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "operational"
+        }
+      },
+      {
+        "name": "runner_profiles",
+        "version": "1",
+        "sha256": "539621aadce6163122772109a6c3f76b3c191c6b88c96824274fc82a0dc20545",
+        "ref": {
+          "sha256": "50df2a2610751bad59dacac2cdea9fce1e7380d28454a1016eea1c3a7499f56d",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "config",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "operational"
+        }
+      },
+      {
+        "name": "scanner_rules",
+        "version": "1",
+        "sha256": "d5b697296721f6cd0f2b782825f1cc46e26f7fff3b86cbf9085921e57c504775",
+        "ref": {
+          "sha256": "dad25d1c2d48474092b365c4d3fe8240ef3559b7bf05709f8c42829aaf88140e",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "config",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "operational"
+        }
+      }
+    ],
+    "config_bundle_sha256": "8f86a7edb68bd0b965b64f0bdf7341ee9f016830ec1edf37815a0b53bf418d28",
+    "policy": {
+      "policy_version_id": "00000000-0000-7000-8000-000000000038",
+      "policy_id": "B3",
+      "policy_label": "B3:decide-v1+9c7da1ee",
+      "implementation": "decide-v1",
+      "config_sha256": "9c7da1ee661a9dc6a1c4f67b4a086e2483115274fb5e40d47a8df76e37d4e557",
+      "input_contract": "din-1",
+      "gate_suite": "gs-2"
+    },
+    "gate_suite": "gs-2",
+    "admission": {
+      "version": "scope-v1",
+      "protected_globs_sha256": "b12ba60940c26b6b0e4e9b16bb21993bb7184a4a1b012248b2d9d91ee38923f8",
+      "production_roots_sha256": "37678a901bf395185fa5fdcdd4004412186c9f369250c3f0fdc899929ee4b82c",
+      "max_patch_bytes": 16384,
+      "max_patch_files": 5
+    },
+    "gates": [
+      {
+        "gate_id": "V0",
+        "gate_version": 2,
+        "enabled": true,
+        "command_id": "mvn.compile",
+        "selector": null,
+        "runner_profile": "validate",
+        "timeout_s": 300,
+        "required_test_ids": [],
+        "retry_on_error": 0,
+        "execution_mode": "first_stop"
+      },
+      {
+        "gate_id": "V1",
+        "gate_version": 2,
+        "enabled": true,
+        "command_id": "mvn.test.selected",
+        "selector": "reproducers",
+        "runner_profile": "validate",
+        "timeout_s": 300,
+        "required_test_ids": [
+          "com.example.orders.OrderTotalsReproducerTest"
+        ],
+        "retry_on_error": 0,
+        "execution_mode": "first_stop"
+      },
+      {
+        "gate_id": "V2",
+        "gate_version": 2,
+        "enabled": true,
+        "command_id": "mvn.test.all",
+        "selector": "suite_minus_reproducers",
+        "runner_profile": "validate",
+        "timeout_s": 600,
+        "required_test_ids": [],
+        "retry_on_error": 0,
+        "execution_mode": "first_stop"
+      },
+      {
+        "gate_id": "V3",
+        "gate_version": 2,
+        "enabled": true,
+        "command_id": null,
+        "selector": null,
+        "runner_profile": "scan",
+        "timeout_s": 300,
+        "required_test_ids": [],
+        "retry_on_error": 0,
+        "execution_mode": "first_stop"
+      }
+    ],
+    "provider": {
+      "diag_mode": "live",
+      "patch_mode": "live",
+      "model": "synthetic-model-7b",
+      "endpoint_host": "llm.example.invalid",
+      "temperature": 0,
+      "sample_temperature": 0.7,
+      "diag_samples": 1,
+      "n_patches": 3,
+      "max_retries": 2,
+      "max_calls_per_run": 6,
+      "cache_key_version": 2,
+      "prompts_sha256": "21d8c3c340dcf09dad363e75adea897b1851ecd48403f487e4cb5053ec14d57d",
+      "request_timeout_s": 60,
+      "scripted_candidate_refs": []
+    },
+    "runner": {
+      "profiles": [
+        {
+          "profile": "validate",
+          "network": "none",
+          "cpus": 2,
+          "memory_mb": 2048,
+          "pids": 512,
+          "read_only_root": true,
+          "user": "1000:1000",
+          "no_new_privileges": true,
+          "cap_drop_all": true,
+          "docker_socket": false,
+          "secrets": false,
+          "evaluator_mounts": false,
+          "dependency_cache": "ai-ordersvc-deps-000000000002"
+        },
+        {
+          "profile": "scan",
+          "network": "none",
+          "cpus": 2,
+          "memory_mb": 2048,
+          "pids": 512,
+          "read_only_root": true,
+          "user": "1000:1000",
+          "no_new_privileges": true,
+          "cap_drop_all": true,
+          "docker_socket": false,
+          "secrets": false,
+          "evaluator_mounts": false,
+          "dependency_cache": "ai-ordersvc-deps-000000000002"
+        }
+      ],
+      "images": {
+        "build_test": "maven@sha256:29bfdcec51c41baf5d07698b615543c07422fda5dbf31cd89708002eb90b8437",
+        "scan": "semgrep/semgrep@sha256:16c1fb9ef4edcbc75420aff9cb9f0e576fc3891bebf7786c54a74e49c82aa3c6",
+        "runtime_base": "eclipse-temurin@sha256:014c036aec0063017d00c4267fa2aed4638f709c51c07080d90ca0d7eb011fcf"
+      }
+    },
+    "release": {
+      "environment_id": "00000000-0000-7000-8000-000000000013",
+      "release_mode": "approval_required",
+      "deploy_allowed": true,
+      "approval_ttl_s": 14400,
+      "expected_baseline_digest": "sha256:c4c290b590235c48ef728871b2a57f3336d9aff85a2fad81f9e926720e9d76fa",
+      "health_window_s": 6,
+      "check_interval_s": 3,
+      "latency_limit_ms": 2000,
+      "telemetry_required": false,
+      "canary_enabled": false
+    },
+    "resource_namespace": "ai-ordersvc-000000000005",
+    "research_tag": {
+      "protocol_id": "protocol-v99",
+      "protocol_sha256": "ea2c064917793572a7f47a456a3f52d502200f1a1a08f7323e056ebddc1ddffe",
+      "attempt_token": "000000000000000000000000000000a1"
+    },
+    "environment_fingerprint": null
+  }
+}

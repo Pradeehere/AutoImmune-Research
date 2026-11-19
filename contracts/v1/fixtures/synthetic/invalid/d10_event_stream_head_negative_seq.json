@@ -1,0 +1,34 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d10_event_stream_head_negative_seq",
+  "kind": "EventStreamHead",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "stream head with a negative sequence",
+  "replaces_or_wraps": "nothing today",
+  "defect": "D10",
+  "derived_from": "event_stream_head.run",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/last_seq",
+      "value": -1
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_keyword",
+    "keyword": "minimum",
+    "at": "/last_seq"
+  },
+  "instance": {
+    "kind": "EventStreamHead",
+    "schema_version": 1,
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "stream": {
+      "type": "run",
+      "id": "00000000-0000-7000-8000-000000000003"
+    },
+    "last_seq": -1,
+    "updated_at": "2026-11-19T10:30:00.000Z"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "fixture_record.synthetic",
+  "kind": "FixtureRecord",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "scripted candidate kind recorded only in the evaluator store",
+  "replaces_or_wraps": "evidence row candidate_kind (pipeline/record.py)",
+  "instance": {
+    "kind": "FixtureRecord",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000e1",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": null,
+    "created_at": "2026-11-19T10:41:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "8169f91959be0341cd563cb165db18ce0137b277ed76b09810bff81740bc1bd9",
+    "fixture_sha256": "28b85aa7b98d824e181452f44b511051317b0a153e2237e310b3ad8c4582909c",
+    "case_id": "00000000-0000-7000-8000-0000000000e0",
+    "candidate_kind": "regressive",
+    "staged": false
+  }
+}

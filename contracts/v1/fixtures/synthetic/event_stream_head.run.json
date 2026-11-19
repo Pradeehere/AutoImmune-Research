@@ -1,0 +1,20 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "event_stream_head.run",
+  "kind": "EventStreamHead",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "stream head giving gapless stream_seq per run (S-G10)",
+  "replaces_or_wraps": "nothing today",
+  "instance": {
+    "kind": "EventStreamHead",
+    "schema_version": 1,
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "stream": {
+      "type": "run",
+      "id": "00000000-0000-7000-8000-000000000003"
+    },
+    "last_seq": 31,
+    "updated_at": "2026-11-19T10:30:00.000Z"
+  }
+}

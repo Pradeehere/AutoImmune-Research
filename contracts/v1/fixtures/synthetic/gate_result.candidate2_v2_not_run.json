@@ -1,0 +1,48 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "gate_result.candidate2_v2_not_run",
+  "kind": "GateResult",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "V2 not run: inadmissible candidate (rejected before execution)",
+  "replaces_or_wraps": "nothing today: sandbox.run_gates() executes every candidate",
+  "instance": {
+    "kind": "GateResult",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000076",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:09:30.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "content_sha256": "9aaf022d3d781b5348c554d7f333c49866b6c9b45cbb0856f09249338d325d0b",
+    "subject": {
+      "type": "candidate",
+      "candidate_id": "00000000-0000-7000-8000-000000000061"
+    },
+    "gate_id": "V2",
+    "gate_version": 2,
+    "gate_suite": "gs-2",
+    "execution_mode": "first_stop",
+    "attempt": 1,
+    "status": "not_run",
+    "reason_code": "inadmissible_candidate",
+    "reason": "candidate rejected by scope-v1 admission before any execution",
+    "evidence_grade": "positive",
+    "runner": null,
+    "timing": null,
+    "evidence": null,
+    "not_run_because": {
+      "code": "inadmissible_candidate",
+      "gate_id": null,
+      "status": null
+    },
+    "logs": []
+  }
+}

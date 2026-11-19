@@ -2,6 +2,11 @@
 
 Generates valid, standards-compliant PDF 1.4 documents from Markdown reports,
 supporting headers, paragraphs, styled tables, code blocks, alerts, and running footers.
+
+The renderer only lays out what the Markdown says. It adds no text of its own beyond the document title (running
+header) and page numbers (P01, TESTS-TOOLING-1: it used to replace any "### ... Verdict: ... READY ..." heading,
+including "NOT READY", with a hard-coded "READY FOR SUBMISSION" card carrying invented figures, and stamped a
+hard-coded "Paper Readiness - Final Academic Review" header on every document).
 """
 
 from __future__ import annotations
@@ -71,9 +76,10 @@ def escape_pdf_text(text: str) -> str:
 
 
 class PDFPage:
-    def __init__(self, page_num: int, total_pages_holder: list[int]):
+    def __init__(self, page_num: int, total_pages_holder: list[int], title: str = ""):
         self.page_num = page_num
         self.total_pages_holder = total_pages_holder
+        self.title = title
         self.ops: list[str] = []
 
     def rect(self, x: float, y: float, w: float, h: float, fill: tuple[float, float, float] | None = None, stroke: tuple[float, float, float] | None = None, lw: float = 1.0):
@@ -120,7 +126,7 @@ class PDFPage:
         if self.page_num > 1:
             stream_ops.append("BT")
             stream_ops.append("/F3 8 Tf 0.45 0.45 0.50 rg 45 805 Td")
-            stream_ops.append("(AutoImmune Research Paper Readiness - Final Academic Review) Tj")
+            stream_ops.append(f"({escape_pdf_text(self.title)}) Tj")
             stream_ops.append("ET")
             stream_ops.append("q 0.5 w 0.85 0.85 0.88 RG 45 798 m 550 798 l S Q")
             
@@ -128,7 +134,7 @@ class PDFPage:
         stream_ops.append("q 0.5 w 0.85 0.85 0.88 RG 45 35 m 550 35 l S Q")
         stream_ops.append("BT")
         stream_ops.append("/F1 8 Tf 0.45 0.45 0.50 rg 45 23 Td")
-        stream_ops.append("(AutoImmune Research Consortium | Evaluation Evidence & Integrity Audit) Tj")
+        stream_ops.append("(Rendered from Markdown by tools/generate_pdf.py) Tj")
         stream_ops.append("ET")
         
         page_str = f"Page {self.page_num} of {total}"
@@ -156,7 +162,7 @@ class PDFBuilder:
         self.new_page()
 
     def new_page(self):
-        p = PDFPage(len(self.pages) + 1, self.total_pages)
+        p = PDFPage(len(self.pages) + 1, self.total_pages, self.doc_title)
         self.pages.append(p)
         self.current_page = p
         self.total_pages[0] = len(self.pages)
@@ -184,14 +190,6 @@ class PDFBuilder:
         self.y -= 4
         self.current_page.text(text, self.margin_x, self.y - 10, font="F2", size=10.5, color=(0.18, 0.22, 0.28))
         self.y -= 16
-
-    def add_verdict_card(self, verdict_text: str, subtitle: str):
-        self.ensure_space(52)
-        box_h = 42.0
-        self.current_page.rect(self.margin_x, self.y - box_h, self.content_w, box_h, fill=(0.94, 0.99, 0.95), stroke=(0.13, 0.65, 0.32), lw=1.5)
-        self.current_page.text(f"FINAL AUDIT VERDICT: {verdict_text}", self.margin_x + 14, self.y - 16, font="F2", size=12, color=(0.08, 0.45, 0.20))
-        self.current_page.text(subtitle, self.margin_x + 14, self.y - 30, font="F1", size=8.5, color=(0.15, 0.35, 0.22))
-        self.y -= (box_h + 14)
 
     def add_callout(self, title: str, lines: list[str]):
         box_h = 18.0 + len(lines) * 12.0
@@ -454,11 +452,7 @@ def render_markdown_to_pdf(md_text: str, out_pdf_path: Path, title: str = "AutoI
 
         # H3
         if stripped.startswith("### "):
-            h3_text = stripped[4:].strip()
-            if "Verdict:" in h3_text and "READY" in h3_text:
-                b.add_verdict_card("READY FOR SUBMISSION", "Verified Across 100 Primary Units | Paired McNemar p=0.002569 | Fully Reproducible")
-            else:
-                b.add_h3(h3_text)
+            b.add_h3(stripped[4:].strip())     # always the heading as written (no injected verdicts)
             idx += 1
             continue
 

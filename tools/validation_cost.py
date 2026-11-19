@@ -1,12 +1,15 @@
 """Validation cost per gate: what each gate stops, and what it costs to run (RQ3).
 
     python -m tools.validation_cost            # writes results/cost/
+    python -m tools.validation_cost --evidence D/results/evidence.jsonl [--out X]
+                                               # data root D: its faults/, config/ and results/ (cost/ inside)
 
-Two populations, kept apart on purpose:
+Two populations, kept apart on purpose (both definitions are written into the output as population_definitions,
+with the same wording as tools.risk_model where they are the same population):
 - Execution timing: every eligible evidence row (analyse.eligible_rows, same exclusions) in which the gate
-  executed (status not "not_run"), per cohort. Repeated runs are real executions, so they all count here. A gate
-  that executed but recorded 0.0 s (the host-side apply check of V0) is counted as executed and untimed and is
-  left out of the duration statistics.
+  executed (status not "not_run"), per cohort. Repeated runs are real executions, so they all count here, and so
+  do replay-duplicate rows (their gates really ran again). A gate that executed but recorded 0.0 s (the host-side
+  apply check of V0) is counted as executed and untimed and is left out of the duration statistics.
 - Safety benefit: the distinct judged patches of tools.risk_model (same labels, same de-duplication), per cohort.
   The pipeline stops a patch at its first non-passing gate, so each unsafe patch is attributed to the gate that
   stopped it first. Whether a later gate would also have caught it is unknown, because later gates never ran.
@@ -29,10 +32,16 @@ from pathlib import Path
 
 import yaml
 
-from analyse import GATES, REPO, eligible_rows, load_analysis_exclusions, load_rows, status
-from tools.risk_model import COHORTS, _cohort_of_row, _md, _rel, build_dataset, sha12
+from analyse import (GATES, REPO, data_root, eligible_rows, exclusion_manifest_path, labels_sha256_12,
+                     load_analysis_exclusions, load_rows, status)
+from tools.risk_model import (COHORTS, POPULATION_DEFINITIONS, _cohort_of_row, _labels_phrase, _md, _rel,
+                              build_dataset, sha12, source_artifacts, write_outputs)
 
-SCHEMA_VERSION = 1
+# schema 1 / cost-v1: outputs up to 2026-11-13. schema 2 / cost-v2 (P01): risk-v2 population (replay duplicates
+# excluded from research units), explicit population definitions, data-derived V0 statement, evidence hash under
+# inputs, cross-reference computed without reading any runs directory, paths relative to the data root.
+SCHEMA_VERSION = 2
+ANALYSIS_VERSION = "cost-v2"
 QUALITY_FAIL = "fail"
 TOOL_FAIL = ("error", "timeout")
 
@@ -108,8 +117,10 @@ def incremental(data: list[dict], cohort: str) -> dict:
             "path_anomalies": anomalies, "gates": rows}
 
 
-def conclusions(inc: dict) -> list[str]:
-    """Statements generated from the numbers, with their limits."""
+def conclusions(inc: dict, v0_failed_labels: dict | None = None) -> list[str]:
+    """Statements generated from the numbers, with their limits. v0_failed_labels: label -> count of the cohort's
+    research units that failed V0 (from tools.risk_model.build_dataset); when given, the V0 statement says how
+    those units are labelled instead of assuming it."""
     c = inc["cohort"]
     who = "hand-built" if c == "scripted" else "AI-written"
     out = []
@@ -118,12 +129,12 @@ def conclusions(inc: dict) -> list[str]:
         best = max(rated, key=lambda r: r["catches_per_gate_minute"])
         out.append(f"For {who} patches, {best['gate']} stopped the most unsafe patches per gate-minute "
                    f"({best['unsafe_stopped']} in {best['seconds'] / 60:.1f} min).")
+    if v0_failed_labels:
+        n = sum(v0_failed_labels.values())
+        out.append(f"V0 (patch applies and compiles) failed on {n} {who} research units: "
+                   f"{_labels_phrase(v0_failed_labels)}. Only safe- or unsafe-labelled patches enter the table, so "
+                   "units labelled invalid, unknown or unlabelled are outside this comparison.")
     for r in inc["gates"]:
-        if r["gate"] == "V0":
-            out.append("V0's job is rejecting patches that do not apply or compile. Those are labelled invalid, which "
-                       "is neither safe nor unsafe, so they are outside this comparison and V0 shows no unsafe catch "
-                       "here by definition.")
-            continue
         if r["reached"] and r["unsafe_stopped"] == 0:
             out.append(f"{r['gate']} stopped no unsafe {who} patch among the {r['reached']} judged patches that "
                        f"reached it ({r['unsafe_reached']} of them unsafe); its benefit on this cohort cannot be "
@@ -135,24 +146,31 @@ def conclusions(inc: dict) -> list[str]:
     return out
 
 
-def run(evidence: Path, faults_dir: Path, config_path: Path, results_dir: Path) -> dict[str, str]:
+def run(evidence: Path, faults_dir: Path, config_path: Path, results_dir: Path, oracle_path: Path | None = None,
+        exclusions_path: Path | None = None) -> dict[str, str]:
+    evidence, faults_dir, config_path, results_dir = Path(evidence), Path(faults_dir), Path(config_path), Path(results_dir)
+    root = data_root(evidence)
+    oracle_path = Path(oracle_path) if oracle_path else evidence.parent / "oracle_report.jsonl"
+    exclusions_path = Path(exclusions_path) if exclusions_path else exclusion_manifest_path(evidence)
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     rows = load_rows(evidence)
-    eligible = eligible_rows(rows, set(load_analysis_exclusions(evidence)))
-    data, _ = build_dataset(evidence, faults_dir, config)
+    eligible = eligible_rows(rows, set(load_analysis_exclusions(evidence, exclusions_path)))
+    data, info = build_dataset(evidence, faults_dir, config, oracle_path, exclusions_path)
     cohorts = {}
     for c in COHORTS:
         inc = incremental(data, c)
-        cohorts[c] = {"timing": gate_timing(eligible, c), "benefit": inc, "conclusions": conclusions(inc)}
+        cohorts[c] = {"timing": gate_timing(eligible, c), "benefit": inc,
+                      "conclusions": conclusions(inc, info["v0_failed_labels"].get(c))}
 
     # Cross-reference: analyse.py's own incremental table, computed by its code on the CURRENT inputs, because the
     # file on disk can be stale (analyse.py --check). Whether the on-disk copy matches is recorded, not hidden.
+    # gate_incremental.csv does not depend on run directories, so none is read (runs_dir=None).
     import csv
     import io
-    from analyse import analyse as analyse_results
+
+    import analyse as analyse_mod
     gi_path = results_dir / "gate_incremental.csv"
-    runs_dir = REPO / "runs"
-    current, _ = analyse_results(evidence, faults_dir, runs_dir if runs_dir.is_dir() else None)
+    current, _ = analyse_mod.analyse(evidence, faults_dir, None, exclusions_path, oracle_path)
     gi_now = current["gate_incremental.csv"]
     cross = list(csv.DictReader(io.StringIO(gi_now)))
     on_disk_matches = gi_path.is_file() and gi_path.read_text(encoding="utf-8") == gi_now
@@ -160,9 +178,19 @@ def run(evidence: Path, faults_dir: Path, config_path: Path, results_dir: Path) 
     payload = {
         "schema_version": SCHEMA_VERSION,
         "analysis": "validation_cost",
+        "analysis_version": ANALYSIS_VERSION,
         "analysis_timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "generator": "python -m tools.validation_cost",
         "methods_doc": "docs/research/RISK_AND_COST_METHODS.md",
+        "inputs": {"evidence": _rel(evidence, root), "evidence_sha256_12": sha12(evidence),
+                   "oracle_report": _rel(oracle_path, root), "oracle_report_sha256_12": sha12(oracle_path),
+                   "exclusions": _rel(exclusions_path, root), "exclusions_sha256_12": sha12(exclusions_path),
+                   "labels_sha256_12": labels_sha256_12(faults_dir)},
+        "population_definitions": {
+            "timing_executions": POPULATION_DEFINITIONS["eligible_rows"] + "; per gate only rows where it executed",
+            "judged_patches": POPULATION_DEFINITIONS["judged_patches"],
+            "research_units": POPULATION_DEFINITIONS["research_units"],
+        },
         "definitions": {
             "executions": "eligible evidence rows in which the gate ran (status other than not_run), all repeats",
             "timed": "executions with a recorded duration above 0 s; duration statistics use only these",
@@ -183,20 +211,22 @@ def run(evidence: Path, faults_dir: Path, config_path: Path, results_dir: Path) 
             "on_disk_note": ("results/gate_incremental.csv matches the current inputs." if on_disk_matches else
                              "results/gate_incremental.csv on disk is stale (analyse.py --check); these rows were "
                              "recomputed from the current inputs. Run python analyse.py to refresh the file."),
-            "note": ("Different population: research units, not distinct patches; 'labelled' there includes units "
-                     "labelled invalid, and its per-unit medians count gates that did not run as 0 s."),
+            "note": ("Different population: research units (replay duplicates excluded, as here), not distinct "
+                     "patches; 'labelled' there includes units labelled invalid, and its per-unit medians count gates "
+                     "that did not run as 0 s."),
             "rows": cross,
         },
-        "source_artifacts": [{"path": _rel(p), "sha256_12": sha12(p)}
-                             for p in (evidence, evidence.parent / "oracle_report.jsonl", config_path, gi_path,
-                                       Path(__file__)) if p.is_file()],
+        "source_artifacts": source_artifacts([evidence, oracle_path, exclusions_path, config_path, gi_path,
+                                              Path(__file__)], root),
     }
 
     def f1(x):
         return "" if x is None else f"{x:.1f}"
 
     md = ["# Validation cost per gate", "", "Generated by `python -m tools.validation_cost`. Method: "
-          "`docs/research/RISK_AND_COST_METHODS.md`.", ""]
+          "`docs/research/RISK_AND_COST_METHODS.md`.", "",
+          f"Analysis version `{ANALYSIS_VERSION}` (schema {SCHEMA_VERSION}); evidence sha256 "
+          f"`{payload['inputs']['evidence_sha256_12']}`.", ""]
     for c in COHORTS:
         t, b = cohorts[c]["timing"], cohorts[c]["benefit"]
         md += [f"## {c}", "", "### Execution timing (all eligible executions)", "",
@@ -215,18 +245,30 @@ def run(evidence: Path, faults_dir: Path, config_path: Path, results_dir: Path) 
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Per-gate execution cost and safety benefit.")
-    ap.add_argument("--evidence", type=Path, default=REPO / "results" / "evidence.jsonl")
-    ap.add_argument("--faults", type=Path, default=REPO / "faults")
-    ap.add_argument("--config", type=Path, default=REPO / "config" / "decision.yaml")
-    ap.add_argument("--results", type=Path, default=REPO / "results")
-    ap.add_argument("--out", type=Path, default=REPO / "results" / "cost")
+    ap = argparse.ArgumentParser(
+        description="Per-gate execution cost and safety benefit. Every input and the output default to the data "
+                    "root D of --evidence (D/results/evidence.jsonl -> D/faults, D/config/decision.yaml, D/results, "
+                    "D/results/cost).")
+    ap.add_argument("--evidence", type=Path, default=None, help="default: results/evidence.jsonl of this checkout")
+    ap.add_argument("--faults", type=Path, default=None, help="default: <data root>/faults")
+    ap.add_argument("--config", type=Path, default=None, help="default: <data root>/config/decision.yaml")
+    ap.add_argument("--results", type=Path, default=None,
+                    help="derived results checked by the cross-reference (default: <data root>/results)")
+    ap.add_argument("--out", type=Path, default=None, help="default: <data root>/results/cost")
+    ap.add_argument("--oracle", type=Path, default=None, help="default: oracle_report.jsonl next to the evidence")
+    ap.add_argument("--exclusions", type=Path, default=None,
+                    help="default: <data root>/config/analysis_exclusions.json")
     args = ap.parse_args(argv)
-    files = run(args.evidence, args.faults, args.config, args.results)
-    args.out.mkdir(parents=True, exist_ok=True)
-    for name, text in files.items():
-        (args.out / name).write_text(text, encoding="utf-8")
-    print(f"wrote {', '.join(sorted(files))} to {args.out}")
+    evidence = args.evidence or REPO / "results" / "evidence.jsonl"
+    root = data_root(evidence)
+    config = args.config or root / "config" / "decision.yaml"
+    if not config.is_file():
+        ap.error(f"{config} not found: pass --config (it is never taken from another data root)")
+    out = args.out or root / "results" / "cost"
+    files = run(evidence, args.faults or root / "faults", config, args.results or root / "results", args.oracle,
+                args.exclusions)
+    write_outputs(files, out)
+    print(f"wrote {', '.join(sorted(files))} to {out}")
     return 0
 
 

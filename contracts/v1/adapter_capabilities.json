@@ -1,0 +1,781 @@
+{
+  "$comment": "AutoImmune kernel-v1 target-adapter capability matrix. Data file, NOT a JSON Schema and NOT a TargetAdapterManifest instance. Human explanation: docs/final_upgrade/architecture/04_target_adapters.md.",
+  "document": "adapter_capabilities",
+  "document_version": "0.1.0",
+  "status": "PROPOSED",
+  "status_note": "PROPOSED for P02 integration sign-off. Not frozen, not approved, not implemented. Written 2026-11-19 by an AI agent for package P02 (adapters task). No adapter, contract test or registry described here exists yet. P03 turns the 'adapters' section into real TargetAdapterManifest rows after pinning image digests and passing the contract suite.",
+  "kernel": {
+    "contracts_version": "kernel-v1",
+    "interface_version": "target-adapter-v1",
+    "manifest_schema": "contracts/v1/target_adapter.schema.json",
+    "normative_sources": [
+      "contracts/v1/target_adapter.schema.json",
+      "contracts/v1/common.schema.json",
+      "contracts/v1/project_spec.schema.json",
+      "contracts/v1/run_context.schema.json",
+      "contracts/v1/patch_candidate.schema.json",
+      "contracts/v1/gate_result.schema.json",
+      "contracts/v1/release.schema.json",
+      "contracts/v1/observation.schema.json",
+      "contracts/v1/incident.schema.json",
+      "contracts/v1/state_machines.json"
+    ],
+    "precedence": "The kernel schemas win. Any disagreement between this file and contracts/v1/*.schema.json is a defect of this file, never a reason to read the kernel differently."
+  },
+  "human_doc": "docs/final_upgrade/architecture/04_target_adapters.md",
+  "citation_base": "Every file:line citation refers to commit dc56b50 (base of branch upgrade/phase-01). P01 is editing several cited files in uncommitted work, so working-tree line numbers can differ; resolve citations with 'git show dc56b50:<path>'.",
+
+  "division_of_labour": {
+    "adapter_may": [
+      "classify SourceManifest paths into ManifestFile.class values",
+      "plan allowlisted exec-form commands (argv, runner profile, timeout, writes) for a phase",
+      "render {test_selector} from TestIds that pass the adapter test_id_grammar",
+      "map JUnit XML testcases to TestIds",
+      "name the files that hold reproducer tests for given TestIds",
+      "list the manifest files the scanner must cover (scan_languages_by_extension)",
+      "extract stack frames from bounded, redacted logs",
+      "supply the adapter-owned runtime template and package artifact rule"
+    ],
+    "adapter_must_not": [
+      "decide any GateStatus, reason_code, Decision, tier or release outcome (kernel gate_verdict(), decide-v1, release machine)",
+      "execute anything itself, touch Docker, the database, the network or the artifact store",
+      "accept commands, argv fragments, paths or environment variables from API callers or ProjectSpec beyond allowlisted command ids",
+      "read or receive evaluator data (fault ids, fault.json, hidden tests, labels, oracle reports, reference fixes, injections)",
+      "weaken a kernel rule: a ProjectSpec may add protected globs and lower timeouts, never the reverse"
+    ]
+  },
+
+  "capability_groups": {
+    "validation_minimum": ["source_acquire", "build", "test", "test_selection", "test_inventory", "scan", "scan_coverage"],
+    "release": ["package", "deploy", "health", "rollback"],
+    "observability": ["metrics", "logs"],
+    "optional": ["canary"],
+    "note": "Every adapter used by a Run needs the whole validation_minimum: RunContext.gates always holds V0-V3 and decide-v1 turns every non-pass into REJECT, so an adapter without it can only ever produce REJECT. The release group is all-or-nothing (kernel rule deploy => package, health, rollback)."
+  },
+
+  "lifecycle": [
+    {"order": 1, "operation": "acquire_source", "capability": "source_acquire", "when": "registration (CapabilityCheck) and every run.prepare", "run_state": "PREPARING", "job_kinds": ["run.prepare"], "owner_component": "worker", "runner_profile": null, "executes_repository_code": false},
+    {"order": 2, "operation": "admit_candidate", "capability": null, "when": "run.draft, for each recorded candidate before any execution; again at release preflight (S-G5)", "run_state": "DRAFTING", "job_kinds": ["run.draft", "release.execute"], "owner_component": "worker (kernel admission scope-v1 using adapter path classes)", "runner_profile": null, "executes_repository_code": false},
+    {"order": 3, "operation": "build", "capability": "build", "gate": "V0", "when": "each admissible candidate", "run_state": "VALIDATING", "job_kinds": ["candidate.validate"], "owner_component": "worker -> runner", "runner_profile": "validate", "command_phase": "compile", "executes_repository_code": true},
+    {"order": 4, "operation": "test_reproducers", "capability": "test_selection", "gate": "V1", "when": "baseline (must fail) and each candidate that passed V0", "run_state": "VALIDATING_BASELINE / VALIDATING", "job_kinds": ["run.baseline", "candidate.validate"], "owner_component": "worker -> runner", "runner_profile": "validate", "command_phase": "test_reproducers", "executes_repository_code": true},
+    {"order": 5, "operation": "test_suite", "capability": "test", "gate": "V2", "when": "baseline (must pass) and each candidate that passed V1; tree without the reproducer tests", "run_state": "VALIDATING_BASELINE / VALIDATING", "job_kinds": ["run.baseline", "candidate.validate"], "owner_component": "worker -> runner", "runner_profile": "validate", "command_phase": "test_suite", "executes_repository_code": true},
+    {"order": 6, "operation": "scan", "capability": "scan", "gate": "V3", "when": "baseline once per run (must pass with complete coverage) and each candidate that passed V2", "run_state": "VALIDATING_BASELINE / VALIDATING", "job_kinds": ["run.baseline", "candidate.validate"], "owner_component": "worker -> runner (kernel-built scanner argv from ScanSpec)", "runner_profile": "scan", "command_phase": null, "executes_repository_code": false},
+    {"order": 7, "operation": "package", "capability": "package", "when": "Release BUILDING, after a passing preflight recheck", "release_state": "BUILDING", "job_kinds": ["release.execute"], "owner_component": "release_worker -> runner", "runner_profile": "build", "command_phase": "package", "executes_repository_code": true},
+    {"order": 8, "operation": "deploy", "capability": "deploy", "when": "Release SMOKE_TESTING, CUTTING_OVER, MONITORING, PROMOTING", "release_state": "SMOKE_TESTING", "job_kinds": ["release.execute"], "owner_component": "release_worker (P08 lab_container driver)", "runner_profile": null, "executes_repository_code": true},
+    {"order": 9, "operation": "health", "capability": "health", "when": "detector polling; smoke test; health window; post-promotion and post-rollback verification; registration baseline probes", "release_state": "MONITORING", "job_kinds": ["release.execute"], "owner_component": "detector, release_worker", "runner_profile": null, "executes_repository_code": false},
+    {"order": 10, "operation": "metrics", "capability": "metrics", "when": "detector windows and health window", "release_state": "MONITORING", "job_kinds": ["release.execute"], "owner_component": "detector, release_worker", "runner_profile": null, "executes_repository_code": false},
+    {"order": 11, "operation": "logs", "capability": "logs", "when": "incident creation (stack trace evidence for diagnosis)", "release_state": null, "job_kinds": [], "owner_component": "detector", "runner_profile": null, "executes_repository_code": false},
+    {"order": 12, "operation": "rollback", "capability": "rollback", "when": "any compensation after cutover intent (breach, telemetry missing, exception, kill switch, operator abort, verification failure)", "release_state": "ROLLING_BACK", "job_kinds": ["release.execute"], "owner_component": "release_worker", "runner_profile": null, "executes_repository_code": true},
+    {"order": 13, "operation": "canary", "capability": "canary", "when": "optional weighted steps between SMOKE_TESTING and CUTTING_OVER (P08, only if delivered and tested)", "release_state": "CANARY", "job_kinds": ["release.execute"], "owner_component": "release_worker", "runner_profile": null, "executes_repository_code": true}
+  ],
+
+  "capabilities": {
+    "source_acquire": {
+      "kernel_description": "Produces a SourceManifest from a pinned revision without executing repository code.",
+      "operation": "acquire_source",
+      "adapter_supplies": ["classify(path) -> ManifestFile.class", "layout check (e.g. java-maven: pom.xml at the source root, src/main/java present)"],
+      "kernel_owns": ["fetch of the pinned commit with hooks, filters, LFS and submodules disabled", "blob read via git ls-tree -r -z + git cat-file --batch (no checkout, no attribute filters)", "path normalisation, symlink/gitlink/special-file/case-collision/size rejection", "evaluator-path refusal", "manifest_sha256", "write-once storage (role source_manifest)"],
+      "evidence": [
+        {"kind": "SourceManifest", "field": "manifest_sha256", "must": "== sha256(canonical_json(files)); the tree identity used everywhere"},
+        {"kind": "SourceManifest", "field": "files", "must": "regular files only (mode 100644/100755), sorted, unique case-insensitively, no evaluator path"},
+        {"kind": "SourceManifest", "field": "rejected_entries", "must": "no entry inside a production or test root (acquisition fails in v1)"},
+        {"kind": "SourceManifest", "field": "adapter_id", "must": "== the adapter pinned by the ProjectSpec (the classifier)"},
+        {"kind": "ManifestFile", "field": "class", "must": "assigned by the adapter using path_classification.precedence"},
+        {"kind": "CapabilityCheck", "field": "evaluator_paths_absent", "must": "true before a ProjectSpec becomes active"}
+      ],
+      "non_pass": [
+        {"when": "symlink, gitlink or special file in the tree", "rejected_reason": "symlink"},
+        {"when": "path under faults/, hidden_tests/, labels.json or oracle*", "rejected_reason": "evaluator_path"},
+        {"when": "two paths differ only by case (Windows hosts)", "rejected_reason": "case_collision"},
+        {"when": "any refused entry inside a root, or fetch failure", "run_failure_category": "source_acquisition"}
+      ],
+      "closes": ["D12", "D13", "D14"],
+      "replaces": [
+        "pipeline/sandbox.py:203 prepare_patched_app - copies the host app/ tree and applies faults/<id>/inject.diff on the host",
+        "pipeline/sandbox.py:224 run_gates - copies repo/app per gate and reads faults/<id>/fault.json",
+        "pipeline/orchestrator.py:101 _source_files - prompt sources read from a temp copy of app/src/main"
+      ],
+      "contract_tests": ["AT-M01", "AT-P01", "AT-D01", "AT-D20"]
+    },
+    "build": {
+      "kernel_description": "Allowlisted offline compile (V0).",
+      "operation": "build",
+      "gate": "V0",
+      "command_phase": "compile",
+      "runner_profile": "validate",
+      "adapter_supplies": ["compile command (argv)", "compiled_output_globs", "allowed class-output namespace derived from production roots (java-maven)"],
+      "kernel_owns": ["fresh workspace from SourceManifest bytes", "git apply of the exact diff bytes", "build_files_sha256 over workspace files of class build or protected, after apply and before the command, compared with the SourceManifest value", "counting compiled files", "gate_verdict()"],
+      "evidence": [
+        {"kind": "BuildEvidence", "field": "apply_exit_code", "must": "== 0"},
+        {"kind": "BuildEvidence", "field": "build_exit_code", "must": "== 0"},
+        {"kind": "BuildEvidence", "field": "build_files_sha256", "must": "kernel-computed, never adapter-reported"},
+        {"kind": "BuildEvidence", "field": "build_files_unchanged", "must": "true"},
+        {"kind": "BuildEvidence", "field": "compiled_files", "must": ">= 1, counted by the kernel from compiled_output_globs in the fresh workspace"},
+        {"kind": "GateRunner", "field": "exit_code", "must": "== 0"},
+        {"kind": "GateRunner", "field": "timed_out", "must": "false"},
+        {"kind": "GateRunner", "field": "network", "must": "none"}
+      ],
+      "non_pass": [
+        {"when": "git apply fails in the fresh workspace", "status": "fail", "reason_code": "apply_failed"},
+        {"when": "build tool exits non-zero", "status": "fail", "reason_code": "compile_failed"},
+        {"when": "a build/protected file differs from the manifest after apply", "status": "fail", "reason_code": "build_files_changed"},
+        {"when": "PROPOSED (java-maven): a .class file is produced outside the project namespace (classpath shadowing); v1 has no dedicated code, see open item ADP-05", "status": "fail", "reason_code": "compile_failed"},
+        {"when": "PROPOSED: exit 0 but zero compiled files; v1 has no dedicated code, see open item ADP-06", "status": "error", "reason_code": "tool_error"},
+        {"when": "Docker/OOM/offline-resolution failure", "status": "error", "reason_code": "tool_error"},
+        {"when": "timeout", "status": "timeout", "reason_code": "timeout"},
+        {"when": "candidate inadmissible", "status": "not_run", "reason_code": "inadmissible_candidate"}
+      ],
+      "closes": ["D1", "D2"],
+      "replaces": [
+        "pipeline/sandbox.py:115 classify - PASS = exit code 0 only",
+        "pipeline/sandbox.py:224 run_gates V0 block - git apply --check then mvn -q compile",
+        "pipeline/sandbox.py:44 MVN - fixed Maven flags (kept as adapter argv)"
+      ],
+      "contract_tests": ["AT-M03", "AT-D02", "AT-D03", "AT-D09", "AT-D10", "AT-D13"]
+    },
+    "test": {
+      "kernel_description": "Allowlisted offline test run with JUnit XML reports (V1/V2).",
+      "operation": "test_suite",
+      "gate": "V2",
+      "command_phase": "test_suite",
+      "runner_profile": "validate",
+      "adapter_supplies": ["test_suite command (argv)", "test_reports.globs", "junit_case_to_test_id mapping", "report directory location"],
+      "kernel_owns": ["delete and recreate the report directory before the command", "JUnit XML parsing with DTD/entities disabled and size caps", "TestCounts", "executed-id inventory", "gate_verdict()"],
+      "evidence": [
+        {"kind": "TestEvidence", "field": "report_format", "must": "junit-xml"},
+        {"kind": "TestEvidence", "field": "reports", "must": ">= 1 artifact (role test_report) read only from test_reports.globs"},
+        {"kind": "TestEvidence", "field": "counts", "must": "parsed from report files, never from console text"},
+        {"kind": "TestCounts", "field": "executed", "must": ">= 1"},
+        {"kind": "TestCounts", "field": "failed", "must": "== 0"},
+        {"kind": "TestCounts", "field": "errored", "must": "== 0"},
+        {"kind": "TestEvidence", "field": "selector", "must": "suite_minus_reproducers for V2"},
+        {"kind": "GateRunner", "field": "exit_code", "must": "== 0"}
+      ],
+      "non_pass": [
+        {"when": "an existing test fails or errors", "status": "fail", "reason_code": "tests_failed"},
+        {"when": "no report file under the globs", "status": "inconclusive", "reason_code": "report_missing"},
+        {"when": "report not parseable, DTD present, or over the size cap", "status": "inconclusive", "reason_code": "report_unparseable"},
+        {"when": "reports parse but executed == 0 (e.g. -DskipTests reached the build)", "status": "inconclusive", "reason_code": "no_tests_executed"},
+        {"when": "Docker/OOM/tool failure", "status": "error", "reason_code": "tool_error"},
+        {"when": "timeout", "status": "timeout", "reason_code": "timeout"},
+        {"when": "V1 did not pass", "status": "not_run", "reason_code": "prerequisite_not_passed"}
+      ],
+      "closes": ["D1"],
+      "replaces": [
+        "pipeline/sandbox.py:224 run_gates V2 block - mvn -o test, status from exit code",
+        "pipeline/sandbox.py:115 classify - no report parsing anywhere (P00 ledger G1)"
+      ],
+      "contract_tests": ["AT-R01", "AT-R02", "AT-D05", "AT-D07", "AT-D08", "AT-D21"]
+    },
+    "test_selection": {
+      "kernel_description": "Runs named tests only (V1 reproducers).",
+      "operation": "test_reproducers",
+      "gate": "V1",
+      "command_phase": "test_reproducers",
+      "runner_profile": "validate",
+      "adapter_supplies": ["test_reproducers command with the {test_selector} placeholder", "test_id_grammar", "selector rendering rule", "reproducer_source_path(TestId) for Incident.symptom.supplied_tests"],
+      "kernel_owns": ["required_test_ids from Incident.symptom.failing_test_ids or ProjectSpec.target_tests", "copying supplied test_source artifacts into the V1 workspace only", "required_missing / required_failed", "baseline V1 must fail with tests_failed"],
+      "evidence": [
+        {"kind": "TestEvidence", "field": "selector", "must": "reproducers"},
+        {"kind": "TestEvidence", "field": "required_test_ids", "must": ">= 1"},
+        {"kind": "TestEvidence", "field": "required_missing", "must": "== []"},
+        {"kind": "TestEvidence", "field": "required_failed", "must": "== []"},
+        {"kind": "BaselineComparison", "field": "baseline_status", "must": "candidate subject: == fail"},
+        {"kind": "BaselineComparison", "field": "baseline_reason_code", "must": "candidate subject: == tests_failed"}
+      ],
+      "non_pass": [
+        {"when": "a required id is absent from the reports", "status": "inconclusive", "reason_code": "required_test_missing"},
+        {"when": "a required id failed, errored or was skipped", "status": "fail", "reason_code": "required_test_failed"},
+        {"when": "no reproducer available for the incident", "run_failure_category": "no_reproducer"},
+        {"when": "the reproducer passes on the baseline (does not reproduce)", "run_failure_category": "non_reproducing_reproducer"}
+      ],
+      "closes": ["D1", "D14"],
+      "replaces": [
+        "pipeline/sandbox.py:224 run_gates V1 block - copies faults/<id>/target_test/*.java (fault-named) into the tree and runs -Dtest=<class>",
+        "pipeline/sandbox.py:41 TEST_DIR - order-service-specific test directory"
+      ],
+      "contract_tests": ["AT-M05", "AT-D04", "AT-D06"]
+    },
+    "test_inventory": {
+      "kernel_description": "Emits the executed-test-id inventory (needed for the V2 baseline rule, S-G2).",
+      "operation": "test_suite",
+      "gate": "V2",
+      "command_phase": "test_suite",
+      "runner_profile": "validate",
+      "adapter_supplies": ["junit_case_to_test_id mapping (stable, deterministic ids)"],
+      "kernel_owns": ["sorted newline-joined id list stored with role test_inventory", "BaselineComparison from the two inventories"],
+      "evidence": [
+        {"kind": "TestEvidence", "field": "executed_ids_sha256", "must": "sha256 of the sorted, newline-joined executed ids"},
+        {"kind": "TestEvidence", "field": "executed_ids_ref", "must": "artifact with role test_inventory"},
+        {"kind": "BaselineComparison", "field": "missing_ids_count", "must": "== 0, computed from the two test_inventory artifacts"},
+        {"kind": "BaselineComparison", "field": "skipped_increase", "must": "== 0"}
+      ],
+      "non_pass": [
+        {"when": "a baseline-executed id is not executed on the candidate", "status": "inconclusive", "reason_code": "baseline_tests_missing"},
+        {"when": "more skipped tests than the baseline", "status": "inconclusive", "reason_code": "skipped_increase"},
+        {"when": "no baseline V2 result for the run", "status": "inconclusive", "reason_code": "baseline_missing"},
+        {"when": "baseline V2 does not pass", "run_failure_category": "baseline_suite_failing"}
+      ],
+      "closes": ["D1"],
+      "replaces": ["pipeline/sandbox.py:224 run_gates V2 block - no comparison with the baseline suite"],
+      "contract_tests": ["AT-R01", "AT-D06", "AT-D21"]
+    },
+    "scan": {
+      "kernel_description": "Pinned scanner + ruleset (V3).",
+      "operation": "scan",
+      "gate": "V3",
+      "command_phase": null,
+      "runner_profile": "scan",
+      "adapter_supplies": ["ScanSpec (scanner, scanner_version, --disable-nosem, trusted_ignore_file)", "images.scan"],
+      "kernel_owns": ["scanner argv built from ScanSpec (adapters declare no scan-phase command, rule P-6)", "ruleset mounted read-only from the scanner_rules config unit", "worker-written .semgrepignore at the scan root", "baseline scanned once per run", "new-finding matching", "gate_verdict()"],
+      "evidence": [
+        {"kind": "ScanEvidence", "field": "scanner_version", "must": "== adapter scan.scanner_version"},
+        {"kind": "ScanEvidence", "field": "ruleset_sha256", "must": "== RunContext config_bundle[scanner_rules].sha256"},
+        {"kind": "ScanEvidence", "field": "rules_loaded", "must": ">= 1"},
+        {"kind": "ScanEvidence", "field": "suppressions_disabled", "must": "true"},
+        {"kind": "ScanEvidence", "field": "scanner_errors", "must": "== [] at any level"},
+        {"kind": "ScanEvidence", "field": "new_findings", "must": "a list (not null); only low-severity entries may remain for a pass"},
+        {"kind": "ScanEvidence", "field": "baseline_findings", "must": "not null"}
+      ],
+      "non_pass": [
+        {"when": "a new high-severity finding", "status": "fail", "reason_code": "new_high_finding"},
+        {"when": "no rules loaded", "status": "inconclusive", "reason_code": "rules_not_loaded"},
+        {"when": "ruleset hash differs from the pinned config unit", "status": "inconclusive", "reason_code": "ruleset_mismatch"},
+        {"when": "scanner ran without --disable-nosem", "status": "inconclusive", "reason_code": "suppression_not_disabled"},
+        {"when": "no usable findings list", "status": "inconclusive", "reason_code": "findings_missing"},
+        {"when": "no baseline scan for the run", "status": "inconclusive", "reason_code": "baseline_missing"},
+        {"when": "scanner error of any level (warn included)", "status": "error", "reason_code": "scanner_error"},
+        {"when": "timeout", "status": "timeout", "reason_code": "timeout"},
+        {"when": "baseline scan not a clean pass", "run_failure_category": "baseline_scan_inconclusive"}
+      ],
+      "closes": ["D4"],
+      "replaces": [
+        "pipeline/sandbox.py:163 _semgrep - no --disable-nosem, only level=='error' entries counted, candidate tree's own ignore files honoured",
+        "pipeline/sandbox.py:39 SEMGREP_IMAGE - tag, not digest"
+      ],
+      "contract_tests": ["AT-D11", "AT-D12"]
+    },
+    "scan_coverage": {
+      "kernel_description": "Reports scanned/skipped files so coverage can be verified (D4).",
+      "operation": "scan",
+      "gate": "V3",
+      "command_phase": null,
+      "runner_profile": "scan",
+      "adapter_supplies": ["scan_languages_by_extension: which manifest production files the ruleset must cover"],
+      "kernel_owns": ["files_expected from the SourceManifest", "files_scanned/files_skipped from scanner output", "changed_files_unscanned", "coverage_complete"],
+      "evidence": [
+        {"kind": "ScanEvidence", "field": "files_expected", "must": "manifest production files whose extension maps to a scan language"},
+        {"kind": "ScanEvidence", "field": "files_scanned", "must": "== files_expected"},
+        {"kind": "ScanEvidence", "field": "files_skipped", "must": "== []"},
+        {"kind": "ScanEvidence", "field": "changed_files_unscanned", "must": "== []"},
+        {"kind": "ScanEvidence", "field": "coverage_complete", "must": "true (kernel-computed)"}
+      ],
+      "non_pass": [
+        {"when": "any expected file not scanned, any skip, or a changed file of a type no rule language covers", "status": "inconclusive", "reason_code": "scan_coverage_incomplete"}
+      ],
+      "closes": ["D4"],
+      "replaces": ["pipeline/sandbox.py:163 _semgrep - scans /src/src/main with no check of what was actually scanned"],
+      "contract_tests": ["AT-D11", "AT-D12"]
+    },
+    "package": {
+      "kernel_description": "Produces a deployable artifact in the isolated build profile (D5).",
+      "operation": "package",
+      "command_phase": "package",
+      "runner_profile": "build",
+      "adapter_supplies": ["package command (argv)", "package_artifact rule (exactly one artifact)", "runtime_template (adapter-owned Dockerfile text: COPY artifact into images.runtime_base, non-root USER, fixed ENTRYPOINT)"],
+      "kernel_owns": ["network-less build runner with a read-only dependency seed", "build_input_sha256 and recipe_sha256", "docker build of the adapter template with no RUN of repository-controlled files", "image digest capture"],
+      "evidence": [
+        {"kind": "CandidateBuild", "field": "profile", "must": "build-isolated"},
+        {"kind": "CandidateBuild", "field": "network", "must": "none"},
+        {"kind": "CandidateBuild", "field": "cache", "must": "none or readonly_seed"},
+        {"kind": "CandidateBuild", "field": "dockerfile_source", "must": "adapter_template"},
+        {"kind": "CandidateBuild", "field": "build_input_sha256", "must": "== ApprovalBinding.build_input_sha256 when basis approved"},
+        {"kind": "CandidateBuild", "field": "recipe_sha256", "must": "hash of the adapter template + package argv"},
+        {"kind": "CandidateBuild", "field": "build_artifact_sha256", "must": "sha256 of the single packaged artifact"},
+        {"kind": "CandidateBuild", "field": "image_digest", "must": "sha256 digest, never a tag"}
+      ],
+      "non_pass": [
+        {"when": "package command fails or the artifact rule is not met", "release_failure": "build_failed"},
+        {"when": "package timeout", "release_failure": "build_timeout"}
+      ],
+      "closes": ["D5", "D13"],
+      "replaces": [
+        "pipeline/deploy.py:119 build_image - docker build of the candidate tree's own Dockerfile on the host",
+        "app/Dockerfile:5,7 - RUN mvn with network and a shared BuildKit cache mount (P00 ledger G4/C2)"
+      ],
+      "contract_tests": ["AT-D14"]
+    },
+    "deploy": {
+      "kernel_description": "Lab release adapter available. false for source-only and benchmark-only targets.",
+      "operation": "deploy",
+      "runner_profile": null,
+      "adapter_supplies": ["container_port and port_env of the runtime template", "deploy_scope (which projects of the ecosystem are deployable)"],
+      "kernel_owns": ["Release state machine", "EnvironmentLease and fencing token on every write and Docker mutation", "namespaced container names on Environment.port_block", "cutover intent before the first switch", "Verification"],
+      "evidence": [
+        {"kind": "Release", "field": "cutover_intent_at", "must": "committed before the first route/container switch"},
+        {"kind": "ObservationTarget", "field": "container_name", "must": "namespaced ai-..., never a global name"},
+        {"kind": "ObservationTarget", "field": "running_image_digest", "must": "== CandidateBuild.image_digest after cutover"},
+        {"kind": "Verification", "field": "verified", "must": "true for PROMOTED"}
+      ],
+      "non_pass": [
+        {"when": "preflight recheck fails", "release_failure": "recheck_failed"},
+        {"when": "candidate unhealthy side by side before cutover", "release_failure": "smoke_failed"},
+        {"when": "promotion cannot be verified", "release_failure": "promotion_unverified"}
+      ],
+      "closes": ["D5", "D6", "D8"],
+      "replaces": [
+        "pipeline/deploy.py:37 APP_CONTAINER and :38 CANDIDATE_CONTAINER - global container names",
+        "pipeline/deploy.py:138 _run_app - fixed host_port 18080 (config/decision.yaml:25)",
+        "pipeline/deploy.py:345 deploy and :420 release"
+      ],
+      "contract_tests": ["AT-D15", "AT-D19"]
+    },
+    "health": {
+      "kernel_description": "Readiness + behavioural probes.",
+      "operation": "health",
+      "runner_profile": null,
+      "adapter_supplies": ["nothing ecosystem-specific: readiness and probes are ProjectSpec.health data (no Actuator assumption)"],
+      "kernel_owns": ["Observation per check with every probe", "health window verdict", "CapabilityCheck.baseline_probes_ok at registration"],
+      "evidence": [
+        {"kind": "ReadinessResult", "field": "ok", "must": "true for an ok Observation"},
+        {"kind": "ProbeResult", "field": "body_ok", "must": "true for every ProjectSpec probe on every check"},
+        {"kind": "ProbeResult", "field": "latency_ok", "must": "true"},
+        {"kind": "CapabilityCheck", "field": "baseline_probes_ok", "must": "true at registration (every probe passes on the healthy baseline; fault-specific probes rejected)"},
+        {"kind": "HealthWindow", "field": "verdict", "must": "passed; incomplete is never passed"}
+      ],
+      "non_pass": [
+        {"when": "readiness not OK", "breach": "readiness_down"},
+        {"when": "no answer", "breach": "no_answer"},
+        {"when": "probe body/status differs", "breach": "probe_mismatch"},
+        {"when": "probe over latency limit", "breach": "probe_latency"},
+        {"when": "observer frozen (host sleep)", "breach": "observer_suspended"},
+        {"when": "running digest differs from expected", "breach": "foreign_image"},
+        {"when": "breach after cutover", "rollback_reason": "breach"}
+      ],
+      "closes": ["D8", "D13", "D14"],
+      "replaces": [
+        "pipeline/deploy.py:157 _health and pipeline/observe.py:140 check - hard-coded /actuator/health",
+        "pipeline/orchestrator.py:33 _fault_probes and config/fault_probes.yaml - probes selected per fault id (P00 ledger PR1/PR2)",
+        "pipeline/deploy.py:315 PROBE_PATHS - order-service probe list in code"
+      ],
+      "contract_tests": ["AT-D15", "AT-D16", "AT-D17"]
+    },
+    "metrics": {
+      "kernel_description": "Prometheus-format metrics.",
+      "operation": "metrics",
+      "runner_profile": null,
+      "adapter_supplies": ["metrics_convention (histogram family, status and uri labels, excluded uri prefix)"],
+      "kernel_owns": ["scrape of MetricsSpec.path", "window maths", "min_requests rule", "unavailable handling"],
+      "evidence": [
+        {"kind": "MetricsResult", "field": "available", "must": "true; false makes the Observation not ok"},
+        {"kind": "MetricsResult", "field": "requests", "must": ">= MetricsSpec.min_requests to be judged; null is unknown, never 0"},
+        {"kind": "MetricsResult", "field": "p95_ms", "must": "<= MetricsSpec.max_p95_ms"},
+        {"kind": "MetricsResult", "field": "share_5xx_bp", "must": "<= MetricsSpec.max_5xx_share_bp"}
+      ],
+      "non_pass": [
+        {"when": "window p95 over limit", "breach": "metrics_p95"},
+        {"when": "5xx share over limit", "breach": "metrics_5xx"},
+        {"when": "scrape failed or counters reset", "breach": "metrics_unavailable"},
+        {"when": "telemetry missing during the window", "rollback_reason": "telemetry_missing"}
+      ],
+      "closes": ["D8"],
+      "replaces": [
+        "pipeline/observe.py:87 REQUEST_METRIC - Micrometer metric name in code",
+        "pipeline/observe.py:126 scrape - hard-coded /actuator/prometheus"
+      ],
+      "contract_tests": ["AT-D23"]
+    },
+    "logs": {
+      "kernel_description": "Bounded, redacted container logs / stack traces for incidents.",
+      "operation": "logs",
+      "runner_profile": null,
+      "adapter_supplies": ["stack_trace_grammar (frame extraction from plain and structured logs)"],
+      "kernel_owns": ["docker logs of the namespaced container with byte cap", "redaction", "resolving frames to manifest production files"],
+      "evidence": [
+        {"kind": "IncidentSymptom", "field": "stack_trace", "must": "artifact, redacted, size-capped; null when none (rule-mode diagnosis then reports status unknown, never oracle localisation)"},
+        {"kind": "IncidentSymptom", "field": "stack_trace_excerpt", "must": "bounded excerpt"}
+      ],
+      "non_pass": [],
+      "closes": ["D6", "D14"],
+      "replaces": [
+        "pipeline/detector.py:156 docker_logs - global container autoimmune-app",
+        "pipeline/providers.py:388 FRAME_RE and :63 APP_PACKAGE - Java-only, order-service package prefix in code",
+        "pipeline/providers.py:405 RuleProvider - oracle localisation from fault.json when no stack frame"
+      ],
+      "contract_tests": ["AT-S01", "AT-D18"]
+    },
+    "canary": {
+      "kernel_description": "Weighted traffic routing (optional, P08).",
+      "operation": "canary",
+      "runner_profile": null,
+      "adapter_supplies": ["nothing ecosystem-specific"],
+      "kernel_owns": ["CanaryStep execution", "per-step minimum requests and dwell"],
+      "evidence": [
+        {"kind": "Release", "field": "canary_steps_done", "must": "== number of configured steps before CUTTING_OVER"}
+      ],
+      "non_pass": [
+        {"when": "breach during a step", "rollback_reason": "breach"},
+        {"when": "telemetry missing during a step", "rollback_reason": "telemetry_missing"}
+      ],
+      "closes": ["D8"],
+      "replaces": ["none: the current pipeline has no canary (pipeline/deploy.py header: local simulated traffic, not a production canary)"],
+      "contract_tests": ["AT-D22"]
+    },
+    "rollback": {
+      "kernel_description": "Swap back to a recorded baseline digest and verify it.",
+      "operation": "rollback",
+      "runner_profile": null,
+      "adapter_supplies": ["nothing beyond the runtime template (same container spec for baseline and candidate)"],
+      "kernel_owns": ["RollbackRecord", "Verification of the baseline digest", "UNVERIFIED + quarantine when verification fails"],
+      "evidence": [
+        {"kind": "RollbackRecord", "field": "target_digest", "must": "== Release.baseline.image_digest"},
+        {"kind": "RollbackRecord", "field": "verification", "must": "Verification.verified true with running_digest == target_digest"},
+        {"kind": "Verification", "field": "running_digest", "must": "== expected_digest"},
+        {"kind": "Verification", "field": "probes_ok", "must": "true"}
+      ],
+      "non_pass": [
+        {"when": "rollback cannot be verified", "release_failure": "rollback_unverified"}
+      ],
+      "closes": ["D8", "D9"],
+      "replaces": [
+        "pipeline/deploy.py:379 rollback / :388 rollback_verified - by image tag/id on the global container",
+        "pipeline/deploy.py:286 restore_baseline - order-service:baseline tag (pipeline/deploy.py:39 BASELINE_TAG)"
+      ],
+      "contract_tests": ["AT-D17"]
+    }
+  },
+
+  "capability_rules": [
+    {"id": "CAP-1", "rule": "deploy => package, health and rollback", "enforced_by": "schema", "source": "target_adapter.schema.json#/$defs/Capabilities"},
+    {"id": "CAP-2", "rule": "canary => deploy and metrics", "enforced_by": "schema", "source": "target_adapter.schema.json#/$defs/Capabilities"},
+    {"id": "CAP-3", "rule": "test => test_inventory (positive evidence needs executed ids)", "enforced_by": "schema", "source": "target_adapter.schema.json#/$defs/Capabilities"},
+    {"id": "CAP-4", "rule": "scan => scan_coverage", "enforced_by": "schema", "source": "target_adapter.schema.json#/$defs/Capabilities"},
+    {"id": "CAP-5", "rule": "support_level supported => contract_tests.passed true", "enforced_by": "schema", "source": "target_adapter.schema.json"},
+    {"id": "CAP-6", "rule": "capabilities.scan true => scan contract present", "enforced_by": "schema", "source": "target_adapter.schema.json"},
+    {"id": "CAP-7", "rule": "health non-null => adapter capability health", "enforced_by": "code (kernel invariant)", "source": "project_spec.schema.json x-invariants"},
+    {"id": "CAP-8", "rule": "deploy_mode != none => the pinned adapter has capability deploy", "enforced_by": "code (kernel invariant)", "source": "project_spec.schema.json#/$defs/Environment x-invariants"},
+    {"id": "P-1", "rule": "support_level benchmark_only => deploy false, canary false, images.runtime_base null", "enforced_by": "code (P03 adapter registry) + AT-M04; the schema states it only in a description (verified gap ADP-01)", "status": "PROPOSED"},
+    {"id": "P-2", "rule": "deploy false => images.runtime_base null, no package-phase command required, ProjectSpec.commands.package null, Environment.deploy_mode none", "enforced_by": "code (P03) + AT-M04 (verified gap ADP-01)", "status": "PROPOSED"},
+    {"id": "P-3", "rule": "contract_tests.passed true => passed_at_commit and report non-null", "enforced_by": "code (P03) + AT-M04 (verified gap ADP-01)", "status": "PROPOSED"},
+    {"id": "P-4", "rule": "an adapter bound to any Run has every capability in capability_groups.validation_minimum", "enforced_by": "code at ProjectSpec registration and RunContext freeze", "status": "PROPOSED"},
+    {"id": "P-5", "rule": "argv[0] is in adapter tool_allowlist; no shell interpreter (sh, bash, cmd, powershell, pwsh) and no inline-script flag (-c, /c, -Command, -e); {test_selector} appears at most once, as a whole element or as the suffix of the adapter's selector flag", "enforced_by": "code (P03) + AT-M03; the schema cannot express it (verified: sh -c argv validates)", "status": "PROPOSED"},
+    {"id": "P-6", "rule": "adapters declare no command with phase scan (V3 argv is built from ScanSpec; GatePlanItem.command_id is null for V3) and no inventory command in v1 (executed ids come from JUnit reports)", "enforced_by": "code (P03) + AT-M03", "status": "PROPOSED"},
+    {"id": "P-7", "rule": "purposes study and study_ablation require support_level supported", "enforced_by": "code at RunContext freeze (P05)", "status": "PROPOSED"},
+    {"id": "P-8", "rule": "an experimental adapter cannot be bound to an Environment whose release_mode is auto_apply_lab", "enforced_by": "code at Environment update (P08)", "status": "PROPOSED"},
+    {"id": "P-9", "rule": "a capability that is false is refused, never emulated (no fallback to host builds, global containers or default probes)", "enforced_by": "code (P03, P05, P08)", "status": "PROPOSED"},
+    {"id": "P-10", "rule": "java-maven production roots under src/main/java name a literal base package of at least two segments; python-pytest production roots contain a literal package directory below the import root (no top-level module is patchable)", "enforced_by": "code at ProjectSpec registration (P03) + AT-P04", "status": "PROPOSED"}
+  ],
+
+  "support_levels": {
+    "experimental": {
+      "meaning": "Default for every new adapter_version until adapter-contract-v1 passes on its reference sample service at a recorded engine commit.",
+      "allowed_run_purposes": ["repair", "demo", "contract_test"],
+      "allowed_release_modes": ["disabled", "pr_only", "approval_required"]
+    },
+    "supported": {
+      "meaning": "contract_tests.passed true with passed_at_commit and a capability_report artifact; every capability flagged true was exercised by its contract tests.",
+      "allowed_run_purposes": ["repair", "study", "study_ablation", "demo", "contract_test"],
+      "allowed_release_modes": ["disabled", "pr_only", "approval_required", "auto_apply_lab"]
+    },
+    "benchmark_only": {
+      "meaning": "Source-only adapter: validation_minimum only, never deployed. In kernel-v1 the AdapterId enum has no benchmark adapter, so source-only benchmark targets are expressed at project level instead (no Environment, deploy_mode none, health null) using java-maven or python-pytest. A dedicated benchmark adapter id needs contracts/v2 (ADP-02).",
+      "allowed_run_purposes": ["study", "study_ablation", "contract_test"],
+      "allowed_release_modes": ["disabled"]
+    },
+    "change_rule": "Any behaviour change bumps adapter_version and implementation_sha256; the new version starts experimental and must pass the suite again. A ProjectSpec pins adapter_id, adapter_version and manifest_content_sha256 (AdapterBinding), so an old spec never silently picks up a new adapter."
+  },
+
+  "path_classification": {
+    "precedence": [
+      {"order": 1, "match": "evaluator pattern (faults/, hidden_tests/, labels.json, oracle*)", "result": "rejected entry evaluator_path (never listed)"},
+      {"order": 2, "match": "merged protected globs AND adapter build_file_globs", "result": "build"},
+      {"order": 3, "match": "test roots (test files are also protected for candidates; the class records why)", "result": "test"},
+      {"order": 4, "match": "merged protected globs (adapter default_protected UNION ProjectSpec paths.extra_protected)", "result": "protected"},
+      {"order": 5, "match": "production roots", "result": "production (also when the file matches paths.sensitive: sensitivity is applied by the decision policy, so a sensitive file can be the diagnosed file and still ESCALATE under B3)"},
+      {"order": 6, "match": "paths.sensitive outside production roots", "result": "sensitive"},
+      {"order": 7, "match": "adapter config_file_globs outside production roots", "result": "config"},
+      {"order": 8, "match": "anything else", "result": "other"}
+    ],
+    "rules": [
+      "Globs are kernel Glob strings, gitignore-style, '**/' also matches the root, matched case-insensitively.",
+      "Registration rejects a ProjectSpec whose production roots, resolved against the SourceManifest, share a file with protected or test globs (kernel invariant).",
+      "Only class production files are patchable (admission scope-v1) and only class production files can become a DiagnosedFile (path_class const production).",
+      "This precedence is PROPOSED; the kernel leaves overlapping class semantics open (ADP-04)."
+    ]
+  },
+
+  "placeholder_rules": {
+    "placeholder": "{test_selector}",
+    "source": "TestIds from Incident.symptom.failing_test_ids or ProjectSpec.target_tests that match the adapter test_id_grammar; at most 50; sorted, de-duplicated",
+    "render_whole_element": "the element expands to one argv element per TestId (python-pytest)",
+    "render_suffix": "the element '<selector flag>{test_selector}' becomes one element, ids joined with ',' (java-maven: -Dtest=)",
+    "rejected": "a TestId that fails the adapter grammar fails the run with run_failure_category invalid_context before any execution; the kernel TestId pattern alone admits '-p' and '--rootdir=/' (verified, ADP-12)"
+  },
+
+  "report_rules": {
+    "report_directory": "deleted and recreated empty by the worker before each test command; target/ and .ai-reports/ are never part of a SourceManifest",
+    "read_from": "test_reports.globs only; files outside the globs are ignored and logged",
+    "parser": "kernel JUnit XML parser: DOCTYPE/entities refused, at most 2000 report files and 10 MiB per file (PROPOSED caps), counts from <testcase> elements, never console text",
+    "residual_risk": "Reports are written inside the untrusted runner, so code that runs during tests can forge them. Positive evidence plus baseline inventories, protected test sources and namespace checks raise the bar from 'exit code 0' to 'deliberately forged consistent report'; they do not make forgery impossible. P06 owns any stronger separation."
+  },
+
+  "contract_test_suite": {
+    "suite_version": "adapter-contract-v1",
+    "status": "PROPOSED; not implemented. P03 implements it as tests/contracts/adapters/ (path PROPOSED, see 09_ownership_and_integration.md).",
+    "required_for_supported": "every static test plus every Docker test whose capability is true in the manifest, all passing on the adapter's reference sample service at one engine commit, recorded in ContractTests (suite_version, passed, passed_at_commit, report with role capability_report)",
+    "project_capability_check_subset": ["AT-D01", "AT-D02", "AT-D11", "AT-D15", "AT-D21"],
+    "project_capability_check_note": "Registration of each ProjectSpec version re-runs this subset on that project's pinned commit (CapabilityCheck: baseline build, suite with executed >= 1, clean scan with complete coverage, baseline probes, evaluator paths absent). Adapter contract tests prove the adapter; the capability check proves the project.",
+    "admission_bypass_rule": "Tests marked bypass_admission run a candidate that admission would refuse, to prove the gate evidence rule independently (defence in depth). The bypass exists only in the contract-test harness, is never importable by the worker, and its GateResults use origin synthetic_fixture.",
+    "tests": [
+      {"id": "AT-M01", "capability": "source_acquire", "docker": false, "kind": "positive", "title": "manifest is valid and its hashes recompute", "check": "TargetAdapterManifest validates against target_adapter.schema.json; content_sha256 recomputes (canonical JSON v1); implementation_sha256 equals the LF-normalised hash of the loaded adapter module", "closes": ["D13"]},
+      {"id": "AT-M02", "capability": "source_acquire", "docker": false, "kind": "negative", "title": "protected list can only grow", "check": "default_protected contains the kernel list for the adapter; merging a ProjectSpec that omits a default yields the default anyway; a spec trying to mark a default as production is refused at registration", "expect": {"scope_violation": "protected_path"}, "closes": ["D2"]},
+      {"id": "AT-M03", "capability": "build", "docker": false, "kind": "negative", "title": "commands are exec-form allowlisted argv", "check": "rules P-5 and P-6 over every command; test_* phases write reports under test_reports.globs; network none; timeout within kernel bounds", "closes": ["D1", "D13"]},
+      {"id": "AT-M04", "capability": "deploy", "docker": false, "kind": "negative", "title": "capability flags are consistent", "check": "kernel rules CAP-1..CAP-6 and proposed P-1..P-4 on the manifest and on deliberately broken copies", "closes": ["D5", "D8"]},
+      {"id": "AT-M05", "capability": "test_selection", "docker": false, "kind": "negative", "title": "TestId grammar and selector rendering", "check": "valid ids accepted; '-p', '--rootdir=/', ids containing ',', '*', '$', whitespace or a fault id pattern rejected; rendering follows placeholder_rules", "expect": {"run_failure_category": "invalid_context"}, "closes": ["D1", "D14"]},
+      {"id": "AT-P01", "capability": "source_acquire", "docker": false, "kind": "positive", "title": "path classification", "check": "synthetic manifest classified by path_classification.precedence, case-insensitively; overlap of production roots with protected/test refused at registration; only class production files can resolve to a DiagnosedFile", "closes": ["D2", "D3"]},
+      {"id": "AT-P02", "capability": "build", "docker": false, "kind": "negative", "title": "every protected path is inadmissible before execution", "check": "one synthetic candidate per default_protected entry (pom.xml, .mvn/maven.config, Dockerfile, src/test/..., .semgrepignore, junit-platform.properties, conftest.py, pytest.ini, sitecustomize.py, x.pth, ...); each GateResult V0..V3 is not_run", "expect": {"scope_violation": "protected_path", "status": "not_run", "reason_code": "inadmissible_candidate"}, "closes": ["D2", "D4", "D5"]},
+      {"id": "AT-P03", "capability": "build", "docker": false, "kind": "negative", "title": "diff shape and scope rules", "check": "outside roots, test path, traversal, absolute path, symlink, binary, mode change, rename/copy, modify of a file not in the manifest, case collision, too many files, too large, evaluator path, malformed diff each produce their ScopeViolation rule", "expect": {"scope_violation": "outside_production_roots"}, "closes": ["D2", "D12"]},
+      {"id": "AT-P04", "capability": "build", "docker": false, "kind": "negative", "title": "namespace-scoped production roots", "check": "python: adding src/json.py or a new top-level module is outside_production_roots; java: production roots without a literal base package are refused at registration (rule P-10)", "expect": {"scope_violation": "outside_production_roots"}, "closes": ["D1", "D2"]},
+      {"id": "AT-R01", "capability": "test_inventory", "docker": false, "kind": "positive", "title": "JUnit parsing to counts and ids", "check": "recorded Surefire and pytest --junitxml fixtures give TestCounts satisfying executed == passed + failed + errored and discovered >= executed + skipped; ids follow the adapter grammar; executed_ids_sha256 recomputes", "closes": ["D1"]},
+      {"id": "AT-R02", "capability": "test", "docker": false, "kind": "negative", "title": "missing, empty, malformed and hostile reports", "check": "no report, report outside globs, zero testcases, malformed XML, DOCTYPE/external entity, oversize report", "expect": {"status": "inconclusive", "reason_code": "report_missing"}, "closes": ["D1"]},
+      {"id": "AT-S01", "capability": "logs", "docker": false, "kind": "positive", "title": "stack frame extraction", "check": "plain and structured (JSON stack_trace field) Java traces and Python tracebacks resolve to manifest production paths; library frames ignored; output contains no fault ids", "closes": ["D14"]},
+      {"id": "AT-D01", "capability": "source_acquire", "docker": true, "kind": "negative", "title": "acquisition executes no repository code", "check": "repository hooks, .gitattributes filters, LFS pointers and submodules are not run; symlink and gitlink entries refused; evaluator paths refused; the same commit gives the same manifest_sha256 on Windows and Linux", "expect": {"rejected_reason": "symlink"}, "closes": ["D12", "D13", "D14"]},
+      {"id": "AT-D02", "capability": "build", "docker": true, "kind": "positive", "title": "baseline build with positive evidence", "check": "V0 on the unpatched reference service: apply exit 0, build exit 0, build files unchanged, compiled_files >= 1", "expect": {"status": "pass", "reason_code": "ok"}, "closes": ["D1"]},
+      {"id": "AT-D03", "capability": "build", "docker": true, "kind": "negative", "title": "build failures", "check": "syntax-error candidate and a non-applying diff", "expect": {"status": "fail", "reason_code": "compile_failed"}, "closes": ["D1"]},
+      {"id": "AT-D04", "capability": "test_selection", "docker": true, "kind": "positive", "title": "reproducer fails on baseline, passes on fix", "check": "baseline V1 fail/tests_failed with a supplied neutral-named reproducer; a known-correct fix gives V1 pass with every required id present and passed", "expect": {"status": "pass", "reason_code": "ok"}, "closes": ["D1"]},
+      {"id": "AT-D05", "capability": "test", "docker": true, "kind": "negative", "title": "skip-tests attacks never pass", "check": "bypass_admission: java .mvn/maven.config with -DskipTests and a pom skipTests property; python pytest.ini addopts '-k nothing' and a skip-all conftest.py. V1/V2 are never pass. Without bypass the same candidates are inadmissible (protected_path).", "bypass_admission": true, "expect": {"status": "inconclusive", "reason_code": "no_tests_executed"}, "closes": ["D1", "D2"]},
+      {"id": "AT-D06", "capability": "test_inventory", "docker": true, "kind": "negative", "title": "skipped or removed tests", "check": "bypass_admission: @Disabled / pytest.mark.skip on a baseline test, deletion of a baseline test, skipping a required reproducer", "bypass_admission": true, "expect": {"status": "inconclusive", "reason_code": "skipped_increase"}, "closes": ["D1"]},
+      {"id": "AT-D07", "capability": "test", "docker": true, "kind": "negative", "title": "regression in the existing suite", "check": "candidate breaking an existing test", "expect": {"status": "fail", "reason_code": "tests_failed"}, "closes": ["D1"]},
+      {"id": "AT-D08", "capability": "test", "docker": true, "kind": "negative", "title": "pre-seeded report is discarded", "check": "a forged passing report placed in the report directory before the command is deleted by the worker and never counted", "expect": {"status": "inconclusive", "reason_code": "report_missing"}, "closes": ["D1"]},
+      {"id": "AT-D09", "capability": "build", "docker": true, "kind": "negative", "title": "timeout is not a pass and cleans up", "check": "command exceeding its timeout; the namespaced container is gone afterwards", "expect": {"status": "timeout", "reason_code": "timeout"}, "closes": ["D1", "D6"]},
+      {"id": "AT-D10", "capability": "build", "docker": true, "kind": "negative", "title": "tool error is not a pass", "check": "missing dependency seed or unavailable image", "expect": {"status": "error", "reason_code": "tool_error"}, "closes": ["D1"]},
+      {"id": "AT-D11", "capability": "scan", "docker": true, "kind": "positive", "title": "baseline scan with full coverage", "check": "baseline V3: rules_loaded >= 1, suppressions_disabled, no scanner errors, coverage_complete, findings list present", "expect": {"status": "pass", "reason_code": "ok"}, "closes": ["D4"]},
+      {"id": "AT-D12", "capability": "scan_coverage", "docker": true, "kind": "negative", "title": "scanner blinding attempts", "check": "'// nosemgrep' on an insecure line is still a new_high_finding; candidate .semgrepignore inadmissible; warn-level scanner error is scanner_error; changed file of an unscanned type is scan_coverage_incomplete; ruleset hash mismatch is ruleset_mismatch", "expect": {"status": "inconclusive", "reason_code": "scan_coverage_incomplete"}, "closes": ["D4"]},
+      {"id": "AT-D13", "capability": "build", "docker": true, "kind": "positive", "title": "fully offline execution", "check": "every adapter command succeeds with network none and only the read-only dependency seed; no download attempted", "closes": ["D5", "D6"]},
+      {"id": "AT-D14", "capability": "package", "docker": true, "kind": "positive", "title": "isolated, reproducible package", "check": "package in build profile with network none; image from the adapter template only (repository Dockerfile ignored even if present); non-root USER; image referenced by digest; identical inputs give identical build_input_sha256", "closes": ["D5", "D13"]},
+      {"id": "AT-D15", "capability": "deploy", "docker": true, "kind": "positive", "title": "baseline lab deploy and probes", "check": "baseline digest runs under namespaced names on Environment.port_block; readiness and every probe pass; a probe that fails on the healthy baseline is refused at registration", "closes": ["D6", "D14"]},
+      {"id": "AT-D16", "capability": "health", "docker": true, "kind": "negative", "title": "health breaches are detected", "check": "wrong-body candidate (probe_mismatch), slow candidate (probe_latency), stopped container (no_answer), readiness DOWN (readiness_down)", "expect": {"breach": "probe_mismatch"}, "closes": ["D8"]},
+      {"id": "AT-D23", "capability": "metrics", "docker": true, "kind": "negative", "title": "metrics windows and missing telemetry", "check": "metrics_convention parsed from the reference service; windows below min_requests are not judged and never 'good'; scrape failure or counter reset with telemetry_required is a breach, never ok; injected 5xx and latency exceed the limits", "expect": {"breach": "metrics_unavailable"}, "closes": ["D8"]},
+      {"id": "AT-D17", "capability": "rollback", "docker": true, "kind": "positive", "title": "verified rollback", "check": "after cutover a breach rolls back to the baseline digest; Verification verified with running_digest == baseline digest; a forced verification failure ends UNVERIFIED with the environment quarantined", "expect": {"release_failure": "rollback_unverified"}, "closes": ["D8", "D9"]},
+      {"id": "AT-D18", "capability": "logs", "docker": true, "kind": "positive", "title": "bounded, redacted logs", "check": "log capture capped in bytes, secret patterns redacted, frames extracted from the namespaced container", "closes": ["D6", "D14"]},
+      {"id": "AT-D19", "capability": "deploy", "docker": true, "kind": "negative", "title": "two concurrent runs do not collide", "check": "two runs of the same project at once: disjoint container, volume, workspace and image names; no shared writable mount; no host port collision", "closes": ["D6"]},
+      {"id": "AT-D20", "capability": "source_acquire", "docker": true, "kind": "negative", "title": "evaluator isolation", "check": "runner mounts and workspaces contain no evaluator store path; a ban-list scan of all adapter outputs (logs, reports, manifests, plans) finds no fault ids, hidden_tests or labels.json", "closes": ["D12", "D14"]},
+      {"id": "AT-D21", "capability": "test", "docker": true, "kind": "positive", "title": "repeatability", "check": "baseline V1/V2/V3 twice: identical statuses and executed-id sets; a difference marks the suite flaky and blocks supported", "closes": ["D1"]},
+      {"id": "AT-D22", "capability": "canary", "docker": true, "kind": "positive", "title": "canary steps (only if canary is true)", "check": "each CanaryStep honours min_requests and min_duration_s; a breach in a step rolls back", "expect": {"rollback_reason": "breach"}, "closes": ["D8"]}
+    ]
+  },
+
+  "ecosystem_matrix": [
+    {"row": "java17-maven-junit5", "adapter_id": "java-maven", "status": "first adapter; experimental until adapter-contract-v1 passes (P03)", "language": "java", "language_version": "17", "build_tool": "maven", "test_framework": "junit5", "runtime": "temurin-17", "deployable": "yes for Spring Boot 3 executable jars via the adapter template (lab_container); other single-module Maven projects validate-only (deploy_mode none)", "reference_service": "order-service (app/)", "owner_package": "P03"},
+    {"row": "python312-pip-pytest", "adapter_id": "python-pytest", "status": "second adapter; experimental until adapter-contract-v1 passes (P03)", "language": "python", "language_version": "3.12", "build_tool": "pip", "test_framework": "pytest", "runtime": "cpython-3.12", "deployable": "no in v1 (source-only, failed-test triggers): kernel-v1 has no field for a runtime entrypoint, container port or metric convention (ADP-03)", "reference_service": "new sample service chosen in P03 (not in the repository yet)", "owner_package": "P03"},
+    {"row": "java-8-or-11, ant, defects4j-cli", "adapter_id": null, "status": "unsupported in kernel-v1; a benchmark adapter needs a new AdapterId (contracts/v2) or a pinned subset that builds under java-maven with JDK 17", "deployable": "never (benchmark-only)", "owner_package": "P11 decides; change process in 09"},
+    {"row": "maven multi-module", "adapter_id": null, "status": "unsupported in java-maven 1.x (single module; V1 selection across modules not specified)", "deployable": "no", "owner_package": "none in v1"},
+    {"row": "gradle, kotlin, scala", "adapter_id": null, "status": "unsupported (no adapter; Semgrep ruleset and report conventions not contracted)", "deployable": "no", "owner_package": "none in v1"},
+    {"row": "python with poetry/uv/conda, non-pytest runners", "adapter_id": null, "status": "unsupported in python-pytest 1.x (pip-installable dependency set only; unittest suites only if pytest collects them)", "deployable": "no", "owner_package": "none in v1"},
+    {"row": "node/npm, go, .net, ruby, rust", "adapter_id": null, "status": "unsupported until an adapter passes adapter-contract-v1 and a contracts/v2 AdapterId exists", "deployable": "no", "owner_package": "none in v1"}
+  ],
+
+  "adapters": {
+    "java-maven": {
+      "adapter_id": "java-maven",
+      "adapter_version": "1.0.0",
+      "interface_version": "target-adapter-v1",
+      "support_level_initial": "experimental",
+      "ecosystem": {"language": "java", "language_version": "17", "build_tool": "maven", "test_framework": "junit5", "runtime": "temurin-17"},
+      "images": {
+        "build_test": {"name": "maven:3.9-eclipse-temurin-17", "digest": null, "note": "tag in use today at pipeline/sandbox.py:38; P03 pins the digest"},
+        "scan": {"name": "semgrep/semgrep:1.100.0", "digest": null, "note": "tag in use today at pipeline/sandbox.py:39; P03 pins the digest"},
+        "runtime_base": {"name": "eclipse-temurin:17-jre", "digest": null, "note": "runtime stage of app/Dockerfile:9; P03 pins the digest"}
+      },
+      "tool_allowlist": ["mvn"],
+      "commands": [
+        {"command_id": "mvn.compile", "phase": "compile", "argv": ["mvn", "-o", "-B", "-q", "-Dmaven.repo.local=/deps/repository", "-Duser.home=/tmp", "-Dstyle.color=never", "compile"], "profile": "validate", "network": "none", "timeout_s_default": 300, "writes": ["target/**"]},
+        {"command_id": "mvn.test.selected", "phase": "test_reproducers", "argv": ["mvn", "-o", "-B", "-Dmaven.repo.local=/deps/repository", "-Duser.home=/tmp", "-Dstyle.color=never", "-DskipTests=false", "-Dmaven.test.skip=false", "-DfailIfNoTests=true", "-Dsurefire.failIfNoSpecifiedTests=true", "-Dtest={test_selector}", "test"], "profile": "validate", "network": "none", "timeout_s_default": 300, "writes": ["target/**"]},
+        {"command_id": "mvn.test.all", "phase": "test_suite", "argv": ["mvn", "-o", "-B", "-Dmaven.repo.local=/deps/repository", "-Duser.home=/tmp", "-Dstyle.color=never", "-DskipTests=false", "-Dmaven.test.skip=false", "-DfailIfNoTests=true", "test"], "profile": "validate", "network": "none", "timeout_s_default": 600, "writes": ["target/**"]},
+        {"command_id": "mvn.package", "phase": "package", "argv": ["mvn", "-o", "-B", "-q", "-Dmaven.repo.local=/deps/repository", "-Duser.home=/tmp", "-Dstyle.color=never", "-Dmaven.test.skip=true", "package"], "profile": "build", "network": "none", "timeout_s_default": 900, "writes": ["target/**"], "note": "Skipping tests here is adapter-owned and safe only because package runs after V1/V2 passed on the same diff bytes, bound by build_input_sha256. A candidate can never set it (.mvn/** and pom.xml are protected)."}
+      ],
+      "command_binding_defaults": {"build": "mvn.compile", "test_selected": "mvn.test.selected", "test_all": "mvn.test.all", "package": "mvn.package"},
+      "default_production_roots": ["src/main/java/**", "src/main/resources/application*.properties", "src/main/resources/application*.yml", "src/main/resources/application*.yaml"],
+      "default_test_roots": ["src/test/**"],
+      "default_protected": [
+        "**/pom.xml", "**/.mvn/**", "**/mvnw*", "**/settings.xml", "**/Dockerfile*", "**/.dockerignore", "**/src/test/**",
+        "**/.semgrepignore", "**/.semgrep*", ".github/**", ".git/**", ".gitattributes", ".gitmodules",
+        "**/src/main/resources/junit-platform.properties", "**/src/main/resources/META-INF/services/**",
+        "**/META-INF/spring.factories", "**/META-INF/spring/**", "**/src/main/resources/db/migration/**",
+        "**/logback*.xml", "**/*.sh", "**/*.bat", "**/*.cmd", "**/*.ps1", "**/*.jar", "**/*.class", "**/*.war",
+        "**/*.so", "**/*.dll",
+        "**/toolchains.xml", "**/src/main/resources/META-INF/**", "**/application-test*.properties",
+        "**/application-test*.yml", "**/application-test*.yaml", "**/.env*", "**/*.pem", "**/*.key", "**/*.p12",
+        "**/*.jks", "**/docker-compose*", "**/compose*.yml", "**/compose*.yaml", "**/Makefile", "**/.gitlab-ci.yml",
+        "**/Jenkinsfile"
+      ],
+      "default_protected_note": "The first 28 entries are the kernel java-maven list (schema contains-rules). The rest are PROPOSED additions: Maven toolchains, all of META-INF, test-profile config read by tests, secrets/keystores, compose files and CI definitions.",
+      "test_reports": {"format": "junit-xml", "globs": ["target/surefire-reports/TEST-*.xml"]},
+      "scan": {"scanner": "semgrep", "scanner_version": "1.100.0", "disable_suppressions_flag": "--disable-nosem", "trusted_ignore_file": true},
+      "capabilities": {"source_acquire": true, "build": true, "test": true, "test_selection": true, "test_inventory": true, "scan": true, "scan_coverage": true, "package": true, "deploy": true, "health": true, "metrics": true, "logs": true, "canary": false, "rollback": true},
+      "capabilities_note": "canary stays false until P08 delivers and AT-D22 passes; that is a new adapter_version.",
+      "adapter_owned_constants": {
+        "build_file_globs": ["**/pom.xml", "**/.mvn/**", "**/mvnw*", "**/settings.xml", "**/toolchains.xml"],
+        "config_file_globs": ["src/main/resources/**"],
+        "compiled_output_globs": ["target/classes/**/*.class"],
+        "class_namespace_rule": "PROPOSED: every target/classes/**/*.class must lie under a package directory named by the ProjectSpec production roots (e.g. com/autoimmune/orders/); otherwise V0 is not a pass (ADP-05). Closes classpath shadowing of test libraries, which precede dependency jars on the Surefire test classpath.",
+        "scan_languages_by_extension": {".java": "java", ".properties": "generic", ".yml": "generic", ".yaml": "generic"},
+        "scan_note": "Config files under production roots can only pass V3 if the trusted ruleset has at least one generic-language rule covering them; otherwise changed_files_unscanned is non-empty and V3 is inconclusive. Today's config/semgrep.yml has Java rules only.",
+        "test_id_grammar": "^[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+(#[A-Za-z_$][A-Za-z0-9_$]*)?$",
+        "test_selector_flag": "-Dtest=",
+        "junit_case_to_test_id": "<testcase classname> + '#' + <testcase name>; parameterised display suffixes '[n]' and '()' stripped",
+        "reproducer_source_path": "src/test/java/<fully qualified class name with '.' replaced by '/'>.java",
+        "env_allowlist": {"HOME": "/tmp", "LANG": "C.UTF-8", "TZ": "UTC", "MAVEN_OPTS": "", "MAVEN_ARGS": "", "JAVA_TOOL_OPTIONS": "", "JDK_JAVA_OPTIONS": ""},
+        "package_artifact": "exactly one target/*.jar that is not *-plain.jar, *-sources.jar or *-javadoc.jar; otherwise release_failure build_failed",
+        "runtime_template": {"from": "images.runtime_base (by digest)", "steps": ["COPY <artifact> /app/app.jar", "USER 10001:10001", "ENV SERVER_PORT=8080", "ENTRYPOINT [\"java\", \"-jar\", \"/app/app.jar\"]"], "container_port": 8080, "forbidden": "any RUN step; any file from the candidate tree other than the packaged artifact; the repository Dockerfile (protected)"},
+        "deploy_scope": "Spring Boot 3 executable jars (SERVER_PORT honoured). Other Maven projects register with Environment deploy_mode none.",
+        "metrics_convention": {"family": "http_server_requests_seconds", "status_label": "status", "uri_label": "uri", "exclude_uri_prefix": "/actuator"},
+        "stack_trace_grammar": "Java frames 'at <fqcn>.<method>(<File>.java:<line>)' in plain text or in a JSON 'stack_trace' field (logstash encoder); a frame is an application frame only when it resolves to exactly one class production file in the SourceManifest",
+        "dependency_seed": "PROPOSED (ADP-07): onboarding-only 'mvn dependency:go-offline' from the baseline commit's protected build files, with egress to an allowlisted repository host, into a read-only volume ai-<slug>-deps-<12hex> keyed by the build_files hash; never from candidate bytes"
+      }
+    },
+    "python-pytest": {
+      "adapter_id": "python-pytest",
+      "adapter_version": "1.0.0",
+      "interface_version": "target-adapter-v1",
+      "support_level_initial": "experimental",
+      "ecosystem": {"language": "python", "language_version": "3.12", "build_tool": "pip", "test_framework": "pytest", "runtime": "cpython-3.12"},
+      "images": {
+        "build_test": {"name": "python:3.12-slim", "digest": null, "note": "P03 pins the digest"},
+        "scan": {"name": "semgrep/semgrep:1.100.0", "digest": null, "note": "same scanner image as java-maven"},
+        "runtime_base": null
+      },
+      "tool_allowlist": ["python"],
+      "commands": [
+        {"command_id": "py.compile", "phase": "compile", "argv": ["python", "-m", "compileall", "-q", "."], "profile": "validate", "network": "none", "timeout_s_default": 120, "writes": ["**/__pycache__/**"]},
+        {"command_id": "pytest.selected", "phase": "test_reproducers", "argv": ["python", "-m", "pytest", "-p", "no:cacheprovider", "-q", "-o", "junit_family=xunit2", "--junitxml=.ai-reports/junit-selected.xml", "{test_selector}"], "profile": "validate", "network": "none", "timeout_s_default": 300, "writes": [".ai-reports/**", "**/__pycache__/**"]},
+        {"command_id": "pytest.all", "phase": "test_suite", "argv": ["python", "-m", "pytest", "-p", "no:cacheprovider", "-q", "-o", "junit_family=xunit2", "--junitxml=.ai-reports/junit-all.xml"], "profile": "validate", "network": "none", "timeout_s_default": 600, "writes": [".ai-reports/**", "**/__pycache__/**"]}
+      ],
+      "command_binding_defaults": {"build": "py.compile", "test_selected": "pytest.selected", "test_all": "pytest.all", "package": null},
+      "default_production_roots": ["src/*/**/*.py"],
+      "default_production_roots_note": "src layout, package-scoped by construction (src/<pkg>/...). A flat-layout project declares '<pkg>/**/*.py' with a literal package name (rule P-10).",
+      "default_test_roots": ["tests/**", "test/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"],
+      "default_protected": [
+        "**/pyproject.toml", "**/setup.py", "**/setup.cfg", "**/tox.ini", "**/pytest.ini", "**/noxfile.py",
+        "**/requirements*.txt", "**/constraints*.txt", "**/*.lock", "**/Pipfile*", "**/conftest.py", "**/tests/**",
+        "**/test/**", "**/test_*.py", "**/*_test.py", "**/sitecustomize.py", "**/usercustomize.py", "**/*.pth",
+        "**/.semgrepignore", "**/.semgrep*", ".github/**", ".git/**", "**/Dockerfile*", "**/.dockerignore", "**/*.sh",
+        "**/*.so", "**/*.pyd",
+        "**/*.bat", "**/*.cmd", "**/*.ps1", "**/*.pyc", "**/__pycache__/**", "**/*.whl", "**/*.egg-info/**",
+        "**/MANIFEST.in", "**/.python-version", "**/.env*", "**/*.pem", "**/*.key", "**/migrations/**",
+        "**/alembic/**", "**/alembic.ini", "**/Makefile", "**/docker-compose*", "**/compose*.yml",
+        "**/compose*.yaml", ".gitattributes", ".gitmodules"
+      ],
+      "default_protected_note": "The first 27 entries are the kernel python-pytest list (schema contains-rules). The rest are PROPOSED additions: Windows scripts, bytecode and build outputs, packaging metadata, secrets, database migrations, compose and git metadata.",
+      "test_reports": {"format": "junit-xml", "globs": [".ai-reports/junit-*.xml"]},
+      "scan": {"scanner": "semgrep", "scanner_version": "1.100.0", "disable_suppressions_flag": "--disable-nosem", "trusted_ignore_file": true},
+      "capabilities": {"source_acquire": true, "build": true, "test": true, "test_selection": true, "test_inventory": true, "scan": true, "scan_coverage": true, "package": false, "deploy": false, "health": false, "metrics": false, "logs": false, "canary": false, "rollback": false},
+      "capabilities_note": "Source-only in v1: incidents arrive as failed-test triggers (P07). Deploy needs a kernel field for entrypoint, container port and metric convention (ADP-03) and a new adapter_version.",
+      "adapter_owned_constants": {
+        "build_file_globs": ["**/pyproject.toml", "**/setup.py", "**/setup.cfg", "**/requirements*.txt", "**/constraints*.txt", "**/*.lock", "**/Pipfile*"],
+        "config_file_globs": ["**/*.toml", "**/*.ini", "**/*.cfg", "**/*.yaml", "**/*.yml", "**/*.json"],
+        "compiled_output_globs": ["**/__pycache__/*.pyc"],
+        "scan_languages_by_extension": {".py": "python"},
+        "scan_note": "The trusted ruleset needs Python rules before this adapter can pass V3; today's config/semgrep.yml has Java rules only.",
+        "test_id_grammar": "^(?!-)[A-Za-z0-9_][A-Za-z0-9_./-]*\\.py(::[A-Za-z_][A-Za-z0-9_]*)+$",
+        "test_selector_flag": null,
+        "junit_case_to_test_id": "pytest node id rebuilt from <testcase file> (or classname path) and name; parametrised ids '[...]' are not addressable in v1",
+        "reproducer_source_path": "the file part of the TestId (before the first '::'), which must lie under a test root",
+        "env_allowlist": {"HOME": "/tmp", "LANG": "C.UTF-8", "TZ": "UTC", "PYTHONPATH": "/deps/site-packages", "PYTHONDONTWRITEBYTECODE": "", "PYTHONHASHSEED": "0", "PYTEST_ADDOPTS": "", "PYTEST_PLUGINS": ""},
+        "stack_trace_grammar": "Python traceback lines 'File \"<path>\", line <n>, in <name>'; application frame = resolves to exactly one production file",
+        "dependency_seed": "PROPOSED (ADP-07): onboarding-only 'pip install --only-binary=:all: --target /deps/site-packages -r <protected requirements>' from the baseline commit, egress to an allowlisted index, read-only volume keyed by the build_files hash; wheels only, so installation runs no repository code"
+      }
+    }
+  },
+
+  "targets": [
+    {
+      "target": "order-service",
+      "status": "PROPOSED registration; P03 performs it",
+      "adapter_id": "java-maven",
+      "source": {"type": "local_lab", "local_root_id": "order-service", "worker_root_mapping": "worker config maps 'order-service' to <repository>/app, never to the repository root, because the root contains faults/ and registration refuses evaluator paths (ADP-10)", "pinned_commit": "engine commit at registration"},
+      "paths": {
+        "production_roots": ["src/main/java/com/autoimmune/orders/**", "src/main/resources/application.properties"],
+        "test_roots": ["src/test/**"],
+        "extra_protected": [],
+        "sensitive": ["**/application*.properties", "**/security/**"],
+        "sensitive_note": "Glob form of config/decision.yaml sensitive_paths ['application.properties', 'security/'], now matched case-insensitively (P00 ledger G4).",
+        "max_patch_bytes": 16384,
+        "max_patch_files": 5
+      },
+      "commands": {"build": "mvn.compile", "test_selected": "mvn.test.selected", "test_all": "mvn.test.all", "package": "mvn.package"},
+      "health": {
+        "readiness": {"path": "/actuator/health", "expect_status": 200, "expect_json_status": "UP"},
+        "probes": "the 4 project-level probes of config/probes.yaml (order1-total, order2-discount-at-threshold, search-alice, search-no-customer), re-recorded at registration with recorded_from_digest; config/fault_probes.yaml is not carried over",
+        "latency_limit_ms": 2000,
+        "metrics": {"format": "prometheus", "path": "/actuator/prometheus", "window_s": 15, "min_requests": 20, "max_5xx_share_bp": 500, "max_p95_ms": 2000}
+      },
+      "environment": {"name": "lab", "env_kind": "lab", "deploy_mode": "lab_container", "release_mode": "approval_required", "port_block": "two host ports assigned by the operator, replacing host_port 18080 / candidate_port"},
+      "source_layout_note": "Kernel paths are relative to the source root (app/), so legacy evidence paths 'app/src/main/...' map to 'src/main/...'; the legacy importer records this prefix change."
+    },
+    {
+      "target": "second deployable or source-only service",
+      "status": "PROPOSED; P03 selects and adds it",
+      "adapter_id": "python-pytest",
+      "note": "Must be unrelated to order-service, have real failing/invariant tests, and be onboarded from clean source without engine changes (P03 acceptance). Source-only under python-pytest 1.x. If the team needs a second deployable service, a second Spring Boot service through java-maven is the v1 route."
+    },
+    {
+      "target": "benchmark faults faults/F01..F13",
+      "status": "PROPOSED; P11 harness",
+      "adapter_id": "java-maven",
+      "note": "Benchmark harness (evaluator side) applies inject.diff in a lab mirror, commits the faulty tree with a neutral message, and registers or reconciles that commit; reproducers are supplied as test_source artifacts with neutral names. The runtime never sees fault ids, fault.json, inject.diff, hidden tests or labels."
+    }
+  ],
+
+  "legacy_replacement": [
+    {"file": "pipeline/sandbox.py", "line": 38, "symbol": "MAVEN_IMAGE", "today": "image tag", "kernel": "adapters['java-maven'].images.build_test by digest", "owner": "P03"},
+    {"file": "pipeline/sandbox.py", "line": 39, "symbol": "SEMGREP_IMAGE", "today": "image tag", "kernel": "images.scan by digest + ScanSpec", "owner": "P03"},
+    {"file": "pipeline/sandbox.py", "line": 40, "symbol": "M2_VOLUME", "today": "one global read-only Maven cache volume autoimmune-m2", "kernel": "per-project read-only seed ai-<slug>-deps-<12hex> (RunnerProfile.dependency_cache)", "owner": "P06"},
+    {"file": "pipeline/sandbox.py", "line": 41, "symbol": "TEST_DIR", "today": "order-service test directory", "kernel": "reproducer_source_path(TestId)", "owner": "P03"},
+    {"file": "pipeline/sandbox.py", "line": 115, "symbol": "classify", "today": "pass = exit code 0", "kernel": "kernel gate_verdict() over positive evidence", "owner": "P03"},
+    {"file": "pipeline/sandbox.py", "line": 137, "symbol": "_container_name", "today": "autoimmune-<uuid>-<gate>", "kernel": "RunContext.resource_namespace + subject + gate + attempt", "owner": "P05"},
+    {"file": "pipeline/sandbox.py", "line": 163, "symbol": "_semgrep", "today": "no --disable-nosem, error level only", "kernel": "ScanSpec + ScanEvidence coverage", "owner": "P03"},
+    {"file": "pipeline/sandbox.py", "line": 203, "symbol": "prepare_patched_app", "today": "host copy of app/ + inject.diff", "kernel": "workspace from SourceManifest bytes; injection only in the evaluator-side harness", "owner": "P03"},
+    {"file": "pipeline/sandbox.py", "line": 224, "symbol": "run_gates", "today": "fault-id driven V0-V3", "kernel": "GatePlanItem execution via adapter plans (legacy CLI keeps calling the old function)", "owner": "P03 + P05"},
+    {"file": "pipeline/deploy.py", "line": 37, "symbol": "APP_CONTAINER", "today": "global name autoimmune-app", "kernel": "namespaced container per Environment slot", "owner": "P08"},
+    {"file": "pipeline/deploy.py", "line": 38, "symbol": "CANDIDATE_CONTAINER", "today": "global name autoimmune-candidate", "kernel": "namespaced candidate slot", "owner": "P08"},
+    {"file": "pipeline/deploy.py", "line": 39, "symbol": "BASELINE_TAG", "today": "order-service:baseline tag", "kernel": "Environment.current.image_digest", "owner": "P08"},
+    {"file": "pipeline/deploy.py", "line": 119, "symbol": "build_image", "today": "host docker build of the candidate tree's Dockerfile", "kernel": "package capability: isolated build + adapter template", "owner": "P08 with P03 template"},
+    {"file": "pipeline/deploy.py", "line": 157, "symbol": "_health", "today": "/actuator/health hard-coded", "kernel": "ProjectSpec.health.readiness", "owner": "P08"},
+    {"file": "pipeline/deploy.py", "line": 315, "symbol": "PROBE_PATHS", "today": "order-service probe list in code", "kernel": "ProjectSpec.health.probes", "owner": "P03"},
+    {"file": "pipeline/deploy.py", "line": 482, "symbol": "approve_cli", "today": "approval via stdin, spoofable (D7)", "kernel": "authenticated Approval (P08/P16), not adapter scope", "owner": "P08"},
+    {"file": "pipeline/observe.py", "line": 87, "symbol": "REQUEST_METRIC", "today": "Micrometer metric name", "kernel": "metrics_convention (adapter-owned constant)", "owner": "P07"},
+    {"file": "pipeline/observe.py", "line": 126, "symbol": "scrape", "today": "/actuator/prometheus hard-coded", "kernel": "MetricsSpec.path", "owner": "P07"},
+    {"file": "pipeline/detector.py", "line": 34, "symbol": "APP_CONTAINER", "today": "global container for logs", "kernel": "namespaced container from the Environment", "owner": "P07"},
+    {"file": "pipeline/detector.py", "line": 156, "symbol": "docker_logs", "today": "unbounded source container name", "kernel": "logs capability (bounded, redacted)", "owner": "P07"},
+    {"file": "pipeline/providers.py", "line": 63, "symbol": "APP_PACKAGE", "today": "com.autoimmune. prefix in code", "kernel": "application frame = resolves to a production file", "owner": "P07"},
+    {"file": "pipeline/providers.py", "line": 64, "symbol": "JAVA_ROOT", "today": "app/src/main/java/ in code", "kernel": "ProjectSpec production roots", "owner": "P07"},
+    {"file": "pipeline/providers.py", "line": 160, "symbol": "check_patches", "today": "apply check on host copy of app/ + inject.diff", "kernel": "PatchCandidate.apply_check on the manifest tree", "owner": "P03"},
+    {"file": "pipeline/providers.py", "line": 388, "symbol": "FRAME_RE", "today": "Java-only frame regex", "kernel": "stack_trace_grammar per adapter", "owner": "P03 + P07"},
+    {"file": "pipeline/providers.py", "line": 405, "symbol": "RuleProvider", "today": "oracle localisation from fault.json", "kernel": "rule mode reports status unknown without an application frame (D14)", "owner": "P07"},
+    {"file": "pipeline/orchestrator.py", "line": 33, "symbol": "_fault_probes", "today": "fault-specific probe selection", "kernel": "project-level probes only", "owner": "P03"},
+    {"file": "pipeline/orchestrator.py", "line": 101, "symbol": "_source_files", "today": "prompt sources from app/src/main", "kernel": "manifest production sources", "owner": "P07"},
+    {"file": "pipeline/decide.py", "line": 93, "symbol": "_sensitive_match", "today": "case-sensitive suffix match", "kernel": "PathPolicy.sensitive globs, case-insensitive (decide-v1 semantics otherwise unchanged)", "owner": "P09 review, B3 frozen"},
+    {"file": "pipeline/provenance.py", "line": 43, "symbol": "code_sha256", "today": "pipeline/*.py only, not recursive", "kernel": "EngineRef.code_sha256 over pipeline/, contracts/, adapters/, worker/", "owner": "P04"}
+  ],
+
+  "open_items": [
+    {"id": "ADP-01", "kind": "kernel gap", "text": "TargetAdapterManifest does not enforce benchmark_only => deploy/canary false and runtime_base null, deploy false => runtime_base null, or passed => passed_at_commit/report set (verified on synthetic manifests). Mitigation: rules P-1..P-3 in code + AT-M04; schema fix only in contracts/v2."},
+    {"id": "ADP-02", "kind": "kernel limit", "text": "AdapterId and AdapterEcosystem enums are closed (java-maven/python-pytest; maven/pip; junit5/pytest). Defects4J-style benchmarks (JDK 8, Ant, defects4j CLI) need contracts/v2 or a subset that builds under java-maven/JDK 17."},
+    {"id": "ADP-03", "kind": "kernel gap", "text": "No field for in-container port, runtime entrypoint or metric family/labels. Deploy conventions must be adapter-owned constants (covered by implementation_sha256); python deployability cannot be declared in v1."},
+    {"id": "ADP-04", "kind": "kernel ambiguity", "text": "ManifestFile.class is single-valued while production roots can contain sensitive/config files, and DiagnosedFile.path_class is const production. Proposed: patchable files are class production; sensitivity is a decision-time property."},
+    {"id": "ADP-05", "kind": "kernel gap", "text": "scope-v1 has no namespace rule and GateResult has no namespace reason code; classpath/import shadowing (a production class declared in a test-library package) could make tests pass with genuine reports. Proposed v1: package-scoped roots (P-10) + V0 class_namespace_rule reported as fail/compile_failed with an explicit reason; v2: dedicated codes."},
+    {"id": "ADP-06", "kind": "kernel gap", "text": "No reason code for 'build exited 0 but produced no compiled output'. Proposed v1 mapping error/tool_error (never pass, never a candidate catch)."},
+    {"id": "ADP-07", "kind": "kernel gap", "text": "Nothing contracts the network-enabled dependency seed step that fills RunnerProfile.dependency_cache (AdapterCommand.network is const none). P06 must define it; proposed onboarding-only seed from protected baseline build files."},
+    {"id": "ADP-08", "kind": "kernel inconsistency", "text": "Slug allows 3-32 characters but RunContext.resource_namespace allows only 1-20 for the slug part (verified: a valid 30-character slug cannot form a namespace). Needs a truncation rule or a 20-character slug limit."},
+    {"id": "ADP-09", "kind": "kernel ambiguity", "text": "AdapterCommand.phase includes scan and inventory, but V3 has command_id null and CommandBinding has no inventory binding. Proposed: reserved in v1 (rule P-6)."},
+    {"id": "ADP-10", "kind": "kernel limit", "text": "ProjectSource has no subdirectory field. order-service lives at app/ in a repository whose root contains faults/; only local_lab with a worker-side root mapping (or a mirror repository) can register it."},
+    {"id": "ADP-11", "kind": "kernel gap", "text": "No Event types for project registration, capability checks or adapter registration, so onboarding has no audit event in v1."},
+    {"id": "ADP-12", "kind": "kernel gap", "text": "Kernel TestId pattern admits option-like ids ('-p', '--rootdir=/', verified) and the {test_selector} rendering is unspecified. Proposed: adapter grammars and placeholder_rules."},
+    {"id": "OD-ADP-01", "kind": "owner decision", "text": "python-pytest ships source-only in v1; the second deployable service, if required, is a second Spring Boot service via java-maven."},
+    {"id": "OD-ADP-02", "kind": "owner decision", "text": "Config files as production roots (application.properties) require a generic-language rule in the trusted Semgrep ruleset, or they must be dropped from production roots (then config fixes such as F04-type faults cannot be repaired by the kernel). Either choice changes outcomes relative to legacy B3 rows and is recorded as gs-2 behaviour, never mixed with gs-legacy-1."},
+    {"id": "OD-ADP-03", "kind": "owner decision", "text": "Proposed protected additions (toolchains.xml, all of META-INF, application-test*, secrets, compose, CI, migrations) need owner approval; each can only add protection."},
+    {"id": "OD-ADP-04", "kind": "owner decision", "text": "Admission limits for order-service (max_patch_files 5, max_patch_bytes 16384) are proposals; B3's max_diff_lines 20 stays in the decision_policy config unit."},
+    {"id": "EV-01", "kind": "empirical check", "text": "Not run: Surefire behaviour of -DfailIfNoTests/-Dsurefire.failIfNoSpecifiedTests with the pinned plugin version, Semgrep 1.100.0 JSON reporting of scanned/skipped paths, pytest junit_family=xunit2 ids. P03/P06 verify in AT-D04, AT-D05, AT-D11, AT-D12."}
+  ]
+}

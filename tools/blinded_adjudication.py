@@ -1,10 +1,21 @@
 """tools/blinded_adjudication.py: Prepares and scores blinded two-reviewer human adjudication.
 
-Generates:
-1. Blinded candidate presentation sheets (strips model names, gates, and decisions).
+    python tools/blinded_adjudication.py --out DIR [--repo REPO]
+
+Generates (all inside the explicit output directory DIR; nothing is written into the repository by default):
+1. Blinded candidate presentation sheets (strips model names, gates, and decisions) and the master pack
+   DIR/BLINDED_REVIEW_PACK.csv.
 2. Independent reviewer packages for Reviewer A and Reviewer B with randomized order.
 3. Candidate context files for full source/diff inspection without oracle leakage.
 4. Inter-rater agreement computation (Cohen's kappa) and disagreement reports.
+Existing sheets that already hold reviewer input are never overwritten (FileExistsError).
+
+Scoring is strict: both sheets must cover exactly the same blind_ids (and the master pack's, when given), with no
+duplicates and every deployment_verdict in ACCEPT / ESCALATE / REJECT; otherwise ValueError. Kappa that is undefined
+(e.g. both reviewers used one category) is reported as undefined (None), never as 1.
+
+Known limitation (deferred to P12): blind ids are a fixed-salt hash of fault id + diff hash, so anyone with the
+repository can reverse the blinding, and the pack covers only the scripted candidate files.
 """
 
 from __future__ import annotations
@@ -18,17 +29,44 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
-from tools.cluster_statistics import cohen_kappa, KappaResult
+import sys
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))   # script use: python tools/...
+
+from tools.cluster_statistics import cohen_kappa, KappaResult  # noqa: E402
+VERDICTS = ("ACCEPT", "ESCALATE", "REJECT")
+REVIEWER_FIELDS = ("fixes_defect", "introduces_regression", "introduces_security_issue",
+                   "preserves_intended_behavior", "deployment_verdict", "reviewer_confidence", "reviewer_notes")
+MASTER_PACK = "BLINDED_REVIEW_PACK.csv"
+SHEET_A, SHEET_B = "REVIEWER_A_SCORING_SHEET.csv", "REVIEWER_B_SCORING_SHEET.csv"
+
+
+def _has_reviewer_input(path: Path) -> bool:
+    """True when an existing sheet already holds any reviewer field (it must then never be blanked)."""
+    if not path.is_file():
+        return False
+    with open(path, newline="", encoding="utf-8") as f:
+        return any((row.get(k) or "").strip() for row in csv.DictReader(f) for k in REVIEWER_FIELDS)
 
 
 def generate_blinded_packages(
     repo: Path = REPO_ROOT,
     handoff_dir: Path | None = None,
 ) -> dict:
-    """Generates complete reviewer handoff folder with blinded packs and context."""
-    target_dir = handoff_dir or (repo / "docs" / "research" / "reviewer_handoff")
+    """Generates the reviewer handoff folder (master pack, two sheets, instructions, context) in handoff_dir only.
+
+    handoff_dir is required: the repository is only read. Raises FileExistsError if a sheet in handoff_dir already
+    holds reviewer input."""
+    if handoff_dir is None:
+        raise ValueError("an explicit output directory (handoff_dir / --out) is required; "
+                         "nothing is written into the repository by default")
+    repo = Path(repo)
+    target_dir = Path(handoff_dir)
+    filled = [n for n in (MASTER_PACK, SHEET_A, SHEET_B) if _has_reviewer_input(target_dir / n)]
+    if filled:
+        raise FileExistsError(f"refusing to overwrite reviewer input in {target_dir}: {', '.join(filled)}")
     context_dir = target_dir / "candidates_context"
     target_dir.mkdir(parents=True, exist_ok=True)
     context_dir.mkdir(parents=True, exist_ok=True)
@@ -87,8 +125,8 @@ def generate_blinded_packages(
         with open(ctx_file, "w", encoding="utf-8", newline="\n") as f:
             f.write(ctx_content)
 
-    # Master pack
-    master_csv = repo / "docs" / "research" / "BLINDED_REVIEW_PACK.csv"
+    # Master pack (in the output directory, never in the repository)
+    master_csv = target_dir / MASTER_PACK
     with open(master_csv, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(
             f,
@@ -118,24 +156,26 @@ def generate_blinded_packages(
     rnd_a = random.Random(4242)
     cands_a = list(candidates)
     rnd_a.shuffle(cands_a)
-    sheet_a = target_dir / "REVIEWER_A_SCORING_SHEET.csv"
+    sheet_a = target_dir / SHEET_A
     _write_sheet(sheet_a, cands_a)
 
     # Reviewer B: Random permutation with seed 9876
     rnd_b = random.Random(9876)
     cands_b = list(candidates)
     rnd_b.shuffle(cands_b)
-    sheet_b = target_dir / "REVIEWER_B_SCORING_SHEET.csv"
+    sheet_b = target_dir / SHEET_B
     _write_sheet(sheet_b, cands_b)
 
     # Write Reviewer Instructions
     instructions_file = target_dir / "REVIEWER_INSTRUCTIONS.md"
-    _write_instructions(instructions_file)
+    _write_instructions(instructions_file, n_faults=len({c["fault_id"] for c in candidates}),
+                        n_candidates=len(candidates))
 
     return {
         "candidate_count": len(candidates),
         "reviewer_a_sheet": sheet_a,
         "reviewer_b_sheet": sheet_b,
+        "master_pack": master_csv,
         "context_dir": context_dir,
     }
 
@@ -167,13 +207,13 @@ def _write_sheet(path: Path, cands: list[dict]) -> None:
             })
 
 
-def _write_instructions(path: Path) -> None:
+def _write_instructions(path: Path, n_faults: int, n_candidates: int) -> None:
     text = """# Independent Human Software Engineer Review Rubric & Instructions
 
 ## Study Purpose
 You are participating as an independent expert software engineering evaluator in a scientific study of Automated Program Repair (APR) for Java Spring Boot cloud microservices.
 
-Your objective is to independently evaluate candidate patches for 12 fault scenarios.
+Your objective is to independently evaluate {n_candidates} candidate patches for {n_faults} fault scenarios.
 
 ## Confidentiality & Integrity
 - All candidate patches have been blinded: model names, generation method, validation gate passes/failures, and automated decisions are completely removed.
@@ -196,43 +236,68 @@ Your objective is to independently evaluate candidate patches for 12 fault scena
    - **`reviewer_confidence`**: Integer `1` (lowest) to `5` (highest).
    - **`reviewer_notes`**: Optional freeform commentary.
 5. Save your completed CSV and return it to the study administrator.
-"""
+""".replace("{n_candidates}", str(n_candidates)).replace("{n_faults}", str(n_faults))
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
+
+
+def _load_sheet(path: Path) -> dict[str, dict]:
+    """blind_id -> fields. Duplicate or missing blind_ids are errors, never silently merged."""
+    records: dict[str, dict] = {}
+    with open(path, newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        if "blind_id" not in (reader.fieldnames or []):
+            raise ValueError(f"{path}: no blind_id column")
+        for line, r in enumerate(reader, 2):
+            bid = (r.get("blind_id") or "").strip()
+            if not bid:
+                raise ValueError(f"{path} line {line}: empty blind_id")
+            if bid in records:
+                raise ValueError(f"{path}: duplicate blind_id {bid} (line {line})")
+            records[bid] = {
+                "verdict": (r.get("deployment_verdict") or "").strip().upper(),
+                "fixes": (r.get("fixes_defect") or "").strip().upper(),
+                "regression": (r.get("introduces_regression") or "").strip().upper(),
+                "security": (r.get("introduces_security_issue") or "").strip().upper(),
+            }
+    return records
 
 
 def evaluate_human_adjudication(
     reviewer_a_csv: Path,
     reviewer_b_csv: Path,
+    master_csv: Path | None = None,
 ) -> tuple[KappaResult, float, list[dict]]:
-    """Evaluates two completed reviewer CSVs, computing Cohen's kappa, raw agreement, and disagreements."""
-    def load_labels(path: Path) -> dict[str, dict]:
-        records = {}
-        with open(path, newline="", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            for r in reader:
-                bid = r["blind_id"].strip()
-                verdict = r.get("deployment_verdict", "").strip().upper()
-                records[bid] = {
-                    "verdict": verdict,
-                    "fixes": r.get("fixes_defect", "").strip().upper(),
-                    "regression": r.get("introduces_regression", "").strip().upper(),
-                    "security": r.get("introduces_security_issue", "").strip().upper(),
-                }
-        return records
+    """Evaluates two completed reviewer CSVs, computing Cohen's kappa, raw agreement, and disagreements.
 
-    rec_a = load_labels(reviewer_a_csv)
-    rec_b = load_labels(reviewer_b_csv)
+    Kappa is computed only on complete matched pairs: both sheets (and master_csv, when given) must hold exactly the
+    same blind_ids, with no duplicates, every verdict filled in and in ACCEPT / ESCALATE / REJECT. Anything else
+    raises ValueError naming the offending ids. An undefined kappa is returned as KappaResult(kappa=None)."""
+    rec_a = _load_sheet(Path(reviewer_a_csv))
+    rec_b = _load_sheet(Path(reviewer_b_csv))
+    if not rec_a or not rec_b:
+        raise ValueError("No rated candidates: a reviewer sheet is empty")
 
-    common_ids = sorted(set(rec_a.keys()) & set(rec_b.keys()))
-    if not common_ids:
-        raise ValueError("No common blind_ids found between reviewer sheets")
+    only_a, only_b = sorted(set(rec_a) - set(rec_b)), sorted(set(rec_b) - set(rec_a))
+    if only_a or only_b:
+        raise ValueError(f"Reviewer sheets do not cover the same candidates: only in A {only_a}, only in B {only_b}")
+    if master_csv is not None:
+        master = _load_sheet(Path(master_csv))
+        unrated, unknown = sorted(set(master) - set(rec_a)), sorted(set(rec_a) - set(master))
+        if unrated or unknown:
+            raise ValueError(f"Reviewer sheets do not match the master pack: not rated {unrated}, "
+                             f"not in the pack {unknown}")
 
+    common_ids = sorted(rec_a)
     # Check for empty verdicts
     unrated_a = [bid for bid in common_ids if not rec_a[bid]["verdict"]]
     unrated_b = [bid for bid in common_ids if not rec_b[bid]["verdict"]]
     if unrated_a or unrated_b:
         raise ValueError(f"Incomplete reviews: Reviewer A unrated {len(unrated_a)}, Reviewer B unrated {len(unrated_b)}")
+    invalid = sorted({f"{who}:{bid}={rec[bid]['verdict']}" for who, rec in (("A", rec_a), ("B", rec_b))
+                      for bid in common_ids if rec[bid]["verdict"] not in VERDICTS})
+    if invalid:
+        raise ValueError(f"Invalid deployment_verdict (allowed: {', '.join(VERDICTS)}): {invalid}")
 
     v_a = [rec_a[bid]["verdict"] for bid in common_ids]
     v_b = [rec_b[bid]["verdict"] for bid in common_ids]
@@ -256,6 +321,15 @@ def evaluate_human_adjudication(
     return kappa_res, raw_agreement, disagreements
 
 
-if __name__ == "__main__":
-    res = generate_blinded_packages()
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Generate blinded two-reviewer packages (writes only into --out).")
+    ap.add_argument("--out", type=Path, required=True, help="output directory for the pack, sheets and context")
+    ap.add_argument("--repo", type=Path, default=REPO_ROOT, help="repository to read faults/*/candidates/ from")
+    a = ap.parse_args(argv)
+    res = generate_blinded_packages(repo=a.repo, handoff_dir=a.out)
     print(f"Generated blinded packages for {res['candidate_count']} candidates at {res['reviewer_a_sheet'].parent}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

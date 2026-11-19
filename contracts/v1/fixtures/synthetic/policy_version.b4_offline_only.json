@@ -1,0 +1,35 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "policy_version.b4_offline_only",
+  "kind": "PolicyVersion",
+  "expect": "valid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "B4 registered separately, offline_only (B0-B3 untouched)",
+  "replaces_or_wraps": "nothing today (new policy family)",
+  "instance": {
+    "kind": "PolicyVersion",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000039",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "created_at": "2026-11-19T10:00:05.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "version": 1,
+    "updated_at": "2026-11-19T10:00:05.000Z",
+    "policy_id": "B4",
+    "policy_label": "B4:evidence-tier-v1",
+    "implementation": "policy-b4-v1",
+    "input_contracts": [
+      "din-1"
+    ],
+    "config_sha256": "0e952f7165abb0c3b6bbc16a061c52476ca94ea2c15c6b07941f7e6f2313c606",
+    "code_sha256": "788b68b6e820179f9c50e47682a5aecbb33bcc40907fe4d9e09d9fd2cd480064",
+    "status": "offline_only",
+    "semantics": "new policy family with its own label; evaluated offline only",
+    "frozen_at": "2026-11-19T10:00:05.000Z",
+    "frozen_by": "user:00000000-0000-7000-8000-0000000000f2",
+    "runtime_signoff": null
+  }
+}

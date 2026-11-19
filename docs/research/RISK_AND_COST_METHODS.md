@@ -9,26 +9,68 @@ rule-based tier (`pipeline/decide.py`, `config/decision.yaml`). Results are pilo
 | Validation cost | `tools/validation_cost.py` | `results/cost/` (`validation_cost.json`, `validation_cost.md`) | `tests/test_validation_cost.py` |
 | Console export | `tools/export_ui_data.py` | `risk_estimation`, `validation_cost` keys of the evidence snapshot | `tests/test_export_ui_data.py` |
 
-Regenerate: `python -m tools.risk_model`, `python -m tools.validation_cost`, then `python tools/export_ui_data.py`.
+Regenerate: `python analyse.py`, `python -m tools.risk_model`, `python -m tools.validation_cost`, then
+`python tools/export_ui_data.py`. Every tool takes `--evidence`; every other input and the output then default to
+that file's data root D (`D/results/evidence.jsonl` -> `D/faults`, `D/runs`, `D/config/decision.yaml`,
+`D/config/analysis_exclusions.json`, `D/docs/label_adjudication.csv`, `D/docs/audit/acceptance.json`, and outputs
+under `D/results/`), so one data root is never joined with this checkout's runs, labels or acceptance file and
+nothing is written into this checkout. `--out` (and each input option) overrides its default.
+
+## Versions
+
+| Output | Version constant | Written into | Change from the previous version |
+|---|---|---|---|
+| `results/*.csv`, `pilot_report.md` | `analyse.ANALYSIS_VERSION = "analyse-v2"` | `pilot_report.md` (Inputs) | first stop from the representative row (A2); promotions need evidence (D11), and an unknown deploy outcome is always the first stop `deploy outcome unknown`, never `not stopped`; a legacy row that was not deployed is checked against its `deploy.json` (smoke test failed before cut-over); replay duplicates separated (A3); repo-relative paths (A1); evidence schema 3 accepted. **Unit rule unchanged**: the scripted unit key stays (fault, candidate file, diag_mode); `gates_version` / `policy_version` are attributes of a unit (its representative row's, in `units.csv`), so a candidate re-run under new gate or decision code is one unit, never counted twice in a rate. `units.csv` `mixed_versions` and the report count units whose repeats span several versions, and the report states when a cohort's rates pool units whose representative rows came from different versions |
+| `results/risk/` | `risk_model.ANALYSIS_VERSION = "risk-v2"`, `SCHEMA_VERSION = 2` | `risk_estimation.json`, `risk_report.md` | analyse-v2 research units; population definitions; collapse conflicts listed (A4); statements derived from data (A6), including the label-review status of both cohorts; `inputs.*_sha256_12` (evidence, oracle report, exclusion manifest, labels) |
+| `results/cost/` | `validation_cost.ANALYSIS_VERSION = "cost-v2"`, `SCHEMA_VERSION = 2` | `validation_cost.json`, `validation_cost.md` | same population as risk-v2; V0 statement derived from data (A6); cross-reference reads no runs directory; the same `inputs.*_sha256_12` |
+| evidence snapshot | `export_ui_data.SNAPSHOT_SCHEMA_VERSION = 2` | `schema_version`, `metadata` | see `docs/final_upgrade/evidence/phase_01/p01/SNAPSHOT_SCHEMA_CHANGES.md` |
+
+The logistic model itself (`logistic-l2-v1`) and the policies B0-B3 are unchanged. Outputs without a version field
+were produced by the previous code and stay attributable to it. The exporter carries a risk/cost file only when it
+has the expected schema version and every input hash it records (`inputs.evidence_sha256_12`,
+`exclusions_sha256_12`, `oracle_report_sha256_12`, `labels_sha256_12`) equals the snapshot's own; a file that does
+not record one of them, or any file when the snapshot's evidence hash is unknown, is reported as unavailable.
 
 ## Unit of analysis
 
 Raw evidence rows (`results/evidence.jsonl`) -> eligible rows (`analyse.eligible_rows`: not invalid, run not in
-`config/analysis_exclusions.json`) -> research units (`analyse.units_of`) -> labelled units -> **distinct judged
-patches**: units collapsed by patch identity (scripted: content-hash candidate id; live: `patch_sha256`). The same
-diff evaluated under two diagnosis modes or in several runs is one observation. Scripted (hand-built) and LLM
-(model-written) patches are estimated and reported separately.
+`config/analysis_exclusions.json`) -> research units (`analyse.research_units(analyse.units_of(...))`, exactly the
+units of `analyse.py`'s `first_stop.csv` and `policies.csv`) -> labelled units -> **distinct judged patches**: units
+collapsed by patch identity (scripted: content-hash candidate id; live: `patch_sha256`). The same diff evaluated
+under two diagnosis modes or in several runs is one observation. Scripted (hand-built) and LLM (model-written)
+patches are estimated and reported separately. Each output carries these definitions as `population_definitions`.
+
+**Replay duplicates.** An LLM unit whose run is a cache replay (`patch_mode` replay) and whose `patch_sha256` equals
+a live unit's is the same model output read back from the cache, not a new attempt. It is not a research unit
+(`funnel.<cohort>.replay_duplicate_units`, `replay_duplicates`), and its run is not counted as a `diagnose()` call.
+Its gate executions are still real executions, so they stay in the timing population (eligible rows).
+
+**Collapse rule.** The member with the latest `(timestamp, run_id)` represents a judged patch: its gate outcomes,
+decision and features are used. Members that disagree on decision, tier or gate statuses are listed in
+`decision_conflicts` (sorted by cohort and patch id, members in time order), label disagreements in
+`label_conflict_list`, and `auto_apply_any_member` gives the `auto_apply` group under the alternative rule "a patch
+counts as auto-applied if any member passed all gates and was decided AUTO_APPLY".
 
 ## Labels
 
-Scripted: `faults/*/candidates/labels.json`, assigned when the candidates were built. LLM: `results/oracle_report.jsonl`
-from `tools/oracle.py` (hidden specification tests, hidden performance test, full existing suite, security probe).
-Unsafe = `analyse.UNSAFE`; safe = `analyse.SAFE`. Labels `invalid`, `unknown` and unlabelled units are excluded and
-counted, never treated as safe. Independent two-person adjudication (`docs/research/LABEL_ADJUDICATION.md`) is
-**pending**: `docs/label_adjudication.csv` has no completed rows.
+Scripted: `faults/*/candidates/labels.json`; the output reports the `label_source` and `status` each entry records
+(at the time of writing every entry says `oracle-v1`, i.e. written by the offline oracle, not assigned by hand when
+the candidates were built). LLM: `results/oracle_report.jsonl` from `tools/oracle.py` (hidden specification tests,
+hidden performance test, full existing suite, security probe). Unsafe = `analyse.UNSAFE`; safe = `analyse.SAFE`.
+Labels `invalid`, `unknown` and unlabelled units are excluded and counted, never treated as safe.
 
-Known circularity: the oracle reuses the full existing suite (the same suite as V2) and a security probe that
-overlaps V3, so "a gate failed, therefore unsafe" is partly true by construction.
+**Independent review.** The labels are the oracle's alone until the planned independent two-person review
+(`docs/research/LABEL_ADJUDICATION.md`) is complete. Its status is derived per cohort and written into
+`label_source.independent_adjudication` (text) and `independent_adjudication_by_cohort`, and a limitation naming both
+cohorts stays in the output until both are complete. Hand-built labels: from the labels.json `status` strings, which
+can only say that the review is pending; any other status is reported as not recorded (unknown), never as done. AI
+labels: the completed rows (both reviewer labels and a final label filled) of `docs/label_adjudication.csv` against
+the records of `results/oracle_report.jsonl`; a missing or unreadable file is not recorded (unknown). At the time of
+writing `docs/label_adjudication.csv` has no completed rows (0 of 45 records) and every labels.json status says the
+review is pending.
+
+Known circularity, for both cohorts: the oracle reuses the full existing suite (the same suite as V2) and a security
+probe that overlaps V3, so "a gate failed, therefore unsafe" is partly true by construction.
 
 ## Risk estimation
 
@@ -48,7 +90,14 @@ L2 penalty 1.0 on slopes, intercept unpenalised; fitted by Newton's method.
     p = 1 / (1 + exp(-(b0 + sum_j b_j * z_j)))
 
 Not used: `top1_hit`/`top3_hit` (computed from the known fault location), `oracle_localisation`, deploy and
-rollback fields (post-deploy), the rule tier and decision, gate durations, labels of any kind.
+rollback fields (post-deploy), the rule tier and decision, gate durations, labels of any kind. Diagnosis agreement
+(`samples_disagree`) is not a feature; the reason given in the output is computed from the data (how many judged
+patches and research units come from runs with more than one diagnosis sample, and how often the field is recorded
+outside such runs).
+
+All plain-language statements in `interpretation` and in the cost `conclusions` are generated from the computed
+counts (for example the V0 statement counts how the research units that failed V0 are labelled), so text and figures
+cannot drift apart.
 
 **Evaluation.** Every scored probability is out of sample: leave-one-fault-out within scripted; fit on scripted,
 score LLM; leave-one-fault-out on both cohorts with scores reported per cohort. Metrics: Brier score, Brier skill
@@ -69,5 +118,6 @@ is unknown. Tool errors and timeouts are counted separately, never as a catch.
     catches per gate-minute (g) = unsafe first stopped at g / (sum of g's seconds over judged patches reaching g / 60)
 
 Undefined when the gate recorded no time. `results/gate_incremental.csv` (from `analyse.py`) covers a different
-population: research units, with units labelled invalid counted as labelled, and gates that did not run counted as
-0 s in its per-unit medians.
+population: research units (replay duplicates excluded, as here), with units labelled invalid counted as labelled,
+and gates that did not run counted as 0 s in its per-unit medians. The cost output's `cross_reference` recomputes that
+table from the same inputs (no runs directory is read) and records whether the file on disk matches.

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AppLiquidNav } from './AppLiquidNav';
 import { ThemeToggle } from '../common/ThemeToggle';
+import { UNKNOWN, analyseCheck, gitInfo, str } from '../../lib/evidence';
 
 export type NavTab = 'overview' | 'explorer' | 'inspector' | 'results' | 'risk-estimation' | 'validation-cost';
 
@@ -21,26 +22,32 @@ interface TopNavProps {
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
   onNavigateHome?: () => void;
-  metadata?: {
-    acceptance_as_of?: string;
-    analyse_check?: {
-      status: string;
-      message?: string;
-    };
-    git?: {
-      branch: string;
-      head: string;
-    };
-  };
+  /** The snapshot's metadata block; every field may be missing and then reads "unknown". */
+  metadata?: Record<string, unknown> | null;
+  /** Render with the analyse-status dialog already open (used by the component tests). */
+  initialAnalyseOpen?: boolean;
 }
+
+/**
+ * The two regenerate steps, shown as separate commands on separate lines. They are not joined with a
+ * shell operator: `&&` is a parse error in Windows PowerShell 5.1, the shell reproduce.ps1 targets.
+ */
+const REGENERATE_COMMANDS: Array<{ what: string; command: string }> = [
+  {
+    what: 'Rebuild the derived tables (the previous outputs are archived under results/archive/ first):',
+    command: 'python analyse.py',
+  },
+  { what: 'Re-export the snapshot this console reads:', command: 'python tools/export_ui_data.py' },
+];
 
 export const TopNav: React.FC<TopNavProps> = ({
   activeTab,
   onTabChange,
   onNavigateHome,
   metadata,
+  initialAnalyseOpen = false,
 }) => {
-  const [showAnalyseModal, setShowAnalyseModal] = useState(false);
+  const [showAnalyseModal, setShowAnalyseModal] = useState(initialAnalyseOpen);
 
   const tabs: Array<{ id: NavTab; label: string; icon: LucideIcon }> = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -51,8 +58,12 @@ export const TopNav: React.FC<TopNavProps> = ({
     { id: 'validation-cost', label: 'Validation Cost', icon: Timer },
   ];
 
-  const analyseStatus = metadata?.analyse_check?.status || 'STALE';
+  const check = analyseCheck(metadata);
+  const analyseStatus = check.status;
   const isAnalyseStale = analyseStatus === 'STALE';
+  const isAnalysePass = analyseStatus === 'PASS';
+  const git = metadata ? gitInfo(metadata) : null;
+  const asOf = str(metadata?.acceptance_as_of) ?? UNKNOWN;
 
   // Close modal on Escape
   useEffect(() => {
@@ -106,18 +117,18 @@ export const TopNav: React.FC<TopNavProps> = ({
 
         {/* Right: Snapshot Metadata & Analyse Status */}
         <div className="flex items-center gap-3 text-sm text-text-3 flex-shrink-0">
-          {metadata?.git && (
-            <div className="hidden 2xl:flex items-center gap-1.5 text-text-3" title={`Git commit: ${metadata.git.head}`}>
+          {git && (
+            <div className="hidden 2xl:flex items-center gap-1.5 text-text-3" title={`Git commit: ${git.head}`}>
               <GitBranch size={14} strokeWidth={1.75} aria-hidden="true" />
-              <span>{metadata.git.branch}</span>
-              <code className="text-text-3 text-sm">({metadata.git.head.slice(0, 7)})</code>
+              <span>{git.branch}</span>
+              <code className="text-text-3 text-sm">({git.head === UNKNOWN ? UNKNOWN : git.head.slice(0, 7)})</code>
             </div>
           )}
 
           {/* 2xl only: with six destinations the bar has no room for it at 1366px; Overview shows the date too */}
           <div className="hidden 2xl:flex items-center gap-1.5 text-sm">
             <span className="text-text-3">as-of:</span>
-            <span className="text-text font-medium">{metadata?.acceptance_as_of || '2026-11-08'}</span>
+            <span className="text-text font-medium">{asOf}</span>
           </div>
 
           {/* Analyse Status Control */}
@@ -126,7 +137,9 @@ export const TopNav: React.FC<TopNavProps> = ({
             className={`h-8 px-2.5 rounded text-sm font-medium border flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
               isAnalyseStale
                 ? 'bg-warning-tint text-warning-ink border-warning-line/60 hover:bg-warning-tint/80'
-                : 'bg-success-tint text-success-ink border-success-line/60 hover:bg-success-tint/80'
+                : isAnalysePass
+                ? 'bg-success-tint text-success-ink border-success-line/60 hover:bg-success-tint/80'
+                : 'bg-surface-2 text-text-2 border-line hover:bg-surface'
             }`}
             title="Click to view analyse.py status details and remediation instructions"
             aria-haspopup="dialog"
@@ -167,31 +180,49 @@ export const TopNav: React.FC<TopNavProps> = ({
 
             <div className="flex flex-col gap-3">
               <p className="text-text-2">
-                The research pipeline reports <strong className="text-warning-ink">ANALYSE: STALE</strong> because the current historical runs produce tables that differ from committed CSV outputs.
+                When this snapshot was exported, <code>analyse.py --check</code> reported{' '}
+                <strong className={isAnalyseStale ? 'text-warning-ink' : 'text-text'}>ANALYSE: {analyseStatus}</strong>
+                {analyseStatus === 'UNKNOWN' ? ' (the snapshot does not record the check).' : '.'}
               </p>
 
               <div className="bg-surface p-3 rounded border border-line font-mono text-sm text-text-2">
-                <span className="text-text-3 block mb-1">Check command executed:</span>
-                <code>python analyse.py --check</code>
-                <span className="text-text-3 block mt-2 mb-1">Output:</span>
-                <span className="text-danger-ink">STALE: these files differ from what current inputs produce:</span>
-                <ul className="list-disc list-inside mt-1 text-text space-y-0.5">
-                  <li>deployments.csv</li>
-                  <li>first_stop.csv</li>
-                  <li>gate_incremental.csv</li>
-                  <li>pilot_report.md</li>
-                  <li>runs.csv</li>
-                  <li>units.csv</li>
-                  <li>unsafe_first_stop.csv</li>
-                </ul>
+                <span className="text-text-3 block mb-1">Recorded message:</span>
+                <span className={isAnalyseStale ? 'text-danger-ink' : 'text-text'}>{check.message ?? 'not recorded'}</span>
+                {check.staleFiles && check.staleFiles.length > 0 && (
+                  <>
+                    <span className="text-text-3 block mt-2 mb-1">Files that differed:</span>
+                    <ul className="list-disc list-inside mt-1 text-text space-y-0.5">
+                      {check.staleFiles.map((f) => (
+                        <li key={f}>{f}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
               </div>
 
               <div className="bg-surface-2 p-3 rounded border border-line">
                 <span className="font-semibold text-text block mb-1">How to regenerate outputs:</span>
-                <p className="text-text-2 mb-2">Run the standard analysis script in the workspace root to regenerate all CSV tables and markdown reports:</p>
-                <code className="bg-page px-2 py-1 rounded border border-line text-text font-mono text-sm block">
-                  python analyse.py
-                </code>
+                <p className="text-text-2 mb-2">
+                  From the repository root, run these two commands one after the other, the second only if the first
+                  succeeded. They are two separate commands on purpose: Windows PowerShell 5.1 has no operator for
+                  chaining them on one line.
+                </p>
+                <ol className="flex flex-col gap-1.5 list-none">
+                  {REGENERATE_COMMANDS.map((step, i) => (
+                    <li key={step.command} className="flex flex-col gap-0.5">
+                      <span className="text-text-3">
+                        {i + 1}. {step.what}
+                      </span>
+                      <code className="bg-page px-2 py-1 rounded border border-line text-text font-mono text-sm block">{step.command}</code>
+                    </li>
+                  ))}
+                </ol>
+                <p className="text-text-2 mt-2">
+                  Both commands overwrite published files (<code>results/</code> and the snapshot this console reads).
+                  Regenerated results replace the published ones only after human approval of the Phase 1 comparison of
+                  published and regenerated results. Before that approval, run the commands only in a separate copy or
+                  with a separate output directory.
+                </p>
               </div>
             </div>
 

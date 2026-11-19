@@ -1,0 +1,241 @@
+{
+  "contract": "kernel-v1/research-allowlist",
+  "schema_version": 1,
+  "status": "PROPOSED",
+  "written": "2026-11-19",
+  "written_by": "AI agent, package P02 (research task); not approved",
+  "normative_doc": "docs/final_upgrade/architecture/07_research_protocol_versioning.md",
+  "description": "Closed allowlist of the artifacts that may feed research snapshots, the UI (API and static fallback) and the paper. Anything not listed is denied. Kernel names are those of contracts/v1/*.schema.json. Readers accept schema_version [1] and fail closed on any other value (07 section 11).",
+  "kernel_refs": {
+    "visibility": "research_snapshot.schema.json#/properties/visibility",
+    "layer": "research_snapshot.schema.json#/properties/layer",
+    "snapshot_input_name": "research_snapshot.schema.json#/$defs/SnapshotInput/properties/name",
+    "artifact_role": "common.schema.json#/$defs/ArtifactRole",
+    "redaction": "common.schema.json#/$defs/Redaction",
+    "metric": "research_snapshot.schema.json#/$defs/Metric",
+    "claim": "research_snapshot.schema.json#/$defs/Claim"
+  },
+  "vocabulary": {
+    "visibility_order": ["evaluator_only", "team_private", "public_ok"],
+    "row_level_max_visibility": {
+      "none": "row-level values never enter any ResearchSnapshot",
+      "evaluator_only": "row-level values only in evaluator_only snapshots",
+      "team_private": "row-level values in team_private or evaluator_only snapshots",
+      "public_ok": "row-level values may appear in public_ok publication snapshots (allowlisted text and metadata only)"
+    },
+    "feeds": {
+      "dataset_input": "may be a SnapshotInput or a member of a dataset snapshot (by sha256 / PinnedRef)",
+      "analysis_input": "may be read by an analysis generator, only as an output artifact of a sealed snapshot",
+      "registry": "versioned registry object referenced by snapshots (protocol, policy, deviation)",
+      "regenerate_only": "derived file; never an input; regenerate it inside a snapshot with a recorded Generator",
+      "never": "never feeds a research snapshot"
+    },
+    "ui_direct": {
+      "none": "the UI shows it only through sealed snapshot values",
+      "team_api": "authenticated team console may show the runtime object through the P16 API (RBAC); research numbers still come only from snapshots"
+    },
+    "paper_use": {
+      "deny": "never in the paper",
+      "snapshot_values_only": "only as Metric/Claim values of a sealed publication snapshot",
+      "cite_with_hash": "may be cited by identifier and sha256",
+      "case_study_with_human_approval": "an excerpt may appear as an illustrated example after RF3 if a human approves it; cites the artifact sha256; never in the public UI",
+      "benchmark_listing_after_f5": "case identifiers, sources and licences may be listed after the publication snapshot is sealed (RF5)"
+    }
+  },
+  "consumers": [
+    {
+      "id": "dataset_snapshot",
+      "accepts_feeds": ["dataset_input", "registry"],
+      "notes": "Offline evaluator. DatasetSelection.origins in {runtime, legacy_import}; run_purposes in {study, study_ablation}; never synthetic_fixture (RV-5)."
+    },
+    {
+      "id": "analysis_snapshot",
+      "accepts_feeds": ["dataset_input", "analysis_input", "registry"],
+      "notes": "Parents are sealed snapshots; generators pinned by Generator.code_sha256."
+    },
+    {
+      "id": "publication_snapshot",
+      "accepts_feeds": ["analysis_input", "registry"],
+      "notes": "Parents are sealed analysis snapshots; sealed_by a human UserPrincipal."
+    },
+    {
+      "id": "ui_public",
+      "accepts": {"layers": ["publication"], "visibility": ["public_ok"]},
+      "transport": ["GET /v1/public/research/snapshots/{snapshot_id} (P02 OpenAPI draft)", "static_fallback_public"],
+      "renders": "public_ok_content.render_fields only"
+    },
+    {
+      "id": "ui_team",
+      "accepts": {"layers": ["publication", "analysis"], "visibility": ["team_private", "public_ok"]},
+      "transport": ["GET /v1/research/snapshots/{snapshot_id} (P02 OpenAPI draft)", "static_fallback_team"],
+      "notes": "Runtime objects (runs, candidates, gates, releases) are shown through the authenticated API under P16 RBAC; they are operational views, never research numbers."
+    },
+    {
+      "id": "paper",
+      "accepts": {"layers": ["publication"], "visibility": ["team_private", "public_ok"]},
+      "notes": "Every number is a Metric of a sealed publication snapshot; every claim is a Claim with metric_ids. See each source's paper_use."
+    },
+    {
+      "id": "static_fallback_public",
+      "accepts": {"layers": ["publication"], "visibility": ["public_ok"]},
+      "notes": "See static_fallback."
+    },
+    {
+      "id": "static_fallback_team",
+      "accepts": {"layers": ["publication", "analysis"], "visibility": ["team_private", "public_ok"]},
+      "notes": "See static_fallback."
+    },
+    {
+      "id": "evaluator",
+      "accepts": {"layers": ["dataset", "analysis", "publication"], "visibility": ["evaluator_only", "team_private", "public_ok"]},
+      "notes": "Offline evaluator and benchmark harness under the ai_evaluator DB role. The only consumer allowed to read denied evaluator sources."
+    }
+  ],
+  "rules": [
+    {"id": "A1", "rule": "Deny wins. A path or kind that matches an entry in 'denied' is refused for every consumer except 'evaluator', even if a source entry also matches."},
+    {"id": "A2", "rule": "Closed list. A path, kind or artifact role that matches no source entry is denied."},
+    {"id": "A3", "rule": "Snapshot visibility <= the most restrictive row_level_max_visibility among the sources whose row-level values it contains. Aggregate Metric values from a source may appear in public_ok only if aggregate_public is true and redaction rule R7 is applied."},
+    {"id": "A4", "rule": "Inputs are sha256-addressed (ArtifactRef / PinnedRef). Loose files whose feeds is regenerate_only or never are refused as inputs."},
+    {"id": "A5", "rule": "Per-unit labelled rows (labels, adjudications, oracle verdicts, risk predictions joined to labels) stay evaluator_only until the unblinding condition holds; they never become public_ok."},
+    {"id": "A6", "rule": "Research numbers in any UI or the paper come only from sealed snapshots. Authored prose, hard-coded numbers and fallback values are never research content (D11)."},
+    {"id": "A7", "rule": "Every refusal is logged with the matched rule or entry id; a refusal is never silently turned into an empty or zero value (R11)."}
+  ],
+  "sources": [
+    {"id": "rt.run", "locator": {"type": "kernel_kind", "kinds": ["Run", "RunContext"]}, "plane": "runtime", "snapshot_input": "runtime_export", "feeds": "dataset_input", "row_level_max_visibility": "team_private", "aggregate_public": true, "ui_direct": "team_api", "paper_use": "snapshot_values_only", "redaction": ["R1", "R3"], "notes": "Only purposes study/study_ablation enter datasets. config_bundle hashes may be cited as provenance."},
+    {"id": "rt.incident", "locator": {"type": "kernel_kind", "kinds": ["Incident", "Observation"]}, "plane": "runtime", "snapshot_input": "runtime_export", "feeds": "dataset_input", "row_level_max_visibility": "team_private", "aggregate_public": true, "ui_direct": "team_api", "paper_use": "snapshot_values_only", "redaction": ["R1", "R3", "R9"], "notes": "Raw detector records (role incident_raw / observation_raw) stay team_private, redacted."},
+    {"id": "rt.diagnosis", "locator": {"type": "kernel_kind", "kinds": ["Diagnosis"]}, "plane": "runtime", "snapshot_input": "runtime_export", "feeds": "dataset_input", "row_level_max_visibility": "team_private", "aggregate_public": true, "ui_direct": "team_api", "paper_use": "snapshot_values_only", "redaction": ["R3"], "notes": "Localisation accuracy comes from the evaluator DiagnosisScore, not from this object."},
+    {"id": "rt.llm_call_metadata", "locator": {"type": "kernel_kind", "kinds": ["LlmCall"]}, "plane": "runtime", "snapshot_input": "runtime_export", "feeds": "dataset_input", "row_level_max_visibility": "team_private", "aggregate_public": true, "ui_direct": "team_api", "paper_use": "snapshot_values_only", "redaction": ["R2"], "notes": "Metadata only (mode, model, outcome, attempt_no, latency_ms, token counts). request/response artifacts are covered by denied entry D-prompt."},
+    {"id": "rt.patch_candidate", "locator": {"type": "kernel_kind", "kinds": ["PatchCandidate", "CandidateSelection"]}, "plane": "runtime", "snapshot_input": "runtime_export", "feeds": "dataset_input", "row_level_max_visibility": "team_private", "aggregate_public": true, "ui_direct": "team_api", "paper_use": "case_study_with_human_approval", "redaction": ["R3"], "notes": "Diff bytes (role diff) are team_private; public_ok never contains diffs (kernel invariant)."},
+    {"id": "rt.gate_result", "locator": {"type": "kernel_kind", "kinds": ["GateResult"]}, "plane": "runtime", "snapshot_input": "runtime_export", "feeds": "dataset_input", "row_level_max_visibility": "team_private", "aggregate_public": true, "ui_direct": "team_api", "paper_use": "snapshot_values_only", "redaction": ["R1", "R3", "R10"], "notes": "Logs (role gate_log), test reports and inventories are team_private; only fail is a safety catch, error/timeout/inconclusive are reported apart."},
+    {"id": "rt.decision", "locator": {"type": "kernel_kind", "kinds": ["DecisionInput", "Decision"]}, "plane": "runtime", "snapshot_input": "decision_inputs", "feeds": "dataset_input", "row_level_max_visibility": "team_private", "aggregate_public": true, "ui_direct": "team_api", "paper_use": "snapshot_values_only", "redaction": [], "notes": "Offline B0-B5 evaluations are rows inside analysis snapshots, never Decision rows."},
+    {"id": "rt.approval_release", "locator": {"type": "kernel_kind", "kinds": ["Approval", "Release"]}, "plane": "runtime", "snapshot_input": "runtime_export", "feeds": "dataset_input", "row_level_max_visibility": "team_private", "aggregate_public": true, "ui_direct": "team_api", "paper_use": "snapshot_values_only", "redaction": ["R4"], "notes": "Reviewer principals are pseudonymised in research exports. Decisions, deployments, promotions and rollbacks are reported separately."},
+    {"id": "rt.operational", "locator": {"type": "kernel_kind", "kinds": ["Job", "EnvironmentLease", "Event", "EventStreamHead", "ProjectSpec", "Environment", "TargetAdapterManifest", "SourceManifest"]}, "plane": "runtime", "snapshot_input": null, "feeds": "never", "row_level_max_visibility": "none", "aggregate_public": false, "ui_direct": "team_api", "paper_use": "deny", "redaction": ["R1", "R3"], "notes": "Operational state; RunContext pins the configuration that matters for research. Event 'snapshot.sealed'/'snapshot.withdrawn' drive the stale flags, not research content."},
+    {"id": "rs.protocol", "locator": {"type": "kernel_kind", "kinds": ["ProtocolVersion"]}, "plane": "research", "snapshot_input": null, "feeds": "registry", "row_level_max_visibility": "public_ok", "aggregate_public": true, "ui_direct": "none", "paper_use": "cite_with_hash", "redaction": ["R4"], "notes": "protocol-v1 pins the bytes of docs/protocol_v1.md at commit 6e1d2ac (sha256 5d4cf9b1310c9c44fd0888a2cf19ca722515032417fdf200a841ee4eb82efe62). The split_manifest it references is evaluator-only."},
+    {"id": "rs.deviation", "locator": {"type": "kernel_kind", "kinds": ["ProtocolDeviation"]}, "plane": "research", "snapshot_input": null, "feeds": "registry", "row_level_max_visibility": "public_ok", "aggregate_public": true, "ui_direct": "none", "paper_use": "cite_with_hash", "redaction": ["R4"], "notes": "Public only once a human decided handling. Deviations are reported, never hidden."},
+    {"id": "rs.policy", "locator": {"type": "kernel_kind", "kinds": ["PolicyVersion"]}, "plane": "runtime", "snapshot_input": null, "feeds": "registry", "row_level_max_visibility": "public_ok", "aggregate_public": true, "ui_direct": "team_api", "paper_use": "cite_with_hash", "redaction": [], "notes": "Labels and semantics text are public. B0-B3 frozen; B4/B5 offline_only until runtime_signoff."},
+    {"id": "rs.snapshot", "locator": {"type": "kernel_kind", "kinds": ["ResearchSnapshot"]}, "plane": "research", "snapshot_input": null, "feeds": "analysis_input", "row_level_max_visibility": "public_ok", "aggregate_public": true, "ui_direct": "none", "paper_use": "snapshot_values_only", "redaction": ["R3", "R6", "R7"], "notes": "A snapshot's own visibility field governs; public_ok additionally obeys public_ok_content. Parents are pinned by snapshot_sha256."},
+    {"id": "rs.risk_predictions", "locator": {"type": "artifact_role", "roles": ["analysis_output", "snapshot_table"], "produced_by": "P14 (tools/risk_model.py successor)"}, "plane": "research", "snapshot_input": "risk_predictions", "feeds": "analysis_input", "row_level_max_visibility": "evaluator_only", "aggregate_public": true, "ui_direct": "none", "paper_use": "snapshot_values_only", "redaction": ["R7"], "notes": "Accepted only as an output of a sealed analysis snapshot (A4); the loose results/risk/* files are regenerate_only. Per-unit predictions joined to labels follow the unblinding rule."},
+    {"id": "rs.cost_measurements", "locator": {"type": "artifact_role", "roles": ["analysis_output", "snapshot_table"], "produced_by": "P15 (tools/validation_cost.py successor)"}, "plane": "research", "snapshot_input": "cost_measurements", "feeds": "analysis_input", "row_level_max_visibility": "team_private", "aggregate_public": true, "ui_direct": "none", "paper_use": "snapshot_values_only", "redaction": ["R3", "R7"], "notes": "Execution timing population (every eligible execution) and safety population (distinct judged patches) stay separate."},
+    {"id": "ev.benchmark_case", "locator": {"type": "kernel_kind", "kinds": ["BenchmarkCase", "BenchmarkExecution"]}, "plane": "evaluator", "snapshot_input": null, "feeds": "dataset_input", "row_level_max_visibility": "evaluator_only", "aggregate_public": true, "ui_direct": "none", "paper_use": "benchmark_listing_after_f5", "redaction": ["R5", "R7", "R9"], "notes": "Split and cluster ids drive datasets; expected_symptom, oracle_localisation_file, hidden tests and reference fixes never leave the evaluator."},
+    {"id": "ev.study_attempt", "locator": {"type": "kernel_kind", "kinds": ["StudyAttempt"]}, "plane": "evaluator", "snapshot_input": null, "feeds": "dataset_input", "row_level_max_visibility": "evaluator_only", "aggregate_public": true, "ui_direct": "none", "paper_use": "snapshot_values_only", "redaction": ["R7"], "notes": "Planned versus executed ledger; failed and skipped attempts are reported, never dropped."},
+    {"id": "ev.fixture", "locator": {"type": "kernel_kind", "kinds": ["FixtureRecord"]}, "plane": "evaluator", "snapshot_input": null, "feeds": "dataset_input", "row_level_max_visibility": "evaluator_only", "aggregate_public": true, "ui_direct": "none", "paper_use": "snapshot_values_only", "redaction": ["R5"], "notes": "Scripted candidate kinds; aggregate composition may be public after unblinding. 'ineffective' is not yet in the enum (K-R2)."},
+    {"id": "ev.labels", "locator": {"type": "kernel_kind", "kinds": ["OracleLabel", "Adjudication", "DiagnosisScore"]}, "plane": "evaluator", "snapshot_input": "labels", "feeds": "dataset_input", "row_level_max_visibility": "evaluator_only", "aggregate_public": true, "ui_direct": "none", "paper_use": "snapshot_values_only", "redaction": ["R4", "R5", "R7"], "notes": "Created after the inputs-only dataset seal (labels-after-inputs). Machine oracle labels and human adjudications are distinct LabelSet.sources. reviewer_pseudonym is never public."},
+    {"id": "lg.evidence_jsonl", "locator": {"type": "legacy_path", "glob": "results/evidence.jsonl"}, "plane": "legacy", "store": "evaluator", "artifact_role": "legacy_source", "snapshot_input": "legacy_evidence", "feeds": "dataset_input", "row_level_max_visibility": "evaluator_only", "aggregate_public": true, "ui_direct": "none", "paper_use": "snapshot_values_only", "redaction": ["R5", "R9"], "measured_2026_11_19": {"rows": 222, "sha256": "bcdbcb2b35529b940658aeab109152ede9d2f3e37e1480ebb42cb88d2a179809", "schema_1_rows": 79, "schema_2_rows": 143}, "notes": "Raw bytes carry fault_id and candidate_kind, so they stay evaluator-only. Imported objects follow their kernel kind's entry. Pilot data only: cohort-v1, gs-legacy-1, din-0."},
+    {"id": "lg.run_dirs", "locator": {"type": "legacy_path", "glob": "runs/f*/**/*.json"}, "plane": "legacy", "store": "evaluator", "artifact_role": "legacy_source", "snapshot_input": "legacy_evidence", "feeds": "dataset_input", "row_level_max_visibility": "evaluator_only", "aggregate_public": true, "ui_direct": "none", "paper_use": "snapshot_values_only", "redaction": ["R1", "R3", "R4", "R9"], "notes": "run.json/incident.json contain fault_id; run.json provenance.llm_base_url is reduced to its host; approval.json 'user' stays raw-only. runs/pytest-*/** is denied (D-fixture-runs)."},
+    {"id": "lg.candidate_diffs", "locator": {"type": "legacy_path", "glob": "runs/f*/*/candidate.diff"}, "plane": "legacy", "store": "runtime", "artifact_role": "diff", "snapshot_input": "legacy_evidence", "feeds": "dataset_input", "row_level_max_visibility": "team_private", "aggregate_public": true, "ui_direct": "team_api", "paper_use": "case_study_with_human_approval", "redaction": ["R3"], "notes": "Bytes verbatim; all 222 recorded rows touch only app/src/main/**."},
+    {"id": "lg.gate_logs", "locator": {"type": "legacy_path", "glob": "runs/f*/*/v*.log"}, "plane": "legacy", "store": "evaluator", "artifact_role": "legacy_source", "snapshot_input": null, "feeds": "never", "row_level_max_visibility": "evaluator_only", "aggregate_public": false, "ui_direct": "none", "paper_use": "deny", "redaction": ["R1", "R3", "R9", "R10"], "notes": "Test class names such as F01TargetTest carry fault identity (D14)."},
+    {"id": "lg.oracle_report", "locator": {"type": "legacy_path", "glob": "results/oracle_report.jsonl"}, "plane": "legacy", "store": "evaluator", "artifact_role": "oracle_report", "snapshot_input": "oracle_report", "feeds": "dataset_input", "row_level_max_visibility": "evaluator_only", "aggregate_public": true, "ui_direct": "none", "paper_use": "snapshot_values_only", "redaction": ["R5", "R7"], "measured_2026_11_19": {"rows": 45, "oracle_version": "oracle-v1"}, "notes": "Machine labels; unadjudicated (PD-08). oracle-v2 rows (P01) are a separate label source (PD-11)."},
+    {"id": "lg.scripted_labels", "locator": {"type": "legacy_path", "glob": "faults/*/candidates/labels.json"}, "plane": "legacy", "store": "evaluator", "artifact_role": "label_set", "snapshot_input": "labels", "feeds": "dataset_input", "row_level_max_visibility": "evaluator_only", "aggregate_public": true, "ui_direct": "none", "paper_use": "snapshot_values_only", "redaction": ["R5", "R7"], "notes": "Evaluator access only (rule A1 also lists the path in 'denied' for every other consumer). P00: 45 of 61 labels claim oracle-v1 without an oracle run (PD-07). Contents not opened by P02."},
+    {"id": "lg.split", "locator": {"type": "legacy_path", "glob": "docs/data_split.json"}, "plane": "legacy", "store": "evaluator", "artifact_role": "split_manifest", "snapshot_input": "data_split", "feeds": "dataset_input", "row_level_max_visibility": "team_private", "aggregate_public": true, "ui_direct": "none", "paper_use": "cite_with_hash", "redaction": [], "measured_2026_11_19": {"sha256": "62ddc66c32001812d40dd287362ff453b2dfa64cf5601afb8ff5e258d602cf83", "development_faults": ["F01", "F04", "F06"], "held_out_test_faults": []}, "notes": "Git-tracked frozen record (never edited). A protocol-v2 split manifest is evaluator_only until RF5."},
+    {"id": "lg.exclusions", "locator": {"type": "legacy_path", "glob": "config/analysis_exclusions.json"}, "plane": "legacy", "store": "runtime", "artifact_role": "config", "snapshot_input": "exclusions", "feeds": "dataset_input", "row_level_max_visibility": "team_private", "aggregate_public": true, "ui_direct": "none", "paper_use": "cite_with_hash", "redaction": [], "measured_2026_11_19": {"sha256": "07809b21c3d44f7e6c8c17845e980143d64d19f3e09d29452223de28de2e7088", "excluded_runs": 1}, "notes": "Exclusion counts and reasons must be reported."},
+    {"id": "lg.protocol_doc", "locator": {"type": "legacy_path", "glob": "docs/protocol_v1.md", "git_revision": "6e1d2ac"}, "plane": "legacy", "store": "runtime", "artifact_role": "protocol_document", "snapshot_input": null, "feeds": "registry", "row_level_max_visibility": "public_ok", "aggregate_public": true, "ui_direct": "none", "paper_use": "cite_with_hash", "redaction": [], "notes": "The frozen bytes are those at 6e1d2ac; later edits are documented as deviation PD-10."},
+    {"id": "lg.config", "locator": {"type": "legacy_path", "glob": "config/{decision.yaml,probes.yaml,semgrep.yml}"}, "plane": "legacy", "store": "runtime", "artifact_role": "config", "snapshot_input": null, "feeds": "registry", "row_level_max_visibility": "team_private", "aggregate_public": true, "ui_direct": "none", "paper_use": "cite_with_hash", "redaction": ["R1"], "notes": "decide-v1 parameters (max_diff_lines, sensitive_paths) are public policy semantics. config/fault_probes.yaml is denied (D-fault-probes)."},
+    {"id": "lg.cache", "locator": {"type": "legacy_path", "glob": "cache/*.json"}, "plane": "legacy", "store": "runtime", "artifact_role": "raw_model_output", "snapshot_input": null, "feeds": "never", "row_level_max_visibility": "none", "aggregate_public": false, "ui_direct": "none", "paper_use": "deny", "redaction": ["R2"], "notes": "Provider cache store, raw_restricted (prompts + responses). Entries failing the prompt leak scan are not replayable. Never a label store."}
+  ],
+  "derived_outputs_regenerate_only": [
+    {"glob": "results/{units,decisions_by_fault,first_stop,unsafe_first_stop,policies,deployments,rollbacks,approvals,llm_units,llm_patch_utility,llm_diagnosis,runs,gate_incremental,intervals}.csv", "generator": "analyse.py", "notes": "Pilot outputs; V-14 compares regenerated metrics with them."},
+    {"glob": "results/pilot_report.md", "generator": "analyse.py"},
+    {"glob": "results/archive/**", "generator": "analyse.py (archived previous outputs)"},
+    {"glob": "results/risk/*", "generator": "tools/risk_model.py", "notes": "risk_dataset.csv joins labels: evaluator_only if ever regenerated into a snapshot."},
+    {"glob": "results/cost/*", "generator": "tools/validation_cost.py"},
+    {"glob": "results/dashboard.html", "generator": "tools/make_dashboard.py"},
+    {"glob": "docs/research/{final_results,policy_comparison,fault_level_results}.csv", "generator": "tools/reproduce_research.py", "notes": "Git-tracked aggregates, not snapshot-backed; policy_comparison.csv applies McNemar to clustered units (P13 decides)."},
+    {"glob": "docs/research/{tables,figures}/**", "generator": "authored/derived", "notes": "Must be rebuilt from snapshot tables with the snapshot sha256 cited."},
+    {"glob": "results/evidence_snapshot.json", "generator": "tools/export_ui_data.py", "notes": "Legacy UI export copy; see static_fallback.legacy_file."},
+    {"glob": "frontend/public/data/evidence_snapshot.json", "generator": "tools/export_ui_data.py", "notes": "See static_fallback.legacy_file and observed_conflicts_2026_11_19."}
+  ],
+  "denied": [
+    {"id": "D-hidden-tests", "glob": "faults/*/hidden_tests/**", "reason": "Evaluator-only (D12, D14). Evaluator use: oracle runs; only OracleLabel.hidden_tests_sha256 leaves the evaluator."},
+    {"id": "D-labels", "glob": "faults/*/candidates/labels.json", "reason": "Ground-truth labels; evaluator-only (D12). Evaluator use: label import (source lg.scripted_labels)."},
+    {"id": "D-fixture-diffs", "glob": "faults/*/candidates/*.diff", "reason": "File names reveal candidate kinds (D14). The runtime receives scripted diff bytes only via ProviderConfig.scripted_candidate_refs."},
+    {"id": "D-fault-json", "glob": "faults/*/fault.json", "reason": "Expected symptom and oracle localisation (D14; P00 finding E1). Evaluator use: BenchmarkCase."},
+    {"id": "D-injection", "glob": "faults/*/inject.diff", "reason": "Fault injection (role fault_injection), evaluator/harness only."},
+    {"id": "D-fault-probes", "glob": "config/fault_probes.yaml", "reason": "Fault-specific detection probes leak fault identity into detection (D14)."},
+    {"id": "D-blind-mapping", "kind": "BlindMapping", "reason": "Most restricted evaluator record; never leaves the evaluator."},
+    {"id": "D-review-packs", "glob": "docs/research/{BLINDED_REVIEW_PACK.csv,reviewer_handoff/**}", "reason": "Review material; the current pack carries fault_id and diff_sha12 join keys (R8). Evaluator use only; P12 regenerates packets."},
+    {"id": "D-adjudication-sheet", "glob": "docs/label_adjudication.csv", "reason": "Adjudication record (role adjudication_record); evaluator-only."},
+    {"id": "D-prompt", "artifact_roles": ["prompt", "raw_model_output"], "reason": "raw_restricted model I/O (R2): admin download only, never in a snapshot, UI or paper."},
+    {"id": "D-secrets", "glob": "{.env,.env.*,**/*.pem,**/*.key}", "reason": "Secrets are never stored or exported (R1); LLM_API_KEY is environment-only."},
+    {"id": "D-fixture-runs", "glob": "runs/pytest-*/**", "reason": "Synthetic test output; never study data (RV-5)."},
+    {"id": "D-exploratory-smoke", "glob": "results/live_multimodel_eval.jsonl", "reason": "tools/evaluate_models.py states it is NOT a research-grade evaluation."},
+    {"id": "D-authored-prose", "glob": "tools/export_ui_data.py#case_studies,research_questions,metadata.provenance_note", "reason": "Authored case studies and summaries (P00 X2, D11) are not evidence; claims must be Claim rows linked to metrics."},
+    {"id": "D-hardcoded-ui", "glob": "{frontend/src/**,tools/make_dashboard.py,tools/generate_pdf.py,tools/reproduce_research.py}#literals", "reason": "Hard-coded counts, rates or claims are never research content (D11); P00 found false ones."},
+    {"id": "D-report-docs", "glob": "{docs/PROJECT_REPORT.md,docs/FINAL_*.md,docs/READINESS_MATRIX.md,SUBMISSION.md,final_review.md,docs/research/*.md}", "reason": "Narrative documents are outputs, not sources; their numbers must trace to snapshot metrics."},
+    {"id": "D-claim-ledger", "glob": "docs/claim_ledger.csv", "reason": "Legacy claim audit; may inform human drafting of Claim rows, never a metric source."}
+  ],
+  "public_ok_content": {
+    "kernel_invariants": [
+      "public_ok => layer publication and tables == [] (aggregate metrics only)",
+      "public_ok never contains labels, diffs, logs, reviewer ids or hidden-test data",
+      "label_set present => visibility evaluator_only"
+    ],
+    "additional_constraints": [
+      "claims[].status in {verified, withdrawn}; an unverified claim is not published",
+      "generator.command uses repository-relative paths only (R3)",
+      "every text field passes the R1/R4/R5/R9 scan before sealing",
+      "per-cluster or per-fault rate metrics with denominator < 5 use status suppressed_small_n (R7)",
+      "artifact bytes referenced by inputs/outputs are not served publicly; only their sha256 is shown"
+    ],
+    "render_fields": {
+      "ResearchSnapshot": ["id", "label", "layer", "study", "parents", "supersedes", "visibility", "inputs_digest", "generator", "metrics", "claims", "sealed_at", "snapshot_sha256"],
+      "StudyRef": ["study_id", "protocol_id", "protocol_sha256"],
+      "Generator": ["tool", "tool_version", "code_sha256", "git_commit", "command", "params_sha256", "seeds"],
+      "Metric": ["metric_id", "rq", "cohort_function", "cohort", "unit_of_analysis", "population_id", "condition", "gate_id", "unit", "value", "status", "numerator", "denominator", "interval", "source", "notes"],
+      "Claim": ["claim_id", "text", "metric_ids", "status"],
+      "SnapshotFlags": ["stale", "stale_reasons", "withdrawn"]
+    },
+    "allowlisted_text": ["Claim.text (status verified or withdrawn)", "Metric.notes", "Metric.population_id", "PolicyVersion.semantics", "ProtocolDeviation.description (handling decided by a human)", "ProtocolVersion.protocol_id"],
+    "unknown_rendering": "When Metric.value is null the UI shows Metric.status text; never 0, never a placeholder number (R11)."
+  },
+  "unblinding": {
+    "applies_to": "per-unit rows that join a candidate (or its diff, gate results, decision or model) to a label, adjudication verdict, oracle verdict or label-joined risk prediction",
+    "before": "evaluator_only",
+    "after": "team_private",
+    "public": "never (only aggregate metrics)",
+    "condition": "LabelSet.labels_frozen_at is set for the study and every Adjudication of that study has frozen_at set (RF3, 07 section 8)",
+    "reviewer_rule": "Human reviewers do not receive team views that show decisions, gate results, model identity or labels of candidates before their own adjudications are frozen (R8)."
+  },
+  "redaction_rules": [
+    {"id": "R1", "rule": "Secrets (API keys, bearer tokens, Authorization headers, .env contents) are never stored; artifacts are scanned before storage; legacy llm_base_url is reduced to its host."},
+    {"id": "R2", "rule": "Prompts and raw model output are raw_restricted: admin download only, never in snapshots, UI or paper; research exports carry LlmCall metadata only."},
+    {"id": "R3", "rule": "Absolute host paths, user names in paths, host names and container ids are replaced by placeholders; commands are recorded with repository-relative paths."},
+    {"id": "R4", "rule": "Reviewers appear only as reviewer_pseudonym; no names or student ids in public output without recorded consent; legacy approval.json 'user' stays in raw evaluator bytes."},
+    {"id": "R5", "rule": "Evaluator data (hidden tests, reference fixes, injections, labels, oracle reports, adjudications, blind mappings, split manifests) leaves the evaluator store only as hashes or aggregate metrics."},
+    {"id": "R6", "rule": "public_ok snapshots contain aggregate Metric rows and allowlisted text only; no tables, diffs, logs, per-candidate rows, labels, reviewer ids or hidden-test data."},
+    {"id": "R7", "rule": "Public per-cluster/per-fault rates with denominator < 5 get status suppressed_small_n (threshold = tools/risk_model.MIN_GROUP_N; P10 may change it before RF1); whole-cohort metrics are never silently suppressed."},
+    {"id": "R8", "rule": "Blind review packets contain specification and diff context only: no candidate id, run id, diff hash, model, candidate kind, gate result or decision; tokens are OpaqueToken."},
+    {"id": "R9", "rule": "Fault ids, case labels, expected symptoms and oracle localisation never appear in runtime objects or prompts (D14); legacy files containing them are evaluator legacy_source bytes."},
+    {"id": "R10", "rule": "Gate logs are full logs, team_private after R1/R3, never public; a log tail is never presented as the full log."},
+    {"id": "R11", "rule": "Unknown is never shown as 0: a Metric without a value renders its status text; no consumer substitutes zeros, hard-coded numbers or authored prose."}
+  ],
+  "static_fallback": {
+    "status": "PROPOSED (P16/P17)",
+    "fallback_version": 1,
+    "directory": "frontend/public/data/research/",
+    "index": {"file": "index.json", "shape": "{fallback_version, generator: Generator, items: [SnapshotSummary + {file, file_sha256}]}"},
+    "item_file_shape": "ResearchSnapshotView {snapshot: ResearchSnapshot exactly as stored, flags: SnapshotFlags} (P02 OpenAPI draft contracts/v1/openapi.yaml)",
+    "public_build": {"layers": ["publication"], "visibility": ["public_ok"], "tables": "none"},
+    "team_build": {"layers": ["publication", "analysis"], "visibility": ["team_private", "public_ok"], "tables": "tables/<sha256>.<ext>, each verified against SnapshotTable.ref.sha256"},
+    "loader_rules": [
+      "verify file_sha256 (SubtleCrypto) before rendering; on mismatch show an error state, never cached numbers",
+      "show label, sealed_at, snapshot_sha256 prefix, study.protocol_id and a stale banner when flags.stale",
+      "render Metric.status text when value is null",
+      "never recompute numbers in the browser; never fall back to hard-coded values"
+    ],
+    "exporter": "Reads sealed snapshots only (research store or a sealed-snapshot export directory); never reads results/*.csv, runs/ or faults/. Replaces the research part of tools/export_ui_data.py.",
+    "parity": "Item files equal the API response of GET /v1/public/research/snapshots/{id} (public build) or GET /v1/research/snapshots/{id} (team build).",
+    "legacy_file": {
+      "path": "frontend/public/data/evidence_snapshot.json",
+      "status": "legacy_unsealed_export",
+      "public_build": "exclude",
+      "team_build": "allowed only with the banner 'legacy, unsealed development-pilot export (2026-11-13; analyse --check STALE at export)'",
+      "reason": "Contains per-candidate oracle labels, diff snippets and authored case studies; fails public_ok."
+    }
+  },
+  "observed_conflicts_2026_11_19": [
+    {"path": "frontend/public/data/evidence_snapshot.json", "git_tracked": true, "finding": "offline_oracle_label set on 220 of 241 candidates; diff_snippet on 241; 4 authored case_studies with oracle_ground_truth; authored research_questions summaries; metadata.analyse_check STALE at export (2026-11-13, git dirty).", "violates": ["R5", "R6", "A6"], "owner": "P17/P18"},
+    {"path": "docs/research/BLINDED_REVIEW_PACK.csv", "git_tracked": true, "finding": "61 rows with fault_id and diff_sha12 next to blind_id (join keys).", "violates": ["R8"], "owner": "P12"},
+    {"path": "tools/oracle.py", "git_tracked": true, "finding": "Default output writes faults/<id>/candidates/labels.json and results/oracle_report.jsonl (D12).", "violates": ["R5"], "owner": "P12"},
+    {"path": "docs/research/policy_comparison.csv", "git_tracked": true, "finding": "Derived aggregate not backed by a snapshot; McNemar on clustered units.", "violates": ["A4", "A6"], "owner": "P13"}
+  ]
+}

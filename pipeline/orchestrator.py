@@ -2,20 +2,36 @@
 
      1 banner                       6 choose one candidate (no candidate_kind, no labels)
      2 baseline running + healthy   7 deploy + health window -> promote or roll back
-     3 faulty build + detector      8 one evidence row per candidate
+     3 faulty build + detector      8 one evidence row per candidate (all rows of the run in one locked write)
      4 diagnose + draft patches     9 restore the baseline
      5 gates + decide per candidate 10 summary table
 
     python -m pipeline run --fault F06 --diag-mode rule --patch-mode scripted [--candidate ID] [--deploy-each]
+                           [--run-id ID] [--data-dir DIR] [--approval-source human_relayed|scripted_test]
 
-Every step writes into runs/<run_id>/. A failing step stops the run with the real error (error.json);
-the baseline is restored in any case.
+Before anything is touched the arguments are validated (fault package exists, run id is a safe new directory name,
+diag samples >= 1) and the fault's detection probes are resolved, so a bad request fails without a container change.
+The whole run holds the host-level lab lock (deploy.LabLock): a second run, demo or healthy watch fails fast.
+Every step writes into <data dir>/runs/<run_id>/ (default: the repository; --data-dir or AUTOIMMUNE_DATA_DIR
+redirect runs/ and results/evidence.jsonl). A failing step stops the run with the real error (error.json); an
+interrupt (Ctrl+C, SystemExit, SIGTERM on POSIX) is recorded as error.json type "interrupted" and run.json outcome
+"interrupted". In every case the baseline is restored, best effort, when the running container is ours (the deploy
+layer never replaces a container another run owns).
+Detection probes are selected by fault id (config/fault_probes.yaml); run.json and incident.json say so
+(detection_probes_selected_by_fault: true) so analysis can flag it. Label-free detection is deferred to P07.
 """
 from __future__ import annotations
 
+import contextlib
+import inspect
 import json
+import os
+import posixpath
+import re
+import signal
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from dataclasses import dataclass
@@ -28,21 +44,91 @@ from pipeline.providers import get_provider
 
 REPO = Path(__file__).resolve().parents[1]
 GATES = sandbox.GATES
+RUN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,120}$")
+FAULT_ID_RE = re.compile(r"^F[0-9]{2}$")
+DIAG_MODES = ("rule", "replay", "live")
+PATCH_MODES = ("scripted", "replay", "live")
+_WINDOWS_RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 
 
-def _fault_probes(fault_id: str, repo: Path = REPO) -> list[dict]:
+class RunArgumentError(ValueError):
+    """A run request that is refused before anything is touched."""
+
+
+def validate_run_id(run_id: str) -> str:
+    """A run id becomes a directory name and a Docker tag: lower-case letters, digits, '.', '_' and '-', starting
+    with a letter or digit, at most 121 characters, no path separators, no Windows device names or trailing dot."""
+    if not isinstance(run_id, str) or not RUN_ID_RE.match(run_id) or run_id.endswith(".") \
+            or run_id.split(".")[0] in _WINDOWS_RESERVED:
+        raise RunArgumentError(f"invalid run id {run_id!r}: use 1-121 characters from a-z 0-9 . _ - starting with a "
+                               "letter or digit (no path separators)")
+    return run_id
+
+
+def validate_run_args(fault: str, diag_mode: str, patch_mode: str, run_id: str | None, diag_samples,
+                      repo: Path) -> None:
+    if not isinstance(fault, str) or not FAULT_ID_RE.match(fault) or not (repo / "faults" / fault / "fault.json").is_file():
+        raise RunArgumentError(f"--fault {fault!r} is not a fault package (expected faults/<Fnn>/fault.json)")
+    if diag_mode not in DIAG_MODES:
+        raise RunArgumentError(f"--diag-mode must be one of {DIAG_MODES}, not {diag_mode!r}")
+    if patch_mode not in PATCH_MODES:
+        raise RunArgumentError(f"--patch-mode must be one of {PATCH_MODES}, not {patch_mode!r}")
+    if run_id is not None:
+        validate_run_id(run_id.lower())
+    if diag_samples is not None and (isinstance(diag_samples, bool) or not isinstance(diag_samples, int)
+                                     or diag_samples < 1):
+        raise RunArgumentError(f"--diag-samples must be an integer >= 1, not {diag_samples!r}")
+
+
+def detection_probes(fault_id: str, repo: Path = REPO) -> list[dict]:
+    """The detector's probes for this fault, from config/fault_probes.yaml (selected BY FAULT ID: a label-dependent
+    choice that run.json/incident.json flag; P07 replaces it). An empty list means health/metrics-only detection.
+    A fault without an entry, or one naming probes that config/probes.yaml does not define, fails here, before any
+    container is changed (P00 finding PR1)."""
     import yaml
     mapping_path = repo / "config" / "fault_probes.yaml"
     mapping = yaml.safe_load(mapping_path.read_text(encoding="utf-8")) or {}
     if fault_id not in mapping:
-        raise ValueError(f"No fault-specific detection probes configured for {fault_id}")
-    selected = set(mapping[fault_id])
+        raise RunArgumentError(f"no valid detection probes configured for {fault_id}: it has no entry in "
+                               "config/fault_probes.yaml")
+    selected = mapping[fault_id] or []
+    if not isinstance(selected, list):
+        raise RunArgumentError(f"no valid detection probes configured for {fault_id}: the entry is not a list")
     available = observe.load_probes(repo)
     by_name = {p["name"]: p for p in available}
-    missing = selected - by_name.keys()
+    missing = sorted(set(selected) - by_name.keys())
     if missing:
-        raise ValueError(f"Unknown probes for {fault_id}: {sorted(missing)}")
-    return [p for p in available if p["name"] in selected]
+        raise RunArgumentError(f"no valid detection probes configured for {fault_id}: {missing} are not defined in "
+                               "config/probes.yaml")
+    return [p for p in available if p["name"] in set(selected)]
+
+
+_fault_probes = detection_probes          # pre-P01 name
+
+
+def decide_accepts_source_files() -> bool:
+    """True when decide() takes the source_files keyword: a named parameter, or **kwargs (a wrapper that forwards
+    it; if the wrapped decide() does not take it, the call fails loudly instead of dropping it)."""
+    try:
+        params = inspect.signature(decide).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(p.name == "source_files" or p.kind is inspect.Parameter.VAR_KEYWORD for p in params)
+
+
+def decide_with_sources(gates: dict, diagnosis, meta: dict, cfg: dict, sources, *, trace: dict | None = None):
+    """decide(..., source_files=set(sources)) once decide() accepts it (gates work package); until then the
+    plain call. The extra argument is the set of production source paths the diff may touch.
+    trace (a dict) receives source_files_passed: whether the scope input actually reached decide(); the
+    orchestrator writes it into decision.json and run.json, so a dropped argument is visible in the artifacts.
+    TODO(P01 integration): once pipeline/decide.py of the gates package is merged, call decide(...,
+    source_files=set(sources)) directly and drop this shim."""
+    passed = decide_accepts_source_files()
+    if trace is not None:
+        trace["source_files_passed"] = passed
+    if passed:
+        return decide(gates, diagnosis, meta, cfg, source_files=set(sources))
+    return decide(gates, diagnosis, meta, cfg)
 
 
 class StepError(RuntimeError):
@@ -58,7 +144,9 @@ class Selection:
 
 
 def _rank(e: dict) -> tuple:
-    return (e["diff_lines"], e["candidate_id"])
+    # an unknown changed-line count (binary patch, diff_lines None) sorts last, never first
+    lines = e["diff_lines"]
+    return (lines is None, lines if lines is not None else 0, e["candidate_id"])
 
 
 def choose(entries: list[dict], override: str | None = None, deploy_each: bool = False) -> Selection:
@@ -93,6 +181,28 @@ def keep_awake() -> None:
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001 | 0x00000002)
 
 
+def _posix() -> bool:
+    return os.name == "posix"
+
+
+@contextlib.contextmanager
+def sigterm_as_interrupt():
+    """On POSIX, SIGTERM raises KeyboardInterrupt in the main thread while the run is active, so `kill` gets the
+    same recording and best-effort cleanup as Ctrl+C. (Windows has no catchable SIGTERM.)"""
+    if not _posix() or threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def handler(signum, frame):
+        raise KeyboardInterrupt(f"signal {signum} (SIGTERM)")
+
+    previous = signal.signal(signal.SIGTERM, handler)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
 def _write(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
@@ -107,22 +217,33 @@ def _source_files(app_dir: Path) -> dict[str, str]:
     return files
 
 
+def _norm_path(p) -> str | None:
+    """Repo-relative path in one spelling: forward slashes, no './', no leading '/'."""
+    if not p:
+        return None
+    return posixpath.normpath(str(p).replace("\\", "/")).lstrip("/")
+
+
 def _hit_flags(diagnosis, fault_id: str, repo: Path) -> tuple[bool | None, bool | None]:
     """Compute top1_hit and top3_hit by comparing diagnosis causes against fault.json diagnosed_file.
     Returns (top1_hit, top3_hit). Both are None when oracle_localisation=True (the answer came from
-    fault.json itself, so the comparison is not informative).
+    fault.json itself, so the comparison is not informative). Paths are compared normalised (separators, './').
     Evaluator-only: the result is written to artifacts; it never enters the model prompt or decide()."""
     if getattr(diagnosis, "oracle_localisation", False):
         return None, None
     fault_path = repo / "faults" / fault_id / "fault.json"
     if not fault_path.is_file():
         return None, None
-    diagnosed_file = json.loads(fault_path.read_text(encoding="utf-8")).get("diagnosed_file", "")
+    diagnosed_file = _norm_path(json.loads(fault_path.read_text(encoding="utf-8")).get("diagnosed_file", ""))
     if not diagnosed_file:
         return None, None
     causes = getattr(diagnosis, "causes", []) or []
-    sorted_causes = sorted(causes, key=lambda c: getattr(c, "rank", 99) if hasattr(c, "rank") else c.get("rank", 99))
-    files = [getattr(c, "file", None) or c.get("file") for c in sorted_causes]
+
+    def field(c, name, default=None):
+        return c.get(name, default) if isinstance(c, dict) else getattr(c, name, default)
+
+    sorted_causes = sorted(causes, key=lambda c: field(c, "rank", 99))
+    files = [_norm_path(field(c, "file")) for c in sorted_causes]
     top1_hit = (files[0] == diagnosed_file) if files else False
     top3_hit = any(f == diagnosed_file for f in files[:3])
     return top1_hit, top3_hit
@@ -131,13 +252,24 @@ def _hit_flags(diagnosis, fault_id: str, repo: Path) -> tuple[bool | None, bool 
 def _result(rel: dict | None, decision: str) -> str:
     if rel is None:
         return {"REJECT": "not deployed (REJECT)", "ESCALATE": "awaiting review"}.get(decision, "not chosen")
+    outcome = rel.get("outcome")
+    suffix = "; superseded by the faulty build for the next candidate" if rel.get("superseded") else ""
     if not rel["deployed"]:
+        if outcome == "human_rejected":
+            return "rejected by the reviewer (not deployed)"
         return "awaiting review (not approved)" if rel.get("awaiting_review") else rel.get("reason", "not deployed")
-    if rel["outcome"] == "promoted":
-        return "promoted"
-    if rel["outcome"] == "rolled_back":
+    if outcome == "promoted":
+        return "promoted" + suffix
+    if outcome == "promotion_unverified":
+        return "FAILED: window passed but the running image is NOT verified as the candidate" + suffix
+    if outcome == "rolled_back":
         return f"rolled back in {rel['recovery_s']}s: {rel['reason']}"
-    return rel["outcome"]
+    if outcome == "rollback_unverified":
+        return f"FAILED: rollback NOT verified (previous image or its health level not back): {rel.get('reason')}"
+    if outcome == "invalid_window":
+        return "invalid window (observer suspended); previous image put back" + (
+            "" if rel.get("rollback_verified") else " (restore NOT verified)")
+    return str(outcome)
 
 
 def print_table(rows: list[dict]) -> None:
@@ -153,55 +285,111 @@ def print_table(rows: list[dict]) -> None:
 
 
 def run(fault: str, diag_mode: str, patch_mode: str, *, candidate: str | None = None, deploy_each: bool = False,
-        run_id: str | None = None, input_fn=input, approval_source: str = "human_cli",
-        diag_samples: int | None = None, gates_only: bool = False) -> dict:
-    """approval_source: "human_cli" when a person answers approve_cli at the terminal; callers that feed the
-    answer through input_fn from a script must pass "scripted_test".
+        run_id: str | None = None, input_fn=input, approval_source: str | None = None,
+        diag_samples: int | None = None, gates_only: bool = False, data_dir: Path | str | None = None) -> dict:
+    """approval_source: None = a person answers approve_cli at the terminal (recorded "human_cli" only when stdin is
+    a TTY, else "stdin_noninteractive", which release refuses); callers that feed the answer through input_fn must
+    pass "scripted_test" (a script) or "human_relayed" (a person's decision relayed by a tool).
     diag_samples: override config diag_samples (number of diagnosis samples for H1; None = use config).
-    gates_only: stop after step 5 (gates + decisions); do not deploy, record, or print summary table."""
+    gates_only: stop after step 6 (gates + decisions + choice); do not deploy; rows carry gates_only=true.
+    data_dir: where runs/ and results/evidence.jsonl go (default: AUTOIMMUNE_DATA_DIR, else the repository)."""
+    validate_run_args(fault, diag_mode, patch_mode, run_id, diag_samples, REPO)
+    detection = detection_probes(fault, REPO)          # fail fast, before any container change (PR1)
     cfg = deploy.load_config()
     # Resolve n_samples: CLI flag > config value > default 1
     n_samples = diag_samples if diag_samples is not None else int(cfg.get("diag_samples", 1))
-    sample_temperature = float(cfg.get("diag_temperature", 0.7))
+    if n_samples < 1:
+        raise RunArgumentError(f"diag_samples in config/decision.yaml must be >= 1, not {n_samples}")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    run_id = (run_id or f"{fault}-{diag_mode}-{patch_mode}-{stamp}").lower()
-    run_dir = REPO / "runs" / run_id
-    run_dir.mkdir(parents=True, exist_ok=True)
-    keep_awake()
+    run_id = validate_run_id((run_id or f"{fault}-{diag_mode}-{patch_mode}-{stamp}").lower())
+    root, runs_root, evidence_file = record.data_paths(data_dir, REPO)
+    run_dir = runs_root / run_id
+    if run_dir.exists():
+        raise RunArgumentError(f"run directory {run_dir} already exists: choose another --run-id "
+                               "(runs are never reused or overwritten)")
+    with deploy.LabLock(run_id), sigterm_as_interrupt():
+        run_dir.mkdir(parents=True, exist_ok=False)
+        return _run(fault, diag_mode, patch_mode, candidate=candidate, deploy_each=deploy_each, run_id=run_id,
+                    input_fn=input_fn, approval_source=approval_source, n_samples=n_samples, gates_only=gates_only,
+                    cfg=cfg, stamp=stamp, run_dir=run_dir, runs_root=runs_root, evidence_file=evidence_file,
+                    data_root=root, detection=detection)
+
+
+def _run(fault, diag_mode, patch_mode, *, candidate, deploy_each, run_id, input_fn, approval_source, n_samples,
+         gates_only, cfg, stamp, run_dir: Path, runs_root: Path, evidence_file: Path, data_root: Path,
+         detection: list[dict]) -> dict:
     t0 = time.monotonic()
     state = {"step": 1, "title": "BASELINE INITIALIZATION"}
+    detection_names = [p["name"] for p in detection]
+    # run.json is written first, before anything that can block or fail (provenance makes Docker/git calls), so
+    # every failure or interrupt from here on ends in error.json and a closed run.json (P01 review fixup R5).
+    run_meta = {"run_id": run_id, "fault_id": fault, "diag_mode": diag_mode,
+                "patch_mode": patch_mode, "candidate": candidate, "deploy_each": deploy_each,
+                "diag_samples": n_samples, "gates_only": gates_only,
+                "started_at": stamp, "ended_at": None, "outcome": "running", "config": cfg,
+                "data_dir": str(data_root), "evidence_file": str(evidence_file),
+                "approval_source_option": approval_source,
+                "detection_probes": detection_names, "detection_probes_selected_by_fault": True,
+                "health_window_version": deploy.HEALTH_WINDOW_VERSION,
+                "observer_version": observe.OBSERVER_VERSION,
+                "evidence_schema_version": record.SCHEMA_VERSION,
+                "decide_source_files_passed": None,
+                "provenance": None}                    # filled in below; stays null if collecting it failed
+    _write(run_dir / "run.json", run_meta)
+    rel_runs = f"{runs_root.name}/{run_id}"
 
     def step(n: int, title: str) -> None:
         state.update(step=n, title=title)
         elapsed = time.monotonic() - t0
         terminal.print_stage(n, 10, title, elapsed)
 
-    extra_note = "" if {diag_mode, patch_mode} & {"live", "replay"} else "(no LLM: rule/scripted results)"
-    mode_label = "PRE-DEPLOYMENT EVALUATION (--gates-only)" if gates_only else "FULL END-TO-END PIPELINE (Stages 1-10)"
-    terminal.print_header(run_id, fault, diag_mode, patch_mode, extra_note, mode_label=mode_label)
-
-    run_meta = {"run_id": run_id, "fault_id": fault, "diag_mode": diag_mode,
-                "patch_mode": patch_mode, "candidate": candidate, "deploy_each": deploy_each,
-                "diag_samples": n_samples, "gates_only": gates_only,
-                "started_at": stamp, "ended_at": None, "outcome": "running", "config": cfg,
-                "provenance": provenance.collect(cfg)}
-    _write(run_dir / "run.json", run_meta)
+    candidates: list[dict] = []
+    releases: dict[str, dict] = {}
+    approvals: dict[str, dict] = {}
 
     def finish(outcome: str, error: str | None = None) -> None:
-        """Close run.json: every run ends as completed, gates_only or error, never silently."""
+        """Close run.json: every run ends as completed, gates_only, error or interrupted, never silently."""
         run_meta.update(ended_at=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), outcome=outcome,
                         error=error, n_candidates=len(candidates))
         _write(run_dir / "run.json", run_meta)
 
-    candidates: list[dict] = []
-    releases: dict[str, dict] = {}
-    approvals: dict[str, dict] = {}
+    def abort(exc: BaseException, *, restore: bool) -> StepError | None:
+        """Record a failure or an interrupt, restore the baseline best effort, and return the error to raise
+        (None for an interrupt: the caller re-raises the original)."""
+        interrupted = not isinstance(exc, Exception)          # KeyboardInterrupt, SystemExit, GeneratorExit
+        err = None if interrupted else StepError(state["step"], state["title"], exc)
+        error = {"step": state["step"], "title": state["title"], "error": str(exc) or type(exc).__name__,
+                 "type": "interrupted" if interrupted else type(exc).__name__, "exception": type(exc).__name__,
+                 "traceback": traceback.format_exc()}
+        _write(run_dir / "error.json", error)
+        finish("interrupted" if interrupted else "error",
+               f"interrupted at step {state['step']} ({state['title']}): {type(exc).__name__}" if interrupted
+               else str(err))
+        if restore:
+            # deploy refuses to replace a container this run does not own (ForeignContainer), so this never
+            # touches another run's build; the outcome is recorded either way.
+            baseline_state = _restore_baseline(cfg, step)
+            error["baseline_after"] = baseline_state
+            _write(run_dir / "error.json", error)
+        return err
+
+    incident = diagnosis = sel = faulty = None
+    top1_hit = top3_hit = None
     try:
+        sample_temperature = float(cfg.get("diag_temperature", 0.7))
+        keep_awake()
+        extra_note = "" if {diag_mode, patch_mode} & {"live", "replay"} else "(no LLM: rule/scripted results)"
+        mode_label = ("PRE-DEPLOYMENT EVALUATION (--gates-only)" if gates_only
+                      else "FULL END-TO-END PIPELINE (Stages 1-10)")
+        terminal.print_header(run_id, fault, diag_mode, patch_mode, extra_note, mode_label=mode_label)
+        run_meta["provenance"] = provenance.collect(cfg)
+        _write(run_dir / "run.json", run_meta)
+
         step(1, "BASELINE INITIALIZATION")
         with tempfile.TemporaryDirectory(prefix="autoimmune-run-") as tmp:
             step(2, "HEALTH CHECK")
-            if deploy.current_image() == deploy.BASELINE_TAG and deploy._health(cfg)["ok"]:
-                info = {"image": deploy.BASELINE_TAG, "already_running": True}
+            if deploy.is_baseline_running() and deploy._health(cfg)["ok"]:     # by image ID (R4)
+                info = {"image": deploy.BASELINE_TAG, "image_id": deploy.running_image_id(), "already_running": True}
             else:
                 info = deploy.start_baseline(cfg=cfg)
             _write(run_dir / "baseline.json", info)
@@ -212,19 +400,21 @@ def run(fault: str, diag_mode: str, patch_mode: str, *, candidate: str | None = 
             faulty = deploy.deploy(faulty_src, f"{run_id}-faulty", cfg, smoke=False)   # injected fault: no smoke test
             _write(run_dir / "faulty_deploy.json", {k: v for k, v in faulty.items() if k != "swap_clock"})
             print(f"  running {faulty['new_image']} (answering after {faulty['swap_to_answer_s']}s)", flush=True)
-            selected_probes = _fault_probes(fault, REPO)
+            print(f"  detection probes (selected by fault id): {detection_names or 'none (health/metrics only)'}")
             incident = detector.watch(
                 cfg.get("detect_timeout_s", 60),
                 run_id=run_id,
                 fault_id=fault,
-                probes=selected_probes,
+                probes=detection,
+                runs_dir=runs_root,
+                annotations={"detection_probes_selected_by_fault": True, "detection_probes": detection_names},
             )
             if incident is None:
                 raise RuntimeError(f"no incident within {cfg.get('detect_timeout_s', 60)}s")
             if incident.get("status") == "invalid":
                 raise RuntimeError(f"detector invalid: {incident['invalid']} ({incident['sign']})")
             print(f"  incident: rule={incident['rule']} endpoint={incident['endpoint']} "
-                  f"status={incident['status']} -> runs/{run_id}/incident.json")
+                  f"status={incident['status']} -> {rel_runs}/incident.json")
 
             step(4, "AI DIAGNOSIS & PATCH GENERATION")
             sources = _source_files(faulty_src)
@@ -255,10 +445,14 @@ def run(fault: str, diag_mode: str, patch_mode: str, *, candidate: str | None = 
 
             step(5, "SANDBOX VALIDATION — V0 TO V3")
             for p in patches:
-                gates = sandbox.run_gates(fault, p, run_id)
+                gates = sandbox.run_gates(fault, p, run_id, runs_dir=runs_root)
                 meta = patch_meta(p.diff)
-                dec = decide(gates, diagnosis, meta, cfg)
-                _write(run_dir / p.candidate_id / "decision.json", {**dec.to_dict(), "patch_meta": meta})
+                trace: dict = {}
+                dec = decide_with_sources(gates, diagnosis, meta, cfg, sources, trace=trace)
+                run_meta["decide_source_files_passed"] = trace["source_files_passed"]
+                _write(run_dir / p.candidate_id / "decision.json",
+                       {**dec.to_dict(), "patch_meta": meta, "source_files_passed": trace["source_files_passed"],
+                        "source_files_count": len(sources)})
                 candidates.append({"patch": p, "gates": gates, "meta": meta, "decision": dec})
 
             # Present clean aligned validation gate table
@@ -267,179 +461,94 @@ def run(fault: str, diag_mode: str, patch_mode: str, *, candidate: str | None = 
                 for c in candidates
             ])
 
-            if gates_only:
-                step(6, "CANDIDATE SELECTION (PRE-DEPLOYMENT)")
-                sel = choose([{"candidate_id": c["patch"].candidate_id, "decision": c["decision"].decision,
-                               "diff_lines": c["meta"]["diff_lines"]} for c in candidates], candidate, deploy_each)
-                _write(run_dir / "choice.json", {"note": sel.note, "chosen": sel.chosen})
-                print(f"  {sel.note}: {[e['candidate_id'] for e in sel.chosen] or 'none'}")
-                print("  [PRE-DEPLOYMENT] Stages 07/10 (DEPLOYMENT) & 08/10 (HEALTH MONITORING) skipped via --gates-only.")
-                for c in candidates:
-                    cid = c["patch"].candidate_id
-                    llm_attempts = (len(diagnosis.attempts) // max(1, n_samples)
-                                    if diag_mode in ("live", "replay") else None)
-                    row = record.build_row(
-                        run_id=run_id, fault_id=fault, gates=c["gates"], diagnosis=diagnosis, patch=c["patch"],
-                        patch_meta=c["meta"], decision=c["decision"],
-                        deployed=False,
-                        rolled_back=None,
-                        awaiting_review=(c["decision"].decision == "ESCALATE"),
-                        recovery_s=None,
-                        approval=None,
-                        invalid=None,
-                        top1_hit=top1_hit, top3_hit=top3_hit,
-                        diag_samples=n_samples if diag_mode in ("live", "replay") else None,
-                        samples_disagree=diagnosis.samples_disagree,
-                        model=diagnosis.model,
-                        llm_attempts=llm_attempts,
-                        apply_error=c["patch"].apply_error)
-                    record.append_row(row)
-                    record.append_row(row, run_dir / "evidence.jsonl")
-                print(f"  {len(candidates)} rows -> results/evidence.jsonl and runs/{run_id}/evidence.jsonl")
-
-                baseline_state = _restore_baseline(cfg, step)
-                step(10, "EXECUTION SUMMARY (PRE-DEPLOYMENT)")
-                rows = []
-                for c in candidates:
-                    cid = c["patch"].candidate_id
-                    rows.append({"candidate_id": cid, "gates": {g: c["gates"]["gates"][g]["status"] for g in GATES},
-                                 "tier": c["decision"].tier, "decision": c["decision"].decision,
-                                 "deployed": False, "result": "not deployed (gates_only)"})
-                summary = {"run_id": run_id, "fault_id": fault, "diag_mode": diag_mode, "patch_mode": patch_mode,
-                           "incident_rule": incident["rule"], "diagnosed_file": diagnosis.causes[0].file,
-                           "oracle_localisation": diagnosis.oracle_localisation, "choice": sel.note,
-                           "seconds": round(time.monotonic() - t0), "gates_only": True, "candidates": rows}
-                _write(run_dir / "summary.json", summary)
-
-                val_passed = sum(1 for c in candidates if all(c["gates"]["gates"][g]["status"] == "pass" for g in GATES))
-                val_failed = len(candidates) - val_passed
-                auto_count = sum(1 for c in candidates if c["decision"].decision == "AUTO_APPLY")
-                esc_count = sum(1 for c in candidates if c["decision"].decision == "ESCALATE")
-                rej_count = sum(1 for c in candidates if c["decision"].decision == "REJECT")
-
-                if baseline_state.startswith("NOT RESTORED"):
-                    finish("error", f"Baseline restoration failed: {baseline_state}")
-                    terminal.print_execution_summary(
-                        run_id=run_id,
-                        fault=fault,
-                        candidates_count=len(candidates),
-                        val_passed_count=val_passed,
-                        val_failed_count=val_failed,
-                        auto_apply_count=auto_count,
-                        escalated_count=esc_count,
-                        rejected_count=rej_count,
-                        deployment_status="SKIPPED: Pre-deployment evaluation (--gates-only)",
-                        baseline_status=baseline_state,
-                        evidence_saved=f"results/evidence.jsonl & runs/{run_id}/evidence.jsonl",
-                        final_status=f"FAILED: Baseline could not be restored ({baseline_state})",
-                        seconds=time.monotonic() - t0,
-                        mode_label="PRE-DEPLOYMENT EVALUATION (--gates-only)",
-                    )
-                    print_table(rows)
-                    raise StepError(9, "BASELINE RESTORATION", RuntimeError(baseline_state))
-
-                finish("gates_only")
-                terminal.print_execution_summary(
-                    run_id=run_id,
-                    fault=fault,
-                    candidates_count=len(candidates),
-                    val_passed_count=val_passed,
-                    val_failed_count=val_failed,
-                    auto_apply_count=auto_count,
-                    escalated_count=esc_count,
-                    rejected_count=rej_count,
-                    deployment_status="SKIPPED: Pre-deployment evaluation (--gates-only)",
-                    baseline_status=baseline_state,
-                    evidence_saved=f"results/evidence.jsonl & runs/{run_id}/evidence.jsonl",
-                    final_status="EVALUATION COMPLETE (GATES ONLY): Evaluated, baseline restored, not deployed",
-                    seconds=time.monotonic() - t0,
-                    mode_label="PRE-DEPLOYMENT EVALUATION (--gates-only)",
-                )
-                print_table(rows)
-                return summary
-
-            step(6, "CANDIDATE SELECTION")
+            step(6, "CANDIDATE SELECTION (PRE-DEPLOYMENT)" if gates_only else "CANDIDATE SELECTION")
             sel = choose([{"candidate_id": c["patch"].candidate_id, "decision": c["decision"].decision,
                            "diff_lines": c["meta"]["diff_lines"]} for c in candidates], candidate, deploy_each)
             _write(run_dir / "choice.json", {"note": sel.note, "chosen": sel.chosen})
             print(f"  {sel.note}: {[e['candidate_id'] for e in sel.chosen] or 'none'}")
 
-            step(7, "DEPLOYMENT & HEALTH MONITORING")
-            by_id = {c["patch"].candidate_id: c for c in candidates}
-            for i, e in enumerate(sel.chosen):
-                c = by_id[e["candidate_id"]]
-                cid, dec = e["candidate_id"], c["decision"]
-                if i and deploy.current_image() != faulty["new_image"]:
-                    print(f"  restoring the faulty build {faulty['new_image']} before the next candidate", flush=True)
-                    deploy.switch_to(faulty["new_image"], cfg, healthy=False)
-                approval = None
-                if dec.decision == "ESCALATE":
-                    approval = deploy.approve_cli(dec, c["patch"].diff, input_fn=input_fn, run_dir=run_dir / cid,
-                                                  source=approval_source, candidate_id=cid)
-                    approvals[cid] = approval
-                    print(f"  approval: {approval['answer']} by {approval['user']} at {approval['time']} "
-                          f"({approval['approval_source']})")
-                print(f"  {cid}: deploying ({dec.decision})", flush=True)
-                src = sandbox.prepare_patched_app(fault, c["patch"].diff, Path(tmp) / cid)
-                rel = deploy.release(dec, src, f"{run_id}-{cid}", approval=approval, run_dir=run_dir / cid, cfg=cfg)
-                releases[cid] = rel
-                print(f"  {cid}: {_result(rel, dec.decision)}", flush=True)
+            if gates_only:
+                print("  [PRE-DEPLOYMENT] Stages 07/10 (DEPLOYMENT) & 08/10 (HEALTH MONITORING) skipped via --gates-only.")
+            else:
+                step(7, "DEPLOYMENT & HEALTH MONITORING")
+                by_id = {c["patch"].candidate_id: c for c in candidates}
+                last_deployed: str | None = None
+                for i, e in enumerate(sel.chosen):
+                    c = by_id[e["candidate_id"]]
+                    cid, dec = e["candidate_id"], c["decision"]
+                    if i and (not faulty.get("new_image_id")
+                              or deploy.running_image_id() != faulty["new_image_id"]):
+                        _restore_faulty(faulty, cfg, releases, last_deployed, run_dir)
+                    approval = None
+                    if dec.decision == "ESCALATE":
+                        approval = deploy.approve_cli(dec, c["patch"].diff, input_fn=input_fn, run_dir=run_dir / cid,
+                                                      source=approval_source, candidate_id=cid)
+                        approvals[cid] = approval
+                        print(f"  approval: {approval['answer']} by {approval['user']} at {approval['time']} "
+                              f"({approval['approval_source']})")
+                    print(f"  {cid}: deploying ({dec.decision})", flush=True)
+                    src = sandbox.prepare_patched_app(fault, c["patch"].diff, Path(tmp) / cid)
+                    rel = deploy.release(dec, src, f"{run_id}-{cid}", approval=approval, run_dir=run_dir / cid,
+                                         cfg=cfg, candidate_id=cid, patch_sha256=record.patch_sha256(c["patch"].diff))
+                    releases[cid] = rel
+                    if rel.get("deployed"):
+                        last_deployed = cid
+                    print(f"  {cid}: {_result(rel, dec.decision)}", flush=True)
 
-            step(8, "EVIDENCE COLLECTION")
-            for c in candidates:
-                cid, rel = c["patch"].candidate_id, releases.get(c["patch"].candidate_id)
-                # derive per-patch fields for the evidence row
-                llm_attempts = (len(diagnosis.attempts) // max(1, n_samples)
-                                if diag_mode in ("live", "replay") else None)
-                row = record.build_row(
-                    run_id=run_id, fault_id=fault, gates=c["gates"], diagnosis=diagnosis, patch=c["patch"],
-                    patch_meta=c["meta"], decision=c["decision"],
-                    deployed=bool(rel and rel["deployed"]),
-                    rolled_back=rel.get("rolled_back") if rel else None,
-                    awaiting_review=(rel.get("awaiting_review") if rel else c["decision"].decision == "ESCALATE"),
-                    recovery_s=rel.get("recovery_s") if rel else None,
-                    approval=approvals.get(cid),
-                    invalid="observer_suspended" if rel and str(rel.get("outcome", "")).startswith("invalid") else None,
-                    top1_hit=top1_hit, top3_hit=top3_hit,
-                    diag_samples=n_samples if diag_mode in ("live", "replay") else None,
-                    samples_disagree=diagnosis.samples_disagree,
-                    model=diagnosis.model,
-                    llm_attempts=llm_attempts,
-                    apply_error=c["patch"].apply_error)
-                record.append_row(row)
-                record.append_row(row, run_dir / "evidence.jsonl")
-            print(f"  {len(candidates)} rows -> results/evidence.jsonl and runs/{run_id}/evidence.jsonl")
-    except Exception as exc:
-        err = StepError(state["step"], state["title"], exc)
-        _write(run_dir / "error.json", {"step": state["step"], "title": state["title"], "error": str(exc),
-                                        "type": type(exc).__name__, "traceback": traceback.format_exc()})
-        finish("error", str(err))
-        _restore_baseline(cfg, step)
+            if not gates_only:
+                step(8, "EVIDENCE COLLECTION")
+            rows = [_evidence_row(c, releases.get(c["patch"].candidate_id), approvals.get(c["patch"].candidate_id),
+                                  run_id=run_id, fault=fault, diag_mode=diag_mode, diagnosis=diagnosis,
+                                  n_samples=n_samples, top1_hit=top1_hit, top3_hit=top3_hit, gates_only=gates_only)
+                    for c in candidates]
+            record.validate_rows(rows)                         # nothing is written unless every row is valid
+            record.append_rows(rows, run_dir / "evidence.jsonl")
+            record.append_rows(rows, evidence_file)
+            print(f"  {len(rows)} rows -> {evidence_file} and {rel_runs}/evidence.jsonl")
+    except BaseException as exc:
+        err = abort(exc, restore=True)
+        if err is None:
+            raise
         raise err from exc
 
-    baseline_state = _restore_baseline(cfg, step)
-    step(10, "EXECUTION SUMMARY")
-    rows = []
-    for c in candidates:
-        cid, rel = c["patch"].candidate_id, releases.get(c["patch"].candidate_id)
-        rows.append({"candidate_id": cid, "gates": {g: c["gates"]["gates"][g]["status"] for g in GATES},
-                     "tier": c["decision"].tier, "decision": c["decision"].decision,
-                     "deployed": bool(rel and rel["deployed"]), "result": _result(rel, c["decision"].decision)})
-    summary = {"run_id": run_id, "fault_id": fault, "diag_mode": diag_mode, "patch_mode": patch_mode,
-               "incident_rule": incident["rule"], "diagnosed_file": diagnosis.causes[0].file,
-               "oracle_localisation": diagnosis.oracle_localisation, "choice": sel.note,
-               "seconds": round(time.monotonic() - t0), "candidates": rows}
-    _write(run_dir / "summary.json", summary)
-    # Detailed counts for execution summary
-    val_passed = sum(1 for c in candidates if all(c["gates"]["gates"][g]["status"] == "pass" for g in GATES))
-    val_failed = len(candidates) - val_passed   # any gate not "pass" (fail, error, timeout, not_run)
-    auto_count = sum(1 for c in candidates if c["decision"].decision == "AUTO_APPLY")
-    esc_count = sum(1 for c in candidates if c["decision"].decision == "ESCALATE")
-    rej_count = sum(1 for c in candidates if c["decision"].decision == "REJECT")
-    dep_status, final_status = summary_status(releases)
-
-    if baseline_state.startswith("NOT RESTORED"):
-        finish("error", f"Baseline restoration failed: {baseline_state}")
+    try:
+        baseline_state = _restore_baseline(cfg, step)
+        step(10, "EXECUTION SUMMARY (PRE-DEPLOYMENT)" if gates_only else "EXECUTION SUMMARY")
+        rows = []
+        for c in candidates:
+            cid, rel = c["patch"].candidate_id, releases.get(c["patch"].candidate_id)
+            rows.append({"candidate_id": cid, "gates": {g: c["gates"]["gates"][g]["status"] for g in GATES},
+                         "tier": c["decision"].tier, "decision": c["decision"].decision,
+                         "deployed": bool(rel and rel["deployed"]),
+                         "result": "not deployed (gates_only)" if gates_only else _result(rel, c["decision"].decision)})
+        summary = {"run_id": run_id, "fault_id": fault, "diag_mode": diag_mode, "patch_mode": patch_mode,
+                   "incident_rule": incident["rule"], "diagnosed_file": diagnosis.causes[0].file,
+                   "oracle_localisation": diagnosis.oracle_localisation, "choice": sel.note,
+                   "seconds": round(time.monotonic() - t0), "candidates": rows}
+        if gates_only:
+            summary["gates_only"] = True
+        _write(run_dir / "summary.json", summary)
+        # Detailed counts for execution summary
+        val_passed = sum(1 for c in candidates if all(c["gates"]["gates"][g]["status"] == "pass" for g in GATES))
+        val_failed = len(candidates) - val_passed   # any gate not "pass" (fail, error, timeout, not_run)
+        auto_count = sum(1 for c in candidates if c["decision"].decision == "AUTO_APPLY")
+        esc_count = sum(1 for c in candidates if c["decision"].decision == "ESCALATE")
+        rej_count = sum(1 for c in candidates if c["decision"].decision == "REJECT")
+        if gates_only:
+            dep_status = "SKIPPED: Pre-deployment evaluation (--gates-only)"
+            final_status = "EVALUATION COMPLETE (GATES ONLY): Evaluated, baseline restored, not deployed"
+            label = "PRE-DEPLOYMENT EVALUATION (--gates-only)"
+        else:
+            dep_status, final_status = summary_status(releases)
+            label = None
+        restored = not baseline_state.startswith("NOT RESTORED")
+        if not restored:
+            final_status = f"FAILED: Baseline could not be restored ({baseline_state})"
+            _write(run_dir / "error.json", {"step": 9, "title": "BASELINE RESTORATION", "error": baseline_state,
+                                            "type": "BaselineNotRestored", "exception": None, "traceback": None})
+            finish("error", f"Baseline restoration failed: {baseline_state}")
+        else:
+            finish("gates_only" if gates_only else "completed")
         terminal.print_execution_summary(
             run_id=run_id,
             fault=fault,
@@ -451,56 +560,133 @@ def run(fault: str, diag_mode: str, patch_mode: str, *, candidate: str | None = 
             rejected_count=rej_count,
             deployment_status=dep_status,
             baseline_status=baseline_state,
-            evidence_saved=f"results/evidence.jsonl & runs/{run_id}/evidence.jsonl",
-            final_status=f"FAILED: Baseline could not be restored ({baseline_state})",
+            evidence_saved=f"{evidence_file} & {rel_runs}/evidence.jsonl",
+            final_status=final_status,
             seconds=time.monotonic() - t0,
+            mode_label=label,
         )
         print_table(rows)
+    except BaseException as exc:                            # interrupt or crash while restoring / summarising
+        err = abort(exc, restore=False)
+        if err is None:
+            raise
+        raise err from exc
+    if not restored:
         raise StepError(9, "BASELINE RESTORATION", RuntimeError(baseline_state))
-
-    finish("completed")
-    terminal.print_execution_summary(
-        run_id=run_id,
-        fault=fault,
-        candidates_count=len(candidates),
-        val_passed_count=val_passed,
-        val_failed_count=val_failed,
-        auto_apply_count=auto_count,
-        escalated_count=esc_count,
-        rejected_count=rej_count,
-        deployment_status=dep_status,
-        baseline_status=baseline_state,
-        evidence_saved=f"results/evidence.jsonl & runs/{run_id}/evidence.jsonl",
-        final_status=final_status,
-        seconds=time.monotonic() - t0,
-    )
-
-    print_table(rows)
     return summary
+
+
+def _restore_faulty(faulty: dict, cfg: dict, releases: dict, last_deployed: str | None, run_dir: Path) -> None:
+    """--deploy-each: put the faulty build back BY IMAGE ID before the next candidate (a tag could have been
+    re-pointed by another build), verify by image ID that it is what runs, and record the supersede on the
+    candidate it replaced. An unverifiable switch stops the run: the next candidate would not start from the same
+    state (P01 review fixup R3)."""
+    expected = faulty.get("new_image_id")
+    ref = expected or faulty["new_image"]
+    print(f"  restoring the faulty build {faulty['new_image']} ({ref}) before the next candidate", flush=True)
+    deploy.switch_to(ref, cfg, healthy=False, role="faulty")
+    running = deploy.running_image_id()
+    verified = bool(expected) and running == expected
+    _mark_superseded(releases, last_deployed, run_dir, faulty, verified=verified, running_image_id=running)
+    if not verified:
+        raise RuntimeError(f"the faulty build could not be restored before the next candidate: running image "
+                           f"{running!r}, expected {expected!r} ({faulty['new_image']}); not verified")
+
+
+def _mark_superseded(releases: dict, cid: str | None, run_dir: Path, faulty: dict, *, verified: bool | None = None,
+                     running_image_id: str | None = None) -> None:
+    """--deploy-each put the faulty build back over a candidate that was left running: record it in that
+    candidate's deploy.json and release result (its evidence row then says superseded=true; P00 finding D6).
+    verified / running_image_id: what the image-ID check after the switch saw."""
+    if not cid or cid not in releases:
+        return
+    rel = releases[cid]
+    if rel.get("outcome") not in ("promoted", "promotion_unverified"):
+        return
+    rel["superseded"] = True
+    note = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "by_image": faulty.get("new_image"),
+            "by_image_id": faulty.get("new_image_id"), "running_image_id": running_image_id, "verified": verified,
+            "reason": "--deploy-each: the faulty build was restored so the next candidate starts from the same state"}
+    path = run_dir / cid / "deploy.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except ValueError:
+        data = {"unreadable_previous_deploy_json": True}
+    data["superseded"] = note
+    _write(path, data)
+
+
+def _evidence_row(c: dict, rel: dict | None, approval: dict | None, *, run_id, fault, diag_mode, diagnosis,
+                  n_samples, top1_hit, top3_hit, gates_only: bool) -> dict:
+    llm = diag_mode in ("live", "replay")
+    common = dict(
+        run_id=run_id, fault_id=fault, gates=c["gates"], diagnosis=diagnosis, patch=c["patch"],
+        patch_meta=c["meta"], decision=c["decision"], approval=approval, top1_hit=top1_hit, top3_hit=top3_hit,
+        diag_samples=n_samples if llm else None, samples_disagree=diagnosis.samples_disagree, model=diagnosis.model,
+        # legacy field, unchanged computation (floored per-sample diagnosis attempts); see diag_attempts
+        llm_attempts=(len(diagnosis.attempts) // max(1, n_samples)) if llm else None,
+        apply_error=c["patch"].apply_error)
+    if gates_only:
+        return record.build_row(**common, deployed=False, rolled_back=None, awaiting_review=None, recovery_s=None,
+                                invalid=None, deploy_outcome=None, gates_only=True)
+    deployed = bool(rel and rel["deployed"])
+    return record.build_row(
+        **common,
+        deployed=deployed,
+        rolled_back=rel.get("rolled_back") if rel else None,
+        awaiting_review=(rel.get("awaiting_review") if rel else c["decision"].decision == "ESCALATE"),
+        recovery_s=rel.get("recovery_s") if rel else None,
+        invalid="observer_suspended" if rel and (rel.get("invalid") or rel.get("outcome") == "invalid_window")
+        else None,
+        deploy_outcome=rel.get("outcome") if rel else "not_deployed",
+        promotion_verified=rel.get("promotion_verified") if rel else None,
+        rollback_verified=rel.get("rollback_verified") if rel else None,
+        superseded=bool(rel.get("superseded")) if deployed else None,
+        gates_only=False)
 
 
 def summary_status(releases: dict) -> tuple[str, str]:
     """(deployment status, final status) for the terminal summary, worded only from recorded outcomes.
 
     A rollback means the health window was breached, not that the candidate is unsafe; a promotion means the
-    window passed, not that the patch is correct. Correctness comes only from the offline oracle.
+    window passed, not that the patch is correct. Correctness comes only from the offline oracle. An outcome whose
+    image ID could not be verified is a failure and is said so first.
     """
-    promoted = [cid for cid, rel in releases.items() if rel.get("outcome") == "promoted"]
-    rolled_back = [cid for cid, rel in releases.items() if rel.get("rolled_back")]
-    invalid = [cid for cid, rel in releases.items() if str(rel.get("outcome", "")).startswith("invalid")]
-    awaiting = [cid for cid, rel in releases.items() if rel.get("awaiting_review")]
+    def ids(pred):
+        return [cid for cid, rel in releases.items() if pred(rel)]
+
+    promoted = ids(lambda r: r.get("outcome") == "promoted")
+    promo_unverified = ids(lambda r: r.get("outcome") == "promotion_unverified")
+    rb_unverified = ids(lambda r: r.get("outcome") == "rollback_unverified")
+    rolled_back = ids(lambda r: r.get("rolled_back") and r.get("outcome") != "rollback_unverified")
+    invalid = ids(lambda r: str(r.get("outcome", "")).startswith("invalid"))
+    smoke = ids(lambda r: r.get("outcome") == "smoke_failed")
+    rejected = ids(lambda r: r.get("outcome") == "human_rejected")
+    awaiting = ids(lambda r: r.get("awaiting_review"))
+    superseded = ids(lambda r: r.get("superseded"))
     parts = ([f"promoted ({', '.join(promoted)})"] if promoted else []) + \
+            ([f"promotion NOT verified ({', '.join(promo_unverified)})"] if promo_unverified else []) + \
             ([f"rolled back ({', '.join(rolled_back)})"] if rolled_back else []) + \
+            ([f"rollback NOT verified ({', '.join(rb_unverified)})"] if rb_unverified else []) + \
             ([f"invalid window ({', '.join(invalid)})"] if invalid else []) + \
-            ([f"awaiting review ({', '.join(awaiting)})"] if awaiting else [])
+            ([f"smoke test failed, no cutover ({', '.join(smoke)})"] if smoke else []) + \
+            ([f"rejected by reviewer ({', '.join(rejected)})"] if rejected else []) + \
+            ([f"awaiting review ({', '.join(awaiting)})"] if awaiting else []) + \
+            ([f"superseded by the faulty build ({', '.join(superseded)})"] if superseded else [])
     if not parts:
         return "no candidate deployed", "COMPLETED: no deployment"
-    if rolled_back:
+    if promo_unverified or rb_unverified:
+        final = "FAILED: the running image could not be verified after promotion/rollback"
+    elif rolled_back:
         final = "ROLLED BACK: health window breached, previous image restored"
     elif invalid:
         final = "INVALID: observer suspended, health window proves nothing"
     elif promoted:
         final = "PROMOTED: health window passed (correctness not verified by the pipeline)"
+    elif smoke:
+        final = "NOT DEPLOYED: smoke test failed before cutover"
+    elif rejected and not awaiting:
+        final = "REJECTED: the reviewer rejected the candidate; not deployed"
     else:
         final = "PENDING: human review required"
     return "; ".join(parts), final

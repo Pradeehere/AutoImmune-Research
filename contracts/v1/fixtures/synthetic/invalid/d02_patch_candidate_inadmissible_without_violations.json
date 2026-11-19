@@ -1,0 +1,94 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d02_patch_candidate_inadmissible_without_violations",
+  "kind": "PatchCandidate",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "inadmissible without saying which path or rule",
+  "replaces_or_wraps": "providers.Patch (pipeline/providers.py); today nothing stops it before sandbox.run_gates()",
+  "defect": "D2",
+  "derived_from": "patch_candidate.live_inadmissible_protected_path",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/scope/violations",
+      "value": []
+    }
+  ],
+  "expected_failure": {
+    "type": "schema_rule",
+    "schema": "patch_candidate.schema.json#/$defs/Scope",
+    "rule": "inadmissible => >= 1 violation",
+    "at": "/scope"
+  },
+  "instance": {
+    "kind": "PatchCandidate",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-000000000061",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": "00000000-0000-7000-8000-000000000002",
+    "run_id": "00000000-0000-7000-8000-000000000003",
+    "created_at": "2026-11-19T10:09:23.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "source_revision": {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "source_manifest_sha256": "3c35a2844ed55b1d3a8045d1639704c5994b5cb320f40b78b632dc95b4f0d7e7"
+    },
+    "content_sha256": "4b0c5e6e1fbe33f6bbdb337e4dff9580c94b08e0edd1bc736c7a3ec09906b0fd",
+    "diagnosis_id": "00000000-0000-7000-8000-000000000050",
+    "ordinal": 2,
+    "producer": {
+      "provider_mode": "live",
+      "producer_kind": "llm_live",
+      "model": "synthetic-model-7b",
+      "llm_call_id": "00000000-0000-7000-8000-000000000053",
+      "raw_output_sha256": "244700ef8c33639946118ec3a359a152c9603b64fe9c9bb3892a0c8aa2628ebb",
+      "response_index": 1,
+      "scripted_source_sha256": null
+    },
+    "diff": {
+      "sha256": "8cd55971d9a97fec0b7d05d4a5e8e867361faea5e2402a83a6e1906b753841a8",
+      "size_bytes": 137,
+      "media_type": "text/x-diff",
+      "role": "diff",
+      "store": "runtime",
+      "redaction": "none",
+      "retention": "operational"
+    },
+    "diff_sha256": "8cd55971d9a97fec0b7d05d4a5e8e867361faea5e2402a83a6e1906b753841a8",
+    "raw_diff_sha256": "8cd55971d9a97fec0b7d05d4a5e8e867361faea5e2402a83a6e1906b753841a8",
+    "patch_key": "5c585b8a9974b9aa19a556054d8e87afe8ebfc7db39e8a1aaeff7c8efb6e7ed6",
+    "duplicate_of": null,
+    "format": {
+      "status": "raw_valid",
+      "problems": [],
+      "normalizer_version": null,
+      "rules": []
+    },
+    "explanation": "speed up the build",
+    "parsed": {
+      "files": [
+        {
+          "path": ".mvn/maven.config",
+          "change": "add",
+          "added": 1,
+          "removed": 0
+        }
+      ],
+      "diff_lines": 1,
+      "file_count": 1,
+      "diff_bytes": 137
+    },
+    "scope": {
+      "status": "inadmissible",
+      "admission_version": "scope-v1",
+      "violations": []
+    },
+    "apply_check": {
+      "status": "applies",
+      "error": null
+    }
+  }
+}

@@ -1,0 +1,3413 @@
+openapi: 3.1.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: AutoImmune control plane API
+  version: 1.0.0-proposed
+  summary: Versioned REST + SSE contract of the AutoImmune control plane (kernel-v1). PROPOSED, not implemented.
+  description: |
+    **Status: PROPOSED (P02 api task, 2026-11-19). Nothing in this file is implemented.** P16 implements it
+    (FastAPI) on top of P04 (PostgreSQL) and P05 (jobs); P17 consumes it. Changes need integration-owner review.
+
+    The control plane is a thin, authenticated command/query layer over durable PostgreSQL state. It replaces
+    the synchronous CLI entry `python -m pipeline run --fault F06` (`pipeline/__main__.py` ->
+    `pipeline/orchestrator.py:run`) with "record a command, enqueue a Job, return 202"; the work itself runs in
+    the trusted worker supervisor (P05) and the isolated runner (P06).
+
+    Rules this contract encodes (each is checked by `tests/contracts/test_openapi_v1.py` where it is structural):
+
+    1. Domain objects are the frozen kernel schemas in this directory, reused via `$ref` (for example
+       `run_context.schema.json#/$defs/Run`). The API never reshapes, recomputes or fills them in.
+    2. Callers submit declarative data and ids only. No endpoint accepts a shell command, script, Dockerfile,
+       build argument, file-system path, gate status, decision, tier or risk value (D2, D3, D5, D14).
+       Adapter commands are chosen by id from the adapter allowlist inside a ProjectSpec draft.
+    3. Every mutating operation (POST) requires `Idempotency-Key` and an authenticated principal. There are no
+       PUT/PATCH/DELETE operations in v1: state changes go through the kernel state machines
+       (`state_machines.json`); `x-autoimmune-transitions` lists the transitions the API itself performs.
+    4. Approvals are verdicts on an exact binding: the client echoes `binding_sha256`; only an interactive,
+       freshly authenticated human with role `reviewer` who did not request the run can decide (D7).
+       Service tokens and piped stdin (`pipeline/deploy.py:approve_cli`) are not verdict channels.
+    5. Lists are cursor-paginated (`limit`, `cursor`; response `items`, `next_cursor`).
+    6. Every error is `application/problem+json` (`#/components/schemas/Problem`) with a machine `code` and a
+       `correlation_id`; no stack traces, SQL, file paths or secrets.
+    7. Events are read-only: ordered per stream, gapless `stream_seq`, delivered at least once over SSE with
+       `Last-Event-ID` resume; catalogue in `event_catalog.json`.
+    8. Research numbers come only from sealed ResearchSnapshots (D11). Evaluator-only data (hidden tests,
+       labels, oracle, blind mappings) is never reachable through this API (D12, D14).
+    9. Unknown is `null`, never `0`; missing/timeout/error/not-run is never PASS (the API only relays kernel
+       GateResult statuses).
+
+    Identity: one lab tenant in v1, still mandatory; the tenant is derived from the authenticated principal and
+    never taken from a path, query or body. An id of another tenant answers 404 (no existence oracle).
+  x-autoimmune-status: PROPOSED
+  x-autoimmune-contract-bundle: kernel-v1
+  x-autoimmune-owner: P02 (contract); P16 (implementation); P17 (consumer)
+servers:
+  - url: https://127.0.0.1:8443/api
+    description: >-
+      Docker Compose lab install via the edge proxy (PROPOSED): TLS with a local certificate, loopback only; the edge
+      proxy maps /api/* to the api service's /* (network_policies.json N-02). The api service publishes no host port.
+  - url: http://127.0.0.1:8000
+    description: >-
+      Development mode only (ADR-0006 section 6 host process): loopback HTTP; browsers treat loopback as a secure
+      context, so the Secure __Host- cookie still works. Any non-loopback bind without TLS is refused at startup.
+tags:
+  - name: meta
+    description: Health, version and session.
+  - name: projects
+    description: Declarative onboarding (ProjectSpec drafts, capability check), environments, adapters, policies.
+  - name: incidents
+    description: Observed problems and their observations.
+  - name: runs
+    description: Repair runs, run context, diagnosis, candidates, gate results, decisions, selection, jobs and artifacts.
+  - name: approvals
+    description: Human verdicts bound to the exact candidate, decision, policy and build inputs.
+  - name: releases
+    description: Release state, health-window observations, kill switch and reconcile (read-mostly).
+  - name: events
+    description: Ordered event streams (JSON pages and SSE).
+  - name: research
+    description: Read-only, sealed research snapshots (team and public).
+security:
+  - sessionCookie: []
+  - serviceToken: []
+paths:
+  # ------------------------------------------------------------------ meta
+  /v1/health/live:
+    get:
+      operationId: getLiveness
+      tags: [meta]
+      summary: Liveness (process is up). No dependencies checked.
+      security: []
+      x-autoimmune-roles: [public]
+      responses:
+        '200':
+          description: Process is alive.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Liveness'
+  /v1/health/ready:
+    get:
+      operationId: getReadiness
+      tags: [meta]
+      summary: Readiness (database reachable, migrations at the expected revision, a worker heartbeat within 60 s, artifact store writable).
+      description: Returns no internals (no hostnames, versions or error text). Used by the Compose healthcheck.
+      security: []
+      x-autoimmune-roles: [public]
+      responses:
+        '200':
+          description: Ready.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/version:
+    get:
+      operationId: getVersion
+      tags: [meta]
+      summary: API and contract version, digest of the contract bundle (D13).
+      security: []
+      x-autoimmune-roles: [public]
+      responses:
+        '200':
+          description: Version information.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionInfo'
+  /v1/session:
+    get:
+      operationId: getSession
+      tags: [meta]
+      summary: Who am I (principal, roles, authentication method and time, verdict capability).
+      description: >-
+        Login, logout and re-authentication are the /v1/auth/* operations below (local_password only in v1;
+        OIDC is a contracts/v2 proposal). No default or embedded credentials exist; the first admin is created by
+        the host-only CLI bootstrap with a single-use token (auth.bootstrap_used).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      responses:
+        '200':
+          description: Current session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              examples:
+                reviewer:
+                  summary: Synthetic reviewer session (illustration only)
+                  value:
+                    principal: user:01a1ee56-5e05-7005-8fff-ffffffffffff
+                    tenant_id: 01a1ee56-5e00-7000-8aaa-aaaaaaaaaaaa
+                    roles: [viewer, reviewer]
+                    authn_method: local_password
+                    auth_time: '2026-11-19T10:00:00.000Z'
+                    verdict_capable: true
+                    csrf_token: 3f1c9a7e5b2d4c6a8e0f1a2b3c4d5e6f
+                    expires_at: '2026-11-19T18:00:00.000Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ------------------------------------------------------------------ authentication (M7; local_password only)
+  /v1/auth/login:
+    post:
+      operationId: login
+      tags: [meta]
+      summary: Local-password login; sets the __Host-ai_session cookie and returns the session.
+      description: >-
+        The only unauthenticated POST. Rate-limited per username and source (429); failures are written as security
+        Event auth.login_failed, successes as auth.login_succeeded. Never echoes whether the username exists.
+      x-autoimmune-roles: [public]
+      x-autoimmune-transitions: []
+      x-autoimmune-events: [auth.login_succeeded, auth.login_failed]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Logged in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /v1/auth/logout:
+    post:
+      operationId: logout
+      tags: [meta]
+      summary: Revoke the current session.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      x-autoimmune-transitions: []
+      x-autoimmune-events: []
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmptyRequest'
+      responses:
+        '200':
+          description: Session revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmptyRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/auth/reauth:
+    post:
+      operationId: reauthenticate
+      tags: [meta]
+      summary: Re-enter the password to refresh auth_time (required before an approval verdict).
+      description: >-
+        Refreshes Session.auth_time; approveCandidate/rejectCandidate accept a verdict only when decided_at -
+        auth_time <= ReleasePolicy.auth_freshness_s (D7). Same rate limits and events as login.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      x-autoimmune-transitions: []
+      x-autoimmune-events: [auth.login_succeeded, auth.login_failed]
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReauthRequest'
+      responses:
+        '200':
+          description: Session with a fresh auth_time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /v1/admin/users:
+    post:
+      operationId: createUser
+      tags: [meta]
+      summary: Create a local user with roles (admin); returns a single-use activation token shown once.
+      x-autoimmune-roles: [admin]
+      x-autoimmune-transitions: []
+      x-autoimmune-events: [auth.role_changed]
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+      responses:
+        '201':
+          description: User created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/admin/users/{user_id}/roles:
+    post:
+      operationId: setUserRoles
+      tags: [meta]
+      summary: Replace a user's roles (admin; an admin cannot change their own roles).
+      x-autoimmune-roles: [admin]
+      x-autoimmune-transitions: []
+      x-autoimmune-events: [auth.role_changed]
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRolesRequest'
+      responses:
+        '200':
+          description: User after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/admin/users/{user_id}/disable:
+    post:
+      operationId: disableUser
+      tags: [meta]
+      summary: Disable a user and revoke their sessions (admin).
+      x-autoimmune-roles: [admin]
+      x-autoimmune-transitions: []
+      x-autoimmune-events: [auth.user_disabled]
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserDisableRequest'
+      responses:
+        '200':
+          description: User after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  # ------------------------------------------------------------------ projects / onboarding
+  /v1/adapters:
+    get:
+      operationId: listAdapters
+      tags: [projects]
+      summary: Registered target adapters and their capability matrix (java-maven, python-pytest).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Adapter manifests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdapterPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/adapters/{adapter_id}/{adapter_version}:
+    get:
+      operationId: getAdapter
+      tags: [projects]
+      summary: One adapter manifest (identity adapter_id@adapter_version + implementation_sha256).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/AdapterIdPath'
+        - $ref: '#/components/parameters/AdapterVersionPath'
+      responses:
+        '200':
+          description: Adapter manifest.
+          content:
+            application/json:
+              schema:
+                $ref: 'target_adapter.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/policies:
+    get:
+      operationId: listPolicyVersions
+      tags: [projects]
+      summary: Decision policy versions (B0-B3 frozen semantics; B4/B5 offline_only until a separate human sign-off).
+      description: Read-only. Freezing or activating a policy is not an API operation in v1 (migration/admin procedure owned by P09/P14).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      x-autoimmune-replaces: config/decision.yaml + pipeline/decide.py:policy_version
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: 'decision.schema.json#/$defs/PolicyVersion/properties/status'
+      responses:
+        '200':
+          description: Policy versions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyVersionPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/onboarding-requests:
+    get:
+      operationId: listOnboardingRequests
+      tags: [projects]
+      summary: Onboarding requests (pending, passed, failed capability checks).
+      x-autoimmune-roles: [operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/OnboardingStatus'
+      responses:
+        '200':
+          description: Onboarding requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingRequestPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createOnboardingRequest
+      tags: [projects]
+      summary: Submit a declarative ProjectSpec draft (new project or new spec version). Starts the capability check.
+      description: |
+        The body is data only: source location (https git URL on the operator allowlist, or a worker-configured
+        local root id), adapter id + version, path policy (can only ADD protected globs), adapter command ids,
+        owner test ids, probes as URL paths, LLM settings within the fixed boundary, limits and licence/consent.
+        The server resolves the adapter manifest hash and the policy config bytes, records the requesting admin as
+        `registration.approved_by`, and enqueues the capability check (worker: source acquired without executing
+        repository code, evaluator paths absent, probes pass on the healthy baseline, adapter contract).
+        Only a passed check inserts a new immutable ProjectSpec version (UNIQUE(project_id, spec_version)).
+        The capability check runs as job kind `project.check` (worker) and is audited as
+        `project.capability_checked`; approval by a human admin registers the spec (`project.spec_registered`).
+        Progress is visible through getOnboardingRequest and the tenant event stream (API-1 closed).
+      x-autoimmune-roles: [admin]
+      x-autoimmune-transitions: []
+      x-autoimmune-events: [project.onboarding_requested]
+      x-autoimmune-replaces: hand-edited config/probes.yaml, config/decision.yaml and the bundled app/ tree (pipeline/sandbox.py copies repo/app)
+      x-autoimmune-kernel-issues: [API-1, API-12]
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectSpecDraft'
+      responses:
+        '202':
+          description: Accepted; capability check queued.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/Idempotency-Replayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/onboarding-requests/{onboarding_request_id}:
+    get:
+      operationId: getOnboardingRequest
+      tags: [projects]
+      summary: One onboarding request with its CapabilityCheck result and, when passed, the pinned ProjectSpec.
+      x-autoimmune-roles: [operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/OnboardingRequestId'
+      responses:
+        '200':
+          description: Onboarding request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/projects:
+    get:
+      operationId: listProjects
+      tags: [projects]
+      summary: Projects visible to the caller, each as its latest active ProjectSpec version.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Latest ProjectSpec per project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectSpecPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/projects/{project_id}:
+    get:
+      operationId: getProject
+      tags: [projects]
+      summary: Latest active ProjectSpec of a project.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: ProjectSpec.
+          content:
+            application/json:
+              schema:
+                $ref: 'project_spec.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/projects/{project_id}/spec-versions:
+    get:
+      operationId: listProjectSpecVersions
+      tags: [projects]
+      summary: All immutable ProjectSpec versions of a project (newest first).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: ProjectSpec versions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectSpecPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/projects/{project_id}/spec-versions/{spec_version}:
+    get:
+      operationId: getProjectSpecVersion
+      tags: [projects]
+      summary: One ProjectSpec version (content_sha256 is what RunContext pins).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/SpecVersion'
+      responses:
+        '200':
+          description: ProjectSpec version.
+          content:
+            application/json:
+              schema:
+                $ref: 'project_spec.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/projects/{project_id}/environments:
+    get:
+      operationId: listEnvironments
+      tags: [projects]
+      summary: Environments of a project.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Environments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvironmentPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createEnvironment
+      tags: [projects]
+      summary: Create a deployment environment (default release_mode approval_required).
+      description: >-
+        release_mode is fixed at creation in v1 (audited as environment.created). Changing it later (for example
+        to auto_apply_lab) has no v1 operation; the event type environment.release_mode_changed is reserved so
+        that a v2 operation is audited (API-3); create a new environment instead. deploy_mode other than none requires the pinned adapter to have the deploy capability.
+      x-autoimmune-roles: [admin]
+      x-autoimmune-transitions: []
+      x-autoimmune-events: [environment.created]
+      x-autoimmune-replaces: pipeline/deploy.py global APP_CONTAINER/CANDIDATE_CONTAINER names and config host ports
+      x-autoimmune-kernel-issues: [API-3]
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnvironmentDraft'
+      responses:
+        '201':
+          description: Environment created.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/Idempotency-Replayed'
+          content:
+            application/json:
+              schema:
+                $ref: 'project_spec.schema.json#/$defs/Environment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /v1/environments/{environment_id}:
+    get:
+      operationId: getEnvironment
+      tags: [releases]
+      summary: One environment (current verified digest, kill switch, quarantine).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+      responses:
+        '200':
+          description: Environment.
+          content:
+            application/json:
+              schema:
+                $ref: 'project_spec.schema.json#/$defs/Environment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/environments/{environment_id}/lease:
+    get:
+      operationId: getEnvironmentLease
+      tags: [releases]
+      summary: Current EnvironmentLease (the only strict lock per target environment; D6).
+      x-autoimmune-roles: [operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+      responses:
+        '200':
+          description: Lease row (may be expired; compare expires_at with the server time in the Date header).
+          content:
+            application/json:
+              schema:
+                $ref: 'job.schema.json#/$defs/EnvironmentLease'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/environments/{environment_id}/kill-switch:
+    post:
+      operationId: setKillSwitch
+      tags: [releases]
+      summary: Turn the environment kill switch on (operator) or off (admin).
+      description: >-
+        On: blocks new releases and makes an active release abort before cutover or roll back after it (L15, L12).
+        The API never moves a Release; the release worker observes the switch. CAS on expected_version.
+      x-autoimmune-roles: [operator, admin]
+      x-autoimmune-transitions: []
+      x-autoimmune-events: [environment.kill_switch_changed]
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KillSwitchRequest'
+            examples:
+              engage:
+                summary: Engage the kill switch
+                value:
+                  enabled: true
+                  reason: Unexpected 5xx on /orders after cutover; stop all releases while investigating.
+                  expected_version: 7
+      responses:
+        '200':
+          description: Environment after the change.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/Idempotency-Replayed'
+          content:
+            application/json:
+              schema:
+                $ref: 'project_spec.schema.json#/$defs/Environment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /v1/environments/{environment_id}/reconcile:
+    post:
+      operationId: recordEnvironmentReconcile
+      tags: [releases]
+      summary: Record a manual reconcile of a quarantined environment (admin). Clears quarantine.
+      description: >-
+        Required after a Release ended UNVERIFIED (L14/L19). The admin states the digest they verified is serving;
+        the server accepts it only if the next detector/reconciler Observation of the environment shows that digest
+        (otherwise 409 illegal_transition). Environment.current changes only here or with a verified promotion.
+      x-autoimmune-roles: [admin]
+      x-autoimmune-transitions: []
+      x-autoimmune-events: [environment.reconciled]
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReconcileRequest'
+      responses:
+        '200':
+          description: Environment after the reconcile.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/Idempotency-Replayed'
+          content:
+            application/json:
+              schema:
+                $ref: 'project_spec.schema.json#/$defs/Environment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /v1/environments/{environment_id}/observations:
+    get:
+      operationId: listEnvironmentObservations
+      tags: [incidents]
+      summary: Observations of an environment (detector, smoke, release monitor, reconciler), newest first.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      x-autoimmune-replaces: pipeline/observe.py + pipeline/detector.py in-memory checks; runs/<id>/deploy.json health_window.checks
+      parameters:
+        - $ref: '#/components/parameters/EnvironmentId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: observer
+          in: query
+          required: false
+          schema:
+            $ref: 'observation.schema.json#/properties/observer'
+        - name: verdict
+          in: query
+          required: false
+          schema:
+            $ref: 'observation.schema.json#/properties/verdict'
+      responses:
+        '200':
+          description: Observations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObservationPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/observations/{observation_id}:
+    get:
+      operationId: getObservation
+      tags: [incidents]
+      summary: One immutable Observation.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/ObservationId'
+      responses:
+        '200':
+          description: Observation.
+          content:
+            application/json:
+              schema:
+                $ref: 'observation.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ------------------------------------------------------------------ incidents
+  /v1/projects/{project_id}/input-artifacts:
+    post:
+      operationId: uploadInputArtifact
+      tags: [incidents]
+      summary: Upload a bounded, content-addressed run input (visible reproducer test source, or a harness-supplied scripted diff).
+      description: |
+        Returns a RuntimeArtifactRef (store runtime). `role=test_source` may be referenced by createIncident
+        (`symptom.supplied_test_sha256`); it is copied into the V1 workspace only, never into V2, prompts or the
+        release build. `role=diff` is accepted only from a service principal with role operator (benchmark
+        harness) and may be referenced only by a RunRequest with `patch_mode: scripted`, which the RunRequest allOf
+        allows for every purpose except repair; the bytes carry no file name, so no candidate kind reaches the
+        runtime (D14), and scripted ordinals follow diff_sha256 order.
+        Evaluator roles (hidden_test_bundle, reference_fix, label_set, ...) are not accepted here or anywhere in
+        this API (D12). Max 65536 bytes; unreferenced uploads become eligible for purge after 24 h once P04 defines
+        the purge procedure (API-7; no deletion happens in v1). Same bytes twice -> 200 with
+        the existing ref.
+      x-autoimmune-roles: [operator, admin]
+      x-autoimmune-transitions: []
+      x-autoimmune-events: []
+      x-autoimmune-replaces: faults/<F>/target_test/ and faults/<F>/candidates/*.diff read directly by pipeline/sandbox.py and pipeline/providers.py
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+        - serviceToken: []
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: role
+          in: query
+          required: true
+          schema:
+            enum: [test_source, diff]
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              maxLength: 65536
+      responses:
+        '200':
+          description: Identical bytes already stored for this project; existing reference returned.
+          content:
+            application/json:
+              schema:
+                $ref: 'common.schema.json#/$defs/RuntimeArtifactRef'
+        '201':
+          description: Stored.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/Idempotency-Replayed'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.schema.json#/$defs/RuntimeArtifactRef'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /v1/projects/{project_id}/incidents:
+    get:
+      operationId: listIncidents
+      tags: [incidents]
+      summary: Incidents of a project, newest first.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: 'incident.schema.json#/properties/status'
+        - name: environment_id
+          in: query
+          required: false
+          schema:
+            $ref: 'common.schema.json#/$defs/Uuid'
+      responses:
+        '200':
+          description: Incidents.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncidentPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createIncident
+      tags: [incidents]
+      summary: Open a manual or failed-test incident (detector-raised incidents come from the worker, not this API).
+      description: >-
+        The server computes the fingerprint and applies dedup (partial UNIQUE(project_id, environment_id,
+        fingerprint) WHERE status IN (OPEN, REPAIRING)): a duplicate returns 200 with the existing Incident and
+        increments dedup.occurrences (event incident.deduplicated). No fault id, expected symptom from fault
+        metadata or oracle localisation can be supplied (D14); `expected`/`actual` are untrusted plain text.
+      x-autoimmune-roles: [operator, admin]
+      x-autoimmune-transitions: []
+      x-autoimmune-events: [incident.opened, incident.deduplicated]
+      x-autoimmune-replaces: pipeline/orchestrator.py fault injection + runs/<id>/incident.json (fault-ID-centric run start)
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+        - serviceToken: []
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualIncidentRequest'
+            examples:
+              failedTest:
+                summary: Failed-test incident with one visible reproducer (synthetic values)
+                value:
+                  environment_id: 01a1ee56-5e06-7006-8111-111111111111
+                  trigger_type: failed_test
+                  symptom:
+                    kind: test_failure
+                    endpoint: /orders/42/total
+                    http_status: 500
+                    expected: '200 with a JSON total'
+                    actual: '500 Internal Server Error'
+                    failing_test_ids: [com.example.orders.OrderTotalReproTest#totalIncludesTax]
+                    supplied_test_sha256: [9b1d1b6a0c3f4e2d8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f]
+                    stack_trace_excerpt: null
+      responses:
+        '200':
+          description: Deduplicated into an existing open incident.
+          content:
+            application/json:
+              schema:
+                $ref: 'incident.schema.json'
+        '201':
+          description: Incident opened.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/Idempotency-Replayed'
+          content:
+            application/json:
+              schema:
+                $ref: 'incident.schema.json'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /v1/incidents/{incident_id}:
+    get:
+      operationId: getIncident
+      tags: [incidents]
+      summary: One incident.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/IncidentId'
+      responses:
+        '200':
+          description: Incident.
+          content:
+            application/json:
+              schema:
+                $ref: 'incident.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/incidents/{incident_id}/dismiss:
+    post:
+      operationId: dismissIncident
+      tags: [incidents]
+      summary: Dismiss an OPEN or UNRESOLVED incident (operator action, 03 section 6).
+      x-autoimmune-roles: [operator, admin]
+      x-autoimmune-transitions: []
+      x-autoimmune-events: [incident.state_changed]
+      x-autoimmune-kernel-issues: [API-11]
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/IncidentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DismissIncidentRequest'
+      responses:
+        '200':
+          description: Incident after dismissal.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/Idempotency-Replayed'
+          content:
+            application/json:
+              schema:
+                $ref: 'incident.schema.json'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  # ------------------------------------------------------------------ runs
+  /v1/incidents/{incident_id}/runs:
+    post:
+      operationId: createRun
+      tags: [runs]
+      summary: Start a controlled repair run for an incident (R1). Returns 202 with the QUEUED Run.
+      description: |
+        One transaction (R1 + J1a): insert Run QUEUED (request_key = Idempotency-Key), Job run.prepare,
+        Incident -> REPAIRING, events. Guards: incident OPEN or UNRESOLVED (else 409 incident_not_runnable);
+        no non-terminal run for the incident (409 active_run_exists); tenant queue bound (429 queue_full).
+        The body selects only what the ProjectSpec allows: purpose, provider modes, the research tag of a study
+        attempt, and harness-supplied scripted diffs. Policy, gates, thresholds, model, prompts, commands and the
+        candidate to deploy are NOT caller inputs (they are pinned in RunContext; selection is deterministic,
+        so the CLI options --candidate and --deploy-each have no API equivalent; K16 one release per run).
+        The request is persisted write-once (role config) and copied into Run.request (RunRequestRecord), and the
+        worker's RunContext must equal it (reference check run_request_bound; API-2 closed).
+      x-autoimmune-roles: [operator, admin]
+      x-autoimmune-transitions: [R1, J1a]
+      x-autoimmune-events: [run.requested, job.state_changed, incident.state_changed]
+      x-autoimmune-replaces: python -m pipeline run --fault F06 --diag-mode/--patch-mode (pipeline/__main__.py -> pipeline/orchestrator.py:run)
+      x-autoimmune-kernel-issues: [API-2]
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+        - serviceToken: []
+      parameters:
+        - $ref: '#/components/parameters/IncidentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunRequest'
+            examples:
+              repairLive:
+                summary: Repair run with live diagnosis and live drafting
+                value:
+                  purpose: repair
+                  display_label: orders total 500 after tax change
+                  provider:
+                    diag_mode: live
+                    patch_mode: live
+                    scripted_candidate_sha256: []
+                  research_tag: null
+      responses:
+        '202':
+          description: Run queued (or the stored response of an earlier request with the same Idempotency-Key and body).
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/Idempotency-Replayed'
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: 'run_context.schema.json#/$defs/Run'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/runs:
+    get:
+      operationId: listRuns
+      tags: [runs]
+      summary: Runs visible to the caller, newest first.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: project_id
+          in: query
+          required: false
+          schema:
+            $ref: 'common.schema.json#/$defs/Uuid'
+        - name: incident_id
+          in: query
+          required: false
+          schema:
+            $ref: 'common.schema.json#/$defs/Uuid'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: 'run_context.schema.json#/$defs/Run/properties/status'
+        - name: purpose
+          in: query
+          required: false
+          schema:
+            $ref: 'common.schema.json#/$defs/RunPurpose'
+      responses:
+        '200':
+          description: Runs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/runs/{run_id}:
+    get:
+      operationId: getRun
+      tags: [runs]
+      summary: One run (status, outcome or failure, pinned context and baseline refs).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      x-autoimmune-replaces: runs/<run_id>/run.json and summary.json
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: Run.
+          content:
+            application/json:
+              schema:
+                $ref: 'run_context.schema.json#/$defs/Run'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/cancel:
+    post:
+      operationId: cancelRun
+      tags: [runs]
+      summary: Request cancellation (R21/R22 immediately where legal; otherwise honoured at the next worker checkpoint).
+      description: |
+        QUEUED with no claimed job -> CANCELLED now (R21, J3). AWAITING_APPROVAL -> CANCELLED now and the PENDING
+        approval becomes INVALIDATED(run_cancelled) (R22, A7). Active stages -> Run.cancel_requested_at and
+        Job.cancel_requested set; the worker cancels at the next checkpoint (R23, J8). RELEASING -> the run is never
+        cancelled; Release.abort_requested_at is set instead: abort before cutover intent (L15) or roll back after
+        it (L12); a rollback is never interrupted. Terminal runs -> 409 illegal_transition.
+        There is no separate job-cancel endpoint: Job cancellation is owned by the run (J3 guard).
+      x-autoimmune-roles: [operator, admin]
+      x-autoimmune-transitions: [R21, R22, J3, A7]
+      x-autoimmune-events: [run.cancel_requested, run.state_changed, job.state_changed, approval.invalidated, incident.state_changed]
+      x-autoimmune-replaces: Ctrl+C on the CLI (left containers on faulty images and run.json 'running'; D9)
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+        - serviceToken: []
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelRunRequest'
+      responses:
+        '202':
+          description: Cancellation recorded; the returned Run may still be active until the next checkpoint.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/Idempotency-Replayed'
+          content:
+            application/json:
+              schema:
+                $ref: 'run_context.schema.json#/$defs/Run'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /v1/runs/{run_id}/context:
+    get:
+      operationId: getRunContext
+      tags: [runs]
+      summary: The immutable RunContext (pinned spec, adapter, source manifest digest, 11 config units with byte hashes; D13).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: RunContext.
+          content:
+            application/json:
+              schema:
+                $ref: 'run_context.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/diagnosis:
+    get:
+      operationId: getRunDiagnosis
+      tags: [runs]
+      summary: The run's Diagnosis (provider_mode and producer_kind recorded separately; diagnosed_file resolved against the manifest, D3).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      x-autoimmune-replaces: runs/<run_id>/diagnosis.json (pipeline/providers.py Diagnosis)
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: Diagnosis.
+          content:
+            application/json:
+              schema:
+                $ref: 'diagnosis.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/candidates:
+    get:
+      operationId: listRunCandidates
+      tags: [runs]
+      summary: PatchCandidates of a run (ordinal order) with scope-v1 admission (D2).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      x-autoimmune-replaces: runs/<run_id>/patches.json (pipeline/providers.py Patch)
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Candidates.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatchCandidatePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/candidates/{candidate_id}:
+    get:
+      operationId: getCandidate
+      tags: [runs]
+      summary: One PatchCandidate (metadata and the diff ArtifactRef, not the bytes).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/CandidateId'
+      responses:
+        '200':
+          description: PatchCandidate.
+          content:
+            application/json:
+              schema:
+                $ref: 'patch_candidate.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/candidates/{candidate_id}/diff:
+    get:
+      operationId: getCandidateDiff
+      tags: [runs]
+      summary: Exact diff bytes that were validated (role diff). Never public.
+      description: >-
+        `X-Content-SHA256` equals PatchCandidate.diff_sha256 and ApprovalBinding.candidate_diff_sha256, so the
+        reviewer client can verify that the diff it displays is the one it approves. The server re-hashes the
+        stored bytes on every read (artifact.integrity_failed on mismatch). Rendered as plain text only.
+      x-autoimmune-roles: [operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/CandidateId'
+      responses:
+        '200':
+          description: Diff text.
+          headers:
+            X-Content-SHA256:
+              $ref: '#/components/headers/X-Content-SHA256'
+          content:
+            text/x-diff:
+              schema:
+                type: string
+                maxLength: 65536
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/gate-results:
+    get:
+      operationId: listRunGateResults
+      tags: [runs]
+      summary: GateResults of a run (baseline and candidates), each with positive execution evidence (D1, D4).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      x-autoimmune-replaces: runs/<run_id>/<candidate>/gates.json (pipeline/sandbox.py:run_gates) and evidence.jsonl v0..v3
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: subject_type
+          in: query
+          required: false
+          schema:
+            $ref: 'gate_result.schema.json#/$defs/GateSubject/properties/type'
+        - name: candidate_id
+          in: query
+          required: false
+          schema:
+            $ref: 'common.schema.json#/$defs/Uuid'
+        - name: gate_id
+          in: query
+          required: false
+          schema:
+            $ref: 'common.schema.json#/$defs/GateId'
+      responses:
+        '200':
+          description: GateResults.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GateResultPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/gate-results/{gate_result_id}:
+    get:
+      operationId: getGateResult
+      tags: [runs]
+      summary: One immutable GateResult.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/GateResultId'
+      responses:
+        '200':
+          description: GateResult.
+          content:
+            application/json:
+              schema:
+                $ref: 'gate_result.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/decisions:
+    get:
+      operationId: listRunDecisions
+      tags: [runs]
+      summary: Decisions of a run (acting B3 decide-v1 and non-acting comparator policies, each labelled).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      x-autoimmune-replaces: runs/<run_id>/<candidate>/decision.json (pipeline/decide.py Decision)
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: candidate_id
+          in: query
+          required: false
+          schema:
+            $ref: 'common.schema.json#/$defs/Uuid'
+        - name: acting
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Decisions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/decisions/{decision_id}:
+    get:
+      operationId: getDecision
+      tags: [runs]
+      summary: One immutable Decision (tier, decision, reasons, policy label).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/DecisionId'
+      responses:
+        '200':
+          description: Decision.
+          content:
+            application/json:
+              schema:
+                $ref: 'decision.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/decisions/{decision_id}/input:
+    get:
+      operationId: getDecisionInput
+      tags: [runs]
+      summary: The stored DecisionInput the decision was computed from (decide() is pure; D3).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/DecisionId'
+      responses:
+        '200':
+          description: DecisionInput.
+          content:
+            application/json:
+              schema:
+                $ref: 'decision.schema.json#/$defs/DecisionInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/selection:
+    get:
+      operationId: getRunSelection
+      tags: [runs]
+      summary: Deterministic CandidateSelection of the run.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      x-autoimmune-replaces: runs/<run_id>/choice.json (pipeline/orchestrator.py:choose)
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: CandidateSelection.
+          content:
+            application/json:
+              schema:
+                $ref: 'patch_candidate.schema.json#/$defs/CandidateSelection'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/jobs:
+    get:
+      operationId: listRunJobs
+      tags: [runs]
+      summary: Jobs of a run (status, attempts, lease, last error).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Jobs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/jobs:
+    get:
+      operationId: listJobs
+      tags: [runs]
+      summary: Job queue view (queue depth, dead jobs) for operators.
+      x-autoimmune-roles: [operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: 'job.schema.json#/properties/status'
+        - name: job_kind
+          in: query
+          required: false
+          schema:
+            $ref: 'job.schema.json#/properties/job_kind'
+        - name: project_id
+          in: query
+          required: false
+          schema:
+            $ref: 'common.schema.json#/$defs/Uuid'
+      responses:
+        '200':
+          description: Jobs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/jobs/{job_id}:
+    get:
+      operationId: getJob
+      tags: [runs]
+      summary: One Job.
+      x-autoimmune-roles: [operator, admin]
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: Job.
+          content:
+            application/json:
+              schema:
+                $ref: 'job.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/artifacts/{sha256}:
+    get:
+      operationId: downloadRunArtifact
+      tags: [runs]
+      summary: Download an allowlisted runtime artifact referenced by an object of this run.
+      description: |
+        Allowlist by role: viewer+ -> none; operator/reviewer -> diff, gate_log, test_report, test_inventory,
+        scan_report, build_log, observation_raw, incident_raw, source_manifest; admin additionally -> prompt,
+        raw_model_output, raw_diff (redaction raw_restricted). Evaluator roles never exist in the runtime store and
+        are never served (D12). A hash not referenced by an object of this run answers 404 (no hash probing).
+        Bytes are re-hashed on read; mismatch -> 503 and event artifact.integrity_failed.
+      x-autoimmune-roles: [operator, reviewer, admin]
+      x-autoimmune-replaces: direct reads of runs/<run_id>/** and results/evidence.jsonl
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/ArtifactSha256'
+      responses:
+        '200':
+          description: Artifact bytes; Content-Type is the ArtifactRef media_type.
+          headers:
+            X-Content-SHA256:
+              $ref: '#/components/headers/X-Content-SHA256'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                contentMediaType: application/octet-stream
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  # ------------------------------------------------------------------ approvals
+  /v1/approvals:
+    get:
+      operationId: listApprovals
+      tags: [approvals]
+      summary: Approval queue (default status PENDING), oldest expiry first.
+      x-autoimmune-roles: [operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: 'approval.schema.json#/properties/status'
+        - name: project_id
+          in: query
+          required: false
+          schema:
+            $ref: 'common.schema.json#/$defs/Uuid'
+        - name: run_id
+          in: query
+          required: false
+          schema:
+            $ref: 'common.schema.json#/$defs/Uuid'
+      responses:
+        '200':
+          description: Approvals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/approvals/{approval_id}:
+    get:
+      operationId: getApproval
+      tags: [approvals]
+      summary: One Approval with its full binding and binding_sha256 (what the reviewer must echo).
+      x-autoimmune-roles: [operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/ApprovalId'
+      responses:
+        '200':
+          description: Approval.
+          content:
+            application/json:
+              schema:
+                $ref: 'approval.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/approvals/{approval_id}/approve:
+    post:
+      operationId: approveCandidate
+      tags: [approvals]
+      summary: Approve exactly the bound candidate/decision/policy/build inputs (A2 + R13 + J1a in one transaction).
+      description: |
+        Guards (all server-side, nothing trusted from the browser): authenticated human user (oidc or
+        local_password session; service tokens rejected with 403 verdict_channel_not_allowed); role reviewer;
+        reviewer != Run.requested_by (403 separation_of_duties); `binding_sha256_seen` == Approval.binding_sha256
+        (else 409 binding_mismatch + security event approval.binding_mismatch); now < expires_at (409
+        approval_expired); auth_time within ReleasePolicy.auth_freshness_s (401 auth_not_fresh: re-authenticate);
+        Approval PENDING and Run AWAITING_APPROVAL (409 illegal_transition). The API records Reviewer.authn from
+        the session, never from the body. Approval does not deploy: the release worker re-checks the whole
+        binding at preflight (L1) and invalidates the approval on any drift (A9).
+      x-autoimmune-roles: [reviewer]
+      x-autoimmune-verdict: true
+      x-autoimmune-transitions: [A2, R13, J1a]
+      x-autoimmune-events: [approval.decided, run.state_changed, job.state_changed, approval.binding_mismatch]
+      x-autoimmune-replaces: pipeline/deploy.py:approve_cli (input_fn/stdin answer, caller-declared approval_source) and may_deploy
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApprovalId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerdictRequest'
+            examples:
+              approve:
+                summary: Reviewer echoes the binding hash shown in the UI
+                value:
+                  binding_sha256_seen: 5e1f0c2b9a8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f
+                  comment: Diff limited to OrderService.total(); tax rounding matches the reproducer.
+      responses:
+        '200':
+          description: Approval APPROVED; release.execute queued.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/Idempotency-Replayed'
+          content:
+            application/json:
+              schema:
+                $ref: 'approval.schema.json'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /v1/approvals/{approval_id}/reject:
+    post:
+      operationId: rejectCandidate
+      tags: [approvals]
+      summary: Reject the bound candidate (A3 + R14; outcome REVIEW_REJECTED). Same authentication, role, SoD and binding rules as approve.
+      x-autoimmune-roles: [reviewer]
+      x-autoimmune-verdict: true
+      x-autoimmune-transitions: [A3, R14]
+      x-autoimmune-events: [approval.decided, run.state_changed, incident.state_changed, approval.binding_mismatch]
+      x-autoimmune-replaces: pipeline/deploy.py:approve_cli answer 'reject'
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApprovalId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerdictRequest'
+      responses:
+        '200':
+          description: Approval REJECTED; run COMPLETED with outcome REVIEW_REJECTED.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/Idempotency-Replayed'
+          content:
+            application/json:
+              schema:
+                $ref: 'approval.schema.json'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  # ------------------------------------------------------------------ releases
+  /v1/releases:
+    get:
+      operationId: listReleases
+      tags: [releases]
+      summary: Releases (newest first). Terminal states keep verified (PROMOTED, ROLLED_BACK) apart from ABORTED and UNVERIFIED (D8).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      x-autoimmune-replaces: runs/<run_id>/<candidate>/deploy.json and rollback.json (pipeline/deploy.py:release)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: environment_id
+          in: query
+          required: false
+          schema:
+            $ref: 'common.schema.json#/$defs/Uuid'
+        - name: project_id
+          in: query
+          required: false
+          schema:
+            $ref: 'common.schema.json#/$defs/Uuid'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: 'release.schema.json#/properties/status'
+      responses:
+        '200':
+          description: Releases.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleasePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/releases/{release_id}:
+    get:
+      operationId: getRelease
+      tags: [releases]
+      summary: One Release (preflight recheck, build by digest, cutover intent, health window, verification, rollback).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/ReleaseId'
+      responses:
+        '200':
+          description: Release.
+          content:
+            application/json:
+              schema:
+                $ref: 'release.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/runs/{run_id}/release:
+    get:
+      operationId: getRunRelease
+      tags: [releases]
+      summary: The single Release of a run, if any (K16).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: Release.
+          content:
+            application/json:
+              schema:
+                $ref: 'release.schema.json'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/releases/{release_id}/observations:
+    get:
+      operationId: listReleaseObservations
+      tags: [releases]
+      summary: Smoke, health-window and verification Observations of a release, in check_seq order.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/ReleaseId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Observations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObservationPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ------------------------------------------------------------------ events
+  /v1/streams/{stream_type}/{stream_id}/events:
+    get:
+      operationId: listStreamEvents
+      tags: [events]
+      summary: Events of one stream in stream_seq order (JSON pages). Same rows as the SSE stream.
+      description: >-
+        The cursor of this list is the decimal stream_seq of the last item (stream_seq is gapless and commit
+        ordered, S-G10). Authorization: run/project/environment streams need membership of the project;
+        tenant streams need admin; events with visibility private are returned to admins only.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/StreamType'
+        - $ref: '#/components/parameters/StreamId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Events.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPage'
+              examples:
+                firstTransition:
+                  summary: Synthetic run stream page (origin synthetic_fixture; illustration only)
+                  value:
+                    items:
+                      - kind: Event
+                        schema_version: 1
+                        id: 01a1ee56-5e04-7004-8eee-eeeeeeeeeeee
+                        tenant_id: 01a1ee56-5e00-7000-8aaa-aaaaaaaaaaaa
+                        project_id: 01a1ee56-5e01-7001-8bbb-bbbbbbbbbbbb
+                        run_id: 01a1ee56-5e02-7002-8ccc-cccccccccccc
+                        created_at: '2026-11-19T10:15:02.120Z'
+                        created_by: test:openapi-example
+                        origin: synthetic_fixture
+                        legacy: null
+                        stream:
+                          type: run
+                          id: 01a1ee56-5e02-7002-8ccc-cccccccccccc
+                        stream_seq: 2
+                        event_type: run.state_changed
+                        category: state
+                        occurred_at: '2026-11-19T10:15:02.120Z'
+                        actor: test:openapi-example
+                        causation_id: 01a1ee56-5e03-7003-8ddd-dddddddddddd
+                        correlation_id: null
+                        idempotency_key: 'run.state_changed:01a1ee56-5e02-7002-8ccc-cccccccccccc:QUEUED:PREPARING'
+                        lease_token: 17
+                        subject:
+                          kind: Run
+                          id: 01a1ee56-5e02-7002-8ccc-cccccccccccc
+                          content_sha256: null
+                        data:
+                          from_state: QUEUED
+                          to_state: PREPARING
+                          reason_code: null
+                          detail: null
+                          candidate_digest: null
+                          baseline_digest: null
+                          weight_pct: null
+                        visibility: project_members
+                        content_sha256: 191618857ad996b58f86fff51240cf11bfe2debcd6a07b55531a493fa964f274
+                    next_cursor: '2'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/streams/{stream_type}/{stream_id}/sse:
+    get:
+      operationId: streamEvents
+      tags: [events]
+      summary: Server-Sent Events for one stream, ordered by stream_seq, resumable with Last-Event-ID.
+      description: |
+        Wire format (one frame per committed Event row, read from the outbox table, never simulated progress):
+
+            id: <stream.type>:<stream.id>:<stream_seq>
+            event: <event_type>
+            data: <the Event object as one line of JSON (event.schema.json)>
+
+        - Start position: `Last-Event-ID` header (sent automatically by EventSource on reconnect) or the
+          `after_seq` query parameter for the first connection; default = from the current head (live only).
+          The server sends every event with stream_seq > the given seq, in order, then live events.
+        - Delivery is at least once; clients deduplicate by the SSE id (= (stream.type, stream.id, stream_seq)).
+        - Heartbeat comment `: hb` every 15 s; `retry: 3000` is sent first. Live delivery polls the outbox by
+          stream_seq (LISTEN/NOTIFY may be used as a wake-up hint only; it is never the source of truth).
+        - Bounds (proposed): at most 3 open streams per session, 200 per API instance (429 rate_limited),
+          replay backlog at most 1000 events per connection (then the server closes the stream and the client
+          pages with listStreamEvents), connection lifetime at most 15 min (client reconnects with Last-Event-ID).
+        - Authorization is checked at subscription and again at every reconnect; the stream is closed when the
+          session expires or the role is revoked. Private (security) events only for admins.
+        - Event data never contains diffs, logs, prompts, model output, secrets, fault ids or labels.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      x-autoimmune-sse-data-schema:
+        $ref: 'event.schema.json'
+      parameters:
+        - $ref: '#/components/parameters/StreamType'
+        - $ref: '#/components/parameters/StreamId'
+        - $ref: '#/components/parameters/LastEventId'
+        - name: after_seq
+          in: query
+          required: false
+          description: First-connection resume point (exclusive). Ignored when Last-Event-ID is present.
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        '200':
+          description: An open text/event-stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: SSE frames as described above; each `data:` line is one Event (event.schema.json).
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  # ------------------------------------------------------------------ research (read-only)
+  /v1/research/snapshots:
+    get:
+      operationId: listResearchSnapshots
+      tags: [research]
+      summary: Sealed research snapshots visible to the team (team_private and public_ok). evaluator_only never.
+      description: >-
+        Snapshots are written only by the offline evaluator (sealed, insert-only). The API adds `stale` and
+        `withdrawn` flags; it never recomputes a metric. Replaces the hard-coded claims and fake fallbacks audited
+        in D11 and the static /data/evidence_snapshot.json, which stays as the UI fallback.
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      x-autoimmune-replaces: frontend/src/App.tsx fetch('/data/evidence_snapshot.json') and tools/export_ui_data.py
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: layer
+          in: query
+          required: false
+          schema:
+            $ref: 'research_snapshot.schema.json#/properties/layer'
+        - name: label
+          in: query
+          required: false
+          schema:
+            $ref: 'research_snapshot.schema.json#/properties/label'
+      responses:
+        '200':
+          description: Snapshot summaries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotSummaryPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/research/snapshots/{snapshot_id}:
+    get:
+      operationId: getResearchSnapshot
+      tags: [research]
+      summary: One sealed snapshot with stale/withdrawn flags (metrics carry their own status and denominators).
+      x-autoimmune-roles: [viewer, operator, reviewer, admin]
+      parameters:
+        - $ref: '#/components/parameters/SnapshotId'
+      responses:
+        '200':
+          description: Snapshot view.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResearchSnapshotView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/public/research/snapshots:
+    get:
+      operationId: listPublicResearchSnapshots
+      tags: [research]
+      summary: Public read-only list; only layer publication with visibility public_ok (aggregate metrics, no tables).
+      security: []
+      x-autoimmune-roles: [public]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Public snapshot summaries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotSummaryPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /v1/public/research/snapshots/{snapshot_id}:
+    get:
+      operationId: getPublicResearchSnapshot
+      tags: [research]
+      summary: One public_ok publication snapshot. Never labels, diffs, logs, reviewer ids or hidden-test data.
+      security: []
+      x-autoimmune-roles: [public]
+      parameters:
+        - $ref: '#/components/parameters/SnapshotId'
+      responses:
+        '200':
+          description: Snapshot view.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResearchSnapshotView'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-ai_session
+      description: >-
+        Browser session after local-password login (POST /v1/auth/login). HttpOnly, Secure, SameSite=Strict,
+        __Host- prefix, always: the Compose install serves TLS through the edge proxy with a local certificate, and
+        development mode stays on loopback, which browsers treat as a secure context. OIDC and the device flow are
+        reserved for contracts/v2 (Authn.method oidc is kept in the kernel enum but no v1 operation issues it).
+        Idle timeout 30 min, absolute 8 h (proposed). Mutations additionally need csrfHeader. Approval verdicts
+        accept ONLY this scheme plus csrfHeader (channel web_ui), with auth_time refreshed by POST /v1/auth/reauth
+        within ReleasePolicy.auth_freshness_s (I-16b).
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Synchronizer token bound to the session (from getSession.csrf_token). Required with sessionCookie on every POST.
+    serviceToken:
+      type: http
+      scheme: bearer
+      description: >-
+        Opaque service token (prefix ait_) of a service principal (service:benchmark-harness, service:ci). Scoped
+        to roles operator or viewer; never reviewer or admin; cannot approve, reject, onboard or change
+        environments (S-G12). Stored hashed; rotated by the admin procedure.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Client-generated key (UUID or >= 128-bit random) per logical command. Stored in
+        idempotency_keys(tenant_id, principal, key, request_sha256, status_code, response_ref, expires_at = +24 h).
+        Same key + same canonical body -> the stored response is replayed (header Idempotency-Replayed: true);
+        same key + different body -> 409 idempotency_key_reused; same key while the first request is still in
+        flight -> 409 idempotency_in_progress with Retry-After. For createRun the key is also Run.request_key
+        (UNIQUE(tenant, requested_by, request_key)), so the guarantee outlives the 24 h table (D10).
+      schema:
+        $ref: '#/components/schemas/IdempotencyKey'
+      example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Optional client trace id; the server always returns one (generated if absent) and stores it as Event.correlation_id.
+      schema:
+        $ref: '#/components/schemas/CorrelationId'
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Page size.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque cursor from a previous page's next_cursor (absent = first page).
+      schema:
+        $ref: '#/components/schemas/Cursor'
+    LastEventId:
+      name: Last-Event-ID
+      in: header
+      required: false
+      description: SSE resume point '<stream.type>:<stream.id>:<stream_seq>' (exclusive).
+      schema:
+        type: string
+        maxLength: 120
+        pattern: '^(run|environment|project|tenant):[0-9a-f]{8}-[0-9a-f]{4}-[57][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}:[0-9]{1,19}$'
+    StreamType:
+      name: stream_type
+      in: path
+      required: true
+      schema:
+        $ref: 'event.schema.json#/$defs/EventStream/properties/type'
+    StreamId:
+      name: stream_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    AdapterIdPath:
+      name: adapter_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/AdapterId'
+    AdapterVersionPath:
+      name: adapter_version
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Semver'
+    OnboardingRequestId:
+      name: onboarding_request_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    ProjectId:
+      name: project_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    SpecVersion:
+      name: spec_version
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    EnvironmentId:
+      name: environment_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    IncidentId:
+      name: incident_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    RunId:
+      name: run_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    CandidateId:
+      name: candidate_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    GateResultId:
+      name: gate_result_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    DecisionId:
+      name: decision_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    ApprovalId:
+      name: approval_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    ReleaseId:
+      name: release_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    ObservationId:
+      name: observation_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    SnapshotId:
+      name: snapshot_id
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Uuid'
+    ArtifactSha256:
+      name: sha256
+      in: path
+      required: true
+      schema:
+        $ref: 'common.schema.json#/$defs/Sha256'
+  headers:
+    X-Correlation-Id:
+      description: Correlation id of this request (echoed or generated); also in every Problem.
+      schema:
+        $ref: '#/components/schemas/CorrelationId'
+    Location:
+      description: URL of the created or accepted resource.
+      schema:
+        type: string
+        maxLength: 300
+    Idempotency-Replayed:
+      description: true when this response is the stored response of an earlier request with the same Idempotency-Key.
+      schema:
+        type: boolean
+    Retry-After:
+      description: Seconds to wait before retrying.
+      schema:
+        type: integer
+        minimum: 1
+    X-Content-SHA256:
+      description: SHA-256 (lowercase hex) of the response body bytes, re-verified by the server on read.
+      schema:
+        $ref: 'common.schema.json#/$defs/Sha256'
+    ETag:
+      description: Strong ETag = snapshot_sha256 (sealed snapshots never change).
+      schema:
+        type: string
+        maxLength: 70
+  responses:
+    BadRequest:
+      description: Malformed request, missing Idempotency-Key, or unknown query parameter.
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            missingKey:
+              summary: Mutation without Idempotency-Key
+              value:
+                type: https://autoimmune.local/problems/idempotency_key_missing
+                title: Idempotency-Key header is required
+                status: 400
+                detail: Every POST needs an Idempotency-Key header.
+                instance: /v1/incidents/01a1ee56-5e07-7007-8222-222222222222/runs
+                code: idempotency_key_missing
+                correlation_id: 4bf92f3577b34da6a3ce929d0e0e4736
+                errors: []
+                retry_after_s: null
+                current_version: null
+    Unauthorized:
+      description: Not authenticated, session expired, or (verdicts) authentication not fresh.
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Authenticated but not allowed (role, CSRF, separation of duties, verdict channel, project membership).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            separationOfDuties:
+              summary: The run requester tried to approve their own run
+              value:
+                type: https://autoimmune.local/problems/separation_of_duties
+                title: Reviewer must not be the run requester
+                status: 403
+                detail: null
+                instance: /v1/approvals/01a1ee56-5e08-7008-8333-333333333333/approve
+                code: separation_of_duties
+                correlation_id: 0af7651916cd43dd8448eb211c80319c
+                errors: []
+                retry_after_s: null
+                current_version: null
+    NotFound:
+      description: Unknown id, or an id of another tenant/project the caller cannot see (never distinguishes the two).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: >-
+        State conflict: version_conflict, illegal_transition, binding_mismatch, approval_expired, active_run_exists,
+        incident_not_runnable, environment_quarantined, kill_switch_active, idempotency_key_reused,
+        idempotency_in_progress, duplicate_name.
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            bindingMismatch:
+              summary: Echoed binding hash differs from the stored one (security event approval.binding_mismatch written)
+              value:
+                type: https://autoimmune.local/problems/binding_mismatch
+                title: Approval binding does not match
+                status: 409
+                detail: The approval binding changed or the client displayed a different candidate. Reload and review again.
+                instance: /v1/approvals/01a1ee56-5e08-7008-8333-333333333333/approve
+                code: binding_mismatch
+                correlation_id: 6e0c63257de34c92bf9efcd03927272e
+                errors: []
+                retry_after_s: null
+                current_version: null
+            versionConflict:
+              summary: CAS failed (stale expected_version)
+              value:
+                type: https://autoimmune.local/problems/version_conflict
+                title: Resource was changed by someone else
+                status: 409
+                detail: null
+                instance: /v1/environments/01a1ee56-5e06-7006-8111-111111111111/kill-switch
+                code: version_conflict
+                correlation_id: 9c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f
+                errors: []
+                retry_after_s: null
+                current_version: 8
+    PayloadTooLarge:
+      description: Upload larger than the limit.
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnprocessableEntity:
+      description: Well-formed but invalid against the schema or a server-side rule (errors[] lists JSON pointers).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            scriptedNotAllowed:
+              summary: Scripted drafting requested for a repair run
+              value:
+                type: https://autoimmune.local/problems/validation_failed
+                title: Request is not valid
+                status: 422
+                detail: null
+                instance: /v1/incidents/01a1ee56-5e07-7007-8222-222222222222/runs
+                code: validation_failed
+                correlation_id: b7ad6b7169203331b7ad6b7169203331
+                errors:
+                  - pointer: /provider/patch_mode
+                    message: patch_mode scripted is allowed only for purposes contract_test, demo, study and study_ablation
+                retry_after_s: null
+                current_version: null
+    TooManyRequests:
+      description: Rate limited (rate_limited) or tenant run queue full (queue_full).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ServiceUnavailable:
+      description: Database or artifact store unavailable, not ready, or an artifact failed its integrity check.
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    # ---------------------------------------------------------------- API-only DTOs (PROPOSED)
+    IdempotencyKey:
+      type: string
+      minLength: 8
+      maxLength: 200
+      pattern: '^[A-Za-z0-9._:-]{8,200}$'
+    CorrelationId:
+      type: string
+      pattern: '^[A-Za-z0-9-]{8,64}$'
+    Cursor:
+      type: string
+      minLength: 1
+      maxLength: 200
+      pattern: '^[A-Za-z0-9_=-]+$'
+    Role:
+      description: Role names (same values as approval.schema.json Reviewer.roles).
+      $ref: 'approval.schema.json#/$defs/Reviewer/properties/roles/items'
+    ProblemCode:
+      enum:
+        - malformed_request
+        - idempotency_key_missing
+        - validation_failed
+        - unauthenticated
+        - auth_not_fresh
+        - forbidden
+        - csrf_failed
+        - verdict_channel_not_allowed
+        - separation_of_duties
+        - not_found
+        - version_conflict
+        - illegal_transition
+        - binding_mismatch
+        - approval_expired
+        - active_run_exists
+        - incident_not_runnable
+        - environment_quarantined
+        - kill_switch_active
+        - duplicate_name
+        - idempotency_key_reused
+        - idempotency_in_progress
+        - unsupported_adapter
+        - payload_too_large
+        - rate_limited
+        - queue_full
+        - service_unavailable
+        - artifact_integrity_failed
+        - internal_error
+      description: Machine error code. internal_error is answered with no detail beyond the correlation id.
+    Problem:
+      type: object
+      description: RFC 9457 problem details, the only error body of this API.
+      additionalProperties: false
+      required: [type, title, status, detail, instance, code, correlation_id, errors, retry_after_s, current_version]
+      properties:
+        type:
+          type: string
+          maxLength: 200
+          pattern: '^https://autoimmune\.local/problems/[a-z_]+$'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          description: Human text; never stack traces, SQL, file paths, secrets, diffs or logs.
+          anyOf:
+            - type: string
+              maxLength: 1000
+            - type: 'null'
+        instance:
+          anyOf:
+            - type: string
+              maxLength: 300
+            - type: 'null'
+        code:
+          $ref: '#/components/schemas/ProblemCode'
+        correlation_id:
+          $ref: '#/components/schemas/CorrelationId'
+        errors:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [pointer, message]
+            properties:
+              pointer:
+                type: string
+                maxLength: 300
+                description: JSON Pointer into the request body (or /query/<name>, /header/<name>).
+              message:
+                type: string
+                maxLength: 300
+        retry_after_s:
+          anyOf:
+            - type: integer
+              minimum: 1
+            - type: 'null'
+        current_version:
+          description: version_conflict only; the current CAS version of the resource.
+          anyOf:
+            - type: integer
+              minimum: 1
+            - type: 'null'
+    Liveness:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          const: ok
+    Readiness:
+      type: object
+      additionalProperties: false
+      required: [status, checks]
+      properties:
+        status:
+          const: ready
+        checks:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, ok]
+            properties:
+              name:
+                enum: [database, migrations, worker_heartbeat, artifact_store]
+              ok:
+                const: true
+    VersionInfo:
+      type: object
+      additionalProperties: false
+      required: [api_version, contract_bundle, contracts_sha256, engine_commit, engine_dirty, schema_versions]
+      properties:
+        api_version:
+          type: string
+          maxLength: 40
+        contract_bundle:
+          const: kernel-v1
+        contracts_sha256:
+          description: sha256 over the sorted (path, sha256) list of contracts/v1/* served by this build (D13).
+          $ref: 'common.schema.json#/$defs/Sha256'
+        engine_commit:
+          anyOf:
+            - $ref: 'common.schema.json#/$defs/GitCommit'
+            - type: 'null'
+        engine_dirty:
+          type: boolean
+        schema_versions:
+          type: object
+          description: Kind -> accepted schema_version list.
+          additionalProperties:
+            type: array
+            items:
+              $ref: 'common.schema.json#/$defs/SchemaVersion'
+    Session:
+      type: object
+      additionalProperties: false
+      required: [principal, tenant_id, roles, authn_method, auth_time, verdict_capable, csrf_token, expires_at]
+      properties:
+        principal:
+          $ref: 'common.schema.json#/$defs/Principal'
+        tenant_id:
+          $ref: 'common.schema.json#/$defs/Uuid'
+        roles:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Role'
+        authn_method:
+          enum: [oidc, local_password, service_token]
+        auth_time:
+          anyOf:
+            - $ref: 'common.schema.json#/$defs/Timestamp'
+            - type: 'null'
+        verdict_capable:
+          type: boolean
+          description: true only for an interactive human session with role reviewer (S-G12).
+        csrf_token:
+          anyOf:
+            - $ref: 'common.schema.json#/$defs/OpaqueToken'
+            - type: 'null'
+        expires_at:
+          $ref: 'common.schema.json#/$defs/Timestamp'
+    ProjectSpecDraft:
+      type: object
+      description: >-
+        Declarative onboarding input = ProjectSpec minus server-assigned fields (envelope, content hash,
+        spec_version, adapter manifest hash, decision config bytes, environment ids, registration). Kernel
+        sub-schemas are reused unchanged, so a draft can never carry a command, script or extra key.
+      additionalProperties: false
+      required: [project_id, slug, display_name, source, adapter, paths, commands, target_tests, health, detection, policy_label, llm, limits, license_spdx, consent_ref]
+      properties:
+        project_id:
+          description: null = new project; a project id = new spec version of that project.
+          anyOf:
+            - $ref: 'common.schema.json#/$defs/Uuid'
+            - type: 'null'
+        slug:
+          $ref: 'common.schema.json#/$defs/Slug'
+        display_name:
+          $ref: 'project_spec.schema.json#/properties/display_name'
+        source:
+          $ref: 'project_spec.schema.json#/$defs/ProjectSource'
+        adapter:
+          type: object
+          additionalProperties: false
+          required: [adapter_id, adapter_version]
+          properties:
+            adapter_id:
+              $ref: 'common.schema.json#/$defs/AdapterId'
+            adapter_version:
+              $ref: 'common.schema.json#/$defs/Semver'
+        paths:
+          $ref: 'project_spec.schema.json#/$defs/PathPolicy'
+        commands:
+          $ref: 'project_spec.schema.json#/$defs/CommandBinding'
+        target_tests:
+          type: array
+          maxItems: 50
+          items:
+            $ref: 'project_spec.schema.json#/$defs/TestRef'
+        health:
+          anyOf:
+            - $ref: 'project_spec.schema.json#/$defs/HealthContract'
+            - type: 'null'
+        detection:
+          anyOf:
+            - $ref: 'project_spec.schema.json#/$defs/DetectionPolicy'
+            - type: 'null'
+        policy_label:
+          description: Must name a PolicyVersion with status active_runtime (B3 decide-v1 by default).
+          $ref: 'common.schema.json#/$defs/PolicyLabel'
+        llm:
+          $ref: 'project_spec.schema.json#/$defs/LlmPolicy'
+        limits:
+          $ref: 'project_spec.schema.json#/$defs/ResourceLimits'
+        license_spdx:
+          type: string
+          minLength: 1
+          maxLength: 60
+        consent_ref:
+          anyOf:
+            - type: string
+              maxLength: 200
+            - type: 'null'
+    OnboardingStatus:
+      enum: [PENDING, CHECKED, APPROVED, REJECTED]
+      description: Kernel OnboardingRequest.status (project_spec.schema.json#/$defs/OnboardingRequest).
+    OnboardingRequest:
+      description: >-
+        The kernel kind OnboardingRequest (added by the P02 integration review; API-1 closed): draft spec artifact,
+        project.check job and capability report, human admin decision; a ProjectSpec exists only after APPROVED.
+      $ref: 'project_spec.schema.json#/$defs/OnboardingRequest'
+    EnvironmentDraft:
+      type: object
+      additionalProperties: false
+      required: [name, env_kind, deploy_mode, release_mode, release_policy, port_block]
+      properties:
+        name:
+          $ref: 'common.schema.json#/$defs/Slug'
+        env_kind:
+          $ref: 'project_spec.schema.json#/$defs/Environment/properties/env_kind'
+        deploy_mode:
+          $ref: 'project_spec.schema.json#/$defs/Environment/properties/deploy_mode'
+        release_mode:
+          $ref: 'common.schema.json#/$defs/ReleaseMode'
+        release_policy:
+          $ref: 'project_spec.schema.json#/$defs/ReleasePolicy'
+        port_block:
+          $ref: 'project_spec.schema.json#/$defs/Environment/properties/port_block'
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+        password:
+          type: string
+          minLength: 12
+          maxLength: 256
+          writeOnly: true
+    ReauthRequest:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          type: string
+          minLength: 12
+          maxLength: 256
+          writeOnly: true
+    EmptyRequest:
+      type: object
+      additionalProperties: false
+      properties: {}
+    UserCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [username, roles]
+      properties:
+        username:
+          type: string
+          pattern: '^[a-z][a-z0-9._-]{2,63}$'
+        roles:
+          type: array
+          uniqueItems: true
+          items:
+            enum: [viewer, operator, reviewer, admin]
+    UserRolesRequest:
+      type: object
+      additionalProperties: false
+      required: [roles, expected_version]
+      properties:
+        roles:
+          type: array
+          uniqueItems: true
+          items:
+            enum: [viewer, operator, reviewer, admin]
+        expected_version:
+          type: integer
+          minimum: 1
+    UserDisableRequest:
+      type: object
+      additionalProperties: false
+      required: [reason, expected_version]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        expected_version:
+          type: integer
+          minimum: 1
+    UserView:
+      type: object
+      additionalProperties: false
+      required: [user_id, username, roles, disabled, version, activation_token]
+      properties:
+        user_id:
+          $ref: 'common.schema.json#/$defs/Uuid'
+        username:
+          type: string
+        roles:
+          type: array
+          items:
+            enum: [viewer, operator, reviewer, admin]
+        disabled:
+          type: boolean
+        version:
+          type: integer
+          minimum: 1
+        activation_token:
+          description: Single-use activation token, returned once by createUser only; null otherwise.
+          anyOf:
+            - type: string
+              minLength: 32
+              maxLength: 64
+            - type: 'null'
+    KillSwitchRequest:
+      type: object
+      additionalProperties: false
+      required: [enabled, reason, expected_version]
+      properties:
+        enabled:
+          type: boolean
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        expected_version:
+          type: integer
+          minimum: 1
+    ReconcileRequest:
+      type: object
+      additionalProperties: false
+      required: [observed_image_digest, note, expected_version]
+      properties:
+        observed_image_digest:
+          $ref: 'common.schema.json#/$defs/ImageDigest'
+        note:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        expected_version:
+          type: integer
+          minimum: 1
+    DismissIncidentRequest:
+      type: object
+      additionalProperties: false
+      required: [reason, expected_version]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        expected_version:
+          type: integer
+          minimum: 1
+    ManualIncidentRequest:
+      type: object
+      description: Manual or failed-test trigger. The server builds Incident.trigger/symptom/fingerprint; nothing here reaches a prompt except the allowlisted symptom fields.
+      additionalProperties: false
+      required: [environment_id, trigger_type, symptom]
+      properties:
+        environment_id:
+          description: null only for source-only incidents (failed_test or manual).
+          anyOf:
+            - $ref: 'common.schema.json#/$defs/Uuid'
+            - type: 'null'
+        trigger_type:
+          enum: [manual, failed_test]
+        symptom:
+          type: object
+          additionalProperties: false
+          required: [kind, endpoint, http_status, expected, actual, failing_test_ids, supplied_test_sha256, stack_trace_excerpt]
+          properties:
+            kind:
+              $ref: 'incident.schema.json#/$defs/IncidentSymptom/properties/kind'
+            endpoint:
+              anyOf:
+                - $ref: 'common.schema.json#/$defs/UrlPath'
+                - type: 'null'
+            http_status:
+              anyOf:
+                - type: integer
+                  minimum: 100
+                  maximum: 599
+                - type: 'null'
+            expected:
+              anyOf:
+                - type: string
+                  maxLength: 2000
+                - type: 'null'
+            actual:
+              anyOf:
+                - type: string
+                  maxLength: 2000
+                - type: 'null'
+            failing_test_ids:
+              type: array
+              maxItems: 20
+              items:
+                $ref: 'common.schema.json#/$defs/TestId'
+            supplied_test_sha256:
+              description: sha256 of test_source artifacts uploaded with uploadInputArtifact for this project.
+              type: array
+              maxItems: 10
+              uniqueItems: true
+              items:
+                $ref: 'common.schema.json#/$defs/Sha256'
+            stack_trace_excerpt:
+              anyOf:
+                - type: string
+                  maxLength: 8000
+                - type: 'null'
+      allOf:
+        - if:
+            properties:
+              trigger_type:
+                const: failed_test
+            required: [trigger_type]
+          then:
+            properties:
+              symptom:
+                properties:
+                  failing_test_ids:
+                    minItems: 1
+    RunRequest:
+      type: object
+      description: >-
+        The only caller-selectable run parameters. Validated against the pinned ProjectSpec: live modes need
+        llm.enabled; replay needs a provider cache entry; scripted drafting is allowed only for contract_test,
+        demo, study and study_ablation and needs >= 1 harness diff; study purposes need research_tag (an evaluator
+        StudyAttempt token; the runtime never learns the case) and a clean engine tree.
+      additionalProperties: false
+      required: [purpose, display_label, provider, research_tag]
+      properties:
+        purpose:
+          $ref: 'common.schema.json#/$defs/RunPurpose'
+        display_label:
+          description: Human label; null = server-generated. Not unique, never an id.
+          anyOf:
+            - type: string
+              minLength: 1
+              maxLength: 96
+            - type: 'null'
+        provider:
+          type: object
+          additionalProperties: false
+          required: [diag_mode, patch_mode, scripted_candidate_sha256]
+          properties:
+            diag_mode:
+              $ref: 'common.schema.json#/$defs/DiagMode'
+            patch_mode:
+              $ref: 'common.schema.json#/$defs/PatchMode'
+            scripted_candidate_sha256:
+              type: array
+              maxItems: 10
+              uniqueItems: true
+              items:
+                $ref: 'common.schema.json#/$defs/Sha256'
+          allOf:
+            - if:
+                properties:
+                  patch_mode:
+                    const: scripted
+                required: [patch_mode]
+              then:
+                properties:
+                  scripted_candidate_sha256:
+                    minItems: 1
+              else:
+                properties:
+                  scripted_candidate_sha256:
+                    maxItems: 0
+        research_tag:
+          anyOf:
+            - $ref: 'run_context.schema.json#/$defs/ResearchTag'
+            - type: 'null'
+      allOf:
+        - if:
+            properties:
+              purpose:
+                enum: [study, study_ablation]
+            required: [purpose]
+          then:
+            properties:
+              research_tag:
+                type: object
+          else:
+            properties:
+              research_tag:
+                type: 'null'
+        - if:
+            properties:
+              purpose:
+                const: repair
+            required: [purpose]
+          then:
+            properties:
+              provider:
+                properties:
+                  patch_mode:
+                    enum: [live, replay]
+    CancelRunRequest:
+      type: object
+      additionalProperties: false
+      required: [reason, expected_version]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        expected_version:
+          type: integer
+          minimum: 1
+    VerdictRequest:
+      type: object
+      description: >-
+        Only the echoed binding hash and an optional plain-text comment. Reviewer identity, roles, authentication
+        method/time and channel are taken from the session, never from the body; the decision value and risk
+        are never accepted from the browser.
+      additionalProperties: false
+      required: [binding_sha256_seen, comment]
+      properties:
+        binding_sha256_seen:
+          $ref: 'common.schema.json#/$defs/Sha256'
+        comment:
+          anyOf:
+            - type: string
+              maxLength: 2000
+            - type: 'null'
+    SnapshotFlags:
+      type: object
+      additionalProperties: false
+      required: [stale, stale_reasons, withdrawn]
+      properties:
+        stale:
+          type: boolean
+        stale_reasons:
+          type: array
+          uniqueItems: true
+          items:
+            enum: [superseded, newer_with_same_label, ancestor_superseded, ancestor_withdrawn, withdrawn]
+        withdrawn:
+          type: boolean
+    ResearchSnapshotView:
+      type: object
+      description: A sealed snapshot exactly as stored plus API-computed flags. The UI renders only these values (no recomputation; unknown never shown as 0).
+      additionalProperties: false
+      required: [snapshot, flags]
+      properties:
+        snapshot:
+          $ref: 'research_snapshot.schema.json'
+        flags:
+          $ref: '#/components/schemas/SnapshotFlags'
+    SnapshotSummary:
+      type: object
+      additionalProperties: false
+      required: [id, label, layer, visibility, study, sealed_at, snapshot_sha256, flags]
+      properties:
+        id:
+          $ref: 'common.schema.json#/$defs/Uuid'
+        label:
+          $ref: 'research_snapshot.schema.json#/properties/label'
+        layer:
+          $ref: 'research_snapshot.schema.json#/properties/layer'
+        visibility:
+          $ref: 'research_snapshot.schema.json#/properties/visibility'
+        study:
+          $ref: 'research_snapshot.schema.json#/$defs/StudyRef'
+        sealed_at:
+          $ref: 'common.schema.json#/$defs/Timestamp'
+        snapshot_sha256:
+          $ref: 'common.schema.json#/$defs/Sha256'
+        flags:
+          $ref: '#/components/schemas/SnapshotFlags'
+    # ---------------------------------------------------------------- pages (cursor pagination)
+    NextCursor:
+      anyOf:
+        - $ref: '#/components/schemas/Cursor'
+        - type: 'null'
+    AdapterPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: 'target_adapter.schema.json'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    PolicyVersionPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: 'decision.schema.json#/$defs/PolicyVersion'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    OnboardingRequestPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/OnboardingRequest'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    ProjectSpecPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: 'project_spec.schema.json'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    EnvironmentPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: 'project_spec.schema.json#/$defs/Environment'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    ObservationPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: 'observation.schema.json'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    IncidentPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: 'incident.schema.json'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    RunPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: 'run_context.schema.json#/$defs/Run'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    PatchCandidatePage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: 'patch_candidate.schema.json'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    GateResultPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: 'gate_result.schema.json'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    DecisionPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: 'decision.schema.json'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    JobPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: 'job.schema.json'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    ApprovalPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: 'approval.schema.json'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    ReleasePage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: 'release.schema.json'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    EventPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: 'event.schema.json'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    SnapshotSummaryPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/SnapshotSummary'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'

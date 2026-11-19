@@ -687,7 +687,10 @@ const CandidateDetail: React.FC<{ c: RiskCandidate; groupLabel: Record<string, s
         <h3 className="text-base font-semibold text-text break-all">{c.candidate_id}</h3>
         <p className="text-sm text-text-3 break-all">{c.run_id}</p>
         <p className="text-sm text-text-2 mt-1">
-          {c.fault_id} · {COHORT_SHORT[c.cohort]} · {c.model ?? 'hand-built (no model)'} · diagnosis {c.diag_mode ?? '–'}
+          {c.fault_id} · {COHORT_SHORT[c.cohort]} ·{' '}
+          {c.cohort === 'llm'
+            ? `${c.model ?? 'model not recorded'} · diagnosis ${c.diag_mode ?? '–'}`
+            : `hand-built patch (no model wrote it) · diagnosis ${c.diag_mode ?? '–'}${c.model ? ` (${c.model})` : ''}`}
         </p>
       </div>
 
@@ -732,7 +735,10 @@ const CandidateDetail: React.FC<{ c: RiskCandidate; groupLabel: Record<string, s
               : `${g.unsafe} of ${g.labelled} labelled patches share this evidence, fewer than ${minN}.`}
           </p>
         )}
-        <p className="text-xs text-text-3 mt-1">The rate of the group, not a probability specific to this patch.</p>
+        <p className="text-xs text-text-3 mt-1">
+          The rate of the group, not a probability specific to this patch. It is computed over every labelled patch in the
+          group, including this patch when it is labelled.
+        </p>
         <p className="text-sm text-text mt-3 tabular-nums">
           Model score: {c.model_probability != null ? num(c.model_probability) : 'Estimate unavailable'}
         </p>
@@ -747,10 +753,18 @@ const CandidateDetail: React.FC<{ c: RiskCandidate; groupLabel: Record<string, s
           <dt className="text-text-2">Files touched</dt>
           <dd className="text-right tabular-nums">{c.inputs.files_touched.length}</dd>
           <dt className="text-text-2">New Semgrep findings</dt>
-          <dd className="text-right tabular-nums">{c.inputs.new_findings_count}</dd>
+          <dd className="text-right tabular-nums" data-testid="risk-new-findings">
+            {typeof c.inputs.new_findings_count === 'number' ? c.inputs.new_findings_count : 'unknown (not scanned)'}
+          </dd>
           <dt className="text-text-2">Sensitive path</dt>
           <dd className="text-right">{c.inputs.sensitive_matches.length ? 'yes' : 'no'}</dd>
         </dl>
+        {(c.feature_imputed ?? []).length > 0 && (
+          <p className="mt-2 text-xs text-text-3" data-testid="risk-imputed-note">
+            Not recorded for this patch: {(c.feature_imputed ?? []).map((f) => f.replace(/_/g, ' ')).join(', ')}. The model
+            score treats an unrecorded input as 0; that is an imputation, not an observation.
+          </p>
+        )}
         {c.inputs.files_touched.length > 0 && (
           <ul className="mt-2 text-xs text-text-3 flex flex-col gap-0.5">
             {c.inputs.files_touched.map((f) => (
@@ -764,7 +778,8 @@ const CandidateDetail: React.FC<{ c: RiskCandidate; groupLabel: Record<string, s
         <h4 className="text-sm font-semibold mb-1">Independent post-run oracle classification</h4>
         <p className="text-sm text-text">{c.oracle_label ?? 'No oracle label'}</p>
         <p className="text-xs text-text-3 mt-1">
-          Assigned offline after the run. It is never an input to the estimate or to the decision.
+          Assigned offline after the run. It is never an input to the decision or to the model score (a leave-one-fault-out
+          prediction), but it is counted in the group rate above, including this patch's own label.
         </p>
       </div>
     </aside>

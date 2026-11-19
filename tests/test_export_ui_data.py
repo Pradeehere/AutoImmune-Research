@@ -6,13 +6,19 @@ from pathlib import Path
 import pytest
 
 from tools import export_ui_data
+from test_export_ui_data_p01 import root  # noqa: F401  (synthetic data-root fixture)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_export_ui_data_snapshot_validity(tmp_path):
+def test_export_ui_data_snapshot_validity(root, tmp_path):  # noqa: F811
+    # P01: this test used to export the checkout's own results/ and runs/, so it failed on a clean checkout and
+    # read live evidence. It now exports a synthetic data root built in tmp_path; every assertion is kept, except
+    # that the pooled 'gate_stats' (audit X3) is replaced by the cohort-separated 'gate_stats_by_cohort'.
     out_file = tmp_path / "snapshot.json"
-    export_ui_data.export_all([out_file])
+    export_ui_data.export_all([out_file], evidence=root / "results" / "evidence.jsonl", runs_dir=root / "runs",
+                              faults_dir=root / "faults", results_dir=root / "results",
+                              acceptance_path=root / "docs" / "audit" / "acceptance.json")
 
     assert out_file.is_file()
     data = json.loads(out_file.read_text(encoding="utf-8"))
@@ -23,7 +29,7 @@ def test_export_ui_data_snapshot_validity(tmp_path):
     assert "candidates" in data
     assert "case_studies" in data
     assert "policies" in data
-    assert "gate_stats" in data
+    assert "gate_stats_by_cohort" in data
     assert "acceptance" in data
 
     # Verify metadata
@@ -71,23 +77,42 @@ def test_research_extension_rejects_wrong_schema(tmp_path):
 
 
 def test_research_extension_copies_the_analysis_output_unchanged(tmp_path):
-    doc = {"analysis": "risk_estimation", "schema_version": 1, "empirical": {"estimates": [{"estimate": 0.5}]}}
+    # P01: the expected schema_version is read from the exporter instead of the literal 1: risk/cost schema 1 files
+    # were built on the v1 population (replay duplicates counted) and are deliberately no longer accepted.
+    # P01-R4: a file is copied only when the inputs it records match the snapshot's (evidence, exclusion manifest,
+    # oracle report, labels); called without the snapshot's inputs it cannot be verified and is refused (this test
+    # used to rely on that fail-open path). The copy itself must still be byte-for-byte unchanged.
+    version = export_ui_data.RESEARCH_EXTENSIONS["risk_estimation"][2]
+    inputs = {"evidence_sha256_12": "0123456789ab", "exclusions_sha256_12": None,
+              "oracle_report_sha256_12": "ba9876543210", "labels_sha256_12": None}
+    doc = {"analysis": "risk_estimation", "schema_version": version, "inputs": inputs,
+           "empirical": {"estimates": [{"estimate": 0.5}]}}
     (tmp_path / "risk").mkdir()
     (tmp_path / "risk" / "risk_estimation.json").write_text(json.dumps(doc), encoding="utf-8")
-    out = export_ui_data.load_research_extension(tmp_path, "risk_estimation")
+    out = export_ui_data.load_research_extension(tmp_path, "risk_estimation", dict(inputs))
     assert out["available"] is True and out["data"] == doc and len(out["sha256_12"]) == 12
+    assert export_ui_data.load_research_extension(tmp_path, "risk_estimation")["available"] is False
 
 
-@pytest.mark.skipif(not (REPO_ROOT / "results" / "risk" / "risk_estimation.json").is_file()
-                    or not (REPO_ROOT / "results" / "cost" / "validation_cost.json").is_file(),
-                    reason="research extensions not generated")
-def test_snapshot_extensions_match_backend_outputs(tmp_path):
+def test_snapshot_extensions_match_backend_outputs(root, tmp_path):  # noqa: F811
+    # P01-R9: this test exported the checkout's real results/ and, after P01, accepted either outcome, so the
+    # 'copied unchanged' path never ran on any data. It now builds the risk and cost outputs with their own
+    # generators on a synthetic data root and checks that the snapshot carries them unchanged.
+    from tools import risk_model, validation_cost
+    (root / "config").mkdir()
+    (root / "config" / "decision.yaml").write_text("sensitive_paths:\n  - application.properties\n",
+                                                   encoding="utf-8")
+    ev, faults, cfg = root / "results" / "evidence.jsonl", root / "faults", root / "config" / "decision.yaml"
+    risk_model.write_outputs(risk_model.run(ev, faults, cfg), root / "results" / "risk")
+    validation_cost.write_outputs(validation_cost.run(ev, faults, cfg, root / "results"), root / "results" / "cost")
     out_file = tmp_path / "snapshot.json"
-    export_ui_data.export_all([out_file])
+    export_ui_data.export_all([out_file], evidence=ev, runs_dir=root / "runs", faults_dir=faults,
+                              results_dir=root / "results",
+                              acceptance_path=root / "docs" / "audit" / "acceptance.json")
     snap = json.loads(out_file.read_text(encoding="utf-8"))
     for key, rel in (("risk_estimation", "risk/risk_estimation.json"), ("validation_cost", "cost/validation_cost.json")):
-        backend = json.loads((REPO_ROOT / "results" / rel).read_text(encoding="utf-8"))
-        assert snap[key]["available"] is True
+        backend = json.loads((root / "results" / rel).read_text(encoding="utf-8"))
+        assert snap[key]["available"] is True, snap[key].get("reason")
         assert snap[key]["data"] == backend
     # no model feature is an oracle-only field
     feats = snap["risk_estimation"]["data"]["model"]["features"]

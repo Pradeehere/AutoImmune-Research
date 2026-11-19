@@ -10,7 +10,11 @@
 // - `flow.nodes` draws labelled nodes instead of portraits of people, with no
 //   presence dots; `flow.reportCount` + `flow.live: false` shows a fixed count
 //   instead of a counter that keeps ticking; `flow.reportTitle` and
-//   `flow.ariaLabel` replace the hard-coded strings.
+//   `flow.ariaLabel` replace the hard-coded strings. With `flow` given, a
+//   missing `reportCount` (null) reaches `reportTitle` as null instead of the
+//   demo default 128, and up to seven nodes are drawn.
+// - `insights.values` with fewer than two points draws no line ("no data")
+//   instead of a placeholder series.
 // - `integrations.glyphs`, `activeText`, `idleText` replace the tool icons and
 //   status line.
 // - `insights.pointLabel` formats the scrub tooltip; `forecastFrom` at or past
@@ -44,13 +48,13 @@ export type InkFeatures = {
 
 export type InkFlowNode = { name: string; badge: string }
 export type InkFlowOptions = {
-  /** Up to five labelled nodes instead of team portraits. */
+  /** Up to seven labelled nodes instead of team portraits. */
   nodes?: InkFlowNode[]
-  /** Number shown on the front report sheet. */
-  reportCount?: number
+  /** Number shown on the front report sheet; null = not known (no demo default is used). */
+  reportCount?: number | null
   /** false: the count stays fixed instead of ticking up. */
   live?: boolean
-  reportTitle?: (n: number) => string
+  reportTitle?: (n: number | null) => string
   ariaLabel?: string
 }
 
@@ -374,21 +378,27 @@ const TEAM = [
   { x: 146, y: 114, name: "Marcus · idle" },
 ]
 
+// Node positions for labelled nodes: the five portrait slots plus two more in the free space.
+const NODE_SLOTS = [...TEAM.map(({ x, y }) => ({ x, y })), { x: 28, y: 64 }, { x: 98, y: 124 }]
+
 function FlowCard({ brand, mark, features, flow, uid, reduced, inView }: { brand: string; mark: React.ReactNode; features: InkFeatures; flow?: InkFlowOptions; uid: string; reduced: boolean; inView: boolean }) {
   const live = flow?.live ?? true
-  const [reports, setReports] = React.useState(flow?.reportCount ?? 128)
+  // The demo counter starts at 128 only in the stand-alone demo; a caller's missing count stays null.
+  const initial = flow ? flow.reportCount ?? null : 128
+  const [reports, setReports] = React.useState<number | null>(initial)
   const [side, setSide] = React.useState("" as "" | "left" | "right")
+  const hasFlow = flow !== undefined
   React.useEffect(() => {
-    if (flow?.reportCount !== undefined) setReports(flow.reportCount)
-  }, [flow?.reportCount])
+    if (hasFlow) setReports(flow?.reportCount ?? null)
+  }, [hasFlow, flow?.reportCount])
   React.useEffect(() => {
     if (reduced || !inView || !live) return
-    const t = setInterval(() => setReports((n) => n + 1), 2800)
+    const t = setInterval(() => setReports((n) => (n == null ? n : n + 1)), 2800)
     return () => clearInterval(t)
   }, [reduced, inView, live])
   const custom = flow?.nodes && flow.nodes.length > 0
   const team = custom
-    ? flow!.nodes!.slice(0, TEAM.length).map((n, i) => ({ x: TEAM[i].x, y: TEAM[i].y, name: n.name, badge: n.badge }))
+    ? flow!.nodes!.slice(0, NODE_SLOTS.length).map((n, i) => ({ x: NODE_SLOTS[i].x, y: NODE_SLOTS[i].y, name: n.name, badge: n.badge }))
     : TEAM.map((m) => ({ ...m, badge: "" }))
   const L1 = "M117,67 C196,67 210,100 262,100" // out of the team node …
   const L2 = "M117,73 C186,73 206,120 262,120" // … into the hub chip
@@ -398,7 +408,7 @@ function FlowCard({ brand, mark, features, flow, uid, reduced, inView }: { brand
   const chipLong = chip.length * 6.7 > 58 // ~6.7px per char at 8.5px + 1.4 tracking
   const rays = uid + "rays"
   const glow = uid + "glow"
-  const reportTitle = flow?.reportTitle ?? ((n: number) => "REPORT #" + n)
+  const reportTitle = flow?.reportTitle ?? ((n: number | null) => "REPORT #" + (n ?? "?"))
   return (
     <div className="ib-frame ib-frame-hover ib-wide">
       <Brackets />
@@ -495,7 +505,7 @@ function FlowCard({ brand, mark, features, flow, uid, reduced, inView }: { brand
           {/* the report stack */}
           <g onMouseEnter={() => setSide("right")} onMouseLeave={() => setSide("")}>
             {[2, 1, 0].map((k) => (
-              <g key={reports - k} transform={"translate(" + (450 + k * 12) + "," + (40 - k * 10) + ")"} opacity={1 - k * 0.25}>
+              <g key={(reports ?? 0) - k} transform={"translate(" + (450 + k * 12) + "," + (40 - k * 10) + ")"} opacity={1 - k * 0.25}>
                 <g className={"ib-sheet" + (k === 0 && live ? " ib-sheet-new" : "")}>
                 <rect width="138" height="102" rx="3" fill="var(--ib-raise)" stroke="var(--ib-line-strong)" />
                 {k === 0 && (
@@ -612,7 +622,9 @@ function InsightsCard({ copy, uid, reduced }: { copy: InkFeatures["insights"]; u
   const [hover, setHover] = React.useState(-1)
   const W = 300
   const H = 130
-  const vals = copy.values.length > 1 ? copy.values : [1, 2]
+  // Fewer than two recorded points: no line is drawn (never a placeholder series).
+  const noData = copy.values.length < 2
+  const vals = noData ? [0, 0] : copy.values
   const { line, area, points } = chartPaths(vals, W, H, 14)
   const hasForecast = copy.forecastFrom < vals.length - 1
   const split = clamp(copy.forecastFrom, 1, vals.length - 1)
@@ -622,7 +634,9 @@ function InsightsCard({ copy, uid, reduced }: { copy: InkFeatures["insights"]; u
   const p = points[i]
   const pct = Math.round(((vals[i] - vals[0]) / (vals[0] || 1)) * 100)
   const isForecast = hasForecast && i >= split
-  const label = copy.pointLabel
+  const label = noData
+    ? "no data recorded"
+    : copy.pointLabel
     ? copy.pointLabel(i, vals[i], pct, isForecast)
     : (isForecast ? "pred " : "wk " + (i + 1) + " ") + (pct >= 0 ? "+" : "") + pct + "%"
   const tipW = Math.max(60, label.length * 4.6 + 12)
@@ -644,6 +658,12 @@ function InsightsCard({ copy, uid, reduced }: { copy: InkFeatures["insights"]; u
           {[0.25, 0.5, 0.75].map((g) => (
             <line key={g} x1="14" x2={W - 14} y1={H * g} y2={H * g} stroke="var(--ib-line)" />
           ))}
+          {noData ? (
+            <text x={W / 2} y={H / 2} textAnchor="middle" fontSize="9" fill="var(--ib-muted)" fontFamily="var(--ib-mono)">
+              NO DATA RECORDED
+            </text>
+          ) : (
+            <>
           <path d={area} fill={"url(#" + fill + ")"} />
           <path d={line} fill="none" stroke="var(--ib-ink)" strokeWidth="1.4" pathLength={1} className="ib-line-draw" opacity=".85" />
           {hasForecast && (
@@ -663,6 +683,8 @@ function InsightsCard({ copy, uid, reduced }: { copy: InkFeatures["insights"]; u
               {label}
             </text>
           </g>
+            </>
+          )}
         </svg>
         <div style={{ marginTop: "auto" }}>
           <h3>{copy.title}</h3>

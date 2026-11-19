@@ -1,0 +1,145 @@
+{
+  "_fixture": "SYNTHETIC - contract tests only, not research data",
+  "fixture_id": "d11_snapshot_verified_claim_on_unavailable_metric",
+  "kind": "ResearchSnapshot",
+  "expect": "invalid",
+  "status": "PROPOSED - kernel-v1 contract fixture; no component emits this object yet",
+  "describes": "a verified claim cites a metric that was not computed",
+  "replaces_or_wraps": "frontend hard-coded claims + export_ui_data.py fallbacks",
+  "defect": "D11",
+  "derived_from": "research_snapshot.publication",
+  "mutation": [
+    {
+      "op": "replace",
+      "path": "/content_sha256",
+      "value": "8be49deb113ba5fd8d32d628bfd89ed1cb69fe7b8e2db6cba500e492c0d9db74"
+    },
+    {
+      "op": "replace",
+      "path": "/metrics/0/value",
+      "value": null
+    },
+    {
+      "op": "replace",
+      "path": "/metrics/0/status",
+      "value": "not_computed"
+    },
+    {
+      "op": "replace",
+      "path": "/claims/0/status",
+      "value": "verified"
+    },
+    {
+      "op": "replace",
+      "path": "/snapshot_sha256",
+      "value": "058cc1f6d9cca5401c5cbd8b5aef80c7cdf7d0172dc8cad4962937ec18f2cbf6"
+    }
+  ],
+  "expected_failure": {
+    "type": "reference_check",
+    "check": "snapshot_metrics",
+    "world": "replace"
+  },
+  "instance": {
+    "kind": "ResearchSnapshot",
+    "schema_version": 1,
+    "id": "00000000-0000-7000-8000-0000000000d2",
+    "tenant_id": "00000000-0000-7000-8000-000000000001",
+    "project_id": null,
+    "created_at": "2026-11-19T10:40:00.000Z",
+    "created_by": "test:p02-fixture",
+    "origin": "synthetic_fixture",
+    "legacy": null,
+    "content_sha256": "8be49deb113ba5fd8d32d628bfd89ed1cb69fe7b8e2db6cba500e492c0d9db74",
+    "layer": "publication",
+    "label": "synthetic-publication",
+    "study": {
+      "study_id": "synthetic-study",
+      "protocol_id": "protocol-v99",
+      "protocol_sha256": "ea2c064917793572a7f47a456a3f52d502200f1a1a08f7323e056ebddc1ddffe"
+    },
+    "parents": [
+      {
+        "snapshot_id": "00000000-0000-7000-8000-0000000000d1",
+        "snapshot_sha256": "3d94a55650c57237845ff83a6ec0da4eb5476263b2743dd1984075a7705713af"
+      }
+    ],
+    "supersedes": null,
+    "visibility": "team_private",
+    "selection": null,
+    "members_manifest": null,
+    "exclusions_manifest": null,
+    "inputs_sealed_at": null,
+    "label_set": null,
+    "inputs": [
+      {
+        "name": "runtime_export",
+        "ref": {
+          "sha256": "f0f74706d96d917236a8488ab93a95f3a87d13b13151bc72b422cbe0d7996665",
+          "size_bytes": 512,
+          "media_type": "application/json",
+          "role": "export",
+          "store": "runtime",
+          "redaction": "none",
+          "retention": "study"
+        },
+        "row_count": 2
+      }
+    ],
+    "inputs_digest": "f5a08513eba036618ac6bdebfdfb23c3d290df6552712ed7904120c2f79de4ae",
+    "generator": {
+      "tool": "analyse.py",
+      "tool_version": "1",
+      "code_sha256": "93ab6810ac1ac2b48db664cbf00d42e949ddede8fa3750b5a6d6128003fcfc80",
+      "git_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "command": "python analyse.py --snapshot",
+      "params_sha256": null,
+      "seeds": [
+        7
+      ]
+    },
+    "outputs": [],
+    "tables": [],
+    "metrics": [
+      {
+        "metric_id": "rq1.udr.b3.llm_live.candidate",
+        "rq": "RQ1",
+        "cohort_function": "cohort-v2",
+        "cohort": "llm_live",
+        "unit_of_analysis": "candidate_occurrence",
+        "population_id": "auto_applied",
+        "condition": {
+          "policy_label": "B3:decide-v1+9c7da1ee",
+          "gate_suite": "gs-2",
+          "input_contract": "din-1"
+        },
+        "gate_id": null,
+        "unit": "rate",
+        "value": null,
+        "status": "not_computed",
+        "numerator": 1,
+        "denominator": 2,
+        "interval": null,
+        "source": {
+          "table_id": "rq1.policies",
+          "artifact_sha256": null,
+          "selector": "policy=B3"
+        },
+        "notes": "synthetic number, not a result"
+      }
+    ],
+    "claims": [
+      {
+        "claim_id": "C01",
+        "text": "synthetic claim backed by a metric",
+        "metric_ids": [
+          "rq1.udr.b3.llm_live.candidate"
+        ],
+        "status": "verified"
+      }
+    ],
+    "sealed_at": "2026-11-19T10:40:00.000Z",
+    "sealed_by": "user:00000000-0000-7000-8000-0000000000f2",
+    "snapshot_sha256": "058cc1f6d9cca5401c5cbd8b5aef80c7cdf7d0172dc8cad4962937ec18f2cbf6"
+  }
+}
