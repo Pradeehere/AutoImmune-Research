@@ -133,7 +133,8 @@ def determine_first_stop(u: dict) -> str:
 
 
 def build_dashboard_data(repo_root: Path, evidence_path: Path, results_dir: Path, docs_dir: Path) -> dict:
-    evidence_rows = parse_evidence(evidence_path)
+    evidence_rows = analyse.apply_deploy_overrides(parse_evidence(evidence_path),
+                                                   analyse.load_deploy_overrides(evidence_path))
     exclusions = analyse.load_analysis_exclusions(evidence_path)
     excluded_run_ids = set(exclusions)
     analysis_rows = [r for r in evidence_rows if r.get("run_id") not in excluded_run_ids]

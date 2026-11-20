@@ -813,7 +813,8 @@ def analyse(
         info = labels.get(r["candidate_id"], {}) if cohort_of(r) == "scripted" else {}
         outcome = "rolled back" if rec["outcome"] == "rolled_back" else rec["outcome"]
         dep_rows.append([cohort_of(r), r["run_id"], r["fault_id"], r["candidate_id"], r.get("candidate_kind") or "",
-                         r["decision"], r.get("approval_source") or "", outcome, r.get("recovery_s"), r["timestamp"],
+                         r["decision"], r.get("approval_source") or "", outcome,
+                         None if r.get(DEPLOY_OVERRIDE_KEY) else r.get("recovery_s"), r["timestamp"],
                          rec["source"], _flag(rec["promotion_verified"]), _flag(rec["rollback_verified"]),
                          _flag(rec["superseded"])])
         if rec["outcome"] in ROLLBACK_OUTCOMES:
@@ -944,6 +945,11 @@ def analyse(
         "- Exclusion manifest: "
         + (f"`{rel_path(manifest, root)}` sha256 `{sha12(manifest)}`. Excluded runs: "
            + (", ".join(f"`{rid}` ({exclusions[rid]['classification']})" for rid in sorted(exclusions)) or "none")
+           + ". Runs whose deploy outcomes are not trusted (gates and decisions kept, deploy outcome reported as "
+           "unknown): "
+           + (", ".join(f"`{rid}` ({deploy_overrides[rid]['classification']}; "
+                        f"{sum(1 for r in rows if r.get('run_id') == rid and r.get(DEPLOY_OVERRIDE_KEY))} deployed rows)"
+                        for rid in sorted(deploy_overrides)) or "none")
            + "." if manifest.is_file() else "not present."),
         f"- Units: {n_s} scripted (one per fault x candidate file x diag_mode; repeats run under another "
         "gates_version or policy_version stay the same unit, represented by the latest row, so no candidate file is "

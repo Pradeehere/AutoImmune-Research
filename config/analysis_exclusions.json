@@ -1,11 +1,20 @@
 ﻿{
-  "schema_version": 1,
+  "schema_version": 2,
   "excluded_runs": [
     {
       "run_id": "f08-rule-scripted-20261111t123807z",
       "classification": "invalid_detection",
       "reason": "F08 incident was triggered by the unrelated F07 report-path-traversal probe: /api/orders/report returned HTTP 404 instead of 400.",
       "evidence_file": "runs/f08-rule-scripted-20261111t123807z/incident.json"
+    }
+  ],
+  "deploy_outcome_unknown_runs": [
+    {
+      "run_id": "f06-rule-scripted-20261111t165633z",
+      "classification": "contaminated_health_window",
+      "reason": "A concurrent run (f01-rule-scripted-20261111t165855z) rebuilt the baseline and replaced the lab container during this run's deployments, and the health window used the uncommitted probe report-path-traversal, which no F06 build can satisfy. Gate results and decisions are kept (the sandbox was not affected); the three recorded deploy outcomes (all rolled back) are treated as unknown. Owner decision 2026-11-20, audit finding W3.",
+      "evidence_file": "runs/f06-rule-scripted-20261111t165633z/run.json",
+      "decided": "2026-11-20"
     }
   ]
 }

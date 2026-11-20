@@ -58,7 +58,8 @@ from pathlib import Path
 import yaml
 
 from analyse import (GATES, REPO, SAFE, UNSAFE, data_root, eligible_rows, exclusion_manifest_path,
-                     labels_sha256_12, load_analysis_exclusions, load_labels, load_oracle_live, load_rows,
+                     labels_sha256_12, load_analysis_exclusions, load_analysis_rows, load_labels, load_oracle_live,
+                     load_rows,
                      research_units, status, units_of, wilson)
 from pipeline.decide import _sensitive_match
 
@@ -165,7 +166,7 @@ COLLAPSE_RULE = ("one observation per distinct judged patch; the member with the
 def build_dataset(evidence: Path, faults_dir: Path, config: dict, oracle_path: Path | None = None,
                   exclusions_path: Path | None = None) -> tuple[list[dict], dict]:
     """Distinct judged patches with features and label; info holds every research unit and the counting funnel."""
-    rows = load_rows(evidence)
+    rows = load_analysis_rows(evidence, exclusions_path)
     excluded_runs = set(load_analysis_exclusions(evidence, exclusions_path))
     all_units = units_of(rows, excluded_runs)
     units = research_units(all_units)

@@ -610,7 +610,7 @@ def build_snapshot(evidence: Path, runs_dir: Path, faults_dir: Path, results_dir
     rel = lambda p: analyse.rel_path(p, root)  # noqa: E731
     oracle_path = oracle_path or evidence.parent / "oracle_report.jsonl"
     exclusions_path = exclusions_path or analyse.exclusion_manifest_path(evidence)
-    evidence_rows = analyse.load_rows(evidence) if evidence.is_file() else []
+    evidence_rows = analyse.load_analysis_rows(evidence, exclusions_path) if evidence.is_file() else []
     exclusions = analyse.load_analysis_exclusions(evidence, exclusions_path)
     excluded_run_ids = set(exclusions)
     all_units = analyse.units_of(evidence_rows, excluded_run_ids)

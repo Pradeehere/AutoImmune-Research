@@ -33,7 +33,7 @@ from pathlib import Path
 import yaml
 
 from analyse import (GATES, REPO, data_root, eligible_rows, exclusion_manifest_path, labels_sha256_12,
-                     load_analysis_exclusions, load_rows, status)
+                     load_analysis_exclusions, load_analysis_rows, status)
 from tools.risk_model import (COHORTS, POPULATION_DEFINITIONS, _cohort_of_row, _labels_phrase, _md, _rel,
                               build_dataset, sha12, source_artifacts, write_outputs)
 
@@ -153,7 +153,7 @@ def run(evidence: Path, faults_dir: Path, config_path: Path, results_dir: Path, 
     oracle_path = Path(oracle_path) if oracle_path else evidence.parent / "oracle_report.jsonl"
     exclusions_path = Path(exclusions_path) if exclusions_path else exclusion_manifest_path(evidence)
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    rows = load_rows(evidence)
+    rows = load_analysis_rows(evidence, exclusions_path)
     eligible = eligible_rows(rows, set(load_analysis_exclusions(evidence, exclusions_path)))
     data, info = build_dataset(evidence, faults_dir, config, oracle_path, exclusions_path)
     cohorts = {}
