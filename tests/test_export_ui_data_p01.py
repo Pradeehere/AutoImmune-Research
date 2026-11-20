@@ -484,11 +484,24 @@ def test_r10_case_study_provider_names_the_artifact_it_was_read_from(root, tmp_p
     snap = export(root, tmp_path)
     cases = {c["id"]: c for c in snap["case_studies"]}
     live = cases["llm-auto-applied-correct"]
-    assert (live["provider"], live["sources"]["provider"]) == ("m-7b", "runs/f06-live-a/run.json")
+    # P01 follow-up (EVIDENCE-CONTRACT-6): the evidence row is the first source of the model, not run provenance
+    assert (live["provider"], live["sources"]["provider"]) == ("m-7b", "results/evidence.jsonl")
     rb = cases["health-window-rollback"]
     assert (rb["provider"], rb["sources"]["provider"]) == ("scripted (slow)", "results/evidence.jsonl")
     c = next(c for c in snap["candidates"] if c["run_id"] == "f06-live-a")
-    assert c["model_source"] == "runs/f06-live-a/run.json"
+    assert c["model_source"] == "results/evidence.jsonl"
+
+
+def test_p01_followup_EVIDENCE_CONTRACT_6_llm_model_of_a_scripted_run_is_not_a_candidate_model(root, tmp_path):
+    """provenance.llm_model is the LLM_MODEL environment variable, recorded whatever the modes are. A rule/scripted
+    run must not give its candidates a model; an LLM run still falls back to it when nothing else records one."""
+    run_json = root / "runs" / "f06-mixed" / "run.json"
+    doc = json.loads(run_json.read_text(encoding="utf-8"))
+    doc["provenance"] = {"llm_model": "m-7b"}
+    put(run_json, doc)
+    snap = export(root, tmp_path)
+    scripted = [c for c in snap["candidates"] if c["run_id"] == "f06-mixed"]
+    assert scripted and all(c["model"] is None for c in scripted)
 
 
 def test_p01_integration_EVIDENCE_CONTRACT_6_a_hand_built_patch_is_never_given_a_model_as_provider(root, tmp_path):

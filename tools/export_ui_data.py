@@ -322,6 +322,45 @@ def plain_outcome_of(candidates: list[dict], run_json: dict) -> str:
     return "Gates evaluated" if candidates else "No candidates"
 
 
+HUMAN_APPROVAL_SOURCES = ("human_cli", "human_relayed")
+
+
+def recovery_seconds(rollback: dict | None) -> float | None:
+    """Seconds from the breach until the previous image was back. health-window-v2 writes
+    seconds_breach_to_restored (always, when verified) and seconds_breach_to_healthy (only when the restored build
+    answers UP, so null for a build that is DOWN by design); legacy rollback.json has only the latter. None when
+    nothing was recorded (P01 cross-package review EVIDENCE-CONTRACT-4)."""
+    if not isinstance(rollback, dict):
+        return None
+    for key in ("seconds_breach_to_restored", "seconds_breach_to_healthy"):
+        if isinstance(rollback.get(key), (int, float)):
+            return rollback[key]
+    return None
+
+
+def approval_stage(asked: list[dict]) -> tuple[str, str]:
+    """(status, detail) of the "Human Approval" stage. pass only when a human source (human_cli, human_relayed)
+    answered approve and the release accepted it; an answer supplied by a script (scripted_test) or read from a
+    non-interactive stdin is never a passed human approval (P01 cross-package review FAIL-OPEN-4 /
+    EVIDENCE-CONTRACT-5)."""
+    detail = "Approval asked via " + ", ".join(sorted(
+        {f"{c['approval_source']} ({c.get('approval_answer') or 'answer not recorded'})" for c in asked}))
+    human = [c for c in asked if c.get("approval_source") in HUMAN_APPROVAL_SOURCES]
+    if not human:
+        return "skipped", detail + ". No human review: the answer did not come from a person"
+    answers = {c.get("approval_answer") for c in human}
+    # legacy rows (before evidence schema 3) record no answer: a human-sourced approval that was deployed is one
+    accepted = [c for c in human
+                if (c.get("approval_answer") == "approve"
+                    and c.get("deploy_outcome") not in ("awaiting_review", None, UNKNOWN))
+                or (c.get("approval_answer") is None and c.get("deployed") is True)]
+    if accepted:
+        return "pass", detail
+    if answers <= {"reject", "no_answer"}:
+        return "fail", detail
+    return UNKNOWN, detail + ". The approval was not accepted by the release or its outcome is not recorded"
+
+
 def build_timeline_stages(run_data: dict, incident: dict | None, diagnosis: dict | None,
                           candidates: list[dict], deploy_artifact: dict | None,
                           rollback_artifact: dict | None, run_dir: Path | None = None,
@@ -371,15 +410,8 @@ def build_timeline_stages(run_data: dict, incident: dict | None, diagnosis: dict
 
     asked = [c for c in candidates if c.get("approval_source")]
     if asked:
-        answers = {c.get("approval_answer") for c in asked}
-        if "approve" in answers or any(c.get("approval_answer") is None and c.get("deployed") for c in asked):
-            st = "pass"
-        elif answers <= {"reject", "no_answer"}:
-            st = "fail"
-        else:
-            st = UNKNOWN
-        add("approval", "Human Approval", st, "Approval asked via " + ", ".join(
-            sorted({f"{c['approval_source']} ({c.get('approval_answer') or 'answer not recorded'})" for c in asked})))
+        st, why = approval_stage(asked)
+        add("approval", "Human Approval", st, why)
     elif any((c.get("decision") or {}).get("decision") == "ESCALATE" for c in candidates):
         add("approval", "Human Approval", "not_run", "Escalated candidate awaiting review or not submitted")
     else:
@@ -413,7 +445,12 @@ def build_timeline_stages(run_data: dict, incident: dict | None, diagnosis: dict
         def detail(d):
             rb = d.get("rollback") or {}
             base = f"{d['candidate_id'] or 'candidate'}: {d['deploy_outcome']}"
-            return base + (f" in {rb.get('seconds_breach_to_healthy', UNKNOWN)}s ({rb.get('reason')})" if rb else "")
+            if d["deploy_outcome"] == UNKNOWN:
+                return base + " (deployment outcome not recorded or not trusted)"
+            if not rb:
+                return base
+            s = recovery_seconds(rb)
+            return base + (f" in {s}s" if s is not None else ", recovery time not recorded") + f" ({rb.get('reason')})"
         add("recovery", "Health Window & Recovery", rec,
             "; ".join(detail(d) for d in cut_over) or "No candidate reached the health window")
     elif undetermined:
@@ -475,7 +512,9 @@ def build_case_studies(runs_data: list[dict], fault_meta: dict, evidence_rel: st
         dec = c["decision"] or {}
         reasons = dec.get("reasons") or []
         rb = next((d.get("rollback") for d in r["deployments"] if d["candidate_id"] == c["candidate_id"]), None)
-        health = c["deploy_outcome"] + (f" in {rb.get('seconds_breach_to_healthy')}s: {rb.get('reason')}"
+        _rs = recovery_seconds(rb)
+        health = c["deploy_outcome"] + ((f" in {_rs}s" if _rs is not None else ", recovery time not recorded")
+                                        + f": {rb.get('reason')}"
                                         if rb else "")
         fm = fault_meta.get(c["fault_id"] or "", {})
         # provider and its source: the artifact the value was actually read from (P01-R10).
@@ -676,10 +715,17 @@ def build_snapshot(evidence: Path, runs_dir: Path, faults_dir: Path, results_dir
                     rec = deploy_without_row(run_id, cid, deploy_data, (cdir / "deploy.json").is_file(), run_json,
                                              decision_data)
                 ev = ev_row or {}
+                # The evidence row first (schema 3 patch_model, then model), then the diagnosis artifact. The run's
+                # provenance llm_model is only the LLM_MODEL environment variable, recorded whatever the modes are,
+                # so it is used only when the run actually called a model (P01 review EVIDENCE-CONTRACT-6).
+                run_used_llm = (run_json.get("diag_mode") in analyse.LLM_MODES
+                                or run_json.get("patch_mode") in analyse.LLM_MODES)
                 model, model_source = first_recorded(
-                    ((run_json.get("provenance") or {}).get("llm_model"), f"runs/{run_id}/run.json"),
+                    (ev.get("patch_model"), rel(evidence)),
                     (ev.get("model"), rel(evidence)),
-                    ((diag_json or {}).get("model"), f"runs/{run_id}/diagnosis.json"))
+                    ((diag_json or {}).get("model"), f"runs/{run_id}/diagnosis.json"),
+                    ((run_json.get("provenance") or {}).get("llm_model") if run_used_llm else None,
+                     f"runs/{run_id}/run.json"))
                 gates = gates_data.get("gates") if isinstance(gates_data.get("gates"), dict) else (
                     {g: ev[g.lower()] for g in GATES if isinstance(ev.get(g.lower()), dict)})
                 cohort = analyse.cohort_of(ev) if ev else (
@@ -728,7 +774,9 @@ def build_snapshot(evidence: Path, runs_dir: Path, faults_dir: Path, results_dir
                     "deploy_outcome_source": rec["source"],
                     "outcome": outcome,
                     "rolled_back": rec["rolled_back"],
-                    "recovery_s": (rollback_data or {}).get("seconds_breach_to_healthy", ev.get("recovery_s")),
+                    "recovery_s": (None if rec["outcome"] == UNKNOWN else
+                                   recovery_seconds(rollback_data) if recovery_seconds(rollback_data) is not None
+                                   else ev.get("recovery_s")),
                     "first_stop": fstop,
                     "first_stop_note": "computed from this candidate's own evidence row" if fstop else None,
                     "in_evidence": ev_row is not None,

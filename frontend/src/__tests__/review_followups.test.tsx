@@ -454,3 +454,18 @@ describe('R9: the test runner is discoverable and its dependency is declared', (
     assert.equal(lock.packages['node_modules/esbuild'].version, installed, 'locked version');
   });
 });
+
+describe('V2 (follow-up verification): gate and decision badges', () => {
+  it('only the exact pipeline values look positive; look-alikes are unknown with their raw text', async () => {
+    const { StatusBadge } = await import('../components/common/StatusBadge');
+    const html = (s: string) => markup(<StatusBadge status={s} />);
+    assert.ok(html('pass').includes('PASS') && html('pass').includes('success'), 'pass');
+    assert.ok(html('AUTO_APPLY').includes('success') && html('promoted').includes('success'));
+    for (const look of ['passed', 'PASS', ' pass ', 'Pass', 'auto_apply', 'PROMOTED']) {
+      const h = html(look);
+      assert.ok(!h.includes('success'), `"${look}" must not get the pass colours`);
+      assert.ok(h.includes('UNKNOWN'), `"${look}" reads unknown`);
+    }
+    assert.ok(html('fail').includes('FAIL') && html('REJECT').includes('REJECT'));
+  });
+});
