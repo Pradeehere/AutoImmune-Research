@@ -1,10 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
 type Project = { id: string; slug: string };
-type Session = { tenant: string; role: string };
+type Session = { tenant: string; role: string; subject: string | null };
 type Job = { id: string; kind: string; state: string; attempts: number; failure: string | null;
-  report: { gates?: Record<string, { status: string }> } | null };
+  report: { gates?: Record<string, { status: string }>; not_run_reason?: string } | null };
 type Event = { sequence: number; kind: string; subject_id: string | null; recorded_at: string };
+type Release = { id: string; state: string; requested_by: string; binding_sha256: string;
+  binding: { project: string; patch_sha256: string; revision: string };
+  decision: { decision: string; reasons: string[] };
+  approval: { reviewer: string; verdict: string } | null;
+  outcome: { outcome?: string; reason?: string } | null };
+type Pending = { id: string; action: 'approve' | 'reject' | 'abort' };
+const releaseActive = (state: string) => ['awaiting_approval', 'queued', 'running'].includes(state);
+// The API recomputes the decision and refuses a release unless V0-V3 all passed; do not offer one that must fail.
+const gatesPassed = (job: Job) => ['V0', 'V1', 'V2', 'V3'].every(gate => job.report?.gates?.[gate]?.status === 'pass');
 
 const field = 'min-h-11 w-full rounded border border-line-strong bg-surface px-3 text-sm';
 const button = 'min-h-11 rounded border border-line-strong bg-control px-3 text-sm hover:bg-control-hover disabled:opacity-50';
@@ -36,7 +45,10 @@ export function Operations() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [releases, setReleases] = useState<Release[]>([]);
+  const [confirming, setConfirming] = useState<Pending>();
   const canRun = session?.role === 'admin' || session?.role === 'operator';
+  const canReview = session?.role === 'reviewer';
 
   async function action(run: () => Promise<void>) {
     setPending(true);
@@ -62,6 +74,22 @@ export function Operations() {
       setSession(account);
       setProjects(available);
       setSelectedProject(available[0]?.slug ?? '');
+      setReleases(await request<Release[]>('/v1/releases', credential));
+    });
+  }
+
+  async function decideRelease(target: Pending, release: Release) {
+    await action(async () => {
+      const path = `/v1/releases/${target.id}/${target.action}`;
+      const options: RequestInit = target.action === 'abort' ? { method: 'POST' } : {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ binding_sha256_seen: release.binding_sha256 }),
+      };
+      await request(path, token, options);
+      setReleases(await request<Release[]>('/v1/releases', token));
+      setConfirming(undefined);
+      setNotice(target.action === 'approve' ? 'Release approved'
+        : target.action === 'reject' ? 'Release rejected' : 'Abort requested');
     });
   }
 
@@ -107,6 +135,17 @@ export function Operations() {
     return () => controller.abort();
   }, [events, jobId, token]);
 
+  const releaseEvent = events.filter(event => event.kind.startsWith('release.') || event.kind.startsWith('approval.'))
+    .reduce((latest, event) => Math.max(latest, event.sequence), 0);
+  useEffect(() => {
+    if (!token || releaseEvent === 0) return;
+    const controller = new AbortController();
+    void request<Release[]>('/v1/releases', token, { signal: controller.signal })
+      .then(value => { if (!controller.signal.aborted) setReleases(value); })
+      .catch(() => { if (!controller.signal.aborted) setError('Could not refresh release status'); });
+    return () => controller.abort();
+  }, [releaseEvent, token]);
+
   return (
     <main className="mx-auto min-h-dvh max-w-5xl bg-page px-4 py-10 text-text sm:px-8">
       <header className="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
@@ -127,7 +166,8 @@ export function Operations() {
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
             <span>{session.role} · <span role="status">{connection}</span></span>
             <button className={button} disabled={pending} onClick={() => {
-              setToken(''); setSession(undefined); setEvents([]); setJob(undefined);
+              setToken(''); setSession(undefined); setEvents([]); setJob(undefined); setReleases([]);
+              setConfirming(undefined);
               setError(''); setNotice(''); setDigest(''); setConnection('Connecting');
             }}>Sign out</button>
           </div>
@@ -159,6 +199,7 @@ export function Operations() {
           </section>
           <section aria-labelledby="validation-heading">
             <h2 id="validation-heading" className="mb-3 text-xl font-semibold">Validation</h2>
+            {!canRun && <p className="text-sm text-text-2">Operators and administrators queue validations.</p>}
             {canRun && projects.length > 0 && (
               <form className="grid max-w-lg gap-3" onSubmit={event => {
                 event.preventDefault();
@@ -192,13 +233,76 @@ export function Operations() {
                     <li key={name}>{name} · {gate.status}</li>
                   ))}
                 </ul>
+                {job.report?.not_run_reason && <p>{job.report.not_run_reason}</p>}
                 {canRun && job.state === 'queued' && (
                   <button className={button} disabled={pending} onClick={() => void action(async () => {
                     await request(`/v1/jobs/${job.id}/cancel`, token, { method: 'POST' });
                     setJob(await request<Job>(`/v1/jobs/${job.id}`, token));
                   })}>Cancel validation</button>
                 )}
+                {canRun && job.state === 'succeeded' && gatesPassed(job) && (
+                  <button className={button} disabled={pending} onClick={() => void action(async () => {
+                    await request('/v1/releases', token, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `release-${job.id}` },
+                      body: JSON.stringify({ project: selectedProject, validation_job_id: job.id }),
+                    });
+                    setReleases(await request<Release[]>('/v1/releases', token));
+                    setNotice('Release requested');
+                  })}>Request release</button>
+                )}
               </div>
+            )}
+          </section>
+          <section aria-labelledby="releases-heading">
+            <h2 id="releases-heading" className="mb-3 text-xl font-semibold">Releases</h2>
+            {releases.length === 0 ? <p className="text-sm text-text-2">No releases.</p> : (
+              <ul className="divide-y divide-line border-y border-line">
+                {releases.map(release => (
+                  <li key={release.id} className="space-y-2 py-4 text-sm">
+                    <p><span className="font-medium">{release.binding.project}</span> · <span>{release.state}</span>
+                      {' · '}{release.decision.decision}</p>
+                    <p className="break-all font-mono text-xs">{release.id}</p>
+                    <p className="text-text-2">Requested by {release.requested_by}
+                      {release.approval && ` · ${release.approval.verdict} by ${release.approval.reviewer}`}</p>
+                    {release.state === 'awaiting_approval' && (
+                      <ul className="list-disc pl-5 text-text-2">
+                        {release.decision.reasons.map(reason => <li key={reason}>{reason}</li>)}
+                      </ul>
+                    )}
+                    {release.outcome?.reason && <p>{release.outcome.reason}</p>}
+                    {confirming?.id === release.id ? (
+                      <div role="group" aria-label="Confirm release action" className="space-y-2 border-y border-line py-3">
+                        <p>{confirming.action === 'abort' ? 'Abort this release? A rollback in progress is never interrupted.'
+                          : `${confirming.action === 'approve' ? 'Approve' : 'Reject'} patch ${release.binding.patch_sha256.slice(0, 12)} at revision ${release.binding.revision.slice(0, 12)}?`}</p>
+                        <p className="break-all font-mono text-xs">Binding {release.binding_sha256}</p>
+                        <div className="flex flex-wrap gap-2">
+                          <button className={primary} disabled={pending}
+                            onClick={() => void decideRelease(confirming, release)}>
+                            Confirm {confirming.action}</button>
+                          <button className={button} disabled={pending} onClick={() => setConfirming(undefined)}>
+                            Cancel</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {canReview && release.state === 'awaiting_approval' && release.requested_by !== session.subject && (
+                          <>
+                            <button className={button} disabled={pending}
+                              onClick={() => setConfirming({ id: release.id, action: 'approve' })}>Approve</button>
+                            <button className={button} disabled={pending}
+                              onClick={() => setConfirming({ id: release.id, action: 'reject' })}>Reject</button>
+                          </>
+                        )}
+                        {canRun && releaseActive(release.state) && (
+                          <button className={button} disabled={pending}
+                            onClick={() => setConfirming({ id: release.id, action: 'abort' })}>Abort</button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
           </section>
           <section aria-labelledby="events-heading">

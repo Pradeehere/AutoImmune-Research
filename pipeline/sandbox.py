@@ -35,7 +35,8 @@ Together they keep a candidate away from .mvn/, the pom, the Dockerfile, src/tes
 git runs isolated from any enclosing repository (GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE dropped,
 GIT_CEILING_DIRECTORIES set), otherwise `git apply` silently skips 'diff --git' patches inside a work tree.
 
-Container: --network none, --memory 2g, --cpus 2, --pids-limit 512, --cap-drop ALL, no-new-privileges,
+Container: --network none, --memory 2g with --memory-swap 2g (no swap beyond the limit), --cpus 2,
+--pids-limit 512, --cap-drop ALL, no-new-privileges,
 non-root user, the autoimmune-m2 Maven cache mounted read-only (a candidate cannot poison it).
 hidden_tests/ and labels.json are never copied, mounted or read. gates.json carries no candidate_kind.
 
@@ -44,6 +45,10 @@ isolation, surefire evidence for V1/V2 (executed = tests - skipped; V2 also ever
 test flags, V3 --disable-nosem / error / coverage / unknown-severity rules, fault.json test_dir, and V0
 host_seconds / container_seconds ("seconds" keeps its v1 meaning: the whole V0 step). gates.json records
 gates_version.
+
+gates-v2 -> gates-v3 (2026-12-15): --memory-swap equals --memory. Docker's default let a container use the same
+amount again in swap, so a candidate held 2.8 GiB under "--memory 2g" before it was killed
+(tests/test_runtime_isolation.py). This is the P02 sandbox profile's memory_swap_mb (compatibility check E-04).
 """
 from __future__ import annotations
 
@@ -67,7 +72,7 @@ import yaml
 
 from pipeline.decide import allowed_roots, is_high_severity, normalise_path, parse_diff, strip_component
 
-GATES_VERSION = "gates-v2"
+GATES_VERSION = "gates-v3"
 REPO = Path(__file__).resolve().parents[1]
 MAVEN_IMAGE = "maven:3.9-eclipse-temurin-17"
 SEMGREP_IMAGE = "semgrep/semgrep:1.100.0"
@@ -119,7 +124,7 @@ def sandbox_args(name: str, mounts: list[tuple[str, str, str]], workdir: str | N
                  network: str = "none") -> list[str]:
     """`docker run` arguments up to (not including) the image. mounts: (host path or volume, container path, ro|rw)."""
     args = ["docker", "run", "--rm", "--name", name, "--network", network,
-            "--memory", "2g", "--cpus", "2", "--pids-limit", "512",
+            "--memory", "2g", "--memory-swap", "2g", "--cpus", "2", "--pids-limit", "512",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--user", sandbox_user(), "-e", "HOME=/tmp"]
     for host, container, mode in mounts:

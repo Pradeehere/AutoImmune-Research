@@ -38,29 +38,33 @@ class Queue:
         self.lease_seconds = lease_seconds
 
     def enqueue(self, tenant: UUID, kind: str, key: str, payload: dict, attempts: int = 3) -> UUID:
+        with self.database.transaction(tenant) as conn:
+            return self.enqueue_in(conn, tenant, kind, key, payload, attempts)
+
+    def enqueue_in(self, conn, tenant: UUID, kind: str, key: str, payload: dict, attempts: int = 3) -> UUID:
+        """enqueue() inside the caller's transaction, so a job commits together with the change that requires it."""
         from psycopg.types.json import Jsonb
 
         if not (0 < len(key) <= 128 and 0 < len(kind) <= 64 and 1 <= attempts <= 10):
             raise ValueError("invalid job metadata")
-        with self.database.transaction(tenant) as conn:
-            conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 1))", (str(tenant),))
-            prior = conn.execute("SELECT id, kind, payload, max_attempts FROM job WHERE tenant_id=%s AND idempotency_key=%s",
-                                 (tenant, key)).fetchone()
-            if prior:
-                if (prior["kind"], prior["payload"], prior["max_attempts"]) != (kind, payload, attempts):
-                    raise QueueConflict("idempotency key is bound to a different job")
-                return prior["id"]
-            pending = conn.execute(
-                "SELECT count(*) AS n FROM job WHERE tenant_id=%s AND state IN ('queued','running')",
-                (tenant,),
-            ).fetchone()["n"]
-            if pending >= self.pending_limit:
-                raise QueueFull("tenant queue limit reached")
-            job = uuid4()
-            conn.execute("""INSERT INTO job (tenant_id,id,kind,idempotency_key,payload,max_attempts)
-                            VALUES (%s,%s,%s,%s,%s,%s)""", (tenant, job, kind, key, Jsonb(payload), attempts))
-            append_event(conn, tenant, "job.queued", job, {"kind": kind})
-            return job
+        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 1))", (str(tenant),))
+        prior = conn.execute("SELECT id, kind, payload, max_attempts FROM job WHERE tenant_id=%s AND idempotency_key=%s",
+                             (tenant, key)).fetchone()
+        if prior:
+            if (prior["kind"], prior["payload"], prior["max_attempts"]) != (kind, payload, attempts):
+                raise QueueConflict("idempotency key is bound to a different job")
+            return prior["id"]
+        pending = conn.execute(
+            "SELECT count(*) AS n FROM job WHERE tenant_id=%s AND state IN ('queued','running')",
+            (tenant,),
+        ).fetchone()["n"]
+        if pending >= self.pending_limit:
+            raise QueueFull("tenant queue limit reached")
+        job = uuid4()
+        conn.execute("""INSERT INTO job (tenant_id,id,kind,idempotency_key,payload,max_attempts)
+                        VALUES (%s,%s,%s,%s,%s,%s)""", (tenant, job, kind, key, Jsonb(payload), attempts))
+        append_event(conn, tenant, "job.queued", job, {"kind": kind})
+        return job
 
     def claim(self, tenant: UUID) -> Claim | None:
         fence = uuid4()

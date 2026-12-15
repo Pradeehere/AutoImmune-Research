@@ -1,5 +1,40 @@
 # Verification evidence
 
+## 2026-12-15 final verification
+
+Windows 11. Branch `upgrade/phase-01` at `e0f87c7`, with this session's changes uncommitted. Python 3.12.10, Temurin 17.0.21, Maven 3.9.11, Node with npm, and Docker Desktop engine 29.10.1. The database tests used a disposable PostgreSQL 17 on loopback through a `NOSUPERUSER NOBYPASSRLS` login without `DELETE`. Raw logs stay private. The 2026-12-14 sections further down are historical.
+
+| Check | Command | Exit | Result |
+|---|---|---|---|
+| Baseline before changes | `python -m pytest -q -m "not docker"` | 0 | 2,088 passed, 3 skipped (no database), 31 deselected in 165 s |
+| Baseline Docker, one command | `python -m pytest -m docker -rs -q` | 0 | 31 passed, 1,289 s. Collected only `tests/test_sandbox.py`; the new Docker tests did not exist yet. |
+| Final non-Docker suite | `python -m pytest -q -m "not docker" -rs` with the test database | @@NONDOCKER_EXIT@@ | @@NONDOCKER@@ |
+| Final Docker suite, one command | `python -m pytest -m docker -rs` with the test database | @@DOCKER_EXIT@@ | @@DOCKER@@ |
+| Release integration | `python -m pytest tests/test_releases.py tests/test_persistence.py` | 0 | 37 collected: 32 release and 5 persistence tests. Real API, PostgreSQL, queue and worker handler; the Docker lab is a double. The final suites include them. |
+| Docker release end to end | `python -m pytest -v -m docker tests/test_release_e2e.py` | 1, then 0 | The first attempt (1 passed, 2 failed in 601 s) exposed the lab handover defect. After the fix, 3 passed in 503.41 s: promotion, rollback in 5.3 s, and a killed worker reconciled in 7.5 s. [Release evidence](RELEASE_AND_ISOLATION_2026-12-15.md) |
+| Docker runtime isolation | `python -m pytest -v -m docker tests/test_runtime_isolation.py` | 1, then 0 | The first resource run failed the memory cap (2,816 MiB held through swap). After `--memory-swap 2g` (`gates-v3`), 5 passed in 22.92 s. |
+| Two projects validated concurrently | Private harness: two `pipeline.worker --once` processes, real API and Docker | @@CONCURRENT_EXIT@@ | @@CONCURRENT@@ |
+| Bounded API load | Private harness: Uvicorn and PostgreSQL, 8 client threads, 600 authenticated GETs | @@LOAD_EXIT@@ | @@LOAD@@ |
+| Migrations | `alembic upgrade head` on an empty database, repeated, then `downgrade 0001_platform` and `upgrade head` | 0 | Reached `0002_release`. Repeat and round trip clean. |
+| Backup and restore | `pg_dump -Fc` then `pg_restore` into a fresh database | 0 | Counts identical: 216 releases, 163 approvals, 426 jobs, 2,910 events. Row-level security enabled and forced on both release tables after restore. |
+| Frontend | `npm ci`, `npm test`, `npx tsc --noEmit`, `npm run build` | 0 | 85 of 85. Build passed with Vite's 768 kB chunk warning. npm skipped esbuild's install script, and the build still passed. |
+| Oxfords check | `node oxfords/skills/oxfords/scripts/check.mjs frontend/src/Operations.tsx` | 1, then 0 | The first run flagged a side accent rail in the new release markup. It was replaced with a full rule, and the rerun found 0 failures and 0 warnings. |
+| Browser release walkthrough | Private harness: real API, worker loop, Docker lab and Vite. `node tests/e2e/release.e2e.mjs` in Edge | 0 | The operator queued validation and requested the release. The operator saw no Approve control. The reviewer opened and cancelled the confirmation, then approved. The release reached `promoted`, with no page error, no HTTP 5xx and no horizontal overflow at 1920×1080, 1366×768 and 390×844. The baseline was restored in 7.3 s. |
+| Browser regressions | `npm run test:e2e -- http://localhost:4174` against `vite preview` | @@REGRESSIONS_EXIT@@ | @@REGRESSIONS@@ |
+| Maven | `mvn -B -q package` in `app/` | 0 | 11 tests passed. |
+| Java startup | `java -jar app/target/order-service.jar --server.port=18099 --server.address=127.0.0.1` | — | Health UP after 8 s. `/api/orders` HTTP 200, order 1 total `950.00`, order 2 discount `900.00`, search HTTP 200. Stopped afterwards. |
+| Original CLI | `python -m pipeline run --fault F01 --diag-mode rule --patch-mode scripted --gates-only --data-dir <private>` | 0 | `gates-v3`: 2 AUTO_APPLY and 3 REJECT (one failing each of V1, V2 and V3). Each decision matched all 7 historical rows for that candidate. The repository's `runs/` and `results/` were untouched. |
+| Research freshness | `python analyse.py --check` | 0 | `results/` matches the current inputs. |
+| Independent regeneration | `python analyse.py --quiet --out <private>` and byte comparison | 0 | 15 outputs compared, 0 differ. |
+| Evidence integrity | `sha256sum -c` on the research output manifest and the session-start raw evidence list | 0 | 15 of 15 and 56 of 56 OK. `results/evidence.jsonl` is `bcdbcb2b…`. |
+| Split | `python -m tools.study_inputs split-check docs/data_split.json` | 0 | 3 development and 0 held-out faults. Held-out evaluation unavailable; split SHA-256 `62ddc66c…`. |
+| Claim ledger | `python tools/claim_ledger.py --out <private>` | 0 | 604 claims, 40 `correction_not_evident`. It differs from the committed historical CSV only by newer file hashes and the P01 resolution check. |
+| Platform image context | Probe `docker build` with the repository `.dockerignore` | 0 | `config/decision.yaml`, used by the release API, is inside the image context. |
+| Hosted CI | — | NOT_RUN | The workflow changed locally. A hosted run needs the branch pushed, which the owner has not authorized; the GitHub CLI is also not installed. |
+| Compose | — | NOT_RUN | Not repeated after migration `0002_release`. The previous Compose pass used `0001_platform`. |
+
+Every approval in the automated and browser runs came from a test reviewer credential, not from a person.
+
 2026-12-14 IST. Branch `upgrade/phase-01` at `e6ed346e4f5a4cbbc32db615df2ea563aa8b8021`, including working-tree implementation changes.
 
 | Check | Result | Scope |

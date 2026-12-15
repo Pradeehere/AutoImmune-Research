@@ -72,6 +72,11 @@ BASELINE_TAG = "order-service:baseline"
 STARTUP_TIMEOUT_S = 120
 BUILD_TIMEOUT_S = 900
 BIND_HOST = "127.0.0.1"
+# Every lab container (live app and smoke candidate) runs a patched, still untrusted build. Swap equal to memory makes
+# the 1 GiB limit hold (Docker otherwise allows as much swap again, the defect gates-v3 fixed for V0-V3), and the
+# app needs no capability, privilege escalation or more than a few hundred threads. Added 2026-12-15.
+LAB_LIMITS = ("--memory", "1g", "--memory-swap", "1g", "--pids-limit", "512", "--cap-drop", "ALL",
+              "--security-opt", "no-new-privileges")
 # v2 (P01): health endpoint latency judged against latency_limit_ms; every request has a TOTAL deadline
 # (observe.bounded_get), so a slow service is a latency breach, never an observer suspension; swap_started_at is
 # stamped before docker run; probes validated before cutover; rollback by image ID to the pre-cutover health level,
@@ -355,7 +360,7 @@ def smoke_test(tag: str, cfg: dict, timeout: float = STARTUP_TIMEOUT_S) -> dict:
         _docker(["rm", "-f", CANDIDATE_CONTAINER])
     start = time.monotonic()
     r = _docker(["run", "-d", "--pull=never", "--name", CANDIDATE_CONTAINER, *_labels_for("smoke"),
-                 *_publish(cfg, ccfg["host_port"]), "--memory", "1g", "--cpus", "1", tag])
+                 *_publish(cfg, ccfg["host_port"]), *LAB_LIMITS, "--cpus", "1", tag])
     try:
         if r.returncode != 0:
             return {"passed": False, "port": ccfg["host_port"], "seconds": 0.0,
@@ -414,7 +419,7 @@ def _run_app(image: str, cfg: dict, retries: int = 3, *, role: str = "app") -> N
     try:
         for attempt in range(retries):
             r = _docker(["run", "-d", "--pull=never", "--name", APP_CONTAINER, *_labels_for(role),
-                         *_publish(cfg, cfg["host_port"]), "--memory", "1g", "--cpus", "2", image])
+                         *_publish(cfg, cfg["host_port"]), *LAB_LIMITS, "--cpus", "2", image])
             if r.returncode == 0:
                 if old is not None:
                     _docker(["rm", "-f", PREVIOUS_CONTAINER])
@@ -877,11 +882,13 @@ def _release_paused() -> bool:
 
 def release(decision, patched_source_dir: Path, run_id: str, *, approval: dict | None = None,
             run_dir: Path | None = None, cfg: dict | None = None, candidate_id: str | None = None,
-            patch_sha256: str | None = None, probes: list[dict] | None = None) -> dict:
+            patch_sha256: str | None = None, probes: list[dict] | None = None, before_cutover=None) -> dict:
     """Approval gate, probes check, deploy, health window, then promote or roll back. Returns
     {deployed, awaiting_review, rolled_back, outcome (record.DEPLOY_OUTCOMES), reason, recovery_s,
      promotion_verified, rollback_verified, invalid, image_id, ...}. Every refusal happens before any cutover; every
-    exception after the cutover triggers a rollback attempt and is recorded in deploy.json, then re-raised."""
+    exception after the cutover triggers a rollback attempt and is recorded in deploy.json, then re-raised.
+    before_cutover(prep) runs after the last pause check and immediately before the cutover: it durably records the
+    cutover intent and returns None, or returns a reason that cancels the release with nothing changed."""
     cfg = cfg or load_config()
     run_dir = Path(run_dir) if run_dir else data_paths(default_root=REPO)[1] / run_id   # AUTOIMMUNE_DATA_DIR
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -895,7 +902,7 @@ def release(decision, patched_source_dir: Path, run_id: str, *, approval: dict |
     probes = load_validated_probes(cfg) if probes is None else validate_probes(probes, cfg)   # before any cutover
     prep = prepare(patched_source_dir, run_id, cfg)       # raises before the cutover: nothing was changed
     record = {"health_window_version": HEALTH_WINDOW_VERSION, "observer_version": observe.OBSERVER_VERSION,
-              "candidate_id": candidate_id,
+              "lab_limits": list(LAB_LIMITS), "candidate_id": candidate_id,
               "patch_sha256": patch_sha256, **prep, "authorised_by": why, "decision": d, "approval": approval,
               "probes": probes}
     if prep["smoke"]["passed"] is False:
@@ -905,6 +912,11 @@ def release(decision, patched_source_dir: Path, run_id: str, *, approval: dict |
                                 False)}
     if _release_paused():
         record.update(cutover=False, outcome="not_deployed", reason="release paused before cutover", finished_at=_now())
+        _write_json(run_dir / "deploy.json", record)
+        return _not_deployed("not_deployed", record["reason"], False)
+    stop = before_cutover(prep) if before_cutover is not None else None
+    if stop is not None:
+        record.update(cutover=False, outcome="not_deployed", reason=str(stop), finished_at=_now())
         _write_json(run_dir / "deploy.json", record)
         return _not_deployed("not_deployed", record["reason"], False)
     try:
@@ -970,7 +982,8 @@ def release(decision, patched_source_dir: Path, run_id: str, *, approval: dict |
 
 # --------------------------------------------------------------------------- human approval
 
-APPROVAL_SOURCES = ("human_cli", "human_relayed", "scripted_test")      # trusted sources (release accepts them)
+APPROVAL_SOURCES = ("human_cli", "human_relayed", "human_api", "scripted_test")   # trusted sources; human_api:
+# an authenticated reviewer of the private API echoed the release binding (pipeline.releases)
 NONINTERACTIVE_SOURCE = "stdin_noninteractive"
 
 

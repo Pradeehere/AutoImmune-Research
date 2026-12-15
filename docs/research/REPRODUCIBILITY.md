@@ -7,6 +7,24 @@
 
 ---
 
+## Status on 2026-12-15
+
+This guide was written on 2026-11-11, and parts of it are out of date. The following was checked on 2026-12-15 with Python 3.12.10 on Windows 11.
+
+- `python analyse.py --check` exits 0, so `results/` matches the current inputs. A private regeneration reproduced all 15 files in the [research output manifest](../final_upgrade/evidence/RESEARCH_OUTPUT_SHA256SUMS.txt) byte for byte.
+- `python tools/reproduce_research.py --check` exits 1. The three CSVs in this folder (`final_results.csv`, `policy_comparison.csv` and `fault_level_results.csv`) date from 2026-11-12 and differ from what `reproduce-research-v2` produces from the same inputs:
+  - the current tool counts 52 AI-written units, not 53;
+  - `fault_level_results.csv` gains rollback and deploy-outcome columns;
+  - `policy_comparison.csv` no longer carries the McNemar results quoted in section 3.1. The policies are nested, so the test only restates the count difference (defect RESEARCH-TOOLS-7).
+- A run with `--out-dir` and `--dashboard` pointing to a private directory exited 0, and `--check` against that directory exited 0. The committed CSVs were not regenerated. Older documents quote their values, so that decision is left to the research owner.
+- `results/evidence.jsonl` now has 222 rows and SHA-256 `bcdbcb2b3552…`, and `config/analysis_exclusions.json` is `b14594278c64…`. The values in section 4 for these two files are from 2026-11-11. All 12 label file hashes in section 4 still match.
+- The test counts in section 3.3 are historical. For current commands, counts and exit codes, see the [verification evidence](../final_upgrade/evidence/FINAL_VERIFICATION.md#2026-12-15-final-verification).
+- The `file:///d:/14/` links point to another machine. Read them as paths from the repository root.
+- `python -m tools.study_inputs split-check docs/data_split.json` reports 3 development faults and 0 held-out faults. These results are therefore a retrospective pilot, not a confirmatory evaluation.
+- Platform setup and the live checks are in the [setup guide](../final_upgrade/LOCAL_PLATFORM.md).
+
+---
+
 ## 1. Reproduction Overview & Core Principles
 
 AutoImmune is architected for **zero-variance deterministic reproducibility**. To eliminate the "it worked on my machine" reproducibility crisis in empirical software engineering:

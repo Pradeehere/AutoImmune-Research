@@ -32,3 +32,41 @@ Audit prerequisites and private evidence locations are recorded in [P00](reports
 - Authenticated FastAPI submission reached the durable worker and persisted its V0–V3 report. The separate benchmark lab release verified promotion and rollback in Docker. Compose builds, fresh startup, proxy authentication and standard PostgreSQL dump/restore passed. A single API-to-release transaction and independent study inputs remain outstanding. See [verification evidence](evidence/FINAL_VERIFICATION.md).
 - 2026-12-15 continuation fixed the Compose host worker's PostgreSQL connection using a dedicated network and loopback binding. The fresh Compose test passed with a restricted login. Research freshness still passes.
 - Final test state: 2,088 non-Docker Python passes, 17 PostgreSQL integration passes, 31 Docker passes across two runs, 85 frontend unit passes, 11 browser regression passes plus the Operations path, and 11 Java passes. Next release requirements are tracked per prompt and include authenticated release, evaluator isolation, and independent study data and review.
+
+## Continuation on 2026-12-15
+
+- Checkout: `upgrade/phase-01` at HEAD `e0f87c7`. The 2026-12-14 working tree is committed as `32da518`. This session's implementation is uncommitted, and nothing was committed, pushed or reset.
+- Environment provisioned:
+  - Python 3.12.10 virtual environment, Temurin JDK 17.0.21 and Maven 3.9.11.
+  - Docker Desktop engine 29.10.1 with the Maven, Semgrep and PostgreSQL 17 images.
+  - The seeded read-only `autoimmune-m2` cache and Playwright Chromium.
+  - A disposable PostgreSQL 17 on loopback with a `NOSUPERUSER NOBYPASSRLS` login without `DELETE`.
+- Backups outside the repository: a Git bundle of every ref (`git bundle verify`: complete history) and SHA-256 checksums of 56 raw evidence files, taken before any change. All 56 matched at the end.
+- Baseline rerun before changes: non-Docker 2,088 passed, 3 skipped and 31 deselected (exit 0). Docker 31 passed as one command (exit 0). Frontend 85 of 85, Maven 11 of 11.
+- Implemented authenticated release:
+  - migration `0002_release` with forced row-level security;
+  - `pipeline/releases.py`, the API release, approval, abort and status endpoints, and the worker `target.release` handler;
+  - a `before_cutover` hook in the existing `deploy.release()`;
+  - a lab handover rule decided from durable state;
+  - reconciliation of interrupted releases with final events;
+  - reviewer-only verdicts with separation of duties by subject;
+  - the console release section with confirmation.
+- Hardened the sandbox: the container swap limit now equals the memory limit, recorded as `gates-v3`. The CI workflow gained a PostgreSQL service and restricted-role migrations.
+- Defects found and fixed during verification:
+  - consecutive releases were refused by the adapter's baseline-only ownership rule;
+  - reconciliation omitted the final rollback event;
+  - a candidate could hold 2,816 MiB under `--memory 2g` through swap;
+  - the new console markup used a side accent rail.
+- Verified end to end:
+  - three Docker releases through the real API, worker and lab adapter: promoted, rolled back in 5.3 s, and reconciled after a killed worker;
+  - a real-browser release walkthrough ending in `promoted`;
+  - runtime isolation probes with planted evaluator material.
+- Final suites are listed in [verification evidence](evidence/FINAL_VERIFICATION.md#2026-12-15-final-verification).
+- Still BLOCKED or NOT_RUN:
+  - evaluator separation from the shared host account, and VM-backed isolation;
+  - routed canaries and per-project lab isolation;
+  - OpenTelemetry and Prometheus, and OAuth sessions;
+  - a live second-ecosystem adapter run;
+  - held-out data (0 held-out faults), live model runs (no credential) and two human reviews;
+  - hosted CI (needs a push the owner has not authorized) and an install on a second machine.
+- The manuscript remains NOT_READY. The software is not release-ready.

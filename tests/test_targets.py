@@ -107,6 +107,41 @@ def test_pipeline_uses_one_scope_and_fresh_workspaces(checkout, monkeypatch):
     assert {gate["status"] for gate in result["gates"].values()} == {"pass"}
     assert observed == [("baseline-test", False), ("compile", True), ("V1", True), ("V2", True)]
     assert not result["deployed"]
+    assert "not_run_reason" not in result
+
+
+@pytest.mark.parametrize("failures,errors,status", [
+    (0, 1, "fail"),   # an uncaught exception, as F01's NullPointerException produces
+    (0, 0, "pass"),   # the target test already passes on the unpatched source
+    (1, 1, "fail"),   # an assertion failure next to an error
+])
+def test_baseline_that_does_not_fail_by_assertion_stops_with_a_reason(checkout, monkeypatch, failures, errors, status):
+    root, revision = checkout
+    spec = targets.Target.from_json(json.dumps(manifest(revision)).encode())
+    diff = """diff --git a/src/stock/service.py b/src/stock/service.py
+--- a/src/stock/service.py
++++ b/src/stock/service.py
+@@ -1,2 +1,2 @@
+ def remaining():
+-    return 0
++    return 1
+"""
+    observed = []
+
+    def execute(target, workspace, command):
+        observed.append(workspace.name)
+        (workspace / "reports.xml").write_text(f'<testsuite tests="{max(1, failures + errors)}" errors="{errors}" '
+                                               f'skipped="0" failures="{failures}"/>')
+        return targets.sandbox.Exec(int(bool(failures or errors)), 1, "", "")
+
+    monkeypatch.setattr(targets, "_execute", execute)
+    result = targets.validate_target(spec, root, diff)
+    assert observed == ["baseline-test"]
+    assert {gate["status"] for gate in result["gates"].values()} == {"not_run"}
+    assert result["baseline_target"]["status"] == status
+    assert result["not_run_reason"] == ("baseline target test must fail by assertion on the unpatched source "
+                                        f"(status {status}, failures {failures}, errors {errors})")
+    assert not result["deployed"]
 
 
 def test_maven_commands_are_fixed():

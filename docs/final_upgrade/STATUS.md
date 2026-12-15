@@ -31,6 +31,26 @@ The superseding directive removed execution pauses. The original independent ver
 | P18 | PARTIAL | Local infrastructure | [P18](reports/P18.md) |
 | P19 | PARTIAL | Research draft and reproduction | [P19](reports/P19.md) |
 
+## 2026-12-15 continuation
+
+All 20 prompts remain **PARTIAL**, and none is VERIFIED. This session made the following changes:
+
+- connected authenticated release end to end: API, durable request, reviewer approval, release worker, the existing lab adapter, reconciliation and audit events;
+- added adversarial runtime isolation tests and capped container swap at the memory limit (`gates-v3`);
+- added the console release workflow and reran every available suite.
+
+Each report now ends with a per-criterion table (PASS, FAIL, NOT_RUN, BLOCKED). The following remain BLOCKED:
+
+- evaluator separation from the host account;
+- VM-backed isolation;
+- held-out data;
+- live model runs;
+- human reviews;
+- hosted CI;
+- the second-machine install.
+
+[Execution state](EXECUTION_STATE.md) · [Release and isolation evidence](evidence/RELEASE_AND_ISOLATION_2026-12-15.md)
+
 ## Historical 2026-12-08 execution checkpoint
 
 The current directive requires individual reports. The refreshed [P00](reports/P00.md) audit and [P01](reports/P01.md) repairs are **PARTIAL**, based on `e6ed346`, with independent sign-off unrecorded. The integration owner directed work on P01. P02–P19 are **BLOCKED for this execution** at the P01 review checkpoint. The table below preserves earlier Phase 1 assessments. No prompt was promoted to VERIFIED. See [execution state](EXECUTION_STATE.md) and [interim master report](reports/MASTER_IMPLEMENTATION_REPORT.md).

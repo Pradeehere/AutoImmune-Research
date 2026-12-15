@@ -230,6 +230,7 @@ def test_release_with_suspended_observer_neither_promotes_nor_counts_a_rollback(
     rec = json.loads((tmp_path / "deploy.json").read_text(encoding="utf-8"))
     assert rec["outcome"] == "invalid_window" and rec["invalid"] == invalid and "promoted_image" not in rec
     assert rec["health_window_version"] == deploy.HEALTH_WINDOW_VERSION
+    assert rec["lab_limits"] == list(deploy.LAB_LIMITS)  # the container limits this release ran under (2026-12-15)
     assert not (tmp_path / "rollback.json").exists()
 
 
@@ -554,6 +555,25 @@ def test_smoke_test_uses_a_separate_container_and_port_and_always_cleans_up(monk
     assert deploy.CANDIDATE_CONTAINER in run and "127.0.0.1:18081:8080" in run and deploy.APP_CONTAINER not in run
     assert "18081:8080" not in run                     # never published on all interfaces
     assert seen[-1] == ["rm", "-f", deploy.CANDIDATE_CONTAINER] and res["passed"] is False
+    assert_lab_limits(run)
+
+
+def assert_lab_limits(run):
+    """2026-12-15: lab containers forbid swap beyond the memory limit and drop every capability."""
+    value = {flag: run[run.index(flag) + 1] for flag in ("--memory", "--memory-swap", "--pids-limit", "--cap-drop",
+                                                         "--security-opt")}
+    assert value == {"--memory": "1g", "--memory-swap": "1g", "--pids-limit": "512", "--cap-drop": "ALL",
+                     "--security-opt": "no-new-privileges"}
+
+
+def test_live_app_container_gets_the_lab_limits(monkeypatch, owned_lab):
+    seen = []
+    monkeypatch.setattr(deploy, "_docker", lambda args, timeout=120: seen.append(args) or
+                        type("R", (), {"returncode": 1 if args[0] == "inspect" else 0, "stdout": "", "stderr": ""})())
+    deploy._run_app("order-service:x", CFG)
+    run = next(a for a in seen if a[0] == "run")
+    assert deploy.APP_CONTAINER in run and "127.0.0.1:18080:8080" in run
+    assert_lab_limits(run)
 
 
 def test_rollback_is_verified_by_image_id(monkeypatch):

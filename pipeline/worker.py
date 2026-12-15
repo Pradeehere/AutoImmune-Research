@@ -1,4 +1,4 @@
-"""Worker for registered local, validation-only jobs."""
+"""Worker for registered local targets: validation jobs, and lab releases for release-enabled targets."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from uuid import UUID
 from pipeline.artifacts import ArtifactStore
 from pipeline.jobs import Queue, work_once
 from pipeline.persistence import Persistence
+from pipeline.releases import ReleaseConfig, release_handler
 from pipeline.targets import Target, validate_target
 
 
@@ -20,6 +21,7 @@ from pipeline.targets import Target, validate_target
 class RegisteredTarget:
     spec: Target
     root: Path
+    release: ReleaseConfig | None = None
 
 
 def manifest_digest(spec: Target) -> str:
@@ -32,13 +34,16 @@ def read_registry(path: Path) -> dict[str, RegisteredTarget]:
         raise ValueError("worker registry must be a list of operator-managed local targets")
     targets = {}
     for entry in data:
-        if not isinstance(entry, dict) or set(entry) != {"manifest", "approved_root"}:
-            raise ValueError("worker registry entries require manifest and approved_root")
+        if (not isinstance(entry, dict) or not {"manifest", "approved_root"} <= set(entry)
+                or not set(entry) <= {"manifest", "approved_root", "release"}):
+            raise ValueError("worker registry entries require manifest and approved_root, and allow release")
         manifest = (path.parent / entry["manifest"]).resolve(strict=True)
         spec = Target.from_json(manifest.read_bytes())
         if spec.slug in targets:
             raise ValueError(f"worker registry has duplicate target slug {spec.slug}")
-        targets[spec.slug] = RegisteredTarget(spec, (path.parent / entry["approved_root"]).resolve(strict=True))
+        release = ReleaseConfig.from_registry(entry["release"], spec.adapter) if "release" in entry else None
+        targets[spec.slug] = RegisteredTarget(spec, (path.parent / entry["approved_root"]).resolve(strict=True),
+                                              release)
     return targets
 
 
@@ -62,10 +67,14 @@ def main() -> int:
     parser.add_argument("--artifact-root", type=Path, required=True)
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
-    queue = Queue(Persistence.from_environment())
+    database = Persistence.from_environment()
+    queue = Queue(database)
     registry = read_registry(args.registry)
     store = ArtifactStore(args.artifact_root / str(args.tenant) / "runtime")
     handlers = {"target.validate": validation_handler(registry, store)}
+    if any(target.release is not None for target in registry.values()):
+        handlers["target.release"] = release_handler(database, args.tenant, registry, store, args.artifact_root,
+                                                     manifest_digest)
     try:
         while True:
             worked = work_once(queue, args.tenant, handlers)

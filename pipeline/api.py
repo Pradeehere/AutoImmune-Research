@@ -1,9 +1,10 @@
-"""Private API for operator-registered, validation-only targets."""
+"""Private API for operator-registered targets: validation, and approved lab releases of release-enabled targets."""
 
 import hashlib
 import hmac
 import json
 import os
+import re
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -20,18 +21,22 @@ from psycopg.types.json import Jsonb
 from pipeline.artifacts import ArtifactError, ArtifactStore
 from pipeline.incidents import record_failed_test
 from pipeline.jobs import Queue, QueueConflict, QueueFull
+from pipeline import releases
+from pipeline.deploy import load_config
 from pipeline.persistence import Persistence, append_event
 from pipeline.targets import TargetError, check_target
 from pipeline.worker import RegisteredTarget, manifest_digest, read_registry
 
 Slug = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{2,39}$")]
 Hash = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+SUBJECT = r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$"
 
 
 @dataclass(frozen=True)
 class Principal:
     tenant: UUID
     role: str
+    subject: str | None = None
 
 
 class IncidentRequest(BaseModel):
@@ -45,9 +50,21 @@ class JobRequest(BaseModel):
     patch_sha256: Hash
 
 
+class ReleaseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project: Slug
+    validation_job_id: UUID
+
+
+class VerdictRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    binding_sha256_seen: Hash
+    comment: Annotated[str, StringConstraints(max_length=2000)] = ""
+
+
 def create_app(database: Persistence, registry: dict[str, RegisteredTarget], artifact_root: Path,
                tokens: dict[str, Principal]) -> FastAPI:
-    app = FastAPI(title="AutoImmune private validation", version="0.1.0")
+    app = FastAPI(title="AutoImmune private validation and lab release", version="0.2.0")
     queue = Queue(database)
 
     def identify(authorization: Annotated[str | None, Header()] = None) -> Principal:
@@ -71,6 +88,10 @@ def create_app(database: Persistence, registry: dict[str, RegisteredTarget], art
         if row is None or slug not in registry:
             raise HTTPException(404, "registered local target does not exist")
         return row
+
+    @app.exception_handler(releases.ReleaseError)
+    async def release_refused(_, exc: releases.ReleaseError):
+        return JSONResponse(status_code=exc.status, content={"detail": exc.detail, "code": exc.code})
 
     @app.exception_handler(OperationalError)
     async def database_unavailable(_, __):
@@ -190,6 +211,48 @@ def create_app(database: Persistence, registry: dict[str, RegisteredTarget], art
             raise HTTPException(409, "only queued validation jobs can be cancelled")
         return {"state": "cancelled"}
 
+    @app.post("/v1/releases", status_code=202)
+    def request_release(body: ReleaseRequest, principal: Annotated[Principal, Depends(identify)],
+                        idempotency_key: Annotated[str, Header(min_length=1, max_length=128)]):
+        require_writer(principal)
+        if not principal.subject:
+            raise HTTPException(403, "releases require a credential with a provisioned subject")
+        project = project_row(principal.tenant, body.project)
+        registered = registry[body.project]
+        if registered.release is None:
+            raise HTTPException(422, "project has no release environment in the operator registry")
+        return releases.request_release(
+            database, queue, principal.tenant, principal.subject, project, registered,
+            manifest_digest(registered.spec), body.validation_job_id, idempotency_key,
+            ArtifactStore(artifact_root / str(principal.tenant) / "runtime"), load_config())
+
+    @app.get("/v1/releases")
+    def list_releases(principal: Annotated[Principal, Depends(identify)],
+                      limit: Annotated[int, Query(ge=1, le=100)] = 50):
+        return releases.list_releases(database, principal.tenant, limit)
+
+    @app.get("/v1/releases/{release_id}")
+    def release_status(release_id: UUID, principal: Annotated[Principal, Depends(identify)]):
+        found = releases.get_release(database, principal.tenant, release_id)
+        if found is None:
+            raise HTTPException(404, "release does not exist")
+        return found
+
+    @app.post("/v1/releases/{release_id}/approve")
+    def approve_release(release_id: UUID, body: VerdictRequest, principal: Annotated[Principal, Depends(identify)]):
+        return releases.decide_approval(database, queue, principal.tenant, principal.subject, principal.role,
+                                        release_id, "approve", body.binding_sha256_seen, body.comment)
+
+    @app.post("/v1/releases/{release_id}/reject")
+    def reject_release(release_id: UUID, body: VerdictRequest, principal: Annotated[Principal, Depends(identify)]):
+        return releases.decide_approval(database, queue, principal.tenant, principal.subject, principal.role,
+                                        release_id, "reject", body.binding_sha256_seen, body.comment)
+
+    @app.post("/v1/releases/{release_id}/abort")
+    def abort_release(release_id: UUID, principal: Annotated[Principal, Depends(identify)]):
+        require_writer(principal)
+        return releases.request_abort(database, queue, principal.tenant, principal.subject, release_id)
+
     @app.get("/v1/events")
     def events(principal: Annotated[Principal, Depends(identify)],
                last_event_id: Annotated[int, Header(ge=0)] = 0,
@@ -222,10 +285,13 @@ def from_environment() -> FastAPI:
     tokens = {}
     for identity in json.loads(Path(os.environ["AUTOIMMUNE_TOKEN_REGISTRY"]).read_bytes()):
         digest = identity["token_sha256"]
+        subject = identity.get("subject")
         if (len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest) or digest in tokens
-                or identity["role"] not in {"admin", "operator", "reader", "reviewer"}):
+                or identity["role"] not in {"admin", "operator", "reader", "reviewer"}
+                or not set(identity) <= {"tenant_id", "role", "token_sha256", "subject"}
+                or (subject is not None and (not isinstance(subject, str) or not re.fullmatch(SUBJECT, subject)))):
             raise ValueError("invalid or duplicate API credential")
-        tokens[digest] = Principal(UUID(identity["tenant_id"]), identity["role"])
+        tokens[digest] = Principal(UUID(identity["tenant_id"]), identity["role"], subject)
     if not tokens:
         raise ValueError("at least one operator-provisioned API credential is required")
     return create_app(Persistence.from_environment(), registry, Path(os.environ["AUTOIMMUNE_ARTIFACT_ROOT"]), tokens)

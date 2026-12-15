@@ -330,6 +330,12 @@ def validate_target(target: Target, approved_root: Path, diff: str) -> dict:
         result["baseline_target"] = original
         original_counts = original["tests"] or {}
         if original["status"] != "fail" or not original_counts.get("failures") or original_counts.get("errors"):
+            # V0-V3 stay not_run (never a pass). Say why: an erroring test (for example an uncaught exception)
+            # or a passing test does not show that the target test detects the fault.
+            result["not_run_reason"] = (
+                "baseline target test must fail by assertion on the unpatched source "
+                f"(status {original['status']}, failures {original_counts.get('failures', 0)}, "
+                f"errors {original_counts.get('errors', 0)})")
             return result
 
         compile_result = _execute(target, workspace("compile", patched=True), compile_command)

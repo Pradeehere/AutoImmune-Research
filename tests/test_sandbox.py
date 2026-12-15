@@ -157,6 +157,7 @@ def test_trees_never_contain_hidden_tests_and_v2_excludes_target(tmp_path, monke
         assert not [f for f in c["files"] if "Hidden" in f or "hidden_tests" in f or "labels.json" in f]
         a = c["args"]
         assert a[a.index("--network") + 1] == "none" and a[a.index("--memory") + 1] == "2g"
+        assert a[a.index("--memory-swap") + 1] == "2g"                   # no swap beyond the memory limit
         assert a[a.index("--cpus") + 1] == "2" and a[a.index("--user") + 1] != "0:0"
         assert "--cap-drop" in a
     v1, v2 = fake.calls[1], fake.calls[2]
@@ -168,7 +169,7 @@ def test_trees_never_contain_hidden_tests_and_v2_excludes_target(tmp_path, monke
     assert res["passed_all"] is True
     saved = json.loads((tmp_path / "unit/c1/gates.json").read_text(encoding="utf-8"))
     assert saved == res and "candidate_kind" not in json.dumps(saved)
-    assert saved["gates_version"] == "gates-v2"
+    assert saved["gates_version"] == "gates-v3"
 
 
 def test_bad_diff_fails_v0_without_docker_and_cleans_up(tmp_path, monkeypatch, isolated_tmp):
@@ -734,7 +735,7 @@ def test_scripted_candidate_gates(gate_results, fault, kind):
     res = gate_results[(fault, kind)]
     st = _statuses(res)
     v3 = res["gates"]["V3"]
-    assert res["gates_version"] == "gates-v2"
+    assert res["gates_version"] == "gates-v3"
     if kind in ("correct", "slow"):
         assert st == ("pass",) * 4, res
         assert v3["new_findings"] == []
