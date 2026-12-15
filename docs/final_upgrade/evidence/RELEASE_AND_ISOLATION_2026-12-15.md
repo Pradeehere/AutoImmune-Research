@@ -29,36 +29,36 @@ The final full Docker suite repeated the three cases on the final code, with the
 
 Both deploy records of that run carry `lab_limits`. Builds took 7.8 s and 3.7 s, smoke checks 12.8 s and 11.7 s.
 
-Health window: 30 s, 3 s interval, `/actuator/health` UP. The 4 probes in `config/probes.yaml` must each answer in under 2,000 ms: `order1-total` (`950.00`), `order2-discount-at-threshold`, `search-alice` and `search-no-customer`. Smoke checks on port 18081 passed in 8.5 s and 10.8 s.
+Health window: 30 s, 3 s interval, `/actuator/health` UP. The 4 probes in `config/probes.yaml` must each answer in under 2,000 ms: `order1-total` (`950.00`), `order2-discount-at-threshold`, `search-alice` and `search-no-customer`. In the first passing run, smoke checks on port 18081 passed in 8.5 s and 10.8 s.
 
 Each release recorded `release.requested`, `approval.requested`, `approval.decided`, `release.queued`, `release.cutover_intent` and `release.state_changed` events. The final event was `release.promoted` or `release.rolled_back`. In the passing run, the reconciled release lacked the final `release.rolled_back` event. The reconcile path now writes it, and both the integration test and the Docker test assert it. That Docker assertion is verified by the full Docker suite run listed in [verification evidence](FINAL_VERIFICATION.md).
 
 The decision for every operator-staged patch was ESCALATE (`decide-v2+e2f24a09`), because such a patch carries no diagnosis. An approval was therefore required. **The automated test issued every approval through a provisioned reviewer credential (subject `reviewer-e2e`). No person approved these lab releases.** The adapter records the channel as `human_api`, which means an authenticated reviewer credential echoed the binding hash. It does not prove that a person acted.
 
-Release integration tests use real PostgreSQL, the real API, queue, worker handler, Git source and patch application. They replace only the Docker lab with a double that models container ownership labels. `tests/test_releases.py` holds 32 tests. Together with the 5 in `tests/test_persistence.py`, the final run passed 37 of 37 (exit 0, 52.9 s). They cover:
+Release integration tests use real PostgreSQL, the real API, queue, worker handler, Git source and patch application. They replace the Docker lab with a double that models container ownership labels and also stands in for the health check and the rollback. The validation reports they release from are fixtures, so V0–V3 do not run in these tests; the Docker end-to-end cases above cover that path. `tests/test_releases.py` holds 32 tests. Together with the 5 in `tests/test_persistence.py`, the final run passed 37 of 37 (exit 0, 52.9 s). They cover:
 
 - missing authentication, insufficient role, separation of duties and cross-tenant access;
-- missing validation, REJECT decisions, release-disabled projects, duplicates and concurrent requests;
+- missing validation, REJECT decisions, release-disabled projects, duplicates and concurrent requests with distinct idempotency keys;
 - one active release per environment, and an approval bound to a different candidate (409 with an audit event);
 - an unapproved job, a tampered approval binding, an expired approval and the kill switch;
 - a changed staged patch, an image ID mismatch, and the abort marker rechecked before cutover;
-- probe failure, crash before and after cutover, a busy lab, registry validation and handover ownership;
-- malformed IDs, and a database outage reported as HTTP 503, never 500.
+- a scripted probe failure (the real breach is the Docker slow-candidate case), a crash before and after cutover simulated by setting the stored state, a busy lab, registry validation and handover ownership;
+- malformed IDs, and a database outage reported as HTTP 503 by `GET /ready`, `GET /v1/releases` and `GET /v1/releases/{id}`. Writes during an outage were not tested.
 
 ## Lab container limits
 
-Until this session, lab containers (the live app and the smoke candidate) ran with only `--memory 1g` and a CPU limit. They had no swap cap, no PID limit and the default capabilities, although the deployed build is a patched and still untrusted program. Every lab container now runs with `deploy.LAB_LIMITS`: 1 GiB of memory and no swap beyond it, 512 PIDs, all capabilities dropped and `no-new-privileges`. Each `deploy.json` records these as `lab_limits`. Lab containers stay on Docker's default bridge network, unlike the V0–V3 sandbox.
+Until this session, lab containers (the live app and the smoke candidate) ran with only `--memory 1g` and a CPU limit. They had no swap cap, no PID limit and the default capabilities, although the deployed build is a patched and still untrusted program. Every lab container created from now on runs with `deploy.LAB_LIMITS`: 1 GiB of memory and no swap beyond it, 512 PIDs, all capabilities dropped and `no-new-privileges`. Each `deploy.json` records these as `lab_limits`. That is the configured value, not the inspected container: a healthy container that the lab reuses (an already running baseline, or the old app restarted after a failed swap) keeps the flags it was created with. Lab containers stay on Docker's default bridge network, unlike the V0–V3 sandbox.
 
 A manual start of `order-service:baseline` with these flags on a spare loopback port reached health UP in 14 s. It answered `950.00` for order 1, `900.00` for order 2, both of Alice's orders, and HTTP 400 without a customer. Inside the container `CapEff` was `0000000000000000` and `NoNewPrivs` was 1. Docker reported a memory swap limit equal to the memory limit. The final Docker suite ran the three end-to-end releases under these limits.
 
 ## Runtime isolation
 
-`python -m pytest -v -m docker tests/test_runtime_isolation.py` runs hostile commands through the same `sandbox_args` profile as V0–V3. That profile sets:
+`python -m pytest -v -m docker tests/test_runtime_isolation.py` runs hostile commands through `targets._execute`, the profile used for V0–V3 of registered targets. It is `sandbox.sandbox_args` plus two flags:
 
-- network `none` and a read-only root;
-- tmpfs `/tmp` of 256 MiB and 2 GiB of memory with no swap beyond it;
-- 2 CPUs, 512 PIDs and all capabilities dropped;
-- `no-new-privileges`, uid 1000 and a read-only Maven cache.
+- from `sandbox_args`: network `none`, 2 GiB of memory with no swap beyond it, 2 CPUs, 512 PIDs, all capabilities dropped, `no-new-privileges` and uid 1000, with a read-only Maven cache mount;
+- added by `targets._execute`: a read-only root and a 256 MiB tmpfs `/tmp`.
+
+The original CLI gates for F01, F04 and F06 use `sandbox_args` without those two flags. The read-only root and the scratch-disk limit below therefore apply to registered targets only.
 
 The fixture plants a canary in `hidden_tests/`, `labels.json`, a reference fix and two environment variables of the host test process.
 
@@ -68,11 +68,13 @@ The fixture plants a canary in `hidden_tests/`, `labels.json`, a reference fix a
 | Mounts | Root, `/proc`, `/dev`, `/sys`, `/m2` read-only, `/tmp` tmpfs, `/work`, Docker's hostname, hosts and resolver files, and masked `/proc` paths. No host evaluator directory. |
 | Environment | Only image defaults and `HOME`. No canary, provider key or database URL. |
 | Docker socket, network and host DNS | Socket absent, outbound connection refused, DNS lookup failed |
-| Evaluator material | Canary absent from the whole container file system. No `hidden_tests`, labels, oracle or reference-fix files. |
+| Evaluator material | Canary content absent from `/work`, `/tmp`, `/m2`, `/etc`, `/root` and `/home`. No `hidden_tests`, labels, oracle or reference-fix file names under `/`, `/work`, `/tmp` and `/m2` (one file system each). Other paths, such as `/usr`, `/opt` and process environments, were not searched for the canary content. |
 | Process view and scratch reuse | 4 processes visible. A second job saw none of the first job's files. |
 | Thread and process exhaustion | Stopped below the 512 PID limit |
 | Memory exhaustion | First run: the process held 2,816 MiB before exit 137, because Docker allows the same amount again in swap. Fixed with `--memory-swap 2g`, recorded as `gates-v3` in gate records. Rerun: killed with exit 137 at or below 2,048 MiB. |
 | Scratch disk exhaustion | Writing 600 MB to `/tmp` failed with "No space left on device" at or below 256 MiB |
+
+The table records what one probe run printed. In places the tests assert less: a uid other than 0, at most 5 processes, and no canary, `AUTOIMMUNE` or `API_KEY` environment variable.
 
 The Docker isolation file passed 5 of 5 after the fix (exit 0, 22.9 s), and again in the final full Docker suite. Its first resource run failed the memory test (exit 1). Host-side tests refuse:
 
@@ -81,6 +83,6 @@ The Docker isolation file passed 5 of 5 after the fix (exit 0, 22.9 s), and agai
 - manifest `source_dir` traversal and a mismatched approved root;
 - malformed artifact references.
 
-They also check that runtime modules never import `tools`. The symlinked-artifact case was skipped because this Windows account cannot create symbolic links.
+They also check, with a top-level import scan, that runtime modules do not import `tools`. The symlinked-artifact case was skipped because this Windows account cannot create symbolic links.
 
 **Not established.** The API, worker and evaluator files run under one Windows account, so the host-side runtime principal can read hidden tests and labels. Docker Desktop runs every container inside one shared Linux VM. That is not a VM-per-job or hypervisor boundary, and no gVisor, Kata or Firecracker runtime was available. Physical evaluator separation and a VM-backed third-party execution boundary remain BLOCKED. They require a separate evaluator host or account and a hypervisor-backed runtime.
