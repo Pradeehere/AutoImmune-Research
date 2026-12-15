@@ -41,7 +41,7 @@ import analyse  # noqa: E402
 
 # 1 (implicit): snapshots up to 2026-11-13. 2 (P01): see SNAPSHOT_SCHEMA_CHANGES.md.
 SNAPSHOT_SCHEMA_VERSION = 2
-EXPORT_VERSION = "export-v2"
+EXPORT_VERSION = "export-v3"
 GATES = ("V0", "V1", "V2", "V3")
 UNKNOWN = "unknown"
 
@@ -275,7 +275,7 @@ def deploy_without_row(run_id: str, cid: str, deploy_data: dict | None, deploy_e
            "rollback_verified": None, "superseded": None}
     json_outcome = None
     if deploy_data is not None:
-        json_outcome = analyse.LEGACY_DEPLOY_JSON_OUTCOMES.get(deploy_data.get("outcome"), UNKNOWN)
+        json_outcome = analyse.deploy_json_outcome(deploy_data)
         rec.update(outcome=json_outcome, source=f"{base}/deploy.json")
         if json_outcome == "promoted":
             rec["promotion_verified"] = deploy_data.get("promoted_image_verified")
@@ -420,27 +420,35 @@ def build_timeline_stages(run_data: dict, incident: dict | None, diagnosis: dict
     if deployments is None:   # legacy call: one run-level deploy/rollback pair
         deployments = []
         if deploy_artifact or rollback_artifact:
-            outcome = ("rolled_back" if rollback_artifact else
-                       analyse.LEGACY_DEPLOY_JSON_OUTCOMES.get((deploy_artifact or {}).get("outcome"), UNKNOWN))
-            deployments = [{"candidate_id": None, "deploy_outcome": outcome, "deploy": deploy_artifact,
+            outcome = "rolled_back" if rollback_artifact else analyse.deploy_json_outcome(deploy_artifact or {})
+            deployed, _ = analyse.deploy_state(outcome)
+            deployments = [{"candidate_id": None, "deploy_outcome": outcome, "deployed": deployed, "deploy": deploy_artifact,
                             "rollback": rollback_artifact}]
     # candidates whose deployment is not recorded either way (P01-R1): never shown as "not deployed"
     listed = {d.get("candidate_id") for d in deployments}
     undetermined = [c for c in candidates if "deployed" in c and c["deployed"] is None
                     and c.get("candidate_id") not in listed]
-    cut_over = [d for d in deployments if d.get("deployed", True) is not False]
+    cut_over = [d for d in deployments if d.get("deployed") is True]
+    unresolved = [d for d in deployments if d.get("deployed") is None]
+    incomplete = bool(undetermined or unresolved)
     if deployments:
         note = f"; deployment of {len(undetermined)} other candidate(s) not recorded" if undetermined else ""
-        add("deployment", "Deployment", "pass" if cut_over else "fail", "; ".join(
-            f"{d['candidate_id'] or 'candidate'}: image {(d.get('deploy') or {}).get('new_image', UNKNOWN)}"
-            + ("" if d.get("deployed", True) is not False else f" ({d['deploy_outcome']}, no cut-over)")
-            for d in deployments) + note)
+        def deployment_detail(d):
+            candidate = d["candidate_id"] or "candidate"
+            deployed = d.get("deployed")
+            if deployed is True:
+                return f"{candidate}: image {(d.get('deploy') or {}).get('new_image', UNKNOWN)}"
+            cutover_detail = "no cut-over" if deployed is False else "cut-over not recorded"
+            return f"{candidate}: {d['deploy_outcome']} ({cutover_detail})"
+
+        add("deployment", "Deployment", "pass" if cut_over else UNKNOWN if incomplete else "fail",
+            "; ".join(deployment_detail(d) for d in deployments) + note)
         outs = [d["deploy_outcome"] for d in cut_over]
         if not cut_over:
-            rec = "not_run"
+            rec = UNKNOWN if incomplete else "not_run"
         else:
             rec = ("fail" if any(o in analyse.ROLLBACK_OUTCOMES for o in outs) else
-                   "pass" if all(o == "promoted" for o in outs) and not undetermined else UNKNOWN)
+                   "pass" if all(o == "promoted" for o in outs) and not incomplete else UNKNOWN)
 
         def detail(d):
             rb = d.get("rollback") or {}
@@ -452,7 +460,8 @@ def build_timeline_stages(run_data: dict, incident: dict | None, diagnosis: dict
             s = recovery_seconds(rb)
             return base + (f" in {s}s" if s is not None else ", recovery time not recorded") + f" ({rb.get('reason')})"
         add("recovery", "Health Window & Recovery", rec,
-            "; ".join(detail(d) for d in cut_over) or "No candidate reached the health window")
+            "; ".join(detail(d) for d in cut_over)
+            or ("No cut-over confirmed" if incomplete else "No candidate reached the health window"))
     elif undetermined:
         add("deployment", "Deployment", UNKNOWN,
             f"Deployment of {len(undetermined)} candidate(s) not recorded (no evidence row, no deploy.json)")

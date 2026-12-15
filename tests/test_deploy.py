@@ -287,6 +287,29 @@ def _prep(pre_ok=True):
                                                       "status": "UP" if pre_ok else "DOWN", "ms": 3}}}
 
 
+def test_lab_pause_blocks_start_and_rechecks_before_cutover(tmp_path, monkeypatch):
+    marker = tmp_path / "release.pause"
+    probes = [{"name": "order list", "path": "/api/orders", "expect_status": 200}]
+    marker.touch()
+    monkeypatch.setenv("AUTOIMMUNE_RELEASE_PAUSE_FILE", str(marker))
+    monkeypatch.setattr(deploy, "prepare", lambda *a, **k: pytest.fail("paused release must not prepare"))
+    paused = deploy.release(AUTO, tmp_path, "r", run_dir=tmp_path, cfg=CFG, probes=probes)
+    assert paused["outcome"] == "not_deployed" and not paused["deployed"]
+    assert "paused" in paused["reason"]
+
+    marker.unlink()
+
+    def prepare(*args, **kwargs):
+        marker.touch()
+        return _prep()
+
+    monkeypatch.setattr(deploy, "prepare", prepare)
+    monkeypatch.setattr(deploy, "cutover", lambda *a, **k: pytest.fail("paused release must not cut over"))
+    paused = deploy.release(AUTO, tmp_path, "r", run_dir=tmp_path, cfg=CFG, probes=probes)
+    assert paused["outcome"] == "not_deployed" and not paused["deployed"]
+    assert json.loads((tmp_path / "deploy.json").read_text())["cutover"] is False
+
+
 def _fake_swap(monkeypatch, window_result, *, pre_ok=True, restored_id="sha256:prev", promoted_id="sha256:new",
                restore_fails=False):
     """release() with the Docker seams faked: prepare (pre-cutover snapshot), cutover, the health window and the

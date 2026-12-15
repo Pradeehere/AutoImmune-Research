@@ -1,6 +1,8 @@
 import argparse
+import json
 import sys
 import traceback
+from pathlib import Path
 
 
 def _positive_int(text: str) -> int:
@@ -24,6 +26,21 @@ def _run_id(text: str) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m pipeline", description="AutoImmune pipeline")
     sub = ap.add_subparsers(dest="cmd")
+    evidence = sub.add_parser("evidence-import", help="inspect or archive historical JSONL")
+    evidence.add_argument("--source", type=Path, required=True)
+    evidence.add_argument("--tenant")
+    evidence.add_argument("--artifact-root", type=Path)
+    stage = sub.add_parser("stage-patch", help="stage a patch for a tenant validation job")
+    stage.add_argument("--patch", type=Path, required=True)
+    stage.add_argument("--tenant", required=True)
+    stage.add_argument("--artifact-root", type=Path, required=True)
+    for name, help_text in (("target-check", "inspect an approved pinned local target"),
+                            ("target-validate", "validate a patch on an approved pinned local target")):
+        target = sub.add_parser(name, help=help_text)
+        target.add_argument("--manifest", type=Path, required=True)
+        target.add_argument("--approved-root", type=Path, required=True)
+        if name == "target-validate":
+            target.add_argument("--patch", type=Path, required=True)
     r = sub.add_parser("run", help="inject a fault, detect, diagnose, patch, validate, decide, deploy, record")
     r.add_argument("--fault", required=True, help="fault package id, e.g. F06 (faults/F06/fault.json must exist)")
     r.add_argument("--diag-mode", required=True, choices=["rule", "replay", "live"])
@@ -47,6 +64,55 @@ def main(argv=None) -> int:
         print("AutoImmune pipeline")
         ap.print_help()
         return 0
+    if args.cmd == "stage-patch":
+        from uuid import UUID
+        from pipeline.artifacts import ArtifactStore
+
+        try:
+            with args.patch.open("rb") as file:
+                patch = file.read(1024 * 1024 + 1)
+            if not 0 < len(patch) <= 1024 * 1024:
+                raise ValueError("patch must contain 1 byte to 1 MiB")
+            patch.decode("utf-8")
+            store = ArtifactStore(args.artifact_root / str(UUID(args.tenant)) / "runtime")
+            print(store.put(patch))
+        except (ValueError, OSError) as exc:
+            print(f"patch staging refused: {exc}", file=sys.stderr)
+            return 2
+        return 0
+    if args.cmd == "evidence-import":
+        from uuid import UUID
+
+        from pipeline.evidence_import import inspect_evidence
+        from pipeline.persistence import Persistence
+
+        if bool(args.tenant) != bool(args.artifact_root):
+            evidence.error("--tenant and --artifact-root must be supplied together")
+        try:
+            archive = inspect_evidence(args.source)
+            report = {"sha256": archive.sha256, "valid_rows": len(archive.rows),
+                      "rejected_lines": archive.rejected_lines}
+            if args.tenant:
+                report["inserted"] = Persistence.from_environment().import_archive(
+                    UUID(args.tenant), args.artifact_root, archive)
+        except (ValueError, OSError, KeyError) as exc:
+            print(f"evidence import refused: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(report, indent=2))
+        return int(bool(archive.rejected_lines))
+    if args.cmd in ("target-check", "target-validate"):
+        from pipeline.sandbox import SandboxError
+        from pipeline.targets import Target, TargetError, check_target, validate_target
+        try:
+            spec = Target.from_json(args.manifest.read_bytes())
+            result = (check_target(spec, args.approved_root) if args.cmd == "target-check" else
+                      validate_target(spec, args.approved_root, args.patch.read_text(encoding="utf-8")))
+        except (OSError, UnicodeError, TargetError, SandboxError) as exc:
+            print(f"target refused: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2))
+        return 0 if args.cmd == "target-check" or all(
+            gate["status"] == "pass" for gate in result["gates"].values()) else 1
 
     from pipeline.deploy import LabBusy
     from pipeline.orchestrator import RunArgumentError, StepError, run

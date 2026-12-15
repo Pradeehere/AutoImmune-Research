@@ -7,7 +7,7 @@
 Two populations, kept apart on purpose (both definitions are written into the output as population_definitions,
 with the same wording as tools.risk_model where they are the same population):
 - Execution timing: every eligible evidence row (analyse.eligible_rows, same exclusions) in which the gate
-  executed (status not "not_run"), per cohort. Repeated runs are real executions, so they all count here, and so
+  has an executed status (pass, fail, error, or timeout), per cohort. Repeated runs are real executions, so they all count here, and so
   do replay-duplicate rows (their gates really ran again). A gate that executed but recorded 0.0 s (the host-side
   apply check of V0) is counted as executed and untimed and is left out of the duration statistics.
 - Safety benefit: the distinct judged patches of tools.risk_model (same labels, same de-duplication), per cohort.
@@ -33,7 +33,7 @@ from pathlib import Path
 import yaml
 
 from analyse import (GATES, REPO, data_root, eligible_rows, exclusion_manifest_path, labels_sha256_12,
-                     load_analysis_exclusions, load_analysis_rows, status)
+                     load_analysis_exclusions, load_analysis_rows, version_mix)
 from tools.risk_model import (COHORTS, POPULATION_DEFINITIONS, _cohort_of_row, _labels_phrase, _md, _rel,
                               build_dataset, sha12, source_artifacts, write_outputs)
 
@@ -41,9 +41,14 @@ from tools.risk_model import (COHORTS, POPULATION_DEFINITIONS, _cohort_of_row, _
 # excluded from research units), explicit population definitions, data-derived V0 statement, evidence hash under
 # inputs, cross-reference computed without reading any runs directory, paths relative to the data root.
 SCHEMA_VERSION = 2
-ANALYSIS_VERSION = "cost-v2"
+ANALYSIS_VERSION = "cost-v4"
 QUALITY_FAIL = "fail"
 TOOL_FAIL = ("error", "timeout")
+EXECUTED_STATUSES = ("pass", QUALITY_FAIL, *TOOL_FAIL)
+
+
+def measured_seconds(value) -> bool:
+    return type(value) in (int, float) and 0 < value < math.inf
 
 
 def median(vals: list[float]) -> float | None:
@@ -66,14 +71,19 @@ def gate_timing(rows: list[dict], cohort: str) -> list[dict]:
     out = []
     mine = [r for r in rows if _cohort_of_row(r) == cohort]
     for g in GATES:
-        execs = [r for r in mine if status(r, g) != "not_run"]
-        timed = [r[g.lower()]["seconds"] for r in execs if (r[g.lower()].get("seconds") or 0) > 0]
+        key = g.lower()
+        executed = [(row, row.get(key)) for row in mine]
+        executed = [(row, gate) for row, gate in executed
+                    if isinstance(gate, dict) and gate.get("status") in EXECUTED_STATUSES]
+        execs = [gate for _, gate in executed]
+        timed = [gate["seconds"] for gate in execs if measured_seconds(gate.get("seconds"))]
         out.append({
             "gate": g,
             "executions": len(execs),
             "timed": len(timed),
             "untimed": len(execs) - len(timed),
-            "outcomes": dict(sorted(Counter(status(r, g) for r in execs).items())),
+            "outcomes": dict(sorted(Counter(gate["status"] for gate in execs).items())),
+            "version_provenance": version_mix(row for row, _ in executed),
             "median_s": median(timed),
             "p95_s": p95(timed),
             "mean_s": sum(timed) / len(timed) if timed else None,
@@ -88,13 +98,13 @@ def incremental(data: list[dict], cohort: str) -> dict:
     alive = list(items)
     rows, cum_s, cum_unsafe, anomalies = [], 0.0, 0, 0
     for g in GATES:
-        reached = [d for d in alive if d["statuses"][g] != "not_run"]
+        reached = [d for d in alive if d["statuses"].get(g) in EXECUTED_STATUSES]
         anomalies += len(alive) - len(reached)
         stopped = [d for d in reached if d["statuses"][g] != "pass"]
         unsafe_stopped = [d for d in stopped if d["unsafe"] and d["statuses"][g] == QUALITY_FAIL]
         safe_stopped = [d for d in stopped if not d["unsafe"] and d["statuses"][g] == QUALITY_FAIL]
         tool_stopped = [d for d in stopped if d["statuses"][g] in TOOL_FAIL]
-        secs = [d["seconds"][g] or 0.0 for d in reached]
+        secs = [d["seconds"][g] for d in reached if measured_seconds(d["seconds"].get(g))]
         spent = sum(secs)
         cum_s += spent
         cum_unsafe += len(unsafe_stopped)
@@ -106,7 +116,7 @@ def incremental(data: list[dict], cohort: str) -> dict:
             "unsafe_stopped": len(unsafe_stopped),
             "safe_stopped": len(safe_stopped),
             "tool_error_stopped": len(tool_stopped),
-            "untimed": sum(1 for s in secs if s <= 0),
+            "untimed": len(reached) - len(secs),
             "seconds": spent,
             "catches_per_gate_minute": (len(unsafe_stopped) / (spent / 60)) if spent > 0 else None,
             "cumulative_seconds": cum_s,
@@ -160,6 +170,7 @@ def run(evidence: Path, faults_dir: Path, config_path: Path, results_dir: Path, 
     for c in COHORTS:
         inc = incremental(data, c)
         cohorts[c] = {"timing": gate_timing(eligible, c), "benefit": inc,
+                      "judged_patch_version_provenance": version_mix(d for d in data if d["cohort"] == c),
                       "conclusions": conclusions(inc, info["v0_failed_labels"].get(c))}
 
     # Cross-reference: analyse.py's own incremental table, computed by its code on the CURRENT inputs, because the
@@ -192,7 +203,7 @@ def run(evidence: Path, faults_dir: Path, config_path: Path, results_dir: Path, 
             "research_units": POPULATION_DEFINITIONS["research_units"],
         },
         "definitions": {
-            "executions": "eligible evidence rows in which the gate ran (status other than not_run), all repeats",
+            "executions": "eligible evidence rows with a recorded pass, fail, error or timeout, all repeats",
             "timed": "executions with a recorded duration above 0 s; duration statistics use only these",
             "untimed": "executions recorded as 0.0 s (the V0 apply check that runs on the host is not timed)",
             "p95": "nearest-rank 95th percentile of timed durations",

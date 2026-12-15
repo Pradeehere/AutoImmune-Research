@@ -4,6 +4,37 @@ Only the integration reviewer can promote a package to VERIFIED. An agent never 
 Owners are the proposals from `AutoImmune_Final_Upgrade_Prompts/00_READ_FIRST.md` until the team confirms them.
 Reporting is consolidated per phase (owner instruction, 2026-11-19): each package links to its section of the phase report.
 
+## 2026-12-14 implementation status
+
+The superseding directive removed execution pauses. The original independent verification requirements still determine whether a prompt can be marked VERIFIED. [Execution state](EXECUTION_STATE.md) · [Master implementation report](reports/MASTER_IMPLEMENTATION_REPORT.md)
+
+| Prompt | Status | Scope reviewed or implemented | Report |
+|---|---|---|---|
+| P00 | PARTIAL | Historical audit and protected evidence verification | [P00](reports/P00.md) |
+| P01 | PARTIAL | Baseline fixes and evidence provenance regressions | [P01](reports/P01.md) |
+| P02 | PARTIAL | Contract tests passed. Human freeze pending. | [P02](reports/P02.md) |
+| P03 | PARTIAL | Local target onboarding | [P03](reports/P03.md) |
+| P04 | PARTIAL | PostgreSQL and evidence | [P04](reports/P04.md) |
+| P05 | PARTIAL | Durable queue and worker | [P05](reports/P05.md) |
+| P06 | PARTIAL | Validation isolation | [P06](reports/P06.md) |
+| P07 | PARTIAL | Incident correlation | [P07](reports/P07.md) |
+| P08 | PARTIAL | Lab release controls | [P08](reports/P08.md) |
+| P09 | PARTIAL | Conservative semantic selection | [P09](reports/P09.md) |
+| P10 | PARTIAL | Literature and study readiness | [P10](reports/P10.md) |
+| P11 | PARTIAL | External benchmark and live study | [P11](reports/P11.md) |
+| P12 | PARTIAL | Blinded review | [P12](reports/P12.md) |
+| P13 | PARTIAL | Paired policy outputs | [P13](reports/P13.md) |
+| P14 | PARTIAL | Risk estimation | [P14](reports/P14.md) |
+| P15 | PARTIAL | Validation cost | [P15](reports/P15.md) |
+| P16 | PARTIAL | Private API | [P16](reports/P16.md) |
+| P17 | PARTIAL | Browser operations | [P17](reports/P17.md) |
+| P18 | PARTIAL | Local infrastructure | [P18](reports/P18.md) |
+| P19 | PARTIAL | Research draft and reproduction | [P19](reports/P19.md) |
+
+## Historical 2026-12-08 execution checkpoint
+
+The current directive requires individual reports. The refreshed [P00](reports/P00.md) audit and [P01](reports/P01.md) repairs are **PARTIAL**, based on `e6ed346`, with independent sign-off unrecorded. The integration owner directed work on P01. P02–P19 are **BLOCKED for this execution** at the P01 review checkpoint. The table below preserves earlier Phase 1 assessments. No prompt was promoted to VERIFIED. See [execution state](EXECUTION_STATE.md) and [interim master report](reports/MASTER_IMPLEMENTATION_REPORT.md).
+
 Statuses: NOT_STARTED / IN_PROGRESS / VERIFIED_CANDIDATE / PARTIAL / BLOCKED / FAILED / VERIFIED (reviewer only).
 
 | ID | Owner (proposed) | Status | Base / merged commit | Report | Reviewer | Blockers | Approved date |
@@ -35,4 +66,4 @@ Statuses: NOT_STARTED / IN_PROGRESS / VERIFIED_CANDIDATE / PARTIAL / BLOCKED / F
 |---|---|---|---|---|
 | 1 | P00, P01, P02 | complete, **awaiting phase-level approval**; nothing committed or pushed; published results unchanged | [reports/PHASE_01_REPORT.md](reports/PHASE_01_REPORT.md) | 2026-11-19 |
 
-Phase 2 (P03-P09) must not start before P02 is signed (report section G).
+The historical sign-off pause was superseded by the 2026-12-14 execution directive.

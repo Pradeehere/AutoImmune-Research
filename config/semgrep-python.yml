@@ -1,0 +1,15 @@
+rules:
+  - id: python-dynamic-evaluation
+    languages: [python]
+    severity: ERROR
+    message: Avoid evaluating strings as Python code.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+  - id: python-unsafe-pickle-load
+    languages: [python]
+    severity: WARNING
+    message: Confirm that pickle input comes from a trusted source.
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)

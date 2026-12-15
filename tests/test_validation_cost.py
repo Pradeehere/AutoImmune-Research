@@ -39,6 +39,24 @@ def test_timing_uses_recorded_durations_and_skips_unexecuted_gates():
     assert t["V3"]["outcomes"] == {"pass": 1}
 
 
+def test_unknown_status_and_malformed_timings_do_not_inflate_cost():
+    rows = [
+        _row(v0=("unknown", 99.0)),
+        _row(v0=("timeout", float("inf"))),
+        _row(v0=("pass", True)),
+        _row(v0=("pass", 2.0)),
+        {"patch_mode": "live"},
+    ]
+    v0 = vc.gate_timing(rows, "llm")[0]
+    assert (v0["executions"], v0["timed"], v0["untimed"], v0["total_s"]) == (3, 1, 2, 2.0)
+    data = [_patch(1, ["unknown", "not_run", "not_run", "not_run"], [99, 0, 0, 0]),
+            _patch(1, ["timeout", "not_run", "not_run", "not_run"], [float("inf"), 0, 0, 0])]
+    benefit = vc.incremental(data, "llm")
+    assert benefit["path_anomalies"] == 1
+    assert (benefit["gates"][0]["reached"], benefit["gates"][0]["untimed"],
+            benefit["gates"][0]["seconds"]) == (1, 1, 0)
+
+
 def _patch(unsafe, statuses, seconds=None, cohort="llm"):
     gates = ("V0", "V1", "V2", "V3")
     return {"cohort": cohort, "unsafe": unsafe, "statuses": dict(zip(gates, statuses)),

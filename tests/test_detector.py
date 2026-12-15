@@ -198,8 +198,10 @@ def test_last_error_block(logs, first):
 
 
 def test_healthy_watch_verdict_never_turns_a_failed_check_into_a_pass():
-    from tools.healthy_watch import verdict
-    assert verdict(None, True) == "no_incident"
+    from tools.healthy_watch import load_check, verdict
+    proof = load_check('LOAD_SUMMARY {"sent": 1, "responses": 1, "success_2xx": 1, "errors": 0}', None)
+    assert verdict(None, True, proof) == "no_incident"
+    assert verdict(None, True) == "invalid_no_load"
     assert verdict(None, False) == "invalid"                      # baseline not healthy: the window proves nothing
     assert verdict({"rule": "probe_5xx"}, True) == "incident"
     assert verdict({"status": "invalid"}, True) == "invalid"

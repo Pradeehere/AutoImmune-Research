@@ -1,0 +1,163 @@
+"""Durable job claims, lease recovery and tenant event publication."""
+
+from __future__ import annotations
+
+import logging
+import threading
+from dataclasses import dataclass
+from typing import Callable
+from uuid import UUID, uuid4
+
+from pipeline.persistence import Persistence, append_event
+
+LOG = logging.getLogger(__name__)
+
+
+class QueueConflict(ValueError):
+    """An idempotency key already represents a different request."""
+
+
+class QueueFull(RuntimeError):
+    """The tenant's pending work limit was reached."""
+
+
+@dataclass(frozen=True)
+class Claim:
+    id: UUID
+    fence: UUID
+    kind: str
+    payload: dict
+
+
+class Queue:
+    def __init__(self, database: Persistence, *, pending_limit: int = 100, lease_seconds: int = 60):
+        if not 1 <= pending_limit <= 10_000 or not 3 <= lease_seconds <= 3600:
+            raise ValueError("invalid queue limits")
+        self.database = database
+        self.pending_limit = pending_limit
+        self.lease_seconds = lease_seconds
+
+    def enqueue(self, tenant: UUID, kind: str, key: str, payload: dict, attempts: int = 3) -> UUID:
+        from psycopg.types.json import Jsonb
+
+        if not (0 < len(key) <= 128 and 0 < len(kind) <= 64 and 1 <= attempts <= 10):
+            raise ValueError("invalid job metadata")
+        with self.database.transaction(tenant) as conn:
+            conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 1))", (str(tenant),))
+            prior = conn.execute("SELECT id, kind, payload, max_attempts FROM job WHERE tenant_id=%s AND idempotency_key=%s",
+                                 (tenant, key)).fetchone()
+            if prior:
+                if (prior["kind"], prior["payload"], prior["max_attempts"]) != (kind, payload, attempts):
+                    raise QueueConflict("idempotency key is bound to a different job")
+                return prior["id"]
+            pending = conn.execute(
+                "SELECT count(*) AS n FROM job WHERE tenant_id=%s AND state IN ('queued','running')",
+                (tenant,),
+            ).fetchone()["n"]
+            if pending >= self.pending_limit:
+                raise QueueFull("tenant queue limit reached")
+            job = uuid4()
+            conn.execute("""INSERT INTO job (tenant_id,id,kind,idempotency_key,payload,max_attempts)
+                            VALUES (%s,%s,%s,%s,%s,%s)""", (tenant, job, kind, key, Jsonb(payload), attempts))
+            append_event(conn, tenant, "job.queued", job, {"kind": kind})
+            return job
+
+    def claim(self, tenant: UUID) -> Claim | None:
+        fence = uuid4()
+        with self.database.transaction(tenant) as conn:
+            expired = conn.execute(
+                """WITH expired AS (
+                       SELECT id FROM job WHERE tenant_id=%s AND state='running' AND lease_until <= now()
+                       ORDER BY lease_until, id LIMIT 50 FOR UPDATE SKIP LOCKED
+                   )
+                   UPDATE job SET state=CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'dead' END,
+                       available_at=now(), fence=NULL, lease_until=NULL, failure='lease_expired'
+                   WHERE tenant_id=%s AND id IN (SELECT id FROM expired) RETURNING id,state""", (tenant, tenant),
+            ).fetchall()
+            row = conn.execute(
+                """WITH ready AS (
+                       SELECT id FROM job WHERE tenant_id=%s AND state='queued' AND available_at <= now()
+                       ORDER BY available_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
+                   )
+                   UPDATE job SET state='running', attempts=attempts+1,
+                       fence=%s, lease_until=now() + (%s * interval '1 second')
+                   WHERE tenant_id=%s AND id IN (SELECT id FROM ready)
+                   RETURNING id,kind,payload,attempts""", (tenant, fence, self.lease_seconds, tenant),
+            ).fetchone()
+            for job in expired:
+                append_event(conn, tenant, f"job.{job['state']}", job["id"], {"reason": "lease_expired"})
+            if row is None:
+                return None
+            append_event(conn, tenant, "job.running", row["id"], {"attempt": row["attempts"]})
+            return Claim(row["id"], fence, row["kind"], row["payload"])
+
+    def heartbeat(self, tenant: UUID, claim: Claim) -> bool:
+        with self.database.transaction(tenant) as conn:
+            return conn.execute(
+                """UPDATE job SET lease_until=now() + (%s * interval '1 second')
+                   WHERE tenant_id=%s AND id=%s AND fence=%s AND state='running' AND lease_until>now()""",
+                (self.lease_seconds, tenant, claim.id, claim.fence),
+            ).rowcount == 1
+
+    def finish(self, tenant: UUID, claim: Claim, report: dict | None, failure: str | None = None) -> bool:
+        from psycopg.types.json import Jsonb
+
+        with self.database.transaction(tenant) as conn:
+            row = conn.execute(
+                """UPDATE job SET state=CASE WHEN %s THEN 'succeeded'
+                       WHEN attempts < max_attempts THEN 'queued' ELSE 'dead' END,
+                       available_at=now() + (LEAST(60, attempts * attempts) * interval '1 second'),
+                       fence=NULL, lease_until=NULL, report=%s, failure=%s
+                   WHERE tenant_id=%s AND id=%s AND fence=%s AND state='running' AND lease_until>now()
+                   RETURNING state""",
+                (failure is None, Jsonb(report) if report is not None else None, failure,
+                 tenant, claim.id, claim.fence),
+            ).fetchone()
+            if row is None:
+                return False
+            append_event(conn, tenant, f"job.{row['state']}", claim.id, {"reason": failure})
+            return True
+
+    def cancel(self, tenant: UUID, job: UUID) -> bool:
+        with self.database.transaction(tenant) as conn:
+            changed = conn.execute("UPDATE job SET state='cancelled' WHERE tenant_id=%s AND id=%s AND state='queued'",
+                                   (tenant, job)).rowcount == 1
+            if changed:
+                append_event(conn, tenant, "job.cancelled", job, {})
+            return changed
+
+    def get(self, tenant: UUID, job: UUID) -> dict | None:
+        with self.database.transaction(tenant) as conn:
+            return conn.execute(
+                "SELECT id,kind,state,attempts,report,failure FROM job WHERE tenant_id=%s AND id=%s", (tenant, job),
+            ).fetchone()
+
+
+def work_once(queue: Queue, tenant: UUID, handlers: dict[str, Callable[[dict], dict]]) -> bool:
+    claim = queue.claim(tenant)
+    if claim is None:
+        return False
+    finished = threading.Event()
+
+    def renew():
+        while not finished.wait(queue.lease_seconds / 3):
+            try:
+                if not queue.heartbeat(tenant, claim):
+                    LOG.warning("job lease lost: %s", claim.id)
+                    return
+            except Exception:
+                LOG.error("job heartbeat failed: %s", claim.id)
+                return
+
+    heartbeat = threading.Thread(target=renew, daemon=True)
+    heartbeat.start()
+    try:
+        report = handlers[claim.kind](claim.payload)
+    except Exception as exc:
+        queue.finish(tenant, claim, None, type(exc).__name__)
+    else:
+        queue.finish(tenant, claim, report)
+    finally:
+        finished.set()
+        heartbeat.join()
+    return True

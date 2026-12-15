@@ -81,6 +81,8 @@ from typing import Protocol
 import jsonschema
 import requests
 
+from pipeline.source_policy import FORBIDDEN_PARTS
+
 log = logging.getLogger(__name__)
 
 REPO = Path(__file__).resolve().parents[1]
@@ -88,7 +90,6 @@ APP_PACKAGE = "com.autoimmune."
 JAVA_ROOT = "app/src/main/java/"
 MAX_RETRIES = 2                      # retries after the first attempt
 HTTP_TIMEOUT_S = 180
-FORBIDDEN_PARTS = ("hidden_tests", "labels.json")
 CACHE_KEY_VERSION = 2                # 1 = original scheme, without a version in the key material
 CONTEXT = 3                          # context lines compute_hunk_ranges adds where a hunk has none
 NORMALIZER_VERSION = 3               # bump whenever the normalize_diff() rules change

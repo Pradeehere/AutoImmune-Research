@@ -335,8 +335,25 @@ def test_output_is_byte_identical_across_two_runs_and_locations(tmp_path):
 def test_report_names_the_analysis_version(tmp_path):
     root = make_root(tmp_path / "root", [row("F99", "F99-scripted-aaaa0001")], manifest=False)
     _, report = analyse.analyse(root / "results" / "evidence.jsonl", root / "faults")
-    assert analyse.ANALYSIS_VERSION == "analyse-v2"
+    assert analyse.ANALYSIS_VERSION == "analyse-v3"
     assert f"Analysis version: `{analyse.ANALYSIS_VERSION}`" in report
+
+
+def test_missing_deployment_flag_stays_unknown_until_artifact_resolves_it(tmp_path):
+    candidate = row("F99", "F99-scripted-aaaa0001", deployed=None)
+    directory = tmp_path / candidate["run_id"] / candidate["candidate_id"]
+    directory.mkdir(parents=True)
+    missing = analyse.deploy_record(candidate, tmp_path)
+    assert (missing["outcome"], missing["deployed"], missing["rolled_back"]) == ("unknown", None, None)
+
+    artifact = directory / "deploy.json"
+    artifact.write_text('{"outcome": []}', encoding="utf-8")
+    invalid = analyse.deploy_record(candidate, tmp_path)
+    assert (invalid["outcome"], invalid["deployed"]) == ("unknown", None)
+
+    artifact.write_text('{"outcome": "smoke_failed"}', encoding="utf-8")
+    resolved = analyse.deploy_record(candidate, tmp_path)
+    assert (resolved["outcome"], resolved["deployed"], resolved["rolled_back"]) == ("smoke_failed", False, False)
 
 
 def test_cli_accepts_another_data_root_and_writes_only_there(tmp_path, capsys):

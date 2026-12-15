@@ -1,0 +1,85 @@
+services:
+  postgres:
+    image: ${AUTOIMMUNE_POSTGRES_IMAGE:?Supply an approved immutable PostgreSQL image}
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes:
+      - database:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${AUTOIMMUNE_POSTGRES_PORT:-15432}:5432"
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [backend, worker]
+
+  migrate:
+    build: &platform_build
+      context: .
+      dockerfile: deploy/platform.Dockerfile
+      args:
+        PYTHON_IMAGE: ${AUTOIMMUNE_PYTHON_IMAGE:?Supply an approved immutable Python image}
+    command: [python, -m, alembic, upgrade, head]
+    environment:
+      AUTOIMMUNE_DATABASE_URL: ${AUTOIMMUNE_MIGRATION_URL:?Supply the migration database URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+
+  api:
+    build: *platform_build
+    environment:
+      AUTOIMMUNE_DATABASE_URL: ${AUTOIMMUNE_RUNTIME_URL:?Supply the restricted runtime database URL}
+      AUTOIMMUNE_REGISTRY: /installation/targets.json
+      AUTOIMMUNE_TOKEN_REGISTRY: /installation/tokens.json
+      AUTOIMMUNE_ARTIFACT_ROOT: /artifacts
+    volumes:
+      - type: bind
+        source: ${AUTOIMMUNE_INSTALLATION:?Supply an operator-managed installation directory}
+        target: /installation
+        read_only: true
+      - type: bind
+        source: ${AUTOIMMUNE_ARTIFACTS:?Supply the private artifact directory}
+        target: /artifacts
+        read_only: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [backend, console]
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+      args:
+        NODE_IMAGE: ${AUTOIMMUNE_NODE_IMAGE:?Supply an approved immutable Node image}
+        WEB_IMAGE: ${AUTOIMMUNE_WEB_IMAGE:?Supply an approved immutable web image}
+    ports:
+      - "127.0.0.1:${AUTOIMMUNE_WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [console]
+
+networks:
+  backend:
+    internal: true
+  console:
+  worker:
+
+volumes:
+  database:
+
+secrets:
+  postgres_password:
+    file: ${AUTOIMMUNE_POSTGRES_PASSWORD_FILE:?Supply a private PostgreSQL password file}

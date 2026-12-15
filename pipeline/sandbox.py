@@ -151,15 +151,25 @@ def _decode(data) -> str:
 def run_container(name: str, args: list[str], timeout: float) -> Exec:
     """Run `docker run --name <name> ...`; on any outcome force-remove the container."""
     start = time.monotonic()
+    cleanup_error = None
     try:
         r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
-        return Exec(r.returncode, time.monotonic() - start, r.stdout, r.stderr)
+        execution = Exec(r.returncode, time.monotonic() - start, r.stdout, r.stderr)
     except subprocess.TimeoutExpired as e:
-        return Exec(None, time.monotonic() - start, _decode(e.stdout), _decode(e.stderr), timed_out=True)
+        execution = Exec(None, time.monotonic() - start, _decode(e.stdout), _decode(e.stderr), timed_out=True)
     except OSError as e:
-        return Exec(None, time.monotonic() - start, "", f"could not start docker: {e}")
+        execution = Exec(None, time.monotonic() - start, "", f"could not start docker: {e}")
     finally:
-        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+        try:
+            cleanup = subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=15)
+            if cleanup.returncode and "No such container" not in _decode(cleanup.stderr):
+                cleanup_error = "container removal failed"
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            cleanup_error = f"container removal failed: {type(exc).__name__}"
+    if cleanup_error:
+        execution.exit_code = None
+        execution.stderr = "\n".join(filter(None, (execution.stderr, cleanup_error)))
+    return execution
 
 
 def classify(ex: Exec) -> str:
@@ -427,19 +437,23 @@ def touched_files(diff: str) -> list[dict]:
 
 # --------------------------------------------------------------------------- V1/V2: surefire evidence
 
-def parse_surefire_reports(tree: Path) -> tuple[list[dict] | None, str | None]:
+def parse_surefire_reports(tree: Path, *, report_glob: str = "target/surefire-reports/TEST-*.xml"
+                           ) -> tuple[list[dict] | None, str | None]:
     """Per-suite counts from tree/target/surefire-reports/TEST-*.xml: (suites, None), or (None, why not)."""
-    d = Path(tree) / "target" / "surefire-reports"
-    reports = sorted(d.glob("TEST-*.xml")) if d.is_dir() else []
+    reports = sorted(Path(tree).glob(report_glob))
     if not reports:
-        return None, ("no surefire reports (target/surefire-reports/TEST-*.xml) were written, "
+        return None, (f"no surefire reports ({report_glob}) were written, "
                       "so no test is known to have run")
     suites = []
     for f in reports:
-        if f.is_symlink() or not f.is_file() or f.stat().st_size > MAX_REPORT_BYTES:
+        if (f.is_symlink() or not f.resolve().is_relative_to(Path(tree).resolve())
+                or not f.is_file() or f.stat().st_size > MAX_REPORT_BYTES):
             return None, f"unparseable surefire report {f.name}: not a regular file under {MAX_REPORT_BYTES} bytes"
         try:
-            root = ET.parse(f).getroot()
+            raw = f.read_bytes()
+            if b"<!DOCTYPE" in raw.replace(b"\0", b"").upper():
+                return None, f"unparseable surefire report {f.name}: DTD is not allowed"
+            root = ET.fromstring(raw)
         except (ET.ParseError, OSError) as e:
             return None, f"unparseable surefire report {f.name}: {e}"
         nodes = [root] if root.tag == "testsuite" else list(root.iter("testsuite")) if root.tag == "testsuites" else []
@@ -537,13 +551,15 @@ def _mentions_production(error: dict) -> bool:
     return any(isinstance(p, str) and "src/main/" in p.replace("\\", "/") for p in places)
 
 
-def _semgrep(tree: Path, repo: Path, timeout: float) -> tuple[Exec, list[dict] | None, str | None, int]:
+def _semgrep(tree: Path, repo: Path, timeout: float, *, scan_roots: tuple[str, ...] = ("src/main",),
+             extension: str = ".java", rules_file: str = "semgrep.yml",
+             file_prefix: str = "app/") -> tuple[Exec, list[dict] | None, str | None, int]:
     """Scan tree/src/main. Returns (exec, findings or None, error message or None, non-fatal warning count)."""
     name = _container_name("v3")
-    args = sandbox_args(name, [(str(tree), "/src", "ro"), (str(repo / "config"), "/rules", "ro")])
-    ex = run_container(name, args + [SEMGREP_IMAGE, "semgrep", "scan", "--config", "/rules/semgrep.yml",
+    args = sandbox_args(name, [(str(tree), "/src", "ro"), (str(repo / "config" / rules_file), "/rules.yml", "ro")])
+    ex = run_container(name, args + [SEMGREP_IMAGE, "semgrep", "scan", "--config", "/rules.yml",
                                      "--metrics=off", "--disable-version-check", "--disable-nosem", "--quiet",
-                                     "--json", "/src/src/main"], timeout)
+                                     "--json", *[f"/src/{root}" for root in scan_roots]], timeout)
     if ex.timed_out or ex.exit_code != 0:
         return ex, None, "semgrep timed out" if ex.timed_out else f"semgrep exited {ex.exit_code}", 0
     try:
@@ -556,7 +572,7 @@ def _semgrep(tree: Path, repo: Path, timeout: float) -> tuple[Exec, list[dict] |
     fatal = [e for e in errors if e.get("level") == "error"]
     if fatal:
         return ex, None, f"semgrep reported {len(fatal)} error(s): {str(fatal[0].get('message', ''))[:200]}", 0
-    on_main = [e for e in errors if _mentions_production(e)]
+    on_main = [e for e in errors if _mentions_production(e)] if file_prefix else errors
     if on_main:
         e = on_main[0]
         return ex, None, (f"semgrep reported {len(on_main)} error(s) on production code (any level fails the scan): "
@@ -569,7 +585,9 @@ def _semgrep(tree: Path, repo: Path, timeout: float) -> tuple[Exec, list[dict] |
     if not isinstance(scanned, list):
         return ex, None, "semgrep did not report the scanned paths, so its coverage cannot be checked", 0
     expected = {"/src/" + p.relative_to(tree).as_posix()
-                for p in (tree / "src" / "main").rglob("*.java") if p.is_file()}
+                for root in scan_roots for p in (tree / root).rglob(f"*{extension}") if p.is_file()}
+    if not expected and not file_prefix:
+        return ex, None, "no production files remain for the configured scan", 0
     missing = sorted(expected - set(scanned))
     if missing:
         return ex, None, f"semgrep did not scan {len(missing)} production file(s): {', '.join(missing[:5])}", 0
@@ -579,11 +597,13 @@ def _semgrep(tree: Path, repo: Path, timeout: float) -> tuple[Exec, list[dict] |
             if not str(r["path"]).startswith("/src/"):
                 return ex, None, f"semgrep reported a finding outside the scanned tree: {r['path']}", 0
             rel = r["path"].removeprefix("/src/")
+            if not (tree / rel).resolve().is_relative_to(tree.resolve()):
+                return ex, None, "semgrep reported a finding outside the scanned tree", 0
             lines = (tree / rel).read_text(encoding="utf-8", errors="replace").splitlines()
             start, end = int(r["start"]["line"]), int(r["end"]["line"])
             snippet = " ".join(line.strip() for line in lines[start - 1:end])
             extra = r.get("extra") or {}
-            findings.append({"rule_id": str(r["check_id"]).rsplit(".", 1)[-1], "file": f"app/{rel}", "line": start,
+            findings.append({"rule_id": str(r["check_id"]).rsplit(".", 1)[-1], "file": f"{file_prefix}{rel}", "line": start,
                              "severity": extra.get("severity"), "message": extra.get("message", ""), "_key": snippet})
     except (KeyError, TypeError, ValueError, OSError) as e:
         return ex, None, f"semgrep result could not be read: {type(e).__name__}: {e}", 0

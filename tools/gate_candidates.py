@@ -12,6 +12,14 @@ Outputs are explicit (P01, TESTS-TOOLING-10): --evidence and --runs-dir are requ
 and runs/ are refused unless --allow-live-evidence is given. Each invocation writes <runs-dir>/<run_id>/run.json (tool,
 kind, faults, incident runs used, provenance, outcome) and <runs-dir>/<run_id>/evidence.jsonl next to the aggregate
 --evidence file, so the run is traceable like an orchestrator run.
+
+Same inputs and rows as `python -m pipeline run --gates-only` (P01 follow-up, FAIL-OPEN-12 / EVIDENCE-CONTRACT-8):
+the production source manifest of the fault's faulty build (orchestrator._source_files) is given to diagnose() and,
+through orchestrator.decide_with_sources, to decide(), so the decide-v2 rule "the diagnosed file must be a known
+production source file" is applied under the policy_version the row records; decision.json and run.json say whether
+the sources reached decide() (source_files_passed / decide_source_files_passed). Rows are built by the orchestrator's
+own gates-only row builder (orchestrator._evidence_row with gates_only=True): gates_only true, deployed false,
+awaiting_review / rolled_back / recovery_s / deploy_outcome null (nothing was deployed or reviewed).
 """
 from __future__ import annotations
 
@@ -19,19 +27,22 @@ import argparse
 import json
 import re
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 import analyse  # noqa: E402
-from pipeline import provenance, record, sandbox  # noqa: E402
-from pipeline.decide import decide, patch_meta  # noqa: E402
+from pipeline import orchestrator, provenance, record, sandbox  # noqa: E402
+from pipeline.decide import patch_meta  # noqa: E402
 from pipeline.observe import load_config  # noqa: E402
 from pipeline.providers import get_provider  # noqa: E402
 
 RUN_TS = re.compile(r"(\d{8}t\d{6}z)$", re.IGNORECASE)
+CANDIDATE_KIND = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 
 def collect_provenance(cfg: dict) -> dict:
@@ -90,29 +101,37 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--allow-live-evidence", action="store_true",
                     help="permit writing into the live results/evidence.jsonl or runs/")
     ap.add_argument("faults", nargs="+")
-    return ap.parse_args(argv)
-
-
-def _is_live(path: Path, live: Path) -> bool:
-    return Path(path).resolve() == live.resolve()
+    args = ap.parse_args(argv)
+    if not CANDIDATE_KIND.fullmatch(args.kind):
+        ap.error("--kind must be a candidate file name without a directory")
+    if any(not orchestrator.FAULT_ID_RE.fullmatch(fault) for fault in args.faults):
+        ap.error("fault IDs must have the form Fnn")
+    if len(set(args.faults)) != len(args.faults):
+        ap.error("fault IDs must be unique within a run")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if not args.allow_live_evidence and (_is_live(args.evidence, REPO / "results" / "evidence.jsonl")
-                                         or _is_live(args.runs_dir, REPO / "runs")):
+    live_runs = (REPO / "runs").resolve()
+    live_evidence = (REPO / "results" / "evidence.jsonl").resolve()
+    if not args.allow_live_evidence and (
+        args.evidence.resolve() == live_evidence
+        or args.evidence.resolve().is_relative_to(live_runs)
+        or args.runs_dir.resolve().is_relative_to(live_runs)
+    ):
         raise SystemExit("refusing to write into the live results/evidence.jsonl or runs/ without "
                          "--allow-live-evidence")
     excluded = load_excluded_runs(args.exclusions)
     cfg = load_config()
-    run_id = f"gates-{args.kind}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}".lower()
+    run_id = f"gates-{args.kind}-{uuid4().hex}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}".lower()
     run_dir = Path(args.runs_dir) / run_id
-    run_dir.mkdir(parents=True, exist_ok=True)
+    run_dir.mkdir(parents=True)
     meta = {"run_id": run_id, "tool": "tools/gate_candidates.py", "kind": args.kind, "faults": args.faults,
             "diag_mode": "rule", "patch_mode": "scripted", "gates_only": True,
             "evidence": str(args.evidence), "incident_runs": {}, "excluded_runs_skipped": sorted(excluded),
             "started_at": datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), "ended_at": None,
-            "outcome": "running", "provenance": collect_provenance(cfg)}
+            "outcome": "running", "decide_source_files_passed": None, "provenance": collect_provenance(cfg)}
 
     def write_meta():
         (run_dir / "run.json").write_text(json.dumps(meta, indent=2, default=str), encoding="utf-8", newline="\n")
@@ -122,21 +141,29 @@ def main(argv: list[str] | None = None) -> int:
         for fault in args.faults:
             incident = latest_incident(fault, args.incident_runs_dir, excluded)
             meta["incident_runs"][fault] = incident.pop("_incident_run")
-            diagnosis = get_provider("rule").diagnose(incident, {})
-            patch = select_patch(get_provider("scripted").draft_patches(diagnosis, {}, fault, n=None),
+            with tempfile.TemporaryDirectory(prefix="autoimmune-gates-") as tmp:     # the faulty build, as deployed
+                sources = orchestrator._source_files(sandbox.prepare_patched_app(fault, None, Path(tmp) / "faulty"))
+            diagnosis = get_provider("rule").diagnose(incident, sources)
+            top1_hit, top3_hit = orchestrator._hit_flags(diagnosis, fault, REPO)    # evaluator-only, as orchestrator
+            patch = select_patch(get_provider("scripted").draft_patches(diagnosis, sources, fault, n=None),
                                  args.kind, fault)
             print(f"{fault} {patch.candidate_id} (applies={patch.applies}) diagnosis={diagnosis.causes[0].file}:"
                   f"{diagnosis.causes[0].line} oracle={diagnosis.oracle_localisation}", flush=True)
             gates = sandbox.run_gates(fault, patch, run_id, runs_dir=Path(args.runs_dir))
             pmeta = patch_meta(patch.diff)
-            dec = decide(gates, diagnosis, pmeta, cfg)
+            trace: dict = {}
+            dec = orchestrator.decide_with_sources(gates, diagnosis, pmeta, cfg, sources, trace=trace)
+            meta["decide_source_files_passed"] = trace["source_files_passed"]
             cand_dir = run_dir / patch.candidate_id
             cand_dir.mkdir(parents=True, exist_ok=True)
-            (cand_dir / "decision.json").write_text(json.dumps({**dec.to_dict(), "patch_meta": pmeta}, indent=2),
-                                                    encoding="utf-8")
-            row = record.build_row(run_id=run_id, fault_id=fault, gates=gates, diagnosis=diagnosis, patch=patch,
-                                   patch_meta=pmeta, decision=dec, deployed=False, rolled_back=None,
-                                   awaiting_review=dec.decision == "ESCALATE", recovery_s=None)
+            (cand_dir / "decision.json").write_text(json.dumps(
+                {**dec.to_dict(), "patch_meta": pmeta, "source_files_passed": trace["source_files_passed"],
+                 "source_files_count": len(sources)}, indent=2), encoding="utf-8")
+            # the orchestrator's gates-only row (P01 follow-up, EVIDENCE-CONTRACT-8): one contract, one builder
+            row = orchestrator._evidence_row({"patch": patch, "gates": gates, "meta": pmeta, "decision": dec}, None,
+                                             None, run_id=run_id, fault=fault, diag_mode="rule", diagnosis=diagnosis,
+                                             n_samples=1, top1_hit=top1_hit, top3_hit=top3_hit, gates_only=True)
+            record.validate_rows([row])
             record.append_row(row, run_dir / "evidence.jsonl")
             record.append_row(row, Path(args.evidence))
             print("   " + "  ".join(f"{g}={gates['gates'][g]['status']}:{gates['gates'][g]['seconds']}s"

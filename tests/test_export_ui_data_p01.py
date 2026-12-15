@@ -17,6 +17,20 @@ from tools import export_ui_data as ex
 GATES_PASS = {g: {"status": "pass", "seconds": 2.0} for g in ("V0", "V1", "V2", "V3")}
 
 
+@pytest.mark.parametrize("outcome", ["unrecognized", []])
+def test_unresolved_deploy_artifact_never_passes_timeline_stage(outcome):
+    artifact = {"outcome": outcome, "new_image": "candidate:test"}
+    rec = ex.deploy_without_row("run", "candidate", artifact, True, {}, {})
+    assert (rec["outcome"], rec["deployed"]) == ("unknown", None)
+    deployments = [{"candidate_id": "candidate", "deploy_outcome": rec["outcome"],
+                    "deployed": rec["deployed"], "deploy": artifact, "rollback": None}]
+    for supplied in (None, deployments):
+        stages = ex.build_timeline_stages({}, None, None, [], artifact, None, deployments=supplied)
+        by_id = {stage["id"]: stage for stage in stages}
+        assert by_id["deployment"]["status"] == "unknown"
+        assert by_id["recovery"]["status"] == "unknown"
+
+
 def gates(*statuses):
     return {g: {"status": s, "seconds": 2.0 if s != "not_run" else 0.0}
             for g, s in zip(("V0", "V1", "V2", "V3"), statuses)}

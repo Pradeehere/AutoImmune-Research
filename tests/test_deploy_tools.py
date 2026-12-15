@@ -103,12 +103,26 @@ def test_C1_deploy_demo_refuses_to_run_while_the_lab_is_busy(lab, capsys):
     assert err.startswith("REFUSED:") and "lab lock" in err and "someone-else" in err
 
 
+NORMAL_LOAD_OUTPUT = ("load t=30s sent=600 {200: 540, 400: 60}\n"
+                      'LOAD_SUMMARY {"errors": 0, "final": false, "responses": 600, "sent": 600, '
+                      '"status_counts": {"200": 540, "400": 60}, "success_2xx": 540, "elapsed_s": 30.0}\n')
+
+
 class FakePopen:
+    """A load generator that ran normally and is still running when it is stopped. P01 follow-up (FAIL-OPEN-7):
+    it now prints the LOAD_SUMMARY line tools/load.py prints (it used to print only 'load done: 1 requests', which
+    healthy_watch never read) and has poll(); `output` / `returncode` let a test model a crashed or idle generator."""
     instances = []
+    output = NORMAL_LOAD_OUTPUT
+    returncode = None                    # what poll() answers before the generator is stopped
 
     def __init__(self, *a, **k):
         self.terminated = self.killed = False
+        self.args = a
         FakePopen.instances.append(self)
+
+    def poll(self):
+        return type(self).returncode
 
     def terminate(self):
         self.terminated = True
@@ -117,11 +131,13 @@ class FakePopen:
         self.killed = True
 
     def communicate(self, timeout=None):
-        return ("load done: 1 requests\n", None)
+        return (type(self).output, None)
 
 
 def _healthy_watch_env(monkeypatch, tmp, watch):
     FakePopen.instances = []
+    monkeypatch.setattr(FakePopen, "output", NORMAL_LOAD_OUTPUT)
+    monkeypatch.setattr(FakePopen, "returncode", None)
     monkeypatch.setenv("AUTOIMMUNE_DATA_DIR", str(tmp / "data"))
     monkeypatch.setattr(healthy_watch.subprocess, "Popen", FakePopen)
     monkeypatch.setattr(healthy_watch.time, "sleep", lambda s: None)
@@ -203,3 +219,127 @@ def test_p01_integration_GATES_R4_gates_run_is_found_without_an_index_json(tmp_p
         deploy_demo._gates_file(run, "F06", "correct", tmp_path / "runs", "F06-scripted-00000000")
     with pytest.raises(deploy_demo.DemoError, match="no gates for F06/correct"):
         deploy_demo._gates_file("missing-run", "F06", "correct", tmp_path / "runs", patch.candidate_id)
+
+
+# --------------------------------------------------------------------------- P01 follow-up: FAIL-OPEN-7 / OPERATIONS-11
+
+def _watch_record(lab: Path) -> dict:
+    (path,) = list((lab / "data" / "runs").glob("healthy-watch-*/healthy_watch.json"))
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_FAIL_OPEN_7_normal_load_still_gives_no_incident(lab, monkeypatch):
+    _healthy_watch_env(monkeypatch, lab, lambda seconds, **k: None)
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1"]) == 0
+    rec = _watch_record(lab)
+    assert rec["result"] == "no_incident"
+    assert rec["load_check"]["ok"] is True and rec["load_check"]["summary"]["success_2xx"] == 540
+    assert rec["load_check"]["exit_code_before_stop"] is None and FakePopen.instances[0].terminated
+
+
+def test_FAIL_OPEN_7_crashed_load_generator_is_not_no_incident(lab, monkeypatch):
+    _healthy_watch_env(monkeypatch, lab, lambda seconds, **k: None)
+    monkeypatch.setattr(FakePopen, "returncode", 1)
+    monkeypatch.setattr(FakePopen, "output", "Traceback (most recent call last):\nModuleNotFoundError: requests\n")
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1"]) == 1
+    rec = _watch_record(lab)
+    assert rec["result"] == "invalid_no_load"
+    assert rec["load_check"]["ok"] is False and "exited with code 1" in rec["load_check"]["reason"]
+
+
+def test_FAIL_OPEN_7_crash_after_a_summary_line_is_still_invalid(lab, monkeypatch):
+    """A generator that had traffic but died during the window did not load the whole window."""
+    _healthy_watch_env(monkeypatch, lab, lambda seconds, **k: None)
+    monkeypatch.setattr(FakePopen, "returncode", 3)
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1"]) == 1
+    assert _watch_record(lab)["result"] == "invalid_no_load"
+
+
+def test_FAIL_OPEN_7_zero_successful_responses_is_not_no_incident(lab, monkeypatch, capsys):
+    _healthy_watch_env(monkeypatch, lab, lambda seconds, **k: None)
+    monkeypatch.setattr(FakePopen, "output", 'load done: 40 requests in 2s {"ConnectionError": 40}\nLOAD_SUMMARY '
+                        '{"errors": 40, "final": true, "responses": 0, "sent": 40, "status_counts": '
+                        '{"ConnectionError": 40}, "success_2xx": 0, "elapsed_s": 2.0}\n')
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1"]) == 1
+    rec = _watch_record(lab)
+    assert rec["result"] == "invalid_no_load"
+    assert "no 2xx response" in rec["load_check"]["reason"] and "40 without a response" in rec["load_check"]["reason"]
+    assert "load check: load generator got no 2xx response" in capsys.readouterr().out
+
+
+def test_FAIL_OPEN_7_no_summary_line_or_no_start_is_not_no_incident(lab, monkeypatch):
+    _healthy_watch_env(monkeypatch, lab, lambda seconds, **k: None)
+    monkeypatch.setattr(FakePopen, "output", "load done: 1 requests\n")      # the pre-fix fake: nothing is known
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1"]) == 1
+    assert _watch_record(lab)["result"] == "invalid_no_load"
+
+    lab2 = lab / "second"
+    _healthy_watch_env(monkeypatch, lab2, lambda seconds, **k: pytest.fail("no load, so no window is watched"))
+
+    def cannot_start(*a, **k):
+        raise FileNotFoundError("python not found")
+
+    monkeypatch.setattr(healthy_watch.subprocess, "Popen", cannot_start)
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1"]) == 1
+    rec = _watch_record(lab2)
+    assert rec["result"] == "invalid_no_load" and "could not be started" in rec["load_check"]["reason"]
+
+
+def test_FAIL_OPEN_7_verdict_needs_proof_of_load():
+    ok = healthy_watch.load_check(NORMAL_LOAD_OUTPUT, None)
+    assert healthy_watch.verdict(None, True, ok) == "no_incident"
+    assert healthy_watch.verdict(None, True, None) == "invalid_no_load"
+    assert healthy_watch.verdict(None, True, healthy_watch.load_check("", None)) == "invalid_no_load"
+    assert healthy_watch.verdict({"status": 500}, True, None) == "incident"          # a false alarm stays one
+    assert healthy_watch.verdict({"status": "invalid"}, True, ok) == "invalid"
+    assert healthy_watch.verdict(None, False, ok) == "invalid"
+
+
+@pytest.mark.parametrize("bad_summary", [
+    '{"sent": true, "responses": 1, "success_2xx": 1, "errors": 0}',
+    '{"sent": 1, "responses": 1, "success_2xx": 2, "errors": 0}',
+    '{"sent": 1, "responses": 1, "success_2xx": 1, "errors": 1}',
+    '{"sent": 1, "responses": 1, "success_2xx": true, "errors": 0}',
+    '{truncated',
+])
+def test_healthy_watch_rejects_invalid_latest_load_summary(bad_summary):
+    check = healthy_watch.load_check(f"{NORMAL_LOAD_OUTPUT}\nLOAD_SUMMARY {bad_summary}\n", None)
+    assert check["ok"] is False
+    assert healthy_watch.verdict(None, True, check) == "invalid_no_load"
+
+
+def test_FAIL_OPEN_7_load_generator_prints_a_parseable_summary(monkeypatch, capsys):
+    """tools/load.py against a fake session (no HTTP server): the summary counts 2xx, other statuses and errors
+    apart, the first 2xx is reported at once, and a generator that only gets connection errors says so."""
+    import requests
+
+    from tools import load as load_tool
+
+    monkeypatch.setattr(load_tool, "load_config", lambda: {})
+    monkeypatch.setattr(load_tool, "base_url", lambda cfg: "http://127.0.0.1:1")
+
+    class Session:
+        def __init__(self, answers):
+            self.answers = iter(answers)
+
+        def get(self, url, timeout):
+            a = next(self.answers, 200)
+            if isinstance(a, Exception):
+                raise a
+            return type("R", (), {"status_code": a})()
+
+    assert load_tool.main(["--seconds", "0.2", "--rps", "50"],
+                          session=Session([requests.ConnectionError("down"), 400, 200])) == 0
+    out = capsys.readouterr().out
+    lines = [x for x in out.splitlines() if x.startswith(load_tool.SUMMARY_PREFIX)]
+    first, last = json.loads(lines[0][len(load_tool.SUMMARY_PREFIX):]), load_tool.parse_summary(out)
+    assert (first["sent"], first["success_2xx"], first["errors"], first["final"]) == (3, 1, 1, False)
+    assert last["final"] is True and last["sent"] >= 3 and last["errors"] == 1
+    assert last["responses"] == last["sent"] - 1 and last["status_counts"]["ConnectionError"] == 1
+
+    assert load_tool.main(["--seconds", "0.1", "--rps", "50"],
+                          session=Session([requests.ConnectionError("down")] * 1000)) == 0
+    dead = load_tool.parse_summary(capsys.readouterr().out)
+    assert dead["sent"] >= 1 and dead["success_2xx"] == 0 and dead["responses"] == 0
+    assert healthy_watch.load_check(load_tool.summary_line(dead), None)["ok"] is False
+    assert load_tool.parse_summary("no summary here\nLOAD_SUMMARY {broken") is None

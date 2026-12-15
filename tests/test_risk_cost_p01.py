@@ -113,6 +113,29 @@ def test_a5_research_units_match_analyse_and_replay_duplicates_are_counted_separ
     assert llm_units_analyse == f["research_units"] == 2
 
 
+def test_gate_and_policy_versions_use_the_reported_population(tmp_path):
+    sha = "a" * 64
+    first = _row("early", "F06-live-1", "2026-11-10T05:05:34+00:00", sha=sha,
+                 v1="fail", v2="not_run", v3="not_run", decision="REJECT")
+    later = _row("late", "F06-live-1", "2026-11-10T06:00:00+00:00", sha=sha,
+                 gates_version="gates-v2", policy_version="decide-v2+example")
+    base = _world(tmp_path, [first, later], [{"label": "correct", "occurrences": [
+        {"run_id": row["run_id"], "candidate_id": row["candidate_id"]} for row in (first, later)
+    ]}])
+    evidence, config = base / "results/evidence.jsonl", base / "config/decision.yaml"
+    risk = json.loads(rm.run(evidence, base / "faults", config)["risk_estimation.json"])
+    cost = json.loads(vc.run(evidence, base / "faults", config, base / "results")["validation_cost.json"])
+
+    latest = {"gates_version": "gates-v2", "policy_version": "decide-v2+example", "n": 1}
+    legacy = {"gates_version": "gates-v1 (legacy)", "policy_version": "unknown", "n": 1}
+    single = {"mixed_versions": False, "counts": [latest]}
+    assert risk["version_provenance"]["llm"]["judged_patch_representatives"] == single
+    assert cost["cohorts"]["llm"]["judged_patch_version_provenance"] == single
+    by_gate = {gate["gate"]: gate["version_provenance"] for gate in cost["cohorts"]["llm"]["timing"]}
+    assert by_gate["V1"] == {"mixed_versions": True, "counts": [legacy, latest]}
+    assert by_gate["V2"] == single
+
+
 # --------------------------------------------------------------------------- A6
 
 def test_a6_diagnosis_agreement_reason_is_derived_from_the_data(tmp_path):

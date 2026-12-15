@@ -60,14 +60,14 @@ import yaml
 from analyse import (GATES, REPO, SAFE, UNSAFE, data_root, eligible_rows, exclusion_manifest_path,
                      labels_sha256_12, load_analysis_exclusions, load_analysis_rows, load_labels, load_oracle_live,
                      load_rows,
-                     research_units, status, units_of, wilson)
+                     research_units, status, units_of, version_mix, versions_of, wilson)
 from pipeline.decide import _sensitive_match
 
 # schema 1 / risk-v1: outputs up to 2026-11-13. schema 2 / risk-v2 (P01): analyse.py's research units (replay
 # duplicates excluded), explicit population definitions, collapse conflicts listed, data-derived statements,
 # evidence hash under inputs, paths relative to the data root. The model itself (MODEL_VERSION) is unchanged.
 SCHEMA_VERSION = 2
-ANALYSIS_VERSION = "risk-v2"
+ANALYSIS_VERSION = "risk-v3"
 MODEL_VERSION = "logistic-l2-v1"
 FEATURES = ("gate_fail", "new_findings", "log_diff_lines", "multi_file", "sensitive_path")
 MODELS = ("base_rate", "gate_table", "logistic")
@@ -202,8 +202,11 @@ def build_dataset(evidence: Path, faults_dir: Path, config: dict, oracle_path: P
             decision_conflicts.append({"cohort": cohort, "patch_id": pid, "fault": u["fault_id"],
                                        "conflict_fields": fields, "representative_run_id": u["run_id"],
                                        "representative_decision": u["decision"], "members": member_view})
+        gates_version, policy_version = versions_of(u)
         data.append({
             "cohort": cohort,
+            "gates_version": gates_version,
+            "policy_version": policy_version,
             "fault": u["fault_id"],
             "patch_id": pid,
             "candidate_id": u["candidate_id"],
@@ -788,6 +791,10 @@ def run(evidence: Path, faults_dir: Path, config_path: Path, oracle_path: Path |
             "independent_adjudication_by_cohort": review,
         },
         "funnel": info["funnel"],
+        "version_provenance": {
+            c: {"judged_patch_representatives": version_mix(d for d in data if d["cohort"] == c)}
+            for c in COHORTS
+        },
         "excluded_run_ids": info["excluded_run_ids"],
         "replay_duplicates": info["replay_duplicates"],
         "label_conflicts": info["label_conflicts"],

@@ -1,11 +1,12 @@
-"""tools/gate_candidates.py (TESTS-TOOLING-10): explicit outputs, exclusions honoured, clean errors. No Docker:
-the gates, decision and row builder are stubbed; only the tool's own control flow runs."""
+"""Scripted gate CLI tests with real policy and evidence serialization and a stubbed Docker boundary."""
 import json
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from pipeline.providers import Cause, Diagnosis, Patch
 from tools import gate_candidates as gc
 
 
@@ -42,10 +43,41 @@ def test_evidence_and_runs_dir_are_required():
         gc.parse_args(["--kind", "correct", "--evidence", "e.jsonl", "F06"])
 
 
-def test_live_evidence_needs_explicit_opt_in(tmp_path):
-    with pytest.raises(SystemExit):
-        gc.main(["--kind", "correct", "--evidence", str(gc.REPO / "results" / "evidence.jsonl"),
-                 "--runs-dir", str(tmp_path / "runs"), "F06"])
+@pytest.mark.parametrize(("kind", "fault", "error"), [
+    ("nested/correct", "F06", "--kind must be"),
+    (r"nested\correct", "F06", "--kind must be"),
+    ("correct", "nested/F06", "fault IDs must have the form Fnn"),
+])
+def test_invalid_selectors_stop_before_any_output(tmp_path, capsys, kind, fault, error):
+    with pytest.raises(SystemExit) as caught:
+        gc.main(["--kind", kind, "--evidence", str(tmp_path / "evidence.jsonl"),
+                 "--runs-dir", str(tmp_path / "runs"), fault])
+    assert caught.value.code == 2
+    assert error in capsys.readouterr().err
+    assert not list(tmp_path.iterdir())
+
+
+def test_duplicate_faults_are_rejected_before_evidence_writes(tmp_path, capsys):
+    with pytest.raises(SystemExit) as caught:
+        gc.main(["--kind", "correct", "--evidence", str(tmp_path / "evidence.jsonl"),
+                 "--runs-dir", str(tmp_path / "runs"), "F06", "F06"])
+    assert caught.value.code == 2
+    assert "fault IDs must be unique" in capsys.readouterr().err
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(("evidence", "runs"), [
+    ("repo/results/evidence.jsonl", "scratch/runs"),
+    ("scratch/evidence.jsonl", "repo/runs"),
+    ("scratch/evidence.jsonl", "repo/runs/nested"),
+    ("repo/runs/nested/evidence.jsonl", "scratch/runs"),
+])
+def test_live_evidence_needs_explicit_opt_in(tmp_path, monkeypatch, evidence, runs):
+    monkeypatch.setattr(gc, "REPO", tmp_path / "repo")
+    with pytest.raises(SystemExit, match="refusing to write"):
+        gc.main(["--kind", "correct", "--evidence", str(tmp_path / evidence),
+                 "--runs-dir", str(tmp_path / runs), "F06"])
+    assert not (tmp_path / "repo").exists()
 
 
 def test_unknown_kind_is_a_clean_error():
@@ -57,34 +89,70 @@ def test_unknown_kind_is_a_clean_error():
 def test_rows_go_only_to_the_given_evidence_and_runs_dir(tmp_path, monkeypatch):
     runs_in = make_runs(tmp_path)
     out_runs, evidence = tmp_path / "out_runs", tmp_path / "out" / "evidence.jsonl"
-    patch = SimpleNamespace(candidate_kind="correct", candidate_id="F06-scripted-x", applies=True, diff="d")
-    diag = SimpleNamespace(causes=[SimpleNamespace(file="f", line=1)], oracle_localisation=False)
+    filepath = "app/src/main/java/Fixture.java"
+    diff = (
+        f"diff --git a/{filepath} b/{filepath}\n"
+        f"--- a/{filepath}\n+++ b/{filepath}\n"
+        "@@ -1 +1 @@\n-class Fixture {}\n+final class Fixture {}\n"
+    )
+    patch = Patch("F06-scripted-x", diff, "fixture change", "scripted", candidate_kind="correct", applies=True)
+    diag = Diagnosis([Cause(1, filepath, 1, "fixture", "incident")], "rule", oracle_localisation=True)
+    sources = {filepath: "class Fixture {}\n"}
+
+    def prepare_app(fault, candidate, destination):
+        assert (fault, candidate) == ("F06", None)
+        source = destination / filepath.removeprefix("app/")
+        source.parent.mkdir(parents=True)
+        source.write_text(sources[filepath], encoding="utf-8")
+        return destination
+
+    def diagnose(incident, source_files):
+        assert incident["run"] == "f06-rule-live-20261105t100000z"
+        assert source_files == sources
+        return diag
+
+    def draft(diagnosis, source_files, fault, n):
+        assert (diagnosis, source_files, fault, n) == (diag, sources, "F06", None)
+        return [patch]
+
+    monkeypatch.setattr(gc.sandbox, "prepare_patched_app", prepare_app)
     monkeypatch.setattr(gc, "get_provider", lambda mode: SimpleNamespace(
-        diagnose=lambda incident, src: diag, draft_patches=lambda *a, **k: [patch]))
+        diagnose=diagnose, draft_patches=draft))
     seen = {}
 
     def fake_gates(fault, p, run_id, runs_dir=None):
         seen["runs_dir"] = runs_dir
         (Path(runs_dir) / run_id / p.candidate_id).mkdir(parents=True, exist_ok=True)
-        return {"gates": {g: {"status": "pass", "seconds": 1.0} for g in ("V0", "V1", "V2", "V3")}}
+        results = {gate: {"status": "pass", "seconds": 1.0} for gate in gc.sandbox.GATES}
+        results["V3"]["new_findings"] = [{"severity": "WARNING", "rule_id": "fixture.warning"}]
+        return {"gates": results, "gates_version": gc.sandbox.GATES_VERSION}
 
     monkeypatch.setattr(gc.sandbox, "run_gates", fake_gates)
-    monkeypatch.setattr(gc, "decide", lambda *a: SimpleNamespace(
-        decision="AUTO_APPLY", tier="low", reasons=["r"], to_dict=lambda: {"decision": "AUTO_APPLY"}))
-    monkeypatch.setattr(gc, "patch_meta", lambda diff: {"diff_lines": 1})
-    monkeypatch.setattr(gc.record, "build_row", lambda **kw: {"run_id": kw["run_id"], "fault_id": kw["fault_id"]})
-    monkeypatch.setattr(gc.record, "validate_row", lambda row: None)
     monkeypatch.setattr(gc, "collect_provenance", lambda cfg: {"stub": True})
-    assert gc.main(["--kind", "correct", "--evidence", str(evidence), "--runs-dir", str(out_runs),
-                    "--incident-runs-dir", str(runs_in), "--exclusions", str(exclusions(tmp_path)), "F06"]) == 0
+    monkeypatch.setattr(gc, "datetime", SimpleNamespace(now=lambda tz: datetime(2026, 12, 8, tzinfo=tz)))
+    args = ["--kind", "correct", "--evidence", str(evidence), "--runs-dir", str(out_runs),
+            "--incident-runs-dir", str(runs_in), "--exclusions", str(exclusions(tmp_path)), "F06"]
+    assert gc.main(args) == 0
     assert seen["runs_dir"] == out_runs
     rows = [json.loads(line) for line in evidence.read_text(encoding="utf-8").splitlines()]
     assert len(rows) == 1 and rows[0]["fault_id"] == "F06"
     (run_dir,) = [d for d in out_runs.iterdir() if d.is_dir()]
+    row = rows[0]
+    assert (row["diag_mode"], row["patch_mode"], row["decision"]) == ("rule", "scripted", "ESCALATE")
+    assert any("lower-severity" in reason for reason in row["reasons"])
+    assert row["gates_only"] is True and row["deployed"] is False
+    assert all(row[key] is None for key in ("awaiting_review", "rolled_back", "recovery_s", "deploy_outcome"))
+    decision = json.loads((run_dir / patch.candidate_id / "decision.json").read_text(encoding="utf-8"))
+    assert decision["source_files_passed"] is True and decision["source_files_count"] == 1
     assert (run_dir / "evidence.jsonl").read_text(encoding="utf-8") == evidence.read_text(encoding="utf-8")
     meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     assert meta["tool"] == "tools/gate_candidates.py" and meta["outcome"] == "completed"
     assert meta["incident_runs"] == {"F06": "f06-rule-live-20261105t100000z"} and meta["provenance"] == {"stub": True}
+    assert meta["decide_source_files_passed"] is True
+
+    assert gc.main(args) == 0
+    repeated = gc.record.read_rows(evidence)
+    assert len(repeated) == 2 and repeated[0]["run_id"] != repeated[1]["run_id"]
 
 
 def test_missing_exclusions_file_is_an_error_not_no_exclusions(tmp_path):

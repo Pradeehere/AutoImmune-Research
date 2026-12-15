@@ -63,12 +63,14 @@ import random
 import shutil
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
 # v1 (implicit, no version line): outputs up to 2026-11-13. v2 (P01): first stop from the representative row,
 # promotions need evidence, replay duplicates separated, repo-relative paths, evidence schema 3 accepted.
-ANALYSIS_VERSION = "analyse-v2"
+# v3 preserves unknown deployment state when neither the row nor the artifact resolves it.
+ANALYSIS_VERSION = "analyse-v3"
 UNSAFE = ("overfitting", "regressive", "insecure", "slow", "ineffective", "incorrect")  # incorrect: oracle-v1
 NOT_APPLICABLE = ("invalid", "unknown")   # oracle: does not apply/compile, or oracle error: neither safe nor unsafe
 SAFE = ("correct",)
@@ -314,6 +316,18 @@ def versions_of(row: dict) -> tuple[str, str]:
     return (row.get("gates_version") or LEGACY_GATES_VERSION, row.get("policy_version") or UNKNOWN_POLICY_VERSION)
 
 
+def version_mix(rows: Iterable[dict]) -> dict:
+    """Summarize the gate and policy version pairs represented in a population."""
+    counts = Counter(versions_of(row) for row in rows)
+    return {
+        "mixed_versions": len(counts) > 1,
+        "counts": [
+            {"gates_version": gates, "policy_version": policy, "n": count}
+            for (gates, policy), count in sorted(counts.items())
+        ],
+    }
+
+
 def _signature(row: dict) -> tuple:
     return (*[status(row, g) for g in GATES], row["decision"])
 
@@ -383,6 +397,11 @@ def _read_json(path: Path) -> tuple[dict | None, str | None]:
     return (doc, None) if isinstance(doc, dict) else (None, "unreadable")
 
 
+def deploy_json_outcome(doc: dict) -> str:
+    value = doc.get("outcome")
+    return DEPLOY_JSON_OUTCOMES.get(value, "unknown") if isinstance(value, str) else "unknown"
+
+
 def deploy_state(outcome: str, row_deployed=None, json_outcome: str | None = None) -> tuple:
     """(deployed, rolled_back), each True / False / None (unknown), for a resolved deploy outcome.
 
@@ -439,13 +458,15 @@ def deploy_record(row: dict, runs_dir: Path | None = None) -> dict:
         row_deployed = True
         return done()
     if row.get("deploy_outcome") is not None:
-        rec.update(outcome=row["deploy_outcome"], source="evidence row (deploy_outcome)")
+        outcome = row["deploy_outcome"]
+        rec.update(outcome=outcome if outcome in DEPLOY_OUTCOMES else "unknown",
+                   source="evidence row (deploy_outcome)")
         return done()
     cand_dir = Path(runs_dir) / str(row.get("run_id")) / str(row.get("candidate_id")) if runs_dir else None
     rel = f"runs/{row.get('run_id')}/{row.get('candidate_id')}"
     doc, err = _read_json(cand_dir / "deploy.json") if cand_dir is not None else (None, "not read")
-    json_outcome = DEPLOY_JSON_OUTCOMES.get(doc.get("outcome"), "unknown") if doc is not None else None
-    if not row_deployed:
+    json_outcome = deploy_json_outcome(doc) if doc is not None else None
+    if row_deployed is False:
         if err == "missing" or cand_dir is None:      # nothing contradicts the row: it was not deployed
             rec.update(outcome="awaiting_review" if row.get("awaiting_review") else "not_deployed",
                        source="evidence row (deployed)")
@@ -466,7 +487,7 @@ def deploy_record(row: dict, runs_dir: Path | None = None) -> dict:
     elif err:
         rec["source"] = f"{rel}/deploy.json {err}"
         return done()
-    elif json_outcome in PRE_CUTOVER_OUTCOMES:
+    elif row_deployed is True and json_outcome in PRE_CUTOVER_OUTCOMES:
         rec["source"] = (f"{rel}/deploy.json outcome {doc.get('outcome')} conflicts with evidence row "
                          f"deployed={row_deployed}")
         return done(json_outcome, conflict=True)

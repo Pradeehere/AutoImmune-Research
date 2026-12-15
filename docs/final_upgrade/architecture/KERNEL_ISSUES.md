@@ -50,7 +50,7 @@ Columns: severity; packages it blocks; must it close before the FI-1 kernel free
 | ADP-10 | - | low | P03 | no | OPEN: local_lab root mapping | - |
 | ADP-11 | API-1 | high | P03 | yes | CLOSED (see API-1) | proposed |
 | ADP-12 | m3 | low | P03, P06 | yes | CLOSED for option-like ids: `TestId` pattern | proposed |
-| ADR-KI-1 | API-9 | process | all | yes | OPEN until SIGNOFF.md is filled and the bundle is committed (the bundle is still untracked in git) | owner |
+| ADR-KI-1 | API-9 | process | all | yes | OPEN until SIGNOFF.md records human acceptance and identifies the freeze commit | owner |
 | ADR-KI-2 | C3 | medium | P04, P08 | yes | CLOSED: no `ai_release` role (M4); `ai_worker` writes build artifacts write-once | proposed |
 | ADR-KI-3 | - | low | P06, P08 | no | DOCUMENTED: `build` = `build-isolated` (CandidateBuild.profile description, contract test) | proposed |
 | ADR-KI-4 | ADP-07 | medium | P06 | no | see ADP-07 | - |

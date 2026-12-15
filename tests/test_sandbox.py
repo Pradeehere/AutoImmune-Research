@@ -683,6 +683,21 @@ def test_timeout_kills_and_removes_container():
     assert left.stdout.strip() == ""
 
 
+def test_runner_cleanup_timeout_cannot_leave_a_passing_result(monkeypatch):
+    calls = []
+
+    def run(args, **options):
+        calls.append((args, options["timeout"]))
+        if args[:2] == ["docker", "rm"]:
+            raise subprocess.TimeoutExpired(args, options["timeout"])
+        return subprocess.CompletedProcess(args, 0, "completed", "")
+
+    monkeypatch.setattr(sandbox.subprocess, "run", run)
+    result = sandbox.run_container("fixture", ["docker", "run"], 30)
+    assert sandbox.classify(result) == "error"
+    assert calls == [(["docker", "run"], 30), (["docker", "rm", "-f", "fixture"], 15)]
+
+
 # ------------------------------------------------------------- Docker: real gates for every scripted candidate
 
 CASES = [(f, k) for f in ("F06", "F01", "F04")

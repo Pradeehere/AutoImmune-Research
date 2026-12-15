@@ -1,6 +1,6 @@
 # P02 architecture, contracts and safety invariants: index
 
-> **Status: PROPOSED, FROZEN-for-sign-off pending.** Every artifact below is a proposal written by AI agents for package P02 and integrated on 2026-11-19. Nothing is approved or frozen until humans fill [SIGNOFF.md](SIGNOFF.md) and the bundle is committed (it is untracked in git today). Status values: **PROPOSED** = draft, may still change; **FROZEN-for-sign-off** = the integration review is complete and the file is proposed for the FI-n freeze named in its row; it becomes frozen only with a signed SIGNOFF.md row and a commit hash.
+> **Status: PROPOSED.** The P02 architecture and contracts were integrated on 2026-11-19 and are tracked in Git. Rows marked **FROZEN-for-sign-off** designate proposed freeze candidates. A signed [SIGNOFF.md](SIGNOFF.md) row and freeze commit hash record an approved interface.
 
 Contract test result (repository root): `PYTHONPATH=.venv/Lib/site-packages "/c/Program Files/Python312/python.exe" -B -m pytest tests/contracts -q` -> 1175 passed, exit 0, over 76 valid and 235 invalid synthetic fixtures. Not verified by any test here: PostgreSQL behaviour, Docker isolation, authentication, a lab release, Mermaid rendering.
 

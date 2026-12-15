@@ -862,6 +862,19 @@ def _not_deployed(outcome: str, why: str, awaiting: bool) -> dict:
             "image_id": None}
 
 
+def _release_paused() -> bool:
+    marker = os.environ.get("AUTOIMMUNE_RELEASE_PAUSE_FILE")
+    if not marker:
+        return False
+    try:
+        Path(marker).stat()
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
 def release(decision, patched_source_dir: Path, run_id: str, *, approval: dict | None = None,
             run_dir: Path | None = None, cfg: dict | None = None, candidate_id: str | None = None,
             patch_sha256: str | None = None, probes: list[dict] | None = None) -> dict:
@@ -876,6 +889,8 @@ def release(decision, patched_source_dir: Path, run_id: str, *, approval: dict |
     ok, why, refused = may_deploy(decision, approval, candidate_id=candidate_id, patch_sha256=patch_sha256)
     if not ok:
         return _not_deployed(refused, why, refused == "awaiting_review")
+    if _release_paused():
+        return _not_deployed("not_deployed", "release paused by the lab operator", False)
 
     probes = load_validated_probes(cfg) if probes is None else validate_probes(probes, cfg)   # before any cutover
     prep = prepare(patched_source_dir, run_id, cfg)       # raises before the cutover: nothing was changed
@@ -888,6 +903,10 @@ def release(decision, patched_source_dir: Path, run_id: str, *, approval: dict |
         _write_json(run_dir / "deploy.json", record)
         return {**_not_deployed("smoke_failed", f"smoke test failed before cutover: {prep['smoke'].get('reason')}",
                                 False)}
+    if _release_paused():
+        record.update(cutover=False, outcome="not_deployed", reason="release paused before cutover", finished_at=_now())
+        _write_json(run_dir / "deploy.json", record)
+        return _not_deployed("not_deployed", record["reason"], False)
     try:
         cut = cutover(prep, cfg, role="candidate")
         record.update({k: v for k, v in cut.items() if k != "swap_clock"})
