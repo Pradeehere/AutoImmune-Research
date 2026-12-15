@@ -150,18 +150,21 @@ def work_once(queue: Queue, tenant: UUID, handlers: dict[str, Callable[[dict], d
                     LOG.warning("job lease lost: %s", claim.id)
                     return
             except Exception:
-                LOG.error("job heartbeat failed: %s", claim.id)
-                return
+                # A transient database error must not end the renewals: the lease still runs for up to two more
+                # intervals, and heartbeat() refuses an expired lease, so a retry never revives a lost one.
+                LOG.exception("job heartbeat failed, retrying: %s", claim.id)
 
     heartbeat = threading.Thread(target=renew, daemon=True)
     heartbeat.start()
     try:
         report = handlers[claim.kind](claim.payload)
     except Exception as exc:
-        queue.finish(tenant, claim, None, type(exc).__name__)
+        recorded = queue.finish(tenant, claim, None, type(exc).__name__)
     else:
-        queue.finish(tenant, claim, report)
+        recorded = queue.finish(tenant, claim, report)
     finally:
         finished.set()
         heartbeat.join()
+    if not recorded:                                       # fenced out: the lease expired before the result was saved
+        LOG.warning("job result not recorded because the lease was lost: %s", claim.id)
     return True

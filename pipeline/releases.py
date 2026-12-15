@@ -4,7 +4,8 @@
                         recomputed with decide-v2 from the persisted gate report and the staged patch bytes. REJECT
                         never creates a release. The binding (project, revision, manifest, validation job, patch,
                         policy, decision, environment) is stored with its SHA-256.
-    decide_approval()   reviewer or admin with a provisioned subject, not the requester, echoing binding_sha256.
+    decide_approval()   reviewer (role reviewer only) with a provisioned subject, not the requester, echoing
+                        binding_sha256.
                         Approve queues one target.release job in the same transaction; reject is terminal.
     request_abort()     operator: aborts a release that has not started; on a running release it only sets the
                         abort marker, which the worker checks immediately before the cutover. A rollback is never
@@ -32,6 +33,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from pipeline import decide, deploy, sandbox
+from pipeline.jobs import QueueFull
 from pipeline.persistence import Persistence, append_event
 from pipeline.targets import materialize, source_entries
 
@@ -210,6 +212,8 @@ def _queue_release(conn, queue, tenant: UUID, release: UUID, binding: dict, basi
     except errors.UniqueViolation as exc:
         raise ReleaseError(409, "release_in_progress", "another release is queued or running in this environment") \
             from exc
+    except QueueFull as exc:                     # the same limit /v1/jobs reports as 429; never an HTTP 500
+        raise ReleaseError(429, "queue_full", "the tenant job queue is full; try again later") from exc
     _event(conn, tenant, "release.queued", release, {"basis": basis, "job_id": str(job)})
 
 
@@ -391,9 +395,24 @@ def _read_json(path: Path) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
+def _remove_own_smoke_container(release: UUID) -> bool:
+    """A worker killed during the smoke test, or a docker stall in its cleanup, leaves autoimmune-candidate running
+    the candidate build. Remove it only when its labels say it is this release's smoke container; anything else is
+    left untouched. The caller holds the lab lock. Never raises: a docker failure here must not block recording the
+    release outcome, and a container left behind is cleared by the next smoke test (deploy.smoke_test)."""
+    try:
+        info = deploy.container_info(deploy.CANDIDATE_CONTAINER)
+        if info is None or not info.get("labels_known", True) or _app_owner(info) != (f"release-{release}", "smoke"):
+            return False
+        return deploy._docker(["rm", "-f", deploy.CANDIDATE_CONTAINER]).returncode == 0
+    except Exception:
+        return False
+
+
 def _reconcile(database: Persistence, tenant: UUID, row: dict, run_dir: Path) -> dict:
     """The release was running when its worker died. This process holds the lab lock, so that worker is gone."""
     release = row["id"]
+    smoke_removed = _remove_own_smoke_container(release)
     intent = row["cutover_intent"]
     if intent is None:
         outcome = {"outcome": "aborted", "deployed": False, "reconciled": True,
@@ -424,6 +443,7 @@ def _reconcile(database: Persistence, tenant: UUID, row: dict, run_dir: Path) ->
             outcome = {"outcome": "rolled_back" if rb["verified"] else "rollback_unverified", "deployed": True,
                        "reconciled": True, "rollback_verified": rb["verified"], "image_id": intent["previous_image_id"],
                        "recovery_s": rb.get("seconds_breach_to_restored"), "reason": breach["breaches"][0]}
+    outcome["smoke_container_removed"] = smoke_removed
     state = _state_for(outcome)
     with database.transaction(tenant) as conn:
         if _set_state(conn, tenant, release, "running", state, outcome=outcome) and state in ("promoted", "rolled_back"):
@@ -518,13 +538,27 @@ def release_handler(database: Persistence, tenant: UUID, registry: dict, store, 
             outcome = {**result, "source_sha256": source_sha256}
         except Exception as exc:                          # the adapter rolled back (and recorded it) before raising
             record = _read_json(run_dir / "deploy.json") or {}
-            cut = record.get("cutover") is True
+            with database.transaction(tenant) as conn:
+                intent = (_load(conn, tenant, release) or {}).get("cutover_intent")
+            # deploy.json gets "cutover" only after cutover() returned. An exception inside it (a docker timeout after
+            # the candidate already serves) leaves only an error_* outcome, which deploy.release writes solely from
+            # the block that starts at cutover(): that also means the lab was cut over. That write is best-effort, so
+            # a durable cutover intent with no recorded outcome counts as cut too (nothing runs between the intent
+            # commit and cutover()); with no verified rollback on record it ends unverified.
+            cut = (record.get("cutover") is True
+                   or record.get("outcome") in ("error_rolled_back", "error_rollback_failed")
+                   or (intent is not None and record.get("outcome") is None))
             outcome = {"outcome": record.get("outcome") or "error_before_cutover", "deployed": cut,
                        "rollback_verified": record.get("rollback_verified"),
                        "reason": f"{type(exc).__name__}: {str(exc)[:500]}"}
             if cut:
-                outcome["outcome"] = "rolled_back" if record.get("rollback_verified") is True else "rollback_unverified"
-                outcome["image_id"] = record.get("previous_image_id")
+                verified = record.get("rollback_verified") is True
+                outcome["outcome"] = "rolled_back" if verified else "rollback_unverified"
+                outcome["rollback_verified"] = verified
+                outcome["image_id"] = record.get("previous_image_id") or (intent or {}).get("previous_image_id")
+                outcome["recovery_s"] = (record.get("rollback") or {}).get("seconds_breach_to_restored")
+            else:                                         # e.g. smoke_test's own cleanup timed out
+                outcome["smoke_container_removed"] = _remove_own_smoke_container(release)
         state = _state_for(outcome)
         outcome = json.loads(json.dumps(outcome, default=str))
         with database.transaction(tenant) as conn:
@@ -536,3 +570,44 @@ def release_handler(database: Persistence, tenant: UUID, registry: dict, store, 
         return {"release_id": str(release), "state": state, "outcome": outcome}
 
     return execute
+
+
+_ORPHANED = """SELECT r.id, j.state AS job_state FROM release_request r
+               LEFT JOIN job j ON j.tenant_id = r.tenant_id AND j.id = r.release_job_id
+               WHERE r.tenant_id=%s AND r.state = 'running' AND (j.id IS NULL OR j.state = 'dead')"""
+
+
+def sweep_orphaned(database: Persistence, tenant: UUID, artifact_root: Path) -> list[dict]:
+    """Reconcile running releases that no job will ever process again: their target.release job is dead (for example
+    a worker killed after the cutover on its last attempt) or missing. Nothing else moves such a release (abort only
+    marks a running one), and release_one_active keeps the environment blocked. A queued release whose job is dead is
+    left alone: nothing ran, and an operator can abort it.
+
+    Each orphan is reconciled under the lab lock, taken without waiting and owned by the orphan's run id
+    (release-<id>) exactly as a retried job takes it: holding the lock proves no release worker is in the lab, and a
+    rollback labels the restored app as this release, so a later handover accepts it. The orphan is rechecked under
+    FOR UPDATE once the lock is held. A busy lab is skipped; the next sweep tries again."""
+    with database.transaction(tenant) as conn:
+        candidates = [row["id"] for row in conn.execute(_ORPHANED + " ORDER BY r.created_at, r.id", (tenant,))]
+    done = []
+    for release in candidates:
+        try:
+            lock = deploy.LabLock(f"release-{release}", take_over=True).acquire()
+        except deploy.LabBusy:
+            break                                         # a live release (or another lab user) holds the lab
+        try:
+            with database.transaction(tenant) as conn:
+                found = conn.execute(_ORPHANED + " AND r.id=%s FOR UPDATE OF r", (tenant, release)).fetchone()
+                row = _load(conn, tenant, release) if found is not None else None
+            if row is None:
+                continue                                  # finished or picked up since the first query
+            run_dir = artifact_root / str(tenant) / "releases" / str(release)    # as release_handler names it
+            run_dir.mkdir(parents=True, exist_ok=True)
+            result = _reconcile(database, tenant, row, run_dir)
+            with database.transaction(tenant) as conn:
+                _event(conn, tenant, "release.swept", release, {"job_state": found["job_state"],
+                                                                "state": result["state"]})
+            done.append(result)
+        finally:
+            lock.release()
+    return done

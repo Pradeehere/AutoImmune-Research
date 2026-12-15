@@ -1,17 +1,40 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
 type Project = { id: string; slug: string };
-type Session = { tenant: string; role: string; subject: string | null };
+export type Session = { tenant: string; role: string; subject: string | null };
 type Job = { id: string; kind: string; state: string; attempts: number; failure: string | null;
   report: { gates?: Record<string, { status: string }>; not_run_reason?: string } | null };
 type Event = { sequence: number; kind: string; subject_id: string | null; recorded_at: string };
-type Release = { id: string; state: string; requested_by: string; binding_sha256: string;
+export type Release = { id: string; state: string; requested_by: string; binding_sha256: string;
   binding: { project: string; patch_sha256: string; revision: string };
   decision: { decision: string; reasons: string[] };
   approval: { reviewer: string; verdict: string } | null;
   outcome: { outcome?: string; reason?: string } | null };
 type Pending = { id: string; action: 'approve' | 'reject' | 'abort' };
+/** A page notice. One about a release remembers the release and the state it reported. */
+export type Notice = { text: string; release?: { id: string; state: string } };
 const releaseActive = (state: string) => ['awaiting_approval', 'queued', 'running'].includes(state);
+/** pipeline/releases.py TERMINAL. */
+export const TERMINAL_RELEASE_STATES = ['promoted', 'rolled_back', 'aborted', 'rejected', 'unverified'];
+const ACTION_NOUN = { approve: 'approval', reject: 'rejection', abort: 'abort request' } as const;
+
+/** Whether an action may be offered, or confirmed, for the release as shown now. Approve and reject need the reviewer
+ * role and a subject (the API answers 403 without one). The API checks every rule again. */
+export function actionAllowed(action: Pending['action'], release: Release, session?: Session): boolean {
+  if (action === 'abort') {
+    return (session?.role === 'admin' || session?.role === 'operator') && releaseActive(release.state);
+  }
+  return session?.role === 'reviewer' && Boolean(session.subject) && release.state === 'awaiting_approval'
+    && release.requested_by !== session.subject;
+}
+
+/** The notice to show: one about a release goes once that release reaches a terminal state it did not report. */
+export function currentNotice(notice: Notice | undefined, releases: Release[]): Notice | undefined {
+  const about = notice?.release;
+  if (!about) return notice;
+  const now = releases.find(release => release.id === about.id);
+  return now && now.state !== about.state && TERMINAL_RELEASE_STATES.includes(now.state) ? undefined : notice;
+}
 // The API recomputes the decision and refuses a release unless V0-V3 all passed; do not offer one that must fail.
 const gatesPassed = (job: Job) => ['V0', 'V1', 'V2', 'V3'].every(gate => job.report?.gates?.[gate]?.status === 'pass');
 
@@ -40,20 +63,21 @@ export function Operations() {
   const [slug, setSlug] = useState('');
   const [digest, setDigest] = useState('');
   const [job, setJob] = useState<Job>();
+  const [jobProject, setJobProject] = useState('');   // O4: the project the shown job was queued for
   const [events, setEvents] = useState<Event[]>([]);
   const [connection, setConnection] = useState('Connecting');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<Notice>();
   const [releases, setReleases] = useState<Release[]>([]);
   const [confirming, setConfirming] = useState<Pending>();
   const canRun = session?.role === 'admin' || session?.role === 'operator';
-  const canReview = session?.role === 'reviewer';
+  const shownNotice = currentNotice(notice, releases);
 
   async function action(run: () => Promise<void>) {
     setPending(true);
     setError('');
-    setNotice('');
+    setNotice(undefined);
     try {
       await run();
     } catch (failure) {
@@ -85,11 +109,16 @@ export function Operations() {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ binding_sha256_seen: release.binding_sha256 }),
       };
-      await request(path, token, options);
-      setReleases(await request<Release[]>('/v1/releases', token));
+      const after = await request<Partial<Release> | null>(path, token, options);
+      const done = target.action === 'approve' ? 'Release approved'
+        : target.action === 'reject' ? 'Release rejected' : 'Abort requested';
       setConfirming(undefined);
-      setNotice(target.action === 'approve' ? 'Release approved'
-        : target.action === 'reject' ? 'Release rejected' : 'Abort requested');
+      setNotice({ text: done, release: { id: release.id, state: after?.state ?? release.state } });
+      try {
+        setReleases(await request<Release[]>('/v1/releases', token));
+      } catch {
+        setError(`${done}, but the release list could not be refreshed`);
+      }
     });
   }
 
@@ -153,7 +182,7 @@ export function Operations() {
         <a href="/console" className="min-h-11 py-2 text-sm underline">Research console</a>
       </header>
       {error && <p role="alert" className="mb-4 text-sm text-danger-ink">{error}</p>}
-      {notice && <p role="status" className="mb-4 text-sm">{notice}</p>}
+      {shownNotice && <p role="status" className="mb-4 text-sm">{shownNotice.text}</p>}
       {!session ? (
         <form className="grid max-w-sm gap-3" onSubmit={signIn}>
           <label className="text-sm font-medium" htmlFor="operator-token">Operator token</label>
@@ -166,9 +195,9 @@ export function Operations() {
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
             <span>{session.role} · <span role="status">{connection}</span></span>
             <button className={button} disabled={pending} onClick={() => {
-              setToken(''); setSession(undefined); setEvents([]); setJob(undefined); setReleases([]);
+              setToken(''); setSession(undefined); setEvents([]); setJob(undefined); setJobProject(''); setReleases([]);
               setConfirming(undefined);
-              setError(''); setNotice(''); setDigest(''); setConnection('Connecting');
+              setError(''); setNotice(undefined); setDigest(''); setConnection('Connecting');
             }}>Sign out</button>
           </div>
           <section aria-labelledby="projects-heading">
@@ -187,7 +216,7 @@ export function Operations() {
                   setProjects(available);
                   setSelectedProject(slug);
                   setSlug('');
-                  setNotice('Project registered');
+                  setNotice({ text: 'Project registered' });
                 });
               }}>
                 <label htmlFor="project-slug" className="text-sm">Approved project slug</label>
@@ -204,13 +233,15 @@ export function Operations() {
               <form className="grid max-w-lg gap-3" onSubmit={event => {
                 event.preventDefault();
                 void action(async () => {
+                  const project = selectedProject;
                   const receipt = await request<{ id: string }>('/v1/jobs', token, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
-                    body: JSON.stringify({ project: selectedProject, patch_sha256: digest.trim() }),
+                    body: JSON.stringify({ project, patch_sha256: digest.trim() }),
                   });
                   setJob(await request<Job>(`/v1/jobs/${receipt.id}`, token));
-                  setNotice('Validation queued');
+                  setJobProject(project);
+                  setNotice({ text: 'Validation queued' });
                 });
               }}>
                 <label className="text-sm" htmlFor="target-select">Project</label>
@@ -242,13 +273,13 @@ export function Operations() {
                 )}
                 {canRun && job.state === 'succeeded' && gatesPassed(job) && (
                   <button className={button} disabled={pending} onClick={() => void action(async () => {
-                    await request('/v1/releases', token, {
+                    const receipt = await request<{ id: string; state: string }>('/v1/releases', token, {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `release-${job.id}` },
-                      body: JSON.stringify({ project: selectedProject, validation_job_id: job.id }),
+                      body: JSON.stringify({ project: jobProject, validation_job_id: job.id }),
                     });
+                    setNotice({ text: 'Release requested', release: { id: receipt.id, state: receipt.state } });
                     setReleases(await request<Release[]>('/v1/releases', token));
-                    setNotice('Release requested');
                   })}>Request release</button>
                 )}
               </div>
@@ -256,6 +287,9 @@ export function Operations() {
           </section>
           <section aria-labelledby="releases-heading">
             <h2 id="releases-heading" className="mb-3 text-xl font-semibold">Releases</h2>
+            {session.role === 'reviewer' && !session.subject && (
+              <p className="mb-3 text-sm text-text-2">This credential has no subject, so it cannot approve or reject.</p>
+            )}
             {releases.length === 0 ? <p className="text-sm text-text-2">No releases.</p> : (
               <ul className="divide-y divide-line border-y border-line">
                 {releases.map(release => (
@@ -271,7 +305,10 @@ export function Operations() {
                       </ul>
                     )}
                     {release.outcome?.reason && <p>{release.outcome.reason}</p>}
-                    {confirming?.id === release.id ? (
+                    {!pending && confirming?.id === release.id && !actionAllowed(confirming.action, release, session) && (
+                      <p className="text-text-2">Release is now {release.state}; the {ACTION_NOUN[confirming.action]} was not sent.</p>
+                    )}
+                    {confirming?.id === release.id && actionAllowed(confirming.action, release, session) ? (
                       <div role="group" aria-label="Confirm release action" className="space-y-2 border-y border-line py-3">
                         <p>{confirming.action === 'abort' ? 'Abort this release? A rollback in progress is never interrupted.'
                           : `${confirming.action === 'approve' ? 'Approve' : 'Reject'} patch ${release.binding.patch_sha256.slice(0, 12)} at revision ${release.binding.revision.slice(0, 12)}?`}</p>
@@ -286,7 +323,7 @@ export function Operations() {
                       </div>
                     ) : (
                       <div className="flex flex-wrap gap-2">
-                        {canReview && release.state === 'awaiting_approval' && release.requested_by !== session.subject && (
+                        {actionAllowed('approve', release, session) && (
                           <>
                             <button className={button} disabled={pending}
                               onClick={() => setConfirming({ id: release.id, action: 'approve' })}>Approve</button>
@@ -294,7 +331,7 @@ export function Operations() {
                               onClick={() => setConfirming({ id: release.id, action: 'reject' })}>Reject</button>
                           </>
                         )}
-                        {canRun && releaseActive(release.state) && (
+                        {actionAllowed('abort', release, session) && (
                           <button className={button} disabled={pending}
                             onClick={() => setConfirming({ id: release.id, action: 'abort' })}>Abort</button>
                         )}

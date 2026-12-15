@@ -11,7 +11,9 @@ import hashlib
 import json
 import subprocess
 import threading
+from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -90,6 +92,7 @@ class Lab:
     def __init__(self, monkeypatch, tmp_path):
         self.calls, self.result, self.new_image_id, self.on_prepare = [], "promoted", CANDIDATE, None
         self.rollbacks, self.tag_now_points_to = [], None
+        self.smoke, self.docker_calls = None, []                  # a leftover autoimmune-candidate, docker commands
         self.app = {"run": "lab-setup", "role": "baseline", "image_id": BASELINE}   # the running autoimmune-app
         monkeypatch.setattr(deploy, "LAB_LOCK_PATH", tmp_path / "lab.lock")
         monkeypatch.delenv("AUTOIMMUNE_RELEASE_PAUSE_FILE", raising=False)
@@ -100,12 +103,17 @@ class Lab:
         monkeypatch.setattr(deploy, "container_info", self.container_info)
         monkeypatch.setattr(deploy, "rollback", self.rollback)
         monkeypatch.setattr(deploy, "_health", lambda cfg, **k: {"ok": True, "http": 200})
+        monkeypatch.setattr(deploy, "_docker", self.docker)
 
     @property
     def running(self):
         return self.app["image_id"]
 
     def container_info(self, name=deploy.APP_CONTAINER):
+        if name == deploy.CANDIDATE_CONTAINER:
+            return None if self.smoke is None else {
+                "labels": {deploy.LABEL_RUN: self.smoke["run"], deploy.LABEL_ROLE: self.smoke["role"]},
+                "labels_known": True, "image": "order-service:candidate", "image_id": CANDIDATE, "running": True}
         assert name == deploy.APP_CONTAINER
         return {"labels": {deploy.LABEL_RUN: self.app["run"], deploy.LABEL_ROLE: self.app["role"]},
                 "labels_known": True, "image": "order-service:x", "image_id": self.app["image_id"], "running": True}
@@ -116,6 +124,9 @@ class Lab:
                            "allowed": allowed, "run_id": run_id})
         if not allowed[0]:
             return deploy._not_deployed(allowed[2], allowed[1], False)
+        if self.result == "smoke_cleanup_timeout":                # prepare(): smoke_test's own rm -f timed out
+            self.smoke = {"run": run_id, "role": "smoke"}
+            raise subprocess.TimeoutExpired(["docker", "rm", "-f", deploy.CANDIDATE_CONTAINER], 120)
         prep = {"new_image": deploy.image_tag(run_id), "new_image_id": self.new_image_id,
                 "previous_image": "order-service:baseline", "previous_image_id": BASELINE,
                 "pre_cutover": {"health": {"ok": True, "http": 200}, "role": "baseline"}}
@@ -128,6 +139,19 @@ class Lab:
         self.app = {"run": run_id, "role": "candidate", "image_id": self.new_image_id}
         if self.result == "crash":
             raise KeyboardInterrupt("worker killed after the cutover")
+        if self.result == "error_record_lost":                     # ... and deploy.release's own write failed too
+            raise subprocess.TimeoutExpired(["docker", "rm", "-f", "autoimmune-app-previous"], 120)
+        if self.result in ("error_rolled_back", "error_rollback_failed"):
+            # deploy.release's except branch: cutover() raised after the swap; the adapter rolled back, wrote
+            # deploy.json with an error_* outcome but no "cutover" key, and re-raised.
+            restored = self.result == "error_rolled_back"
+            if restored:
+                self.app = {"run": run_id, "role": previous["role"], "image_id": previous["image_id"]}
+            Path(run_dir).mkdir(parents=True, exist_ok=True)
+            (Path(run_dir) / "deploy.json").write_text(json.dumps({
+                "outcome": self.result, "previous_image_id": BASELINE, "rollback_verified": restored,
+                "rollback": {"verified": restored, "seconds_breach_to_restored": 2.5 if restored else None}}))
+            raise subprocess.TimeoutExpired(["docker", "rm", "-f", "autoimmune-app-previous"], 120)
         if self.result == "rolled_back":
             self.app = {"run": run_id, "role": previous["role"], "image_id": previous["image_id"]}
             return {"deployed": True, "outcome": "rolled_back", "rolled_back": True, "rollback_verified": True,
@@ -137,6 +161,12 @@ class Lab:
                     "image_id": self.new_image_id, "reason": "running image NOT verified"}
         return {"deployed": True, "outcome": "promoted", "promotion_verified": True, "image_id": self.new_image_id,
                 "reason": "health window passed"}
+
+    def docker(self, args, timeout=120):
+        self.docker_calls.append(list(args))
+        if list(args) == ["rm", "-f", deploy.CANDIDATE_CONTAINER]:
+            self.smoke = None
+        return subprocess.CompletedProcess(args, 0, "", "")
 
     def rollback(self, prep, breach, clock, cfg):
         self.rollbacks.append(prep)
@@ -541,6 +571,7 @@ def test_worker_interrupted_before_cutover_is_aborted_not_rerun(world):
     assert w.work()
     final = w.status(release).json()
     assert final["state"] == "aborted" and final["outcome"]["reconciled"] is True
+    assert final["outcome"]["deployed"] is False
     assert w.lab.calls == [] and w.lab.rollbacks == []
 
 
@@ -556,6 +587,233 @@ def test_busy_lab_leaves_the_release_queued_for_retry(world, tmp_path):
     status = w.status(release).json()
     assert status["state"] == "queued"
     assert w.queue.get(w.left, status["release_job_id"])["failure"] == "LabBusy"
+
+
+def test_an_exception_inside_the_cutover_is_a_rollback_never_not_deployed(world):
+    w = world
+    w.lab.result = "error_rolled_back"
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    assert w.work()
+    final = w.status(release).json()
+    assert final["state"] == "rolled_back" and final["outcome"]["deployed"] is True     # it did cut over
+    assert final["outcome"]["rollback_verified"] is True and final["outcome"]["image_id"] == BASELINE
+    assert final["outcome"]["recovery_s"] == 2.5 and "TimeoutExpired" in final["outcome"]["reason"]
+    assert w.lab.running == BASELINE and w.lab.rollbacks == []     # the adapter's own rollback, no second one
+    assert events(w).count("release.rolled_back") == 1
+    w.lab.result = "error_rollback_failed"
+    other = request(w, w.validated()).json()["id"]
+    assert approve(w, other).status_code == 200
+    assert w.work()
+    failed = w.status(other).json()
+    assert failed["state"] == "unverified" and failed["outcome"]["deployed"] is True
+    assert failed["outcome"]["rollback_verified"] is False
+
+
+def test_an_error_after_the_cutover_intent_with_no_deploy_record_is_unverified_never_aborted(world):
+    w = world
+    w.lab.result = "error_record_lost"
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    assert w.work()
+    final = w.status(release).json()
+    assert final["cutover_intent"] is not None
+    assert final["state"] == "unverified" and final["outcome"]["deployed"] is True
+    assert final["outcome"]["rollback_verified"] is False and final["outcome"]["image_id"] == BASELINE
+    assert "release.rolled_back" not in events(w)
+
+
+def test_the_worker_loop_sweeps_at_most_every_30_seconds(monkeypatch, tmp_path):
+    from pipeline import worker
+    clock, sweeps, loops = {"t": 1000.0}, [], []
+    fake_time = SimpleNamespace(monotonic=lambda: clock["t"],
+                                sleep=lambda seconds: clock.__setitem__("t", clock["t"] + seconds))
+    monkeypatch.setattr(worker, "time", fake_time)            # the worker module's clock only
+    monkeypatch.setattr(worker, "Persistence", SimpleNamespace(from_environment=lambda: object()))
+    monkeypatch.setattr(worker, "Queue", lambda database: object())
+    monkeypatch.setattr(worker, "ArtifactStore", lambda root: object())
+    monkeypatch.setattr(worker, "read_registry",
+                        lambda path: {"stock-lab": SimpleNamespace(release=ReleaseConfig(releases.ENVIRONMENT))})
+    monkeypatch.setattr(worker, "validation_handler", lambda registry, store: (lambda payload: {}))
+    monkeypatch.setattr(worker, "release_handler", lambda *args, **kwargs: (lambda payload: {}))
+    monkeypatch.setattr(worker, "sweep_orphaned", lambda database, tenant, root: sweeps.append(clock["t"]) or [])
+
+    def work_once(queue, tenant, handlers):
+        loops.append(clock["t"])
+        if len(loops) == 70:
+            raise KeyboardInterrupt                          # stops the loop after 69 idle seconds
+        return False                                         # idle: the loop sleeps 1 s
+
+    monkeypatch.setattr(worker, "work_once", work_once)
+    monkeypatch.setattr("sys.argv", ["worker", "--tenant", str(uuid4()), "--registry", str(tmp_path / "r.json"),
+                                     "--artifact-root", str(tmp_path)])
+    assert worker.main() == 130
+    assert sweeps == [1000.0, 1030.0, 1060.0]
+
+
+def test_a_running_release_whose_job_is_dead_is_swept_and_rolled_back(world, tmp_path):
+    w = world
+    artifacts = tmp_path / "artifacts"
+    w.lab.result = "crash"
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    with pytest.raises(KeyboardInterrupt):
+        w.work()                                             # killed after the cutover, on its last attempt
+    job = w.status(release).json()["release_job_id"]
+    with w.db.transaction(w.left) as conn:
+        conn.execute("UPDATE job SET attempts=max_attempts, lease_until=now() - interval '1 second' "
+                     "WHERE tenant_id=%s AND id=%s", (w.left, job))
+    assert w.queue.claim(w.left) is None                     # the expired lease has no attempt left
+    assert w.queue.get(w.left, job)["state"] == "dead"
+    assert w.work() is False and w.status(release).json()["state"] == "running"     # no job will retry it
+    blocked = request(w, w.validated()).json()["id"]
+    assert approve(w, blocked).json()["code"] == "release_in_progress"             # the environment is held
+    assert releases.sweep_orphaned(w.db, w.right, artifacts) == []                 # other tenants see nothing
+    holder = deploy.LabLock("someone-else").acquire()
+    try:
+        assert releases.sweep_orphaned(w.db, w.left, artifacts) == []              # a live lab user: skipped
+    finally:
+        holder.release()
+    assert w.status(release).json()["state"] == "running" and w.lab.running == CANDIDATE
+    swept = releases.sweep_orphaned(w.db, w.left, artifacts)
+    assert [item["release_id"] for item in swept] == [release]
+    final = w.status(release).json()
+    assert final["state"] == "rolled_back" and final["outcome"]["reconciled"] is True
+    assert w.lab.running == BASELINE and len(w.lab.rollbacks) == 1 and len(w.lab.calls) == 1
+    kinds = events(w)
+    assert kinds.count("release.rolled_back") == 1 and "release.swept" in kinds
+    assert releases.sweep_orphaned(w.db, w.left, artifacts) == []                  # nothing left to sweep
+    assert approve(w, blocked).status_code == 200                                  # the environment is free
+
+
+def test_a_running_release_whose_job_is_dead_without_cutover_intent_is_swept_as_aborted(world, tmp_path):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    job = w.status(release).json()["release_job_id"]
+    assert w.queue.claim(w.left) is not None                 # claimed, marked running, then the worker died
+    with w.db.transaction(w.left) as conn:
+        conn.execute("UPDATE release_request SET state='running' WHERE tenant_id=%s AND id=%s", (w.left, release))
+        conn.execute("UPDATE job SET state='dead', fence=NULL, lease_until=NULL WHERE tenant_id=%s AND id=%s",
+                     (w.left, job))
+    swept = releases.sweep_orphaned(w.db, w.left, tmp_path / "artifacts")
+    final = w.status(release).json()
+    assert [item["state"] for item in swept] == ["aborted"]
+    assert final["state"] == "aborted" and final["outcome"]["deployed"] is False
+    assert w.lab.calls == [] and w.lab.rollbacks == [] and w.lab.running == BASELINE
+    assert "release.swept" in events(w)
+
+
+def test_the_sweep_leaves_a_queued_release_with_a_dead_job_to_the_operator(world, tmp_path):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    job = w.status(release).json()["release_job_id"]
+    with w.db.transaction(w.left) as conn:                   # the next attempt is its last
+        conn.execute("UPDATE job SET max_attempts=1 WHERE tenant_id=%s AND id=%s", (w.left, job))
+    holder = deploy.LabLock("someone-else").acquire()
+    try:
+        assert w.work()                                      # LabBusy on the last attempt: the job goes dead
+    finally:
+        holder.release()
+    assert w.queue.get(w.left, job)["state"] == "dead"
+    assert releases.sweep_orphaned(w.db, w.left, tmp_path / "artifacts") == []
+    assert w.status(release).json()["state"] == "queued" and w.lab.calls == []
+    aborted = w.client.post(f"/v1/releases/{release}/abort", headers=w.headers("operator"))
+    assert aborted.status_code == 200 and aborted.json()["state"] == "aborted"    # the operator's way out
+
+
+def test_approval_with_a_full_tenant_queue_is_429_and_not_stored(world):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    for i in range(w.queue.pending_limit):                   # fill the tenant's pending-job limit
+        w.queue.enqueue(w.left, "test.fill", f"fill-{i}", {})
+    refused = approve(w, release)
+    assert refused.status_code == 429 and refused.json()["code"] == "queue_full"
+    body = w.status(release).json()
+    assert body["state"] == "awaiting_approval" and body["approval"] is None
+    assert "approval.decided" not in events(w)
+
+
+def test_approval_expiring_during_the_build_aborts_at_the_cutover_check(world, monkeypatch):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    # before_cutover() checks the approval row read at preflight against the clock, so the build outlives it here
+    later = releases._now() + timedelta(seconds=releases.APPROVAL_TTL_S + 60)
+    w.lab.on_prepare = lambda: monkeypatch.setattr(releases, "_now", lambda: later)
+    assert w.work()
+    final = w.status(release).json()
+    assert final["state"] == "aborted" and final["cutover_intent"] is None
+    assert "approval expired before the cutover" in final["outcome"]["reason"]
+    assert w.lab.running == BASELINE
+
+
+def test_abort_of_a_running_release_through_the_api_stops_it_before_cutover(world):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    seen = {}
+
+    def abort_through_the_api():                             # assertions here would be caught by the worker
+        response = w.client.post(f"/v1/releases/{release}/abort", headers=w.headers("operator"))
+        seen.update(status=response.status_code, body=response.json())
+
+    w.lab.on_prepare = abort_through_the_api
+    assert w.work()
+    assert seen["status"] == 200 and seen["body"]["state"] == "running"
+    assert seen["body"]["abort_requested_at"] is not None
+    final = w.status(release).json()
+    assert final["state"] == "aborted" and final["cutover_intent"] is None
+    assert "abort requested before the cutover" in final["outcome"]["reason"]
+    assert w.lab.running == BASELINE and "release.abort_requested" in events(w)
+
+
+def test_preflight_aborts_when_the_recomputed_decision_differs_from_the_bound_one(world, monkeypatch):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    bound = releases.release_decision
+    monkeypatch.setattr(releases, "release_decision",       # the policy changed after the request was bound
+                        lambda report, diff, config: {**bound(report, diff, config),
+                                                      "policy_version": "decide-v2+changed"})
+    assert w.work()
+    final = w.status(release).json()
+    assert final["state"] == "aborted"
+    assert "recomputed decision or policy version differs" in final["outcome"]["reason"]
+    assert w.lab.calls == []
+
+
+@pytest.mark.parametrize("ours", [True, False])
+def test_reconcile_removes_a_leftover_smoke_container_only_if_it_is_this_releases(world, ours):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    job = w.status(release).json()["release_job_id"]
+    with w.db.transaction(w.left) as conn:                   # killed during the smoke test: no cutover intent
+        conn.execute("UPDATE release_request SET state='running' WHERE tenant_id=%s AND id=%s", (w.left, release))
+    assert str(w.queue.claim(w.left).id) == job
+    with w.db.transaction(w.left) as conn:
+        conn.execute("UPDATE job SET lease_until=now() - interval '1 second' WHERE tenant_id=%s AND id=%s",
+                     (w.left, job))
+    w.lab.smoke = {"run": f"release-{release}" if ours else f"release-{uuid4()}", "role": "smoke"}
+    assert w.work()
+    final = w.status(release).json()
+    assert final["state"] == "aborted" and final["outcome"]["smoke_container_removed"] is ours
+    assert w.lab.docker_calls == ([["rm", "-f", deploy.CANDIDATE_CONTAINER]] if ours else [])
+    assert (w.lab.smoke is None) is ours
+
+
+def test_smoke_container_left_by_a_failed_cleanup_is_removed_when_nothing_was_cut_over(world):
+    w = world
+    w.lab.result = "smoke_cleanup_timeout"
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    assert w.work()
+    final = w.status(release).json()
+    assert final["state"] == "aborted" and final["outcome"]["deployed"] is False
+    assert final["outcome"]["smoke_container_removed"] is True and w.lab.smoke is None
+    assert final["cutover_intent"] is None and w.lab.running == BASELINE
 
 
 def test_registry_release_entries_are_validated(tmp_path, java_checkout):
@@ -667,7 +925,7 @@ def test_malformed_and_unknown_release_ids_get_explicit_statuses(world):
                          json={"binding_sha256_seen": "short"}).status_code == 422
 
 
-def test_database_outage_is_reported_as_503_not_500(tmp_path):
+def test_database_outage_is_reported_as_503_not_500(tmp_path, caplog):
     token = "t" * 40
     tokens = {hashlib.sha256(token.encode()).hexdigest(): Principal(uuid4(), "admin", "alice")}
     down = Persistence("postgresql://nobody@127.0.0.1:1/unreachable")             # nothing listens on port 1
@@ -677,3 +935,6 @@ def test_database_outage_is_reported_as_503_not_500(tmp_path):
     for path in ("/v1/releases", f"/v1/releases/{uuid4()}"):
         response = client.get(path, headers=headers)
         assert response.status_code == 503 and response.json() == {"detail": "database unavailable"}
+    # The cause is logged, never only swallowed into the 503.
+    assert any(r.name == "pipeline.api" and "database unavailable on GET /v1/releases" in r.getMessage()
+               for r in caplog.records)

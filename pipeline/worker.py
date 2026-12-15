@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import logging
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -13,8 +14,11 @@ from uuid import UUID
 from pipeline.artifacts import ArtifactStore
 from pipeline.jobs import Queue, work_once
 from pipeline.persistence import Persistence
-from pipeline.releases import ReleaseConfig, release_handler
+from pipeline.releases import ReleaseConfig, release_handler, sweep_orphaned
 from pipeline.targets import Target, validate_target
+
+LOG = logging.getLogger(__name__)
+SWEEP_INTERVAL_S = 30          # orphaned-release sweep: at most this often (each sweep opens a database transaction)
 
 
 @dataclass(frozen=True)
@@ -72,11 +76,19 @@ def main() -> int:
     registry = read_registry(args.registry)
     store = ArtifactStore(args.artifact_root / str(args.tenant) / "runtime")
     handlers = {"target.validate": validation_handler(registry, store)}
-    if any(target.release is not None for target in registry.values()):
+    releasing = any(target.release is not None for target in registry.values())
+    if releasing:
         handlers["target.release"] = release_handler(database, args.tenant, registry, store, args.artifact_root,
                                                      manifest_digest)
+    next_sweep = time.monotonic()
     try:
         while True:
+            if releasing and time.monotonic() >= next_sweep:
+                next_sweep = time.monotonic() + SWEEP_INTERVAL_S
+                try:                                       # releases whose job will never run again
+                    sweep_orphaned(database, args.tenant, args.artifact_root)
+                except Exception:                          # retried on the next loop; validation work continues
+                    LOG.exception("release sweep failed")
             worked = work_once(queue, args.tenant, handlers)
             if args.once:
                 return 0

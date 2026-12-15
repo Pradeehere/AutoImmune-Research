@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import time
@@ -26,6 +27,8 @@ from pipeline.deploy import load_config
 from pipeline.persistence import Persistence, append_event
 from pipeline.targets import TargetError, check_target
 from pipeline.worker import RegisteredTarget, manifest_digest, read_registry
+
+LOG = logging.getLogger(__name__)
 
 Slug = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{2,39}$")]
 Hash = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
@@ -94,7 +97,8 @@ def create_app(database: Persistence, registry: dict[str, RegisteredTarget], art
         return JSONResponse(status_code=exc.status, content={"detail": exc.detail, "code": exc.code})
 
     @app.exception_handler(OperationalError)
-    async def database_unavailable(_, __):
+    async def database_unavailable(request, exc):
+        LOG.warning("database unavailable on %s %s: %s", request.method, request.url.path, exc)
         return JSONResponse(status_code=503, content={"detail": "database unavailable"})
 
     @app.get("/health")
