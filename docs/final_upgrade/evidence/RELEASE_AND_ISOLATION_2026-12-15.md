@@ -19,7 +19,7 @@ Each case sends an HTTP request to a separate Uvicorn API process. That process 
 | `13b1e6dd` | `slow` | `rolled_back`, rollback verified | `sha256:9b3c2f1f4c29…` replaced `sha256:88131e1f08a6…` and was swapped back | The first check failed. Probe `order2-discount-at-threshold` took 3,016 ms against a 2,000 ms limit, with p95 3,149.6 ms over 4 requests. | 5.3 s from breach to restored and healthy |
 | `c2e5b0fd` | `correct`, worker hard-killed 8 s into the window | `rolled_back` by a new worker (reconciled), rollback verified | `sha256:88131e1f08a6…` restored | The incomplete window counted as a breach, never as a pass | 7.5 s to restored and healthy |
 
-The final full Docker suite repeated the three cases on the final code, with the lab container limits described below:
+The final full Docker suite repeated the three cases on the final code, with the lab container limits described below. It ran as one command, `python -m pytest -m docker -rs -v`, and passed 39 of 39 in 2,255 s (exit 0):
 
 | Release | Scripted F06 candidate | Final state | Image IDs | Health window | Recovery |
 |---|---|---|---|---|---|
@@ -74,7 +74,7 @@ The fixture plants a canary in `hidden_tests/`, `labels.json`, a reference fix a
 | Memory exhaustion | First run: the process held 2,816 MiB before exit 137, because Docker allows the same amount again in swap. Fixed with `--memory-swap 2g`, recorded as `gates-v3` in gate records. Rerun: killed with exit 137 at or below 2,048 MiB. |
 | Scratch disk exhaustion | Writing 600 MB to `/tmp` failed with "No space left on device" at or below 256 MiB |
 
-The Docker isolation file passed 5 of 5 after the fix (exit 0, 22.9 s). Its first resource run failed the memory test (exit 1). Host-side tests refuse:
+The Docker isolation file passed 5 of 5 after the fix (exit 0, 22.9 s), and again in the final full Docker suite. Its first resource run failed the memory test (exit 1). Host-side tests refuse:
 
 - evaluator paths and symlinks during source acquisition;
 - traversal, absolute paths and device names;
