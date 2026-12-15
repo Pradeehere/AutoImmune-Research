@@ -1,0 +1,153 @@
+"""A2 false-alarm check: run the real detector against the HEALTHY baseline under steady load.
+
+    python tools/healthy_watch.py --seconds 300 --rps 20 [--data-dir DIR]
+
+Starts tools/load.py (default mix: normal requests plus 10% customer-less searches that a healthy app answers 400) in the background, runs detector.watch() for --seconds,
+and writes <data dir>/runs/healthy-watch-<stamp>/healthy_watch.json (default data dir: $AUTOIMMUNE_DATA_DIR, else
+the repository):
+  result "no_incident"  -> the detector stayed quiet for the whole window (what A2 requires)
+  result "incident"     -> a false alarm; the incident is saved next to it
+  result "invalid"      -> the baseline was not running/healthy, or the detector reported an invalid window
+  result "invalid_no_load" -> the detector stayed quiet, but there is no proof that the load generator produced
+                           traffic: it could not be started, it exited with an error before it was stopped, it
+                           printed no LOAD_SUMMARY line, or it got no 2xx response (P01 follow-up, FAIL-OPEN-7).
+                           load_check.reason in healthy_watch.json says which; the exit code is 1.
+The baseline is recognised by IMAGE ID (deploy.is_baseline_running): a baseline restored by ID after a rollback
+counts, a container started from an older build of the tag does not.
+A missing or failed check is never reported as "no_incident": "no false alarm" is only claimed for a window in
+which tools/load.py demonstrably sent requests and got at least one 2xx response (its last LOAD_SUMMARY line,
+tools/load.py). The lab lock is held for the whole watch (a concurrent run would change the container under
+observation), and the load generator is always stopped, even when the watch fails or is interrupted.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+from pipeline import deploy, detector, observe, provenance, record as evidence  # noqa: E402
+from tools.load import parse_summary  # noqa: E402
+
+
+def load_check(output: str, exit_code: int | None, start_error: str | None = None) -> dict:
+    """Did the load generator demonstrably produce traffic? ok only when it started, did not exit with an error
+    before it was stopped (exit_code: its return code at that moment, None = still running), and its last
+    LOAD_SUMMARY reports at least one request sent and at least one 2xx response."""
+    s = parse_summary(output)
+    out = {"ok": False, "reason": None, "exit_code_before_stop": exit_code, "summary": s}
+    if start_error is not None:
+        out["reason"] = f"load generator could not be started: {start_error}"
+    elif exit_code not in (None, 0):
+        out["reason"] = f"load generator exited with code {exit_code} before it was stopped"
+    elif s is None:
+        out["reason"] = "load generator printed no LOAD_SUMMARY line: nothing is known about the traffic"
+    elif type(s.get("sent")) is not int or s["sent"] < 1:
+        out["reason"] = "load generator reports no request sent"
+    elif type(s.get("success_2xx")) is not int or s["success_2xx"] < 1:
+        out["reason"] = (f"load generator got no 2xx response ({s.get('sent')} sent, {s.get('responses')} HTTP "
+                         f"responses, {s.get('errors')} without a response)")
+    elif (type(s.get("responses")) is not int or type(s.get("errors")) is not int
+          or not s["success_2xx"] <= s["responses"] <= s["sent"]
+          or s["errors"] != s["sent"] - s["responses"]):
+        out["reason"] = "load generator reported inconsistent request counts"
+    else:
+        out.update(ok=True, reason=f"{s['sent']} requests sent, {s['success_2xx']} 2xx responses "
+                                   "(last LOAD_SUMMARY of the load generator)")
+    return out
+
+
+def verdict(incident: dict | None, baseline_ok: bool, load: dict | None = None) -> str:
+    """load: load_check() of this window (None when no load was started). "no_incident" needs proof of traffic."""
+    if not baseline_ok:
+        return "invalid"
+    if incident is not None:
+        return "invalid" if incident.get("status") == "invalid" else "incident"
+    if not (load or {}).get("ok"):
+        return "invalid_no_load"
+    return "no_incident"
+
+
+def _stop(load: subprocess.Popen) -> str:
+    """Stop the load generator and return its output; never leaves it running."""
+    try:
+        load.terminate()
+    except OSError:
+        pass
+    try:
+        return load.communicate(timeout=10)[0] or ""
+    except subprocess.TimeoutExpired:
+        load.kill()
+        rest = load.communicate()[0] or ""
+        return rest + "\n(load generator did not exit cleanly)"
+
+
+def main(argv: list[str] | None = None, *, popen=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--seconds", type=float, default=300)
+    ap.add_argument("--rps", type=float, default=20)
+    ap.add_argument("--data-dir", default=None, help="where runs/ goes (default: $AUTOIMMUNE_DATA_DIR, else the repo)")
+    a = ap.parse_args(argv)
+    popen = popen or subprocess.Popen
+    if a.rps <= 0 or a.seconds <= 0:
+        ap.error("--seconds and --rps must be positive")
+    cfg = deploy.load_config()
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    run_id = f"healthy-watch-{stamp.lower()}"
+    _, runs_root, _ = evidence.data_paths(a.data_dir, REPO)
+    out = runs_root / run_id
+    try:
+        lock = deploy.LabLock(run_id).acquire()
+    except deploy.LabBusy as e:
+        print(f"REFUSED: {e}", file=sys.stderr)
+        return 2
+    try:
+        out.mkdir(parents=True, exist_ok=False)
+        image = deploy.current_image()
+        running_id = deploy.running_image_id()
+        baseline_ok = deploy.is_baseline_running() and deploy._health(cfg)["ok"]
+        record = {"run_id": run_id, "started_at": stamp, "image": image, "image_id": running_id,
+                  "baseline_image_id": deploy.image_id(deploy.BASELINE_TAG), "baseline_healthy_at_start": baseline_ok,
+                  "window_s": a.seconds, "rps": a.rps,
+                  "load": "tools/load.py default mix, incl. 10% searches without a customer (healthy answer: HTTP 400)",
+                  "observer_version": observe.OBSERVER_VERSION, "provenance": provenance.collect(cfg)}
+        incident, load_out, checked = None, "", None
+        if baseline_ok:
+            try:
+                load = popen([sys.executable, str(REPO / "tools" / "load.py"), "--seconds", str(a.seconds + 20),
+                              "--rps", str(a.rps)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            except OSError as e:                       # no traffic, so no window is watched (FAIL-OPEN-7)
+                load, checked = None, load_check("", None, start_error=f"{type(e).__name__}: {e}")
+            if load is not None:
+                exit_before_stop = None
+                try:
+                    time.sleep(5)   # let traffic start before the first metrics window
+                    t0 = time.monotonic()
+                    incident = detector.watch(a.seconds, run_id=run_id, runs_dir=runs_root,
+                                              on_check=lambda obs, fired: print(
+                                                  f"  +{time.monotonic() - t0:5.0f}s  "
+                                                  f"{'FIRED: ' + str(fired) if fired else 'ok'}", flush=True))
+                    record["watched_s"] = round(time.monotonic() - t0, 1)
+                finally:
+                    exit_before_stop = load.poll()     # None = still running, as it should be (it runs 20 s longer)
+                    load_out = _stop(load)             # always, also on an exception or Ctrl+C (P00 finding C5)
+                checked = load_check(load_out, exit_before_stop)
+        record.update(result=verdict(incident, baseline_ok, checked), incident=incident, load_check=checked,
+                      load_summary=load_out.strip().splitlines()[-3:] if load_out else [],
+                      ended_at=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
+        (out / "healthy_watch.json").write_text(json.dumps(record, indent=2, default=str), encoding="utf-8")
+        print(f"\nRESULT: {record['result']}  ({record.get('watched_s', 0)} s watched)  -> {out / 'healthy_watch.json'}")
+        if checked is not None and not checked["ok"]:
+            print(f"  load check: {checked['reason']}")
+        return 0 if record["result"] == "no_incident" else 1
+    finally:
+        lock.release()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
