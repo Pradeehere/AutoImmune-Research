@@ -4,7 +4,7 @@
 
 ## 2026-12-15 continuation
 
-Branch `upgrade/phase-01` at `e0f87c7`, with this session's work uncommitted. Overall status remains **PARTIAL**: no prompt met all of its original acceptance criteria, and none was promoted to VERIFIED. Each P00–P19 report now ends with a per-criterion table.
+Branch `upgrade/phase-01`. The final checks ran on `a8a472a`, the owner's commit of this session's code; the final report updates are uncommitted. Overall status remains **PARTIAL**: no prompt met all of its original acceptance criteria, and none was promoted to VERIFIED. Each P00–P19 report now ends with a per-criterion table.
 
 This session connected authenticated release end to end. An HTTP request creates a durable release request that is bound to a succeeded validation job and its staged patch. A reviewer verdict must echo the binding hash, and the requester cannot approve. The approval queues a release job. The worker repeats every check, then drives the existing `deploy.release()`. Immediately before cutover it rechecks the abort marker and approval expiry, verifies the image ID, and records a cutover intent. A worker that dies mid-release is reconciled by its successor and never re-run. The API exposes the final state and the audit events.
 
@@ -13,9 +13,15 @@ In Docker, through the real API and worker processes:
 - a slow candidate breached the 2,000 ms probe limit and was rolled back to the previous image ID in 5.3 s;
 - a hard-killed worker's release was reconciled in 7.5 s.
 
+On `a8a472a` the three cases were repeated with the lab container limits (rerun alone after host overload broke their setup in the full suite): release `813b68b4` was promoted, `76476a86` rolled back in 5.5 s and `6b807713` reconciled in 5.5 s.
+
 A real-browser walkthrough also ended in `promoted`. The automated tests issued every approval through reviewer credentials, so no person approved these lab releases.
 
-Isolation tests planted evaluator material and secrets on the host and probed the candidate container. The container saw neither, had no network, socket or capabilities, and did not reuse scratch space. Its memory, PID and scratch limits held after one defect fix: Docker allowed swap beyond the 2 GiB memory limit until the swap cap became `gates-v3`. Evaluator separation from the shared host account and a VM-backed boundary remain BLOCKED.
+Isolation tests planted evaluator material and secrets on the host and probed the candidate container. The container saw neither, had no network, socket or capabilities, and did not reuse scratch space. Its memory, PID and scratch limits held after one defect fix: Docker allowed swap beyond the 2 GiB memory limit until the swap cap became `gates-v3`. Lab containers, which run the patched build, now also cap swap and PIDs and drop every capability. Evaluator separation from the shared host account and a VM-backed boundary remain BLOCKED.
+
+Two projects were validated concurrently, and a worker killed during Docker gating had its job recovered by a new worker. A validation that cannot start, because the baseline target test errors instead of failing, now says so in `not_run_reason`. F01 is such a case through the worker.
+
+Code review of the release path found three defects, fixed in `a8a472a` with integration tests: an exception inside the cutover was reported as not deployed, a release whose job died stayed `running`, and a full tenant queue at approval gave HTTP 500. The job heartbeat also stopped after one database error, which left the first live Python adapter run stuck; it now retries and logs.
 
 | Release gate (directive section 18) | Result |
 |---|---|
@@ -23,18 +29,18 @@ Isolation tests planted evaluator material and secrets on the host and probed th
 | Durable release reconciliation | PASS, killed worker reconciled in Docker, plus integration tests |
 | Verified promotion and rollback | PASS, by image ID in the lab. No traffic canary. |
 | Evaluator isolation at the required level | BLOCKED. Container level passes; host-account and VM separation are missing. |
-| Multi-project isolation | NOT MET. @@CONCURRENT_GATE@@ Release uses one shared lab. |
-| Complete worker and validation workflow | PASS for Java Maven. A live Python adapter run was not repeated. |
-| Full regression tests | @@SUITES_GATE@@ |
+| Multi-project isolation | NOT MET. Two projects were validated at the same time in separate, per-project gate containers (exits 0, 0). Release uses one shared lab. |
+| Complete worker and validation workflow | PASS for Java Maven end to end. The live Python adapter validation FAILED before `a8a472a` (job stuck after a heartbeat error); the fix is unit tested and the live run was not repeated. |
+| Full regression tests | Non-Docker: PASS on `a8a472a` in the repeated run (1 failed, 2,167 passed, 1 skipped, 39 deselected in 852.55 s, exit 1; repeated: 2,168 passed, 1 skipped, 39 deselected, exit 0 (one failure from a database connection timeout under machine load; it passed alone)). Docker: the full suite as one command on `a8a472a` exited 1 from host overload (6 failed, 30 passed, 2,169 deselected, 3 errors); the 9 affected tests then passed rerun as one command (9 passed in 1,390.51 s (exit 0)). There is no single clean full Docker run on `a8a472a`; an earlier full run on the code before it passed 39 of 39. Frontend 95 of 95 unit tests passed, 0 failed. |
 | Security and authorization tests | PASS in the tested scope. Independent security review is outstanding. |
 | Research evidence integrity | PASS, raw evidence and outputs unchanged |
-| Research output freshness | PASS |
+| Research output freshness | PASS for `results/`. FAIL for the three committed `docs/research/*.csv`: `tools/reproduce_research.py --check` exits 1 because they predate `reproduce-research-v2`. Regenerating them is an owner decision. |
 | Reproducible setup | PASS on this machine. A second-machine install was not done. |
 | Verified infrastructure and CI | BLOCKED. Hosted CI did not run, and Compose was not repeated after `0002_release`. |
 
 **The software is not release-ready.** Research publication is a separate gate. It is also not met: there are 0 held-out faults, no live model runs, no independent human ratings, no frozen protocol v2 and no independent reproduction. The manuscript remains NOT_READY. Details: [execution state](../EXECUTION_STATE.md) · [verification evidence](../evidence/FINAL_VERIFICATION.md#2026-12-15-final-verification) · [release and isolation evidence](../evidence/RELEASE_AND_ISOLATION_2026-12-15.md).
 
-## 2026-12-14 status
+## Earlier status (2026-12-14, with an earlier 2026-12-15 Docker rerun)
 
 | Prompts | Status in this execution | Evidence |
 |---|---|---|

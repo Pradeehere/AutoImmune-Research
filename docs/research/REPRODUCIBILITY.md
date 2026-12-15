@@ -22,6 +22,14 @@ This guide was written on 2026-11-11, and parts of it are out of date. The follo
 - The `file:///d:/14/` links point to another machine. Read them as paths from the repository root.
 - `python -m tools.study_inputs split-check docs/data_split.json` reports 3 development faults and 0 held-out faults. These results are therefore a retrospective pilot, not a confirmatory evaluation.
 - Platform setup and the live checks are in the [setup guide](../final_upgrade/LOCAL_PLATFORM.md).
+- Some statements in the header and sections 1 to 3 were not revised and are not supported on 2026-12-15:
+  - the author line: no such body is documented;
+  - the artifact evaluation badges: no artifact evaluation or independent reproduction is documented;
+  - "zero-variance deterministic reproducibility" and "100% current": `--check` exits 1 (above);
+  - the McNemar figure in section 3.1: the current tool no longer produces it (above);
+  - "Independent oracle evaluations" and "zero leakage": `results/oracle_report.jsonl` comes from the project's own `tools/oracle.py`, with no independent review, and the runtime account can read hidden tests and labels ([release and isolation evidence](../final_upgrade/evidence/RELEASE_AND_ISOLATION_2026-12-15.md));
+  - "pinned, air-gapped Docker images": the images are named by tag, not digest, and only the V0–V3 gate containers run without a network;
+  - "frozen in `requirements.txt`": that file lists package names without versions; the pinned versions are in `requirements.lock`.
 
 ---
 

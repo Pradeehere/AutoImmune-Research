@@ -37,7 +37,11 @@ All 20 prompts remain **PARTIAL**, and none is VERIFIED. This session made the f
 
 - connected authenticated release end to end: API, durable request, reviewer approval, release worker, the existing lab adapter, reconciliation and audit events;
 - added adversarial runtime isolation tests and capped container swap at the memory limit (`gates-v3`);
-- added the console release workflow and reran every available suite.
+- gave lab containers a swap cap, a PID limit, a capability drop and `no-new-privileges`;
+- recorded why V0–V3 did not run when a baseline target test does not fail by assertion;
+- fixed three release defects found in code review and a job heartbeat that stopped after one error;
+- ran two concurrent projects (exits 0, 0) and a worker killed during gating (exit 0) on the code before `a8a472a`, not on it; a bounded API load check failed (exit 1);
+- added the console release workflow and reran the suites listed in the [verification evidence](evidence/FINAL_VERIFICATION.md#2026-12-15-final-verification), which also records what was not rerun.
 
 Each report now ends with a per-criterion table (PASS, FAIL, NOT_RUN, BLOCKED). The following remain BLOCKED:
 

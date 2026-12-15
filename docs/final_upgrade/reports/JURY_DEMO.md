@@ -34,8 +34,8 @@ The browser verification demonstrated queueing and cancellation against live Pos
 
 - The local worker executes fixed adapter commands with networking disabled.
 - The historical F01 gate run passed V0–V3 in Docker.
-- The current run verified the benchmark JAR and HTTP health. It did not execute a current live release or rollback.
-- On 2026-12-15, an authenticated API request reached the release worker and the existing lab adapter in Docker. One release was promoted, a slow candidate was rolled back in 5.3 s, and a killed worker's release was reconciled. Approvals came from the test's reviewer credential, not from a person. This was a loopback lab only: no traffic canary and no production.
+- On 2026-12-14 the run verified the benchmark JAR and HTTP health. It did not execute a live release or rollback.
+- On 2026-12-15, an authenticated API request reached the release worker and the existing lab adapter in Docker. One release was promoted, a slow candidate was rolled back in 5.3 s, and a killed worker's release was reconciled. On `a8a472a` the three cases were repeated with the lab container limits (rerun alone after host overload broke their setup in the full suite): release `813b68b4` was promoted, `76476a86` rolled back in 5.5 s and `6b807713` reconciled in 5.5 s. Approvals came from the test's reviewer credential, not from a person. This was a loopback lab only: no traffic canary and no production.
 
 ---
 

@@ -35,7 +35,7 @@ Audit prerequisites and private evidence locations are recorded in [P00](reports
 
 ## Continuation on 2026-12-15
 
-- Checkout: `upgrade/phase-01` at HEAD `e0f87c7`. The 2026-12-14 working tree is committed as `32da518`. This session's implementation is uncommitted, and nothing was committed, pushed or reset.
+- Checkout: `upgrade/phase-01`. The 2026-12-14 working tree is committed as `32da518`. The owner committed this session's code and earlier document updates as `bdc1aad`, `a5f7224`, `be14ea0` and `a8a472a`; the final checks ran on `a8a472a`. The final report updates are uncommitted. The agent committed, pushed and reset nothing.
 - Environment provisioned:
   - Python 3.12.10 virtual environment, Temurin JDK 17.0.21 and Maven 3.9.11.
   - Docker Desktop engine 29.10.1 with the Maven, Semgrep and PostgreSQL 17 images.
@@ -51,22 +51,31 @@ Audit prerequisites and private evidence locations are recorded in [P00](reports
   - reconciliation of interrupted releases with final events;
   - reviewer-only verdicts with separation of duties by subject;
   - the console release section with confirmation.
-- Hardened the sandbox: the container swap limit now equals the memory limit, recorded as `gates-v3`. The CI workflow gained a PostgreSQL service and restricted-role migrations.
+- Hardened the sandbox: the container swap limit now equals the memory limit, recorded as `gates-v3`. Lab containers gained the same swap cap, a 512 PID limit, a capability drop and `no-new-privileges` (`deploy.LAB_LIMITS`, recorded in each `deploy.json`). The CI workflow gained a PostgreSQL service and restricted-role migrations.
 - Defects found and fixed during verification:
   - consecutive releases were refused by the adapter's baseline-only ownership rule;
   - reconciliation omitted the final rollback event;
   - a candidate could hold 2,816 MiB under `--memory 2g` through swap;
-  - the new console markup used a side accent rail.
+  - the new console markup used a side accent rail;
+  - a validation stopped by a baseline target test that errors or passes gave no reason. F01's NullPointerException is such an error. Reports now carry `not_run_reason`, and the console shows it;
+  - the console offered a release for a job whose gates had not passed, which the API always refuses, and kept saying `Release approved and queued` after a release had finished;
+  - lab containers had no swap cap, PID limit or capability drop;
+  - code review of the release path found that an exception inside the cutover was reported as not deployed, that a release whose job died stayed `running` forever, and that a full tenant queue at approval gave HTTP 500. They are fixed in `a8a472a`, with integration tests;
+  - the job heartbeat stopped after one database error, so a long validation lost its lease and its result was dropped without a log line. It now retries and logs (`a8a472a`).
 - Verified end to end:
-  - three Docker releases through the real API, worker and lab adapter: promoted, rolled back in 5.3 s, and reconciled after a killed worker;
+  - three Docker releases through the real API, worker and lab adapter: promoted, rolled back in 5.3 s, and reconciled after a killed worker in 7.5 s. On `a8a472a` they were repeated, rerun alone after host overload broke their setup in the full suite: rolled back in 5.5 s and reconciled in 5.5 s;
   - a real-browser release walkthrough ending in `promoted`;
-  - runtime isolation probes with planted evaluator material.
+  - runtime isolation probes with planted evaluator material;
+  - two projects validated at the same time by two worker processes (exits 0, 0);
+  - a worker killed during Docker gating, whose job a new worker recovered after the lease expired (exit 0, attempt 2 succeeded);
+  - a bounded API load check: 600 authenticated requests from 8 threads with 3 HTTP 503s from database connection timeouts (exit 1, not rerun on `a8a472a`).
 - Final suites are listed in [verification evidence](evidence/FINAL_VERIFICATION.md#2026-12-15-final-verification).
 - Still BLOCKED or NOT_RUN:
   - evaluator separation from the shared host account, and VM-backed isolation;
   - routed canaries and per-project lab isolation;
   - OpenTelemetry and Prometheus, and OAuth sessions;
-  - a live second-ecosystem adapter run;
+  - a completed live second-ecosystem adapter run: the only run, before `a8a472a`, ended with its job stuck in `running`; the heartbeat fix was tested in unit tests but the live run was not repeated;
   - held-out data (0 held-out faults), live model runs (no credential) and two human reviews;
-  - hosted CI (needs a push the owner has not authorized) and an install on a second machine.
+  - hosted CI (needs a push the owner has not authorized) and an install on a second machine;
+  - the three committed `docs/research/*.csv` files, which `tools/reproduce_research.py --check` reports as stale. Regenerating them is an owner decision.
 - The manuscript remains NOT_READY. The software is not release-ready.

@@ -19,7 +19,7 @@ Each case sends an HTTP request to a separate Uvicorn API process. That process 
 | `13b1e6dd` | `slow` | `rolled_back`, rollback verified | `sha256:9b3c2f1f4c29…` replaced `sha256:88131e1f08a6…` and was swapped back | The first check failed. Probe `order2-discount-at-threshold` took 3,016 ms against a 2,000 ms limit, with p95 3,149.6 ms over 4 requests. | 5.3 s from breach to restored and healthy |
 | `c2e5b0fd` | `correct`, worker hard-killed 8 s into the window | `rolled_back` by a new worker (reconciled), rollback verified | `sha256:88131e1f08a6…` restored | The incomplete window counted as a breach, never as a pass | 7.5 s to restored and healthy |
 
-The final full Docker suite repeated the three cases on the final code, with the lab container limits described below. It ran as one command, `python -m pytest -m docker -rs -v`, and passed 39 of 39 in 2,255 s (exit 0):
+A full Docker suite on the code before `a8a472a` repeated the three cases with the lab container limits described below. It ran as one command, `python -m pytest -m docker -rs -v`, and passed 39 of 39 in 2,255 s (exit 0):
 
 | Release | Scripted F06 candidate | Final state | Image IDs | Health window | Recovery |
 |---|---|---|---|---|---|
@@ -29,13 +29,23 @@ The final full Docker suite repeated the three cases on the final code, with the
 
 Both deploy records of that run carry `lab_limits`. Builds took 7.8 s and 3.7 s, smoke checks 12.8 s and 11.7 s.
 
+The full Docker suite on `a8a472a`, which adds the release fixes found in code review, ran as one command and gave 6 failed, 30 passed, 2,169 deselected, 3 errors in 2,439.49 s (exit 1). All 9 problems came from host overload: the release end-to-end setup could not open a database connection within 5 s (`ConnectionTimeout`, 3 errors), and V1 of the six F06 gate tests ended in `timeout` (a timeout is never a pass). The other 30 passed, including the 5 runtime isolation tests. After the load dropped, the 9 affected tests, including the three release cases, were rerun as one command: 9 passed in 1,390.51 s (exit 0).
+
+| Release | Scripted F06 candidate | Final state | Image IDs | Health window | Recovery |
+|---|---|---|---|---|---|
+| `76476a86` | `slow` | `rolled_back`, rollback verified | `sha256:77e9c3d9868f…` replaced `sha256:e6c9b57cff79…` and was swapped back | The first check failed. Probe `order2-discount-at-threshold` took 3,047 ms against the 2,000 ms limit, with p95 3,149.6 ms over 4 requests. | 5.5 s from breach to restored and healthy |
+| `813b68b4` | `correct` | `promoted`, promotion verified | `sha256:e6c9b57cff79…` replaced `sha256:809552a56407…` | 11 of 11 checks passed; window p95 at most 21.8 ms | — |
+| `6b807713` | `correct`, worker hard-killed in the window | `rolled_back` by a new worker (reconciled), rollback verified | `sha256:e6c9b57cff79…` restored | The incomplete window counted as a breach | 5.5 s to restored and healthy |
+
+All 2 deploy records of that run carry `lab_limits`. Builds took 3 s and 3.6 s, smoke checks 14 s and 9.4 s.
+
 Health window: 30 s, 3 s interval, `/actuator/health` UP. The 4 probes in `config/probes.yaml` must each answer in under 2,000 ms: `order1-total` (`950.00`), `order2-discount-at-threshold`, `search-alice` and `search-no-customer`. In the first passing run, smoke checks on port 18081 passed in 8.5 s and 10.8 s.
 
 Each release recorded `release.requested`, `approval.requested`, `approval.decided`, `release.queued`, `release.cutover_intent` and `release.state_changed` events. The final event was `release.promoted` or `release.rolled_back`. In the passing run, the reconciled release lacked the final `release.rolled_back` event. The reconcile path now writes it, and both the integration test and the Docker test assert it. That Docker assertion is verified by the full Docker suite run listed in [verification evidence](FINAL_VERIFICATION.md).
 
 The decision for every operator-staged patch was ESCALATE (`decide-v2+e2f24a09`), because such a patch carries no diagnosis. An approval was therefore required. **The automated test issued every approval through a provisioned reviewer credential (subject `reviewer-e2e`). No person approved these lab releases.** The adapter records the channel as `human_api`, which means an authenticated reviewer credential echoed the binding hash. It does not prove that a person acted.
 
-Release integration tests use real PostgreSQL, the real API, queue, worker handler, Git source and patch application. They replace the Docker lab with a double that models container ownership labels and also stands in for the health check and the rollback. The validation reports they release from are fixtures, so V0–V3 do not run in these tests; the Docker end-to-end cases above cover that path. `tests/test_releases.py` holds 32 tests. Together with the 5 in `tests/test_persistence.py`, the final run passed 37 of 37 (exit 0, 52.9 s). They cover:
+Release integration tests use real PostgreSQL, the real API, queue, worker handler, Git source and patch application. They replace the Docker lab with a double that models container ownership labels and also stands in for the health check and the rollback. The validation reports they release from are fixtures, so V0–V3 do not run in these tests; the Docker end-to-end cases above cover that path. Before the code-review fixes `tests/test_releases.py` held 32 tests; with the 5 in `tests/test_persistence.py` they passed 37 of 37 (exit 0, 52.9 s). Since `a8a472a` it holds 42. With the job, deploy and target tests the release fixes passed 157 of 157, and after the last two fixes the release and heartbeat tests passed 47 of 47 (exit 0 both; see [verification evidence](FINAL_VERIFICATION.md)). The tests cover:
 
 - missing authentication, insufficient role, separation of duties and cross-tenant access;
 - missing validation, REJECT decisions, release-disabled projects, duplicates and concurrent requests with distinct idempotency keys;
@@ -43,13 +53,16 @@ Release integration tests use real PostgreSQL, the real API, queue, worker handl
 - an unapproved job, a tampered approval binding, an expired approval and the kill switch;
 - a changed staged patch, an image ID mismatch, and the abort marker rechecked before cutover;
 - a scripted probe failure (the real breach is the Docker slow-candidate case), a crash before and after cutover simulated by setting the stored state, a busy lab, registry validation and handover ownership;
-- malformed IDs, and a database outage reported as HTTP 503 by `GET /ready`, `GET /v1/releases` and `GET /v1/releases/{id}`. Writes during an outage were not tested.
+- malformed IDs, and a database outage reported as HTTP 503 by `GET /ready`, `GET /v1/releases` and `GET /v1/releases/{id}`, with the cause written to the API log. Writes during an outage were not tested;
+- since `a8a472a`: an exception inside the cutover, and a failure after the cutover intent with no deploy record, both ending as a verified rollback or `unverified`, never as not deployed; a release whose job died, swept with and without a cutover intent, while a queued release with a dead job is left to the operator; the 30 s sweep interval; a full tenant queue at approval (HTTP 429, nothing stored); an approval that expires during the build; abort of a running release through the API; a recomputed decision that differs from the bound one; and removal of a leftover smoke container only when its labels name this release.
+
+`tests/test_jobs_heartbeat.py` covers the job heartbeat: a failed renewal is retried and logged, and a lost lease stops renewals and logs that the result was not recorded. Before `a8a472a` one failed renewal ended all renewals, which left the first live Python adapter job stuck in `running`.
 
 ## Lab container limits
 
 Until this session, lab containers (the live app and the smoke candidate) ran with only `--memory 1g` and a CPU limit. They had no swap cap, no PID limit and the default capabilities, although the deployed build is a patched and still untrusted program. Every lab container created from now on runs with `deploy.LAB_LIMITS`: 1 GiB of memory and no swap beyond it, 512 PIDs, all capabilities dropped and `no-new-privileges`. Each `deploy.json` records these as `lab_limits`. That is the configured value, not the inspected container: a healthy container that the lab reuses (an already running baseline, or the old app restarted after a failed swap) keeps the flags it was created with. Lab containers stay on Docker's default bridge network, unlike the V0–V3 sandbox.
 
-A manual start of `order-service:baseline` with these flags on a spare loopback port reached health UP in 14 s. It answered `950.00` for order 1, `900.00` for order 2, both of Alice's orders, and HTTP 400 without a customer. Inside the container `CapEff` was `0000000000000000` and `NoNewPrivs` was 1. Docker reported a memory swap limit equal to the memory limit. The final Docker suite ran the three end-to-end releases under these limits.
+A manual start of `order-service:baseline` with these flags on a spare loopback port reached health UP in 14 s. It answered `950.00` for order 1, `900.00` for order 2, both of Alice's orders, and HTTP 400 without a customer. Inside the container `CapEff` was `0000000000000000` and `NoNewPrivs` was 1. Docker reported a memory swap limit equal to the memory limit. Both full Docker suites ran the three end-to-end releases under these limits. The lab container that the adapter created at the end of the Docker rerun on `a8a472a` (the baseline restored by the end-to-end teardown) was inspected: 1024 MiB memory, the same with swap, 512 PIDs, `CapDrop` ALL and `no-new-privileges`.
 
 ## Runtime isolation
 
@@ -76,7 +89,7 @@ The fixture plants a canary in `hidden_tests/`, `labels.json`, a reference fix a
 
 The table records what one probe run printed. In places the tests assert less: a uid other than 0, at most 5 processes, and no canary, `AUTOIMMUNE` or `API_KEY` environment variable.
 
-The Docker isolation file passed 5 of 5 after the fix (exit 0, 22.9 s), and again in the final full Docker suite. Its first resource run failed the memory test (exit 1). Host-side tests refuse:
+The Docker isolation file passed 5 of 5 after the fix (exit 0, 22.9 s). It passed again in both full Docker suites, the second on `a8a472a` (5 passed). Its first resource run failed the memory test (exit 1). Host-side tests refuse:
 
 - evaluator paths and symlinks during source acquisition;
 - traversal, absolute paths and device names;
