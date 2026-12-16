@@ -135,14 +135,14 @@ def faked(tmp_path, monkeypatch):
 
     def fake_gates(fault, patch, run_id, **kw):
         v0, v1, v2, v3, findings = GATE_PLAN[patch.candidate_kind]
-        # gates-v4: like run_gates, V4 runs only after V3 passes. These tests are about orchestration, so the fake's
-        # V4 never changes a decision; the real V4 result (F06 overfitting.diff -> fail -> ESCALATE) is tested in
-        # tests/test_sandbox.py::test_v4_flags_a_patch_that_special_cases_the_target_test_input.
-        v4 = "pass" if v3 == "pass" else "not_run"
-        g = {n: {"status": s, "seconds": 1.0} for n, s in zip(("V0", "V1", "V2", "V3", "V4"), (v0, v1, v2, v3, v4))}
+        g = {n: {"status": s, "seconds": 1.0} for n, s in zip(("V0", "V1", "V2", "V3"), (v0, v1, v2, v3))}
         g["V3"]["new_findings"] = findings
-        g["V4"]["hits"] = []
-        return {"candidate_id": patch.candidate_id, "gates": g}
+        # gates-v4: like run_gates, the overfitting check (beside the gates, not one of them) runs only after V3
+        # passes. These tests are about orchestration, so the fake's check never changes a decision; the real result
+        # (F06 overfitting.diff -> fail -> ESCALATE) is tested in tests/test_sandbox.py::
+        # test_the_check_flags_a_patch_that_special_cases_the_target_test_input.
+        overfit = {"status": "pass" if v3 == "pass" else "not_run", "seconds": 0.0, "hits": []}
+        return {"candidate_id": patch.candidate_id, "gates": g, "overfit": overfit}
 
     def fake_watch(*a, **k):
         watch_kwargs.append(k)
