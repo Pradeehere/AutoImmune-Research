@@ -51,7 +51,6 @@ def test_the_pause_doubles_up_to_the_limit_and_resets_once_the_database_answers(
     with caplog.at_level(logging.WARNING, logger="pipeline.worker"):
         assert main() == 130
     assert len(calls) == 9
-    assert (worker.DATABASE_RETRY_S, worker.DATABASE_RETRY_MAX_S) == (5, 60)
     assert sleeps == [5, 10, 20, 40, 60, 60, 5]            # doubling, capped at 60 s, back to 5 s after a success
     messages = [r.getMessage() for r in caplog.records]
     tracebacks = [r for r in caplog.records if r.exc_info is not None]
@@ -63,6 +62,7 @@ def test_the_pause_doubles_up_to_the_limit_and_resets_once_the_database_answers(
         for n, s in [(2, 10), (3, 20), (4, 40), (5, 60), (6, 60)]]
     assert [m for m in messages if "reached the database again" in m] == [
         "worker loop reached the database again after 6 errors in a row"]
+    assert (worker.DATABASE_RETRY_S, worker.DATABASE_RETRY_MAX_S) == (5, 60)  # the values the schedule above assumes
 
 
 def test_a_database_error_while_saving_a_result_does_not_end_the_worker(monkeypatch, tmp_path, caplog):

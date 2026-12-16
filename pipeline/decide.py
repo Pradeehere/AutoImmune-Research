@@ -3,7 +3,8 @@
     decide(gates, diagnosis, patch_meta, config, *, source_files=None) -> Decision
 
 Inputs, and only these:
-  gates         gates.json from sandbox.run_gates (the whole file or just its "gates" section)
+  gates         gates.json from sandbox.run_gates (the whole file or just its "gates" section); the overfitting
+                check is its top-level "overfit" entry, so given only the "gates" section it counts as not run
   diagnosis     Diagnosis or dict: provider_mode, causes (rank 1 = diagnosed file), optional samples_disagree,
                 optional oracle_localisation
   patch_meta    {"files_touched": [...], "diff_lines": n}, from patch_meta(diff)
@@ -13,16 +14,17 @@ Inputs, and only these:
 Rules (AGENTS.md):
   REJECT     (high)    V0, V1 or V2 not "pass"; or V3 not run / errored / timed out; or a new high-severity
                        finding (ERROR/HIGH/CRITICAL, and any severity that is missing or unknown)
-  ESCALATE   (medium)  V0-V3 pass, but: V4 (overfitting check) failed, i.e. the patch special-cases a value of the
-                       visible target test, or V4 did not pass for another reason (not run, missing from an older
+  ESCALATE   (medium)  V0-V3 pass, but: the overfitting check failed, i.e. the patch special-cases a value of the
+                       visible target test, or it did not pass for another reason (not run, missing from an older
                        gates.json, error, timeout: an unexecuted check is not a pass); a new lower-severity finding
                        (WARNING/INFO/MEDIUM/LOW), diff_lines > max_diff_lines or unknown (binary), a diagnosed file
                        outside allowed_patch_roots or not a known production source file, a touched file other than
                        the diagnosed file, a touched sensitive path, or diagnosis samples disagree (only considered
                        for live/replay diagnoses)
   AUTO_APPLY (low)     otherwise
-V4 never rejects: an equality test on a test value may be a legitimate rule, so a human decides. Only the V4
-result (status, and hits on visible-test literals) is read; the check never sees candidate kinds or hidden tests.
+The overfitting check is not a gate (the gate id V4 is reserved by contracts/v1) and never rejects: an equality
+test on a test value may be a legitimate rule, so a human decides. Only its result (status, and hits on
+visible-test literals) is read; the check never sees candidate kinds or hidden tests.
 Paths are normalised (backslashes, leading ./ and /) before every comparison. sensitive_paths entries are
 case-insensitive: "dir/" matches a directory component, a bare name is a glob on the file name, anything else a
 path suffix. A diagnosis that used oracle localisation gets an informational reason; the outcome is unchanged.
@@ -36,9 +38,10 @@ including the legacy 'rename old'/'rename new' lines and ---/+++ lines anywhere 
 patch_meta of a binary patch has diff_lines None plus "binary": True; record.EVIDENCE_SCHEMA (another package)
 still requires an integer there (hand-off, see tests/test_decide.py::test_binary_candidate_evidence_row_contract).
 
-decide-v2 -> decide-v3 (2026-12-17): V4 (gates-v4, overfit-v1). AUTO_APPLY now also needs V4 "pass"; a V4 fail,
-or a V4 that is not "pass" or is missing, escalates. Gate results without V4 (gates-v3 and older, or the generic
-target path in targets.py, which has no fault target test) can therefore no longer be auto-applied.
+decide-v2 -> decide-v3 (2026-12-17): the overfitting check (gates-v4 "overfit" entry, overfit-v1). AUTO_APPLY now
+also needs it to pass; its fail, or a result that is not "pass" or is missing, escalates. Gate results without it
+(gates-v3 and older, and the generic target path in targets.py, whose operator-staged releases already escalate for
+lack of a diagnosis) can therefore no longer be auto-applied.
 """
 from __future__ import annotations
 
@@ -58,8 +61,8 @@ GATE_NAMES = {
     "V1": "V1 (target test)",
     "V2": "V2 (existing test suite)",
     "V3": "V3 (security scan)",
-    "V4": "V4 (overfitting check)",
 }
+OVERFIT_NAME = "overfitting check"
 MAX_LISTED_HITS = 5
 STATUS_PHRASES = {
     "fail": "failed",
@@ -464,14 +467,14 @@ def decide(gates: dict, diagnosis, patch_meta: dict, config: dict, *, source_fil
 
     # ---- ESCALATE: everything passed, but the patch is outside the safe envelope
     escalate: list[str] = []
-    v4 = g.get("V4") or {}
-    v4_status = v4.get("status", "not_run")
-    v4_hits = v4.get("hits") or []
-    if v4_status == "fail" or (v4_status == "pass" and v4_hits):
-        escalate.append(f"{GATE_NAMES['V4']} found the patch special-casing value(s) of the visible target test: "
-                        f"{_describe_hits(v4_hits)}")
-    elif v4_status != "pass":
-        escalate.append(f"{GATE_NAMES['V4']} {STATUS_PHRASES.get(v4_status, f'has status {v4_status!r}')}")
+    overfit = (gates.get("overfit") if "gates" in gates else None) or {}
+    of_status = overfit.get("status", "not_run")
+    of_hits = overfit.get("hits") or []
+    if of_status == "fail" or (of_status == "pass" and of_hits):
+        escalate.append(f"{OVERFIT_NAME} found the patch special-casing value(s) of the visible target test: "
+                        f"{_describe_hits(of_hits)}")
+    elif of_status != "pass":
+        escalate.append(f"{OVERFIT_NAME} {STATUS_PHRASES.get(of_status, f'has status {of_status!r}')}")
     if low:
         escalate.append(f"{GATE_NAMES['V3']} found {len(low)} new lower-severity finding(s): {_describe(low)}")
     max_lines = config["max_diff_lines"]
