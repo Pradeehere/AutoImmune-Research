@@ -1,7 +1,8 @@
 """Authenticated release requests, content-bound approvals and the release worker.
 
     request_release()   operator: a SUCCEEDED target.validate job of a release-enabled project; the decision is
-                        recomputed with decide-v2 from the persisted gate report and the staged patch bytes. REJECT
+                        recomputed with decide.POLICY (decide-v3) from the persisted gate report and the staged patch
+                        bytes. REJECT
                         never creates a release. The binding (project, revision, manifest, validation job, patch,
                         policy, decision, environment) is stored with its SHA-256.
     decide_approval()   reviewer (role reviewer only) with a provisioned subject, not the requester, echoing
@@ -17,8 +18,10 @@
 
 There is one lab environment: the single Docker lab of pipeline.deploy (one autoimmune-app container, one host
 port, one lab lock). Releases of different projects or tenants are serialised by that lock; they are not isolated
-from each other. Operator-staged patches carry no diagnosis, so decide-v2 escalates them: every API release needs a
-human approval unless decide-v2 returns AUTO_APPLY and the operator registry enabled auto_apply for the project.
+from each other. Operator-staged patches carry no diagnosis, and release_decision() passes only the "gates" section,
+so the overfitting check counts as not run; decide-v3 therefore escalates them. A release skips human approval only
+when the decision is AUTO_APPLY and the operator registry enabled auto_apply for the project, which cannot happen
+while both of those hold: every API release needs a human approval.
 """
 
 from __future__ import annotations
@@ -73,7 +76,9 @@ def canonical_sha256(value) -> str:
 
 
 def release_decision(report: dict, diff: str, config: dict) -> dict:
-    """decide-v2 over the persisted gates and the staged diff. No diagnosis exists for an operator-staged patch."""
+    """decide.POLICY (decide-v3) over the persisted V0-V3 gates and the staged diff. No diagnosis exists for an
+    operator-staged patch, and the overfitting check (the gate report's top-level "overfit" entry) is not passed in,
+    so it counts as not run."""
     return decide.decide(report.get("gates") or {}, None, decide.patch_meta(diff), config).to_dict()
 
 
