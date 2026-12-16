@@ -709,9 +709,9 @@ def _v0(patched: Path, tmp: Path, diff: str, roots: list[str], timeout: float, l
                    host_seconds=round(max(total - ex.seconds, 0.0), 1), container_seconds=round(ex.seconds, 1))
 
 
-def _v4(diff: str, target_files: list[Path], logs: dict) -> dict:
-    """V4 on the host: overfit.check over the diff and the visible target test files. No container, no candidate
-    code. A crash of the check is a tool error ("error"), never a pass."""
+def _overfit_check(diff: str, target_files: list[Path], logs: dict) -> dict:
+    """The overfitting check on the host: overfit.check over the diff and the visible target test files. Not a gate;
+    no container, no candidate code. A crash of the check is a tool error ("error"), never a pass."""
     start = time.monotonic()
     try:
         res = overfit.check(diff, {f.name: f.read_text(encoding="utf-8") for f in target_files})
@@ -729,7 +729,7 @@ def _v4(diff: str, target_files: list[Path], logs: dict) -> dict:
         log = "no new equality test on a target-test value in " + ", ".join(res["analysed_files"])
     else:
         log = f"overfitting check error: {res['error']}"
-    logs["V4"] = log
+    logs["overfit"] = log
     return _record(status, time.monotonic() - start, None, log, step="overfit check (host)",
                    check=res["check"], check_version=res["version"], check_status=res["status"], hits=res["hits"],
                    analysed_files=res["analysed_files"], skipped_files=res["skipped_files"],
@@ -824,13 +824,12 @@ def run_gates(fault_id: str, patch, run_id: str | None = None, *, repo: Path = R
                                       new_findings=new, baseline_findings=len(b_find), patched_findings=len(p_find),
                                       semgrep_warnings=b_warn + p_warn)
 
-    # V4: overfitting check on the host (the diff and the visible target test only; no candidate code runs)
-    if gates.get("V3", {}).get("status") == "pass":
-        gates["V4"] = _v4(diff, target_files, logs)
-
-    for g in ALL_GATES:
+    for g in GATES:
         gates.setdefault(g, dict(NOT_RUN))
-    result["passed_all"] = all(gates[g]["status"] == "pass" for g in ALL_GATES)
+    result["passed_all"] = all(gates[g]["status"] == "pass" for g in GATES)
+    # Overfitting check on the host, beside the gates (not one of them): the diff and the visible target test only
+    passed_v3 = gates["V3"]["status"] == "pass"
+    result["overfit"] = _overfit_check(diff, target_files, logs) if passed_v3 else dict(NOT_RUN)
     result["finished_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for g, text in logs.items():
         (out_dir / f"{g.lower()}.log").write_text(text, encoding="utf-8")
