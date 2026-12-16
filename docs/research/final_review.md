@@ -1,6 +1,8 @@
 # Final Independent Academic Review: AutoImmune Research Paper
 
 > **Correction, 2026-12-17.** This review's checks of the LLM cohort and of the McNemar test are wrong, as marked below. The current tools count 52 LLM units, not 53 (a cache replay of an earlier live patch was counted twice); the project's oracle labels 4 LLM units correct, not 0; and the policies are nested, so a McNemar test only restates the count difference ([`policy_comparison.csv`](policy_comparison.csv)). The verdict below has not been re-established: the project's reports rate the manuscript NOT_READY ([P19](../final_upgrade/reports/P19.md)), and no independent reviewer is named or documented.
+>
+> Further values in this review are wrong or have no saved source. The deployment, rollback, human-review and unsafe-escape statements are marked "*Corrected 2026-12-17*" below. The others: the evidence counts in the header and the Finding 1 table (195 raw rows from 46 runs, 190 eligible rows from 45 runs) do not match `results/evidence.jsonl` and `results/runs.csv`, which hold 222 rows from 51 runs, 217 valid rows from 50 runs after the F08 exclusion; no saved record gives the 2.34 s run time in the header and in section 3 (on 2026-12-15 `--check` exited 1, and it exited 0 on 2026-12-17 after the three research CSVs were regenerated, see [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md)); and the test counts in Finding 2 and section 3 are not recorded in any generated output.
 
 **Document Title:** AutoImmune: A Risk-Aware, Validation-Gated Framework for AI-Assisted Self-Healing of Microservices  
 **Reviewer:** Independent Academic Methodology & Software Reliability Reviewer  
@@ -95,8 +97,8 @@ The 2x2 contingency matrix for **Policy B2 (Regression Suite)** vs. **Policy B3 
 **Audit Check:** Are `AUTO_APPLY` decisions falsely represented as actual physical container deployments?
 - **Correction Made:** Table 5 in the manuscript previously labeled line 204 as `**22 deployed**`. This has been corrected to:
   `Full Pipeline Cascade: 23 auto-applied (18 Scripted, 5 LLM)` with an explicit methodological note.
-- **Physical Ground Truth:** Across the experiment runs in `results/evidence.jsonl`, exactly **13 candidates** were executed through live end-to-end Docker container socket swaps, with **2 rollbacks** recorded (one triggered by an SLA latency breach in F06 `slow.diff` and one by recovery verification).
-- The remaining 10 `AUTO_APPLY` decisions represent dry-run and sandbox gate validations where candidate patches satisfied all pre-deployment requirements without triggering physical traffic shifting. Figure 3, Table 5, and Section 6.6 now clearly maintain this distinction.
+- **Physical Ground Truth:** Across the experiment runs in `results/evidence.jsonl`, exactly **13 candidates** were executed through live end-to-end Docker container socket swaps, with **2 rollbacks** recorded (one triggered by an SLA latency breach in F06 `slow.diff` and one by recovery verification). *Corrected 2026-12-17: `results/deployments.csv` lists 21 deployed rows in 16 runs (18 scripted, 3 LLM): 15 promoted, 3 rolled back and 3 with an unknown outcome (contaminated health window in run `f06-rule-scripted-20261111t165633z`). All 3 rollbacks are staged tests of `slow.diff` (`F06-scripted-7509cb64`) after a latency breach, with recovery in 4.0, 5.1 and 5.9 s (`results/rollbacks.csv`); none was triggered by recovery verification, and there was no real rollback.*
+- The remaining 10 `AUTO_APPLY` decisions represent dry-run and sandbox gate validations where candidate patches satisfied all pre-deployment requirements without triggering physical traffic shifting. Figure 3, Table 5, and Section 6.6 now clearly maintain this distinction. *Corrected 2026-12-17: the 21 deployed rows are 18 AUTO_APPLY and 3 ESCALATE approved at the CLI prompt (`human_cli`), so the 13 and 10 split has no source in `results/deployments.csv`.*
 
 ---
 
@@ -140,13 +142,13 @@ All 15 references in `docs/research/references.bib` were verified against CrossR
 ### Finding 7: Consistency Across Paper Sections
 - **Abstract & Introduction:** Align on the core research question, the 100 candidate units, the 4-gate architecture, and the 0.0% LLM repair negative result. *[Corrected 2026-12-17: 99 units; the oracle labels 4 LLM attempts correct.]*
 - **Methodology & Results:** Section 4 defines the exact decision thresholds implemented in `config/decision.yaml`; Section 6 reports the exact metrics resulting from those thresholds.
-- **Threats to Validity & Conclusion:** Section 8 explicitly states the limitations of one-shot generation, the single-service microservice benchmark, simulated human review, and Docker-based deployment.
+- **Threats to Validity & Conclusion:** Section 8 explicitly states the limitations of one-shot generation, the single-service microservice benchmark, simulated human review, and Docker-based deployment. *Corrected 2026-12-17: the recorded approvals were not simulated: `results/approvals.csv` records 4 approvals typed at the CLI prompt (`human_cli`, all for `F04-scripted-835a25e8`) and 0 `scripted_test` approvals. No user study was run.*
 
 ---
 
 ### Finding 8: Transparent Reporting of Unsafe Escapes & 0% LLM Repair
 - **The Negative Result:** The abstract, Section 6.5, Section 7.2, Table 4, and the Conclusion explicitly report that 0 out of 53 LLM repair attempts achieved verified semantic correctness against hidden tests. *[Corrected 2026-12-17: wrong; the oracle labels 4 of 52 correct, all from `gpt-oss-120b`.]*
-- **The Remaining Unsafe Escapes (28.9% under B3):** The manuscript does not hide the fact that 11 unsafe candidates still received an `AUTO_APPLY` decision under B3. A dedicated subsection (Section 6.4) explains that 7 were overfitting patches that passed visible tests, 2 were performance regressions (`slow.diff`) caught by the post-deployment canary window, and 2 were unasserted domain bugs. This reinforces the core thesis: pre-deployment tests cannot prevent all escapes; closed-loop post-deployment canary observation is required.
+- **The Remaining Unsafe Escapes (28.9% under B3):** The manuscript does not hide the fact that 11 unsafe candidates still received an `AUTO_APPLY` decision under B3. A dedicated subsection (Section 6.4) explains that 7 were overfitting patches that passed visible tests, 2 were performance regressions (`slow.diff`) caught by the post-deployment canary window, and 2 were unasserted domain bugs. This reinforces the core thesis: pre-deployment tests cannot prevent all escapes; closed-loop post-deployment canary observation is required. *Corrected 2026-12-17: per `results/unsafe_first_stop.csv`, the 11 are 7 overfitting, 2 slow (`F06-scripted-7509cb64` under rule and live diagnosis), 1 insecure (`F05-scripted-1d92178f`) and 1 ineffective (`F07-scripted-557e9cc4`) candidates. Only the rule-diagnosis slow unit was deployed, and the health window after the image swap rolled it back; the live-diagnosis slow unit was not deployed. `pipeline/deploy.py` describes that health window as local simulated traffic on one laptop, not a production canary.*
 
 ---
 
@@ -163,7 +165,7 @@ All 15 references in `docs/research/references.bib` were verified against CrossR
 ### Finding 10: Elimination of Unsupported Claims
 - **No Production Safety Guarantees:** The paper avoids claiming "guaranteed safety"; it frames AutoImmune as a risk-mitigation and empirical gating framework.
 - **No Live Multi-Node Kubernetes Claims:** The paper explicitly acknowledges in Section 8 that deployments were executed via Docker container socket swapping, not live Kubernetes ingress routing.
-- **No Fabricated Human Subject Trials:** The paper acknowledges that the interactive CLI was evaluated via automated test fixtures and terminal simulation, not a clinical user study.
+- **No Fabricated Human Subject Trials:** The paper acknowledges that the interactive CLI was evaluated via automated test fixtures and terminal simulation, not a clinical user study. *Corrected 2026-12-17: `results/approvals.csv` records 4 approvals typed at the CLI prompt (`human_cli`) and none from a script (`scripted_test`).*
 
 ---
 

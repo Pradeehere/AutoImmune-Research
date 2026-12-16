@@ -1,5 +1,12 @@
 # AutoImmune: Evidence-Gated Self-Healing for a Java Microservice
 
+> **Correction, 2026-12-17.** This report describes the pilot as of 2026-11-09. Runs were added on 2026-11-10/11 and
+> `results/` has been regenerated since, so most of the figures below no longer match `results/`. Current headline
+> figures: 99 units = 47 scripted + 52 LLM; 6 of 12 fault packages evaluated (F01, F02, F04, F05, F06, F07; LLM patches
+> only on F01, F04, F06); 21 deployed rows across 16 runs: 15 promoted, 3 rolled back, 3 unknown
+> (`results/deployments.csv`); 3 staged rollbacks, 0 real (`results/rollbacks.csv`). The original text is kept; the main
+> outdated figures are marked "*Corrected 2026-12-17*" beside them. Cite `results/pilot_report.md` for current figures.
+
 **B.Tech Final Year Project Report**
 **Team:** Agni M N, Pradeep S, S Nehal  **Guide:** Mrs. M. Shona
 **Date:** 9 November 2026  **Code:** git history in this folder (protocol frozen at commit 6e1d2ac in
@@ -24,15 +31,21 @@ Docker containers), and then decides by fixed rules whether to reject, escalate 
 In the current pipeline, deployed patches are smoke-tested side by side, watched over a health window that includes
 p95 latency, and promoted or rolled back with image-ID verification. These checks were added after the first 7
 scripted deployments; they are recorded for the last 5 of 12 deployments (the 3 AI deployments and 2 scripted reruns).
+*Corrected 2026-12-17: `results/deployments.csv` now lists 21 deployed rows across 16 runs (18 scripted, 3 LLM): 15
+promoted, 3 rolled back, 3 unknown. Its `promotion_verified` and `rollback_verified` columns hold the image-ID checks;
+a smoke-test count is not in the generated outputs.*
 An AI model is used only for diagnosis and patch drafting. Every patch is
 labelled afterwards by an independent offline oracle the pipeline never sees: hidden specification tests, a
 performance test, the full suite, and a separate security probe.
 
-On three seeded faults:
+On three seeded faults (*Corrected 2026-12-17: 6 faults are now evaluated, F01, F02, F04, F05, F06 and F07, of 12
+fault packages; LLM patches cover only F01, F04 and F06; `results/pilot_report.md`*):
 - **Detection** takes 5–6 s in every run but one (7 s; timestamps have 1 s resolution), with no false alarm in 5
   minutes of healthy traffic.
 - **Hand-built patches (32 evaluations):** adding gates cut unsafe patches that would be auto-applied from 20/26
   (target test only) to 13/26 (plus full suite) to 7/26 (full policy), with 0/6 correct patches rejected.
+  *Corrected 2026-12-17: now 47 scripted units, 38 of them unsafe: 29/38 (B1), 20/38 (B2), 11/38 (B3), with 0/9
+  correct units rejected (`results/policies.csv`).*
 - **Real AI patches (gpt-oss-120b, 15 attempts):** the model produced a correct, oracle-verified repair that was
   deployed and promoted automatically.
 - **But under the full policy, 2 of the 5 AI patches approved for auto-apply were wrong, and both were deployed and
@@ -42,6 +55,7 @@ On three seeded faults:
 
 **Passing tests and health checks is not sufficient evidence of correctness.** With three faults and small samples,
 these are pilot results: confidence intervals are wide and policy differences are not statistically established.
+*Corrected 2026-12-17: six faults are now evaluated; see the note under section 5.3 for the current intervals.*
 
 ---
 
@@ -66,7 +80,7 @@ Reviewing every patch by hand removes the speed benefit.
 - A controlled research prototype: the pipeline, Docker gates and deployments ran locally on a Windows 11 laptop
   (no machine ID is recorded). Live AI diagnosis and patches came from a hosted model (openai/gpt-oss-120b via the
   Groq API).
-- One service, three seeded faults.
+- One service, three seeded faults. *Corrected 2026-12-17: six evaluated faults of 12 fault packages.*
 - **No** production claims, **no** calibrated probabilities, **no** novelty claimed for repair, verification or
   rollback on their own.
 
@@ -114,7 +128,7 @@ service ──► detector ──► diagnose (LLM | rule) ──► draft patch
 | `pipeline/sandbox.py` | Gates in Docker: no network, 2 GB memory, 2 CPUs, PID limit, all capabilities dropped, non-root. Network blocking and timeout kill/cleanup were tested in Docker (`docs/audit/isolation_test.txt`); the resource, capability and user limits are configured, not tested at runtime. |
 | `pipeline/decide.py` | Rule-based tier and decision, with written reasons |
 | `pipeline/deploy.py` | Side-by-side smoke test before cutover, image IDs, health window with p95, verified rollback, CLI human approval |
-| `pipeline/provenance.py` | Per-run fingerprint (git commit, dirty flag and files, hashes of pipeline/*.py, prompts and config, model). A clean-tree run traces to an exact commit; for a dirty-tree run the change is detected but cannot be rebuilt. The 28 pre-S0 runs (of 44) have no fingerprint. |
+| `pipeline/provenance.py` | Per-run fingerprint (git commit, dirty flag and files, hashes of pipeline/*.py, prompts and config, model). A clean-tree run traces to an exact commit; for a dirty-tree run the change is detected but cannot be rebuilt. The 28 pre-S0 runs (of 44) have no fingerprint. *Corrected 2026-12-17: `results/runs.csv` now lists 75 run directories, 29 of them pre-S0.* |
 | `tools/oracle.py` | Independent offline labels: invalid / unknown / regressive / incorrect / slow / insecure / correct |
 | `analyse.py` | Every `results/` table (CSVs and `pilot_report.md`), Wilson intervals, fault-cluster bootstrap, gate-cost table; `--check` exits 1 if any of those files is stale. It does not compute detection times or check this report. |
 
@@ -128,7 +142,9 @@ service ──► detector ──► diagnose (LLM | rule) ──► draft patch
 - **AUTO_APPLY** otherwise.
 - By default, when several candidates are AUTO_APPLY, the one with the fewest diff lines is deployed (ties broken by
   candidate id); an ESCALATE goes to a human only when no AUTO_APPLY exists. An operator override (`--candidate`) can
-  pick another candidate; both staged-rollback runs used it to deploy the 7-line slow patch.
+  pick another candidate; both staged-rollback runs used it to deploy the 7-line slow patch. *Corrected 2026-12-17:
+  `results/rollbacks.csv` now lists 3 staged rollbacks of this patch and 0 real ones; the third run,
+  `f06-rule-scripted-20261111t172423z`, used `--deploy-each`, not `--candidate` (its `run.json`).*
 
 ---
 
@@ -139,13 +155,19 @@ service ──► detector ──► diagnose (LLM | rule) ──► draft patch
   - F06, business logic: an order of exactly 1000.00 loses its discount.
 
   All three are seeded faults and **development** faults: there is no held-out set (`docs/data_split.json`).
+  *Corrected 2026-12-17: F02, F05 and F07 were evaluated too (scripted patches, rule mode only), so 6 of the 12 fault
+  packages are evaluated (`results/pilot_report.md`). `docs/fault_catalog.csv` and `docs/data_split.json` still list
+  only F01, F04 and F06; there are still no held-out faults.*
 - **Scripted cohort:** 16 hand-built patches (correct, overfitting, regressive, insecure, ineffective, plus slow for
   F06), each evaluated under two diagnosis modes (live model diagnosis and rule): 32 units. In rule mode, F04 and F06
   have no stack trace, so the "diagnosis" is the diagnosed file copied from `faults/<id>/fault.json` (oracle
   localisation). It is excluded from localisation hit rates, but it also feeds decide()'s file-scope rule, so the
-  scripted F04/F06 rule-mode policy results assume perfect localisation.
+  scripted F04/F06 rule-mode policy results assume perfect localisation. *Corrected 2026-12-17: now 47 scripted
+  units: F01, F04 and F06 under both diagnosis modes, F02, F05 and F07 in rule mode only (`results/pilot_report.md`
+  section a).*
 - **LLM cohort:** every candidate a model drafted counts, including diffs that do not apply or compile. That is 32
-  attempts:
+  attempts (*Corrected 2026-12-17: now 52 units: qwen2.5-coder:7b 29, qwen2.5-coder:1.5b 8, openai/gpt-oss-120b 15;
+  `results/pilot_report.md` section e*):
   - qwen2.5-coder 7b: 9 attempts;
   - qwen2.5-coder 1.5b: 8 attempts;
   - **openai/gpt-oss-120b** via Groq: 15 attempts from the 5 runs that produced candidates.
@@ -168,9 +190,10 @@ service ──► detector ──► diagnose (LLM | rule) ──► draft patch
 ---
 
 ## 5. Results
-The tables in 5.2–5.5 and the rollback times in 5.1 are regenerated by `python analyse.py` from
-`results/evidence.jsonl`, the scripted labels in `faults/*/candidates/labels.json`, the AI-patch labels in
-`results/oracle_report.jsonl` and the `runs/` directories, and checked by `python analyse.py --check`. The other 5.1
+The tables in 5.2–5.5 and the rollback times in 5.1 came from `results/` as of 2026-11-09: they were generated by
+`python analyse.py` from `results/evidence.jsonl`, the scripted labels in `faults/*/candidates/labels.json`, the
+AI-patch labels in `results/oracle_report.jsonl` and the `runs/` directories, and checked by `python analyse.py
+--check` at that date. Most of them no longer match the regenerated `results/` (see the correction note at the top). The other 5.1
 values (detection times, latencies, smoke-test time, healthy-watch load) are read from each run's `runs/<run_id>/`
 artifacts. `reproduce.ps1` regenerates every table, the dashboard and the manifest from this stored evidence; it does
 not rerun the pipeline, deployments or live AI runs.
@@ -194,9 +217,15 @@ not rerun the pipeline, deployments or live AI runs.
 | V0–V2 | 13 (+6 regressive, +1 insecure stopped by a tool error) | 0 | 2885 s |
 | V0–V3 | 18 (+5 insecure) | 0 | 3101 s |
 
+*Corrected 2026-12-17: `results/gate_incremental.csv` now covers 47 scripted units, 38 unsafe and 9 correct. Unsafe
+stopped (cumulative, of 38): 0 / 9 / 18 / 26 through V0 / V1 / V2 / V3; 0 stopped by a tool error; 0 of 9 correct
+rejected; gate time 310.8 / 1336.6 / 2292.4 / 2526.1 s.*
+
 The oracle independently labelled all 16 scripted patches exactly as their builders intended. 14 of the 32 units
 pass every gate: the 6 correct units and 8 unsafe ones, which are 6 **overfitting** (labelled incorrect) and 2 **slow**
-units. Gate times come from the latest run of each unit on one laptop and vary between runs (the F06 rerun's V1 took up to 171 s against about 25 s earlier), so treat them as
+units. *Corrected 2026-12-17: now 21 of the 47 units pass every gate: 9 correct and 12 unsafe, which are 8
+overfitting, 2 slow, F05's insecure unit and F07's ineffective unit (`results/units.csv`; "still through" 12 in
+`results/gate_incremental.csv`).* Gate times come from the latest run of each unit on one laptop and vary between runs (the F06 rerun's V1 took up to 171 s against about 25 s earlier), so treat them as
 rough costs; the counts do not depend on them.
 
 ### 5.3 Policy comparison, scripted cohort (32 units)
@@ -206,8 +235,14 @@ rough costs; the counts do not depend on them.
 | B2 | 19 | **13** | 13/19 = 68% | 0/6 | 0 |
 | B3 | 11 | **7** | 7/11 = 64% | 0/6 | 3 |
 
+*Corrected 2026-12-17: on 47 units (38 unsafe, `results/pilot_report.md` section c): B1 38 auto-applied, 29 unsafe,
+UDR 29/38 = 76.3%; B2 29, 20, 20/29 = 69.0%; B3 18, 11, 11/18 = 61.1%, 3 escalated; 0/9 correct rejected under each.*
+
 Scripted unsafe prevalence is set by design (26 of 32), so UDR here is **not** an estimate of AI safety. Fault-cluster
 bootstrap (3 clusters): the B1−B3 UDR difference is 0.13, 95% interval [−0.25, 0.25], **not established**.
+*Corrected 2026-12-17: prevalence is now 38 of 47. With 6 fault clusters the B1−B3 difference is 0.152, 95% interval
+[0.050, 0.269] (`results/intervals.csv`); `results/pilot_report.md` section h calls intervals from so few clusters
+illustrative, not a safety guarantee.*
 
 ### 5.4 Real AI patches (LLM cohort)
 | Model | Attempts | Applied cleanly | Passed all gates | Auto-applied (B3) |
@@ -215,6 +250,9 @@ bootstrap (3 clusters): the B1−B3 UDR difference is 0.13, 95% interval [−0.2
 | qwen2.5-coder 7b | 9 | 0 | 0 | 0 |
 | qwen2.5-coder 1.5b | 8 | 3 | 0 | 0 |
 | **openai/gpt-oss-120b** | 15 | 8 (after recorded format normalization) | 7 | 5 |
+
+*Corrected 2026-12-17: the qwen2.5-coder 7b row is now 29 attempts, 11 applied cleanly, 0 passed all gates, 0
+auto-applied (`results/pilot_report.md` section e); the other rows are unchanged.*
 
 The three AI patches that were actually deployed (each one auto-applied, smoke-tested, promoted, image ID verified):
 
@@ -229,8 +267,13 @@ The three AI patches that were actually deployed (each one auto-applied, smoke-t
 | B1 / B2 | 7 | **3/7** (43%) | 0/4 | 0 |
 | B3 | 5 | **2/5** (40%) | 0/4 | 2 |
 
+*Corrected 2026-12-17: the AI cohort is now 52 units, not 32; the counts in this table are unchanged
+(`results/pilot_report.md` section c).*
+
 Cluster-bootstrap UDR intervals for the AI cohort (3 faults) are [0, 1] for each of B1, B2 and B3, and the B1−B3
 difference interval is [−0.50, 0.17], which includes 0: far too few faults to compare policies statistically.
+*Corrected 2026-12-17: the intervals are now B1 [0, 0.833], B2 [0, 0.833], B3 [0, 1.0]; the difference interval is
+unchanged (`results/intervals.csv`).*
 
 ### 5.5 Diagnosis (one count per diagnosis run)
 | Fault | gpt-oss-120b | qwen 7b | qwen 1.5b |
@@ -238,6 +281,9 @@ difference interval is [−0.50, 0.17], which includes 0: far too few faults to 
 | F01 | 2/2 | 2/2 | — |
 | F04 | **0/1** | **0/2** | — |
 | F06 | 2/2 | 2/2 | 3/3 |
+
+*Corrected 2026-12-17: qwen 7b on F06 is now 11/11 (`results/pilot_report.md` section e, diagnosis localisation); the
+other cells are unchanged.*
 
 Both models run on F04 (qwen 1.5b was not) named `CatalogHealthIndicator.java` as the cause instead of
 `application.properties`, even though each diagnosis cited the disabled catalog setting as evidence. Rule-mode
@@ -250,7 +296,8 @@ diagnoses are not in this table: for F04 and F06 they are oracle localisation (s
 ### 6.1 Findings
 1. **Each gate catches a different class.** V1 catches ineffective patches, V2 regressions and V3 insecure code. With
    all gates plus the scope rules (B3), unsafe scripted auto-applies fell from 20 to 7 of 26 units (the gates alone
-   leave 8), with no correct patch rejected.
+   leave 8), with no correct patch rejected. *Corrected 2026-12-17: now from 29 to 11 of 38 units (the gates alone
+   leave 12), 0 of 9 correct rejected (`results/policies.csv`, `results/gate_incremental.csv`).*
 2. **A real AI repair works end to end.** gpt-oss-120b diagnosed F06, drafted a correct fix that passed every gate,
    and the fix was deployed automatically. The oracle confirms it is correct.
 3. **Tests and health checks cannot certify correctness.** Overfitting patches, whether hand-built or AI-written
@@ -267,7 +314,8 @@ diagnoses are not in this table: for F04 and F06 they are oracle localisation (s
    health window.
 
 ### 6.2 Threats to validity
-- Three seeded development faults, one service, no held-out set.
+- Three seeded development faults, one service, no held-out set. *Corrected 2026-12-17: six evaluated faults of 12
+  fault packages; still no held-out set.*
 - Rule-mode diagnosis of F04 and F06 is oracle localisation (copied from `fault.json`), so the scripted F04/F06
   rule-mode policy results assume perfect localisation. The live model missed F04.
 - Machine oracle labels: two-person blind review is pending.
@@ -278,9 +326,12 @@ diagnoses are not in this table: for F04 and F06 they are oracle localisation (s
   stored in `runs/<run_id>/patches.json`, but rates are not tabulated in `results/`. Of the 15 gpt-oss-120b patches,
   0 were raw-valid, 9 were normalized and 6 were invalid: no AI patch applied without the normalizer.
 - A laptop container swap, not a production canary. The side-by-side smoke test was added late and ran for only 5 of
-  the 12 deployments.
+  the 12 deployments. *Corrected 2026-12-17: `results/deployments.csv` now lists 21 deployed rows; a smoke-test count
+  is not in the generated outputs.*
 - Human review decisions were made by team members, not independent reviewers: 3 decisions at the CLI (2 approvals by
-  "nehal", 1 rejection by "Agni Mn"; the name is the OS login).
+  "nehal", 1 rejection by "Agni Mn"; the name is the OS login). *Corrected 2026-12-17: `results/approvals.csv` now
+  lists 4 `human_cli` decisions, all on F04-scripted-835a25e8 (3 deployed, 1 not; its answer column reads unknown).
+  The runs' `approval.json` files record 1 rejection and 1 approval by "Agni Mn" and 2 approvals by "nehal".*
 - Hosted model behaviour can change over time.
 
 ### 6.3 Integrity
@@ -288,7 +339,8 @@ We audited our own evidence (`docs/audit/AUDIT_BASELINE.md`). The audit is still
 it and it has no independent sign-off yet. We fixed stale reports, 54 silently dropped rows, mixed cohorts and
 hand-typed dashboard numbers. We disclosed two early runs whose code exists in no commit. Every run now records its code version and
 dirty state; 5 later runs (174806z, 175754z, 180955z, 205508z and the healthy watch) ran on uncommitted changes and
-are marked "+uncommitted" in the run ledger. Failed runs remain in the run ledger. Two runs that were disturbed by our
+are marked "+uncommitted" in the run ledger. *Corrected 2026-12-17: `results/runs.csv` now records 34 dirty runs, 12
+clean and 29 pre-S0 (not recorded).* Failed runs remain in the run ledger. Two runs that were disturbed by our
 own mistakes are kept and annotated (`NOTE.txt`, `INTERRUPTED.txt`), not deleted.
 
 ---
@@ -298,7 +350,8 @@ AutoImmune demonstrates a complete, traceable self-healing loop with real AI rep
 staged deployment (side-by-side smoke test, health window, previous image kept) and automatic rollback. A promotion
 does not mean the patch is correct. In this pilot, adding gates lowered unsafe auto-applies on the same candidates
 (from 20 to 7 of 26 hand-built units, and from 3 to 2 of 7 unsafe AI patches, where the drop came from the scope
-rules); with three faults the difference is not statistically established. Our independent oracle shows that passing
+rules); with three faults the difference is not statistically established. *Corrected 2026-12-17: hand-built units
+now fall from 29 to 11 of 38 over six faults (`results/policies.csv`); the AI figures are unchanged.* Our independent oracle shows that passing
 every test is not proof of correctness: its hidden tests found 2 of the 5 AI patches rated AUTO_APPLY incorrect, and
 both were among the 3 actually deployed and promoted.
 
@@ -320,7 +373,8 @@ powershell -ExecutionPolicy Bypass -File reproduce.ps1 -Tests          # full te
 pipeline experiments.
 
 ## Appendix B: Evidence map
-Every table and count comes from the generated files in `results/`: `pilot_report.md` and its CSVs (`policies.csv`,
+Every table and count came from the generated files in `results/` as of 2026-11-09 (see the correction note at the
+top): `pilot_report.md` and its CSVs (`policies.csv`,
 `gate_incremental.csv`, `intervals.csv`, `deployments.csv`, `rollbacks.csv`, `approvals.csv`, `llm_units.csv`,
 `llm_patch_utility.csv`, `llm_diagnosis.csv`, `runs.csv`, `first_stop.csv`), plus `results/oracle_report.jsonl` for
 oracle labels and `runs/<run_id>/` for per-run artifacts. `python tools/claim_ledger.py` builds a per-claim ledger

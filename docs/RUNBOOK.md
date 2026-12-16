@@ -1,5 +1,13 @@
 # AutoImmune — Runbook
 
+> **Correction, 2026-12-17.** The figures in this file are Phase 5 records (2026-10-23) and are out of date.
+> "16 units" (Section 14: the pre-flight checklist, demo step 9 and "What is n?") was the Phase 5 pilot.
+> `results/pilot_report.md` now has 99 units: 47 scripted over 6 faults (F01, F02, F04, F05, F06, F07) and 52 LLM over
+> F01, F04 and F06, never pooled; live LLM results are no longer deferred (§e of that file). The test counts in
+> Sections 5 and 14 (174, 154, 170) are Phase 5 records; the latest recorded suites, on `6df41ae` on 2026-12-17, gave
+> 2,250 passed, 1 skipped and 39 deselected without Docker, and 39 passed with Docker
+> (`docs/final_upgrade/evidence/FINAL_VERIFICATION.md`). The F04 candidate id in Section 8 is wrong; see the note there.
+
 > All commands in this file have been executed during Phase 5 on Windows (PowerShell).
 > For Linux, replace `.venv\Scripts\python.exe` with `.venv/bin/python` and use forward slashes.
 
@@ -183,6 +191,10 @@ To run the F04 correct candidate (which is ESCALATE):
 .venv\Scripts\python.exe -m pipeline run --fault F04 --diag-mode rule --patch-mode scripted `
     --candidate F04-scripted-4d0272b1
 ```
+
+*Corrected 2026-12-17: no candidate `F04-scripted-4d0272b1` appears in any run or result. F04's correct candidate is
+`F04-scripted-835a25e8` (the first 8 hex digits of the SHA-256 of `faults/F04/candidates/correct.diff`);
+`results/approvals.csv` records 4 `human_cli` approval rows for it.*
 
 ---
 

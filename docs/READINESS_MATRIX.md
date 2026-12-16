@@ -15,6 +15,15 @@
 >   CRD, and several referenced objects are undefined; only a YAML-parsing test exists (O4, W5).
 > - **A5 statistics, A6 paper, BLINDED_REVIEW_PACK**: see the research-tools findings in the Phase 1 ledger
 >   (`final_upgrade/evidence/phase_01/p00/defect_ledger.csv`).
+>
+> **Correction, 2026-12-17.** The banner above does not name these figures, which are also wrong or unsupported.
+> **A1:** the current analysis has 99 units, 47 scripted and 52 LLM, never pooled, not 85 (`results/pilot_report.md`,
+> Inputs). **A2:** the 12 `faults/*/fault.json` files have 8 distinct categories, not 10 defect families, and 6 faults
+> (F01, F02, F04, F05, F06, F07) were evaluated. **A5, A6 and the `STATISTICAL_ANALYSIS.md` row:** no generated output
+> contains Liang-Zeger estimates (`results/intervals.csv` has a percentile bootstrap over faults), and McNemar tests
+> are not valid because the policies are nested (B3 auto-applies only units that B2 auto-applies, and B2 only units
+> that B1 auto-applies; `results/units.csv`). **B6:** no F09 run exists; the 3 recorded rollbacks are staged runs of
+> F06's planted slow patch (`results/rollbacks.csv`).
 
 > **Assessment Date:** 2026-11-11  
 > **Repository:** `D:\14`  

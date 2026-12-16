@@ -3,6 +3,8 @@
 Offline analyses of recorded evidence. Neither changes the gates or the decision engine, which remains a
 rule-based tier (`pipeline/decide.py`, `config/decision.yaml`). Results are pilot-scale.
 
+> **Correction, 2026-12-17.** The version table named older constants (`analyse-v2`, `risk-v2`, `cost-v2`); the code now writes `analyse-v3`, `risk-v3` and `cost-v4`. The files now in `results/risk/` and `results/cost/` were written on 2026-11-13 by the first versions (schema 1), not by this code (see Versions). The Labels section said every `labels.json` entry was written by the offline oracle; `results/oracle_report.jsonl` holds oracle records only for F01, F04 and F06.
+
 | Analysis | Code | Output | Tests |
 |---|---|---|---|
 | Risk estimation | `tools/risk_model.py` | `results/risk/` (`risk_estimation.json`, `risk_report.md`, CSVs) | `tests/test_risk_model.py` |
@@ -20,9 +22,9 @@ nothing is written into this checkout. `--out` (and each input option) overrides
 
 | Output | Version constant | Written into | Change from the previous version |
 |---|---|---|---|
-| `results/*.csv`, `pilot_report.md` | `analyse.ANALYSIS_VERSION = "analyse-v2"` | `pilot_report.md` (Inputs) | first stop from the representative row (A2); promotions need evidence (D11), and an unknown deploy outcome is always the first stop `deploy outcome unknown`, never `not stopped`; a legacy row that was not deployed is checked against its `deploy.json` (smoke test failed before cut-over); replay duplicates separated (A3); repo-relative paths (A1); evidence schema 3 accepted. **Unit rule unchanged**: the scripted unit key stays (fault, candidate file, diag_mode); `gates_version` / `policy_version` are attributes of a unit (its representative row's, in `units.csv`), so a candidate re-run under new gate or decision code is one unit, never counted twice in a rate. `units.csv` `mixed_versions` and the report count units whose repeats span several versions, and the report states when a cohort's rates pool units whose representative rows came from different versions |
-| `results/risk/` | `risk_model.ANALYSIS_VERSION = "risk-v2"`, `SCHEMA_VERSION = 2` | `risk_estimation.json`, `risk_report.md` | analyse-v2 research units; population definitions; collapse conflicts listed (A4); statements derived from data (A6), including the label-review status of both cohorts; `inputs.*_sha256_12` (evidence, oracle report, exclusion manifest, labels) |
-| `results/cost/` | `validation_cost.ANALYSIS_VERSION = "cost-v2"`, `SCHEMA_VERSION = 2` | `validation_cost.json`, `validation_cost.md` | same population as risk-v2; V0 statement derived from data (A6); cross-reference reads no runs directory; the same `inputs.*_sha256_12` |
+| `results/*.csv`, `pilot_report.md` | `analyse.ANALYSIS_VERSION = "analyse-v3"` | `pilot_report.md` (Inputs) | v3: an unknown deployment state is kept when neither the row nor the artifact resolves it. v2: first stop from the representative row (A2); promotions need evidence (D11), and an unknown deploy outcome is always the first stop `deploy outcome unknown`, never `not stopped`; a legacy row that was not deployed is checked against its `deploy.json` (smoke test failed before cut-over); replay duplicates separated (A3); repo-relative paths (A1); evidence schema 3 accepted. **Unit rule unchanged**: the scripted unit key stays (fault, candidate file, diag_mode); `gates_version` / `policy_version` are attributes of a unit (its representative row's, in `units.csv`), so a candidate re-run under new gate or decision code is one unit, never counted twice in a rate. `units.csv` `mixed_versions` and the report count units whose repeats span several versions, and the report states when a cohort's rates pool units whose representative rows came from different versions |
+| `results/risk/` | `risk_model.ANALYSIS_VERSION = "risk-v3"`, `SCHEMA_VERSION = 2` | `risk_estimation.json`, `risk_report.md` | v3 (2026-12-14): gate and policy version counts added ([P01](../final_upgrade/reports/P01.md)). v2: analyse-v2 research units; population definitions; collapse conflicts listed (A4); statements derived from data (A6), including the label-review status of both cohorts; `inputs.*_sha256_12` (evidence, oracle report, exclusion manifest, labels) |
+| `results/cost/` | `validation_cost.ANALYSIS_VERSION = "cost-v4"`, `SCHEMA_VERSION = 2` | `validation_cost.json`, `validation_cost.md` | v4 (2026-12-14): gate and policy version counts added ([P01](../final_upgrade/reports/P01.md)). v2: same population as risk-v2; V0 statement derived from data (A6); cross-reference reads no runs directory; the same `inputs.*_sha256_12` |
 | evidence snapshot | `export_ui_data.SNAPSHOT_SCHEMA_VERSION = 2` | `schema_version`, `metadata` | see `docs/final_upgrade/evidence/phase_01/p01/SNAPSHOT_SCHEMA_CHANGES.md` |
 
 The logistic model itself (`logistic-l2-v1`) and the policies B0-B3 are unchanged. Outputs without a version field
@@ -30,6 +32,14 @@ were produced by the previous code and stay attributable to it. The exporter car
 has the expected schema version and every input hash it records (`inputs.evidence_sha256_12`,
 `exclusions_sha256_12`, `oracle_report_sha256_12`, `labels_sha256_12`) equals the snapshot's own; a file that does
 not record one of them, or any file when the snapshot's evidence hash is unknown, is reported as unavailable.
+
+**Files on disk.** The files now in `results/risk/` and `results/cost/` were written on 2026-11-13 by risk-v1 and
+cost-v1 (schema 1; `analysis_timestamp` in each JSON), not by the code described here, so the exporter, which expects
+schema 2, reports them as unavailable. `risk_estimation.json` and `risk_report.md` count 53 LLM research units with 21
+unlabelled; the current tools count 52 and 20 (the replay duplicate is separated). A private regeneration on
+2026-12-17 changed no estimate: every number in `results/cost/` and the files `risk_metrics.csv` and
+`risk_dataset.csv` came out identical, and only the unit counts, wording and schema changed. Regenerating them is the
+owner's decision.
 
 ## Unit of analysis
 
@@ -54,8 +64,10 @@ counts as auto-applied if any member passed all gates and was decided AUTO_APPLY
 ## Labels
 
 Scripted: `faults/*/candidates/labels.json`; the output reports the `label_source` and `status` each entry records
-(at the time of writing every entry says `oracle-v1`, i.e. written by the offline oracle, not assigned by hand when
-the candidates were built). LLM: `results/oracle_report.jsonl` from `tools/oracle.py` (hidden specification tests,
+(every entry says `label_source` `oracle-v1`, status "oracle-v1 (hidden tests + probes); two-person review pending";
+but `results/oracle_report.jsonl` holds oracle records only for F01, F04 and F06, so for the other nine label files
+no saved record shows that the oracle wrote them, and `tools/reproduce_research.py` reports the provenance of the
+hand-built labels as not verified). LLM: `results/oracle_report.jsonl` from `tools/oracle.py` (hidden specification tests,
 hidden performance test, full existing suite, security probe). Unsafe = `analyse.UNSAFE`; safe = `analyse.SAFE`.
 Labels `invalid`, `unknown` and unlabelled units are excluded and counted, never treated as safe.
 

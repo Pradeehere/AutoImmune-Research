@@ -1,6 +1,8 @@
 # Final Independent Academic Review: AutoImmune Research Paper
 
-See full review in [`docs/research/final_review.md`](file:///d:/14/docs/research/final_review.md).
+> **Correction, 2026-12-17.** This summary repeats a review whose verdict has not been re-established: the project's reports rate the manuscript NOT_READY ([P19](docs/final_upgrade/reports/P19.md)), and no independent reviewer is named or documented. Items 3, 4 and 7 are wrong. There is no valid McNemar test, because the policies are nested (item 3). The pilot has 21 deployed rows across 16 runs: 15 promoted, 3 rolled back (all staged runs of one planted slow patch) and 3 with an unknown outcome (item 4). The LLM cohort is 52 units; the oracle labels 4 correct, 7 incorrect and 21 invalid, and 20 are unlabelled (item 7). No saved record supports the 100% cross-check in item 1 or the citation check in item 6. Current figures: [`results/pilot_report.md`](results/pilot_report.md).
+
+See full review in [`docs/research/final_review.md`](docs/research/final_review.md).
 
 **Verdict: READY FOR SUBMISSION**
 

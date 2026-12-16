@@ -4,6 +4,8 @@
 > **Target Status:** Research Protocol Specification  
 > **Protocol Standard:** Leakage-Resistant Benchmarking in Automated Program Repair (APR)
 
+> **Correction, 2026-12-17.** Statements about the code were corrected in place: what the LLM prompts contain (§3.1), the sandbox test's scope (§3.1), the fields recorded for LLM candidates (§4.1), and the cache key and replay behaviour (§5). §2 now says what exists today: 12 fault packages (F01–F09, F11–F13); 6 evaluated (F01, F02, F04, F05, F06, F07), with LLM patch runs only for F01, F04 and F06; the one F08 run excluded; F10 a specification only, with no package. [`docs/data_split.json`](../data_split.json) lists F01, F04 and F06 as development faults and no held-out faults, so every reported rate is a development-set (pilot) result. F02 is a case-insensitive search regression, not exception mapping (`faults/F02/fault.json`). The intended fault-level split is unchanged. Links to a local machine path were replaced with relative links.
+
 ---
 
 ## 1. Experimental Design & Objective
@@ -18,21 +20,21 @@ The objective of the AutoImmune empirical evaluation is to quantify:
 
 ## 2. Leakage-Resistant Data Split
 
-To prevent benchmark overfitting and ensure sound generalizability claims, the 13 faults in the extended catalog are partitioned into two strictly separated sets:
+To prevent benchmark overfitting and ensure sound generalizability claims, faults are to be partitioned at fault level into a development set and a held-out test set. The split recorded today ([`docs/data_split.json`](../data_split.json), frozen 2026-11-09) lists F01, F04 and F06 as development faults and **no held-out faults**, so every reported rate is a development-set (pilot) result. The diagram shows the 13 catalogued faults as they exist today:
 
 ```mermaid
 graph LR
-    Benchmark[13 Fault Scenarios] --> DevSet[Calibrated Benchmark: 12 Faults<br/>Fully implemented with target & hidden suites]
-    Benchmark --> HeldOutSet[Held-Out Architecture Cohort: 1 Fault<br/>Designed specification for relational infrastructure]
+    Benchmark[13 Catalogued Fault Scenarios] --> DevSet[12 Fault Packages in faults/<br/>6 evaluated: F01, F02, F04, F05, F06, F07]
+    Benchmark --> HeldOutSet[Specification Only: 1 Fault<br/>no package, and the held-out test set is empty]
     
     DevSet --> F01[F01: Null customer search]
-    DevSet --> F02[F02: Exception mapping]
+    DevSet --> F02[F02: Case-insensitive customer search]
     DevSet --> F03[F03: OS file descriptor and lock leak]
     DevSet --> F04[F04: Config catalog disable]
     DevSet --> F05[F05: JSON serialization]
     DevSet --> F06[F06: Boundary discount threshold]
     DevSet --> F07[F07: Security path traversal]
-    DevSet --> F08[F08: Concurrency race condition]
+    DevSet --> F08[F08: Concurrency race condition<br/>its one run is excluded]
     DevSet --> F09[F09: Algorithmic complexity]
     DevSet --> F11[F11: Negative quantity corruption]
     DevSet --> F12[F12: Actuator security exposure]
@@ -43,11 +45,12 @@ graph LR
 
 ### 2.1 Split Rules
 1. **Unit of Splitting:** Splitting is performed strictly at the **fault level**, never by candidate or run.
-2. **Implemented Benchmark Cohort (12 Faults):** F01, F02, F03, F04, F05, F06, F07, F08, F09, F11, F12, F13.
-   - Fully implemented with reproducible injection diffs, visible target tests, independent hidden oracle suites (specification + performance), diverse candidate cohorts (5–6 diffs each, 61 total diffs), and adjudication metadata.
-   - Evaluated under frozen pipeline parameters (`config/decision.yaml`).
-3. **Held-Out Architecture Cohort (1 Fault):** F10.
-   - Documented specification requiring microservice infrastructure extensions (persistent relational storage with Spring Data JPA and distributed transaction coordinator).
+2. **Implemented Fault Packages (12 Faults):** F01, F02, F03, F04, F05, F06, F07, F08, F09, F11, F12, F13.
+   - Each package has an injection diff, a visible target test, a `hidden_tests/` directory, and 5–6 hand-built candidate diffs (61 in total) with `labels.json`. Offline oracle records (`results/oracle_report.jsonl`) exist only for F01, F04 and F06.
+   - Evaluated so far: F01, F02, F04, F05, F06 and F07 (`results/pilot_report.md`); LLM patch runs cover only F01, F04 and F06. The one F08 run is excluded (invalid detection, `config/analysis_exclusions.json`); F03, F09, F11, F12 and F13 have not been run.
+   - Pipeline parameters come from `config/decision.yaml`. The intent is frozen parameters, but the file's first line still calls its thresholds placeholders, and the policy_version of all 217 valid rows is recorded as unknown (`results/pilot_report.md`).
+3. **Specification-Only Fault (1 Fault):** F10.
+   - Documented specification requiring microservice infrastructure extensions (persistent relational storage with Spring Data JPA and distributed transaction coordinator). It has no package in `faults/` and is not a held-out test set: `docs/data_split.json` lists no held-out faults.
 
 
 ---
@@ -80,7 +83,7 @@ flowchart TD
     InjectDiff --> Sandbox
     TargetTest --> Sandbox
     Repo --> LLM
-    InjectDiff --> LLM
+    InjectDiff -.->|only as injected source code, never the diff text| LLM
     
     HiddenTests -.->|STRICTLY BLOCKED| Sandbox
     HiddenTests -.->|STRICTLY BLOCKED| LLM
@@ -93,18 +96,19 @@ flowchart TD
 ### 3.1 Structural Isolation Rules
 1. **Hidden Tests are Excluded from Git & Docker Mounts:**
    - Directory `faults/*/hidden_tests/` is ignored by container mounts.
-   - Unit test [`tests/test_sandbox.py`](file:///d:/14/tests/test_sandbox.py) explicitly iterates over mounted directory trees and asserts:
+   - Unit test [`tests/test_sandbox.py`](../../tests/test_sandbox.py) (`test_trees_never_contain_hidden_tests_and_v2_excludes_target`, F06, with Docker faked) checks the files copied into each gate container's tree and asserts:
      $$\forall p \in \text{Mounts}: \text{"hidden\_tests"} \notin p \land \text{"labels.json"} \notin p$$
 2. **Network Isolation During Gate Execution:**
    - All gate validation containers run with `--network none`.
-   - Inbound and outbound socket calls fail with `UnknownHostException` / `Network unreachable` ([`docs/audit/isolation_test.txt`](file:///d:/14/docs/audit/isolation_test.txt)).
+   - Inbound and outbound socket calls fail with `UnknownHostException` / `Network unreachable` ([`docs/audit/isolation_test.txt`](../audit/isolation_test.txt)).
    - No test telemetry or candidate data can leak to external LLM providers or remote endpoints during validation.
 3. **Prompt Sanitization:**
-   - Online LLM prompts (`DIAGNOSE_SYSTEM`, `PATCH_SYSTEM` in [`pipeline/providers.py`](file:///d:/14/pipeline/providers.py)) are supplied exclusively with:
-     - The application stack trace or probe error message.
-     - The diagnosed source file.
-     - The visible target unit test.
-   - Prompts **never** contain hidden test source code, expected assertion values, or ground-truth diffs.
+   - Online LLM prompts (system prompts `DIAGNOSE_SYSTEM` and `PATCH_SYSTEM`; user messages built by `LLMProvider.diagnosis_messages` and `_patch_prompt` in [`pipeline/providers.py`](../../pipeline/providers.py)) are supplied exclusively with:
+     - The incident fields `kind`, `endpoint`, `status`, `expected` and `actual` (the observed response value). The stack trace recorded in `incident.json` is not sent.
+     - Every production source file of the faulty build (`.java` and `.properties` under `app/src/main`, `_source_files` in `pipeline/orchestrator.py`), not only the diagnosed file.
+     - For the patch prompt, the diagnosis causes after `scrub_causes()` has removed fault ids, `faults/` paths and hidden-test, label and oracle words.
+     - The visible target test is **not** sent.
+   - Prompts **never** contain hidden test source code, hidden-test assertion values, or ground-truth diffs. They do contain the incident's `expected` value (the probe's expected response).
 
 ---
 
@@ -121,16 +125,16 @@ $$\begin{aligned}
 
 ### 4.1 Candidate Cohort Separation
 - **Scripted Cohort:** Evaluates hand-built candidates (`correct`, `overfitting`, `regressive`, `insecure`, `ineffective`, `slow`). Demonstrates deterministic gate mechanics without stochastic model noise.
-- **LLM Cohort:** Evaluates model-generated candidates. Each candidate records model version, prompt hash, temperature, raw response hash, and normalized diff.
+- **LLM Cohort:** Evaluates model-generated candidates. Each candidate records the model name (`model` in `evidence.jsonl` and `patches.json`) and its normalized diff (`diff` in `patches.json`); each request attempt records its cache key (§5), which hashes the prompt messages, model, endpoint and temperature. There is no per-candidate prompt hash: `run.json` records `provenance.prompts_sha256` (a hash of the two system prompts) per run. The temperature is stored in the cache entry; `run.json` records only `config.diag_temperature`. Fields added later are absent from the earliest runs: the raw response hash (attempt `raw_sha256`, patch `raw_output_sha256`), `patch_sha256` in `evidence.jsonl`, and `provenance.prompts_sha256`.
 
 ---
 
 ## 5. Offline Replay & Reproducibility Protocol
 
 1. **Deterministic Cache Hashing:**
-   - LLM requests are hashed using SHA-256 over canonical JSON tuples: `[model, system_prompt, user_prompt, temperature, max_tokens]`.
-   - Stored in [`cache/<HASH>.json`](file:///d:/14/cache/).
+   - Each LLM request is keyed by SHA-256 over the JSON list `[CACHE_KEY_VERSION (2), base_url, model, messages (JSON, sorted keys), temperature, sample_index]` (`LLMProvider.cache_key` in `pipeline/providers.py`). `max_tokens` is not part of the key.
+   - Stored in [`cache/<HASH>.json`](../../cache/) with the provider URL, model, temperature, messages, response and recording time.
 2. **Replay Mode Execution:**
    - Invoked via: `python -m pipeline run --fault <ID> --diag-mode replay --patch-mode replay`.
-   - In replay mode, any network request to an LLM provider triggers a hard failure (`ProviderError: Cache miss during replay`).
-   - Ensures any third-party researcher can reproduce every live LLM run byte-for-byte without an API key.
+   - In replay mode the provider makes no network request. It reads `cache/<HASH>.json`; a missing entry stops the run with a `ProviderError` ("replay cache miss: ... not found"), and an entry recorded under cache key version 1 with "replay cache version mismatch".
+   - Replay reproduces a recorded live response without an API key only when its version-2 entry is present. Of the 103 entries in the local `cache/`, 28 predate cache key version 2 and are rejected by replay; `cache/` is git-ignored apart from 40 committed entries, 28 of them version 1. Of the six replay runs in `runs/`, one completed (`f06-replay-replay-20261110t050659z`, whose patch duplicates `f06-live-live-20261110t050146z/F06-live-1`); five stopped on a replay cache miss.

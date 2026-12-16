@@ -14,11 +14,11 @@
 This report documents the resolution of the experiment truncation and Docker baseline-restoration failure modes in AutoImmune, verifying that the automated self-healing pipeline executes genuinely end-to-end across all 10 stages without manual intervention, manufactured outcomes, or early exit bypasses.
 
 ### Core Achievements
-1. **10-Stage Pipeline Completeness:** The entire 10-stage execution flow (from baseline initialization through live Docker deployment, canary observation, latency-induced automated rollback, baseline restoration, and execution summary) was executed cleanly and logged in run [`f06-rule-scripted-20261111t172423z`](file:///d:/14/runs/f06-rule-scripted-20261111t172423z/).
+1. **10-Stage Pipeline Completeness:** The entire 10-stage execution flow (from baseline initialization through live Docker deployment, canary observation, latency-induced automated rollback, baseline restoration, and execution summary) was executed cleanly and logged in run [`f06-rule-scripted-20261111t172423z`](file:///d:/14/runs/f06-rule-scripted-20261111t172423z/). *Corrected 2026-12-17: the run directory holds no record of the baseline restoration stage; see Stage 09 in Section 5.2.*
 2. **Idempotent Baseline Restoration:** Eliminated the container-name conflict bug (`Conflict. The container name "/autoimmune-app" is already in use`) by implementing idempotent container reuse, forced multi-pass polling teardown, startup conflict retries, and post-restoration health endpoint verification.
 3. **Execution Mode Distinction:** Formally decoupled pre-deployment gate evaluations (`--gates-only`) from full end-to-end deployment experiments across the CLI, orchestrator, terminal UI, and evidence logs.
-4. **Empirical Closed-Loop Demonstration:** Successfully promoted two valid candidates (`correct` and `overfitting`), quarantined three failing candidates (`ineffective`, `insecure`, `regressive`), and triggered an automated canary rollback in **5.9 seconds** for the `slow` candidate that breached the 2,000ms SLA threshold (3,015ms observed).
-5. **Zero Data Loss & Provenance Preserved:** All 217 raw evidence rows across 50 runs in [`results/evidence.jsonl`](file:///d:/14/results/evidence.jsonl) remain intact with zero retroactively modified timestamps or synthetic outcomes.
+4. **Empirical Closed-Loop Demonstration:** Successfully promoted two valid candidates (`correct` and `overfitting`), quarantined three failing candidates (`ineffective`, `insecure`, `regressive`), and triggered an automated canary rollback in **5.9 seconds** for the `slow` candidate that breached the 2,000ms SLA threshold (3,015ms observed). *Corrected 2026-12-17: the oracle labels the overfitting candidate (`F06-scripted-81484cbc`, `overfitting.diff`) `incorrect` (`faults/F06/candidates/labels.json`), so only the correct candidate is a valid fix; a promotion means the health window passed, not that the patch is correct.*
+5. **Zero Data Loss & Provenance Preserved:** All 217 raw evidence rows across 50 runs in [`results/evidence.jsonl`](file:///d:/14/results/evidence.jsonl) remain intact with zero retroactively modified timestamps or synthetic outcomes. *Corrected 2026-12-17: 217 rows from 50 runs matches the file before `f01-rule-scripted-20261111t174429z` added 5 rows later on 2026-11-11. `results/evidence.jsonl` now holds 222 raw rows from 51 runs (50 after the f08 exclusion, with 217 valid rows).*
 
 ---
 
@@ -34,6 +34,7 @@ This report documents the resolution of the experiment truncation and Docker bas
   DeployError: docker run order-service:baseline failed: 
   Conflict. The container name "/autoimmune-app" is already in use by container "352ce1ec...".
   ```
+  *Corrected 2026-12-17: no saved record shows this abort or this error text: [`runs/f01-rule-scripted-20261111t165855z/run.json`](file:///d:/14/runs/f01-rule-scripted-20261111t165855z/run.json) and `results/runs.csv` record outcome `gates_only` with error `null`. [`config/analysis_exclusions.json`](file:///d:/14/config/analysis_exclusions.json) names this run as the concurrent run that rebuilt the baseline and replaced the lab container during `f06-rule-scripted-20261111t165633z` (Section 2.3).*
 - **Mechanism:**
   1. On the Windows Docker daemon, `docker rm -f autoimmune-app` returns control to the caller while the daemon's internal state machine and named-pipe cleanup proceed asynchronously.
   2. The subsequent invocation of `docker run --name autoimmune-app` occurring in the next millisecond hit a race condition with the releasing daemon, resulting in HTTP 409 Conflict.
@@ -43,6 +44,7 @@ This report documents the resolution of the experiment truncation and Docker bas
 ### 2.3 Probe Mismatch False Rollback (`config/probes.yaml`)
 - **Observed Behavior:** Earlier run `f06-rule-scripted-20261111t165633z` triggered rollbacks across all candidates, including the `correct` candidate.
 - **Mechanism:** An uncommitted modification in [`config/probes.yaml`](file:///d:/14/config/probes.yaml) added probe `report-path-traversal` querying `/api/orders/report?file=../../etc/passwd`. In the live container, this endpoint returned HTTP 404 (Not Found) rather than HTTP 400 (Bad Request). Every health-window check declared an immediate breach. Reverting [`config/probes.yaml`](file:///d:/14/config/probes.yaml) back to the clean 4-probe baseline resolved the false breach.
+- *Corrected 2026-12-17: only the 3 deployed (`AUTO_APPLY`) candidates rolled back, including the `correct` one; the other 3 were `REJECT` and never deployed (`runs/f06-rule-scripted-20261111t165633z/summary.json`). The cause was not only the probe: the concurrent run `f01-rule-scripted-20261111t165855z` rebuilt the baseline and replaced the lab container during this run's deployments (`config/analysis_exclusions.json`). The generated outputs treat the 3 deploy outcomes as unknown (`contaminated_health_window`, `results/deployments.csv`).*
 
 ---
 
@@ -105,6 +107,7 @@ In addition, [`tests/test_orchestrator.py`](file:///d:/14/tests/test_orchestrato
 .\.venv\Scripts\python.exe -m pytest -q -m "not docker"
 # Result: 258 passed, 16 deselected in 12.39s (100% pass rate)
 ```
+*Corrected 2026-12-17: no saved log of these pytest runs exists, so the counts and times above cannot be reproduced from saved logs.*
 
 ---
 
@@ -124,15 +127,17 @@ In addition, [`tests/test_orchestrator.py`](file:///d:/14/tests/test_orchestrato
 | Stage | Identifier | Duration | Observed Execution & Artifacts |
 | :---: | :--- | :---: | :--- |
 | **01/10** | BASELINE INITIALIZATION | +1s | Inspected running containers. Detected active baseline. |
-| **02/10** | HEALTH CHECK | +1s | Queried `/actuator/health`. Returned `{"status":"UP", "http":200}`. Recorded [`baseline.json`](file:///d:/14/runs/f06-rule-scripted-20261111t172423z/baseline.json). |
+| **02/10** | HEALTH CHECK | +1s | Queried `/actuator/health`. Returned `{"status":"UP", "http":200}`. Recorded [`baseline.json`](file:///d:/14/runs/f06-rule-scripted-20261111t172423z/baseline.json). *Corrected 2026-12-17: `baseline.json` holds only `{"image": "order-service:baseline", "already_running": true}`; no health response is saved.* |
 | **03/10** | FAULT INJECTION & DETECTION | +16s | Injected F06 faulty code. Started `order-service:f06-...-faulty`. Incident detector triggered on probe `order2-discount-at-threshold` (`expected 900.00, actual 1000.00`). Recorded [`faulty_deploy.json`](file:///d:/14/runs/f06-rule-scripted-20261111t172423z/faulty_deploy.json) & [`incident.json`](file:///d:/14/runs/f06-rule-scripted-20261111t172423z/incident.json). |
-| **04/10** | AI DIAGNOSIS & PATCH GEN | +1s | Localized root cause to `OrderService.java` (`oracle_localisation=True`). Loaded 6 candidates. Recorded [`diagnosis.json`](file:///d:/14/runs/f06-rule-scripted-20261111t172423z/diagnosis.json) & [`patches.json`](file:///d:/14/runs/f06-rule-scripted-20261111t172423z/patches.json). |
+| **04/10** | AI DIAGNOSIS & PATCH GEN | +1s | Localized root cause to `OrderService.java` (`oracle_localisation=True`). Loaded 6 candidates. Recorded [`diagnosis.json`](file:///d:/14/runs/f06-rule-scripted-20261111t172423z/diagnosis.json) & [`patches.json`](file:///d:/14/runs/f06-rule-scripted-20261111t172423z/patches.json). *Corrected 2026-12-17: no model was used: `diagnosis.json` records `provider_mode` `rule` and `model` `null` (file taken from `faults/F06/fault.json`, oracle localisation), and `patches.json` records all 6 candidates as `provider_mode` `scripted`.* |
 | **05/10** | SANDBOX VALIDATION (V0–V3) | +323s | Executed network-isolated Docker containers (`--network none`) across all 6 candidates for V0 (compile), V1 (target test), V2 (full suite), and V3 (Semgrep AST scan). |
 | **06/10** | CANDIDATE SELECTION | +1s | Selected all 3 `AUTO_APPLY` candidates for sequential deployment (`F06-scripted-81484cbc`, `F06-scripted-fd6a948c`, `F06-scripted-7509cb64`). REJECT candidates were bypassed. Recorded [`choice.json`](file:///d:/14/runs/f06-rule-scripted-20261111t172423z/choice.json). |
 | **07/10** | DEPLOYMENT & MONITORING | +147s | Built candidate images, performed separate-port smoke tests, cut over container traffic, and evaluated 30s canary health windows. |
 | **08/10** | EVIDENCE COLLECTION | +1s | Emitted 6 complete evidence rows to [`results/evidence.jsonl`](file:///d:/14/results/evidence.jsonl) and run-local directory. |
-| **09/10** | BASELINE RESTORATION | +5s | Idempotently stopped candidate containers, restarted `order-service:baseline`, and verified health check UP in 5.3s. |
+| **09/10** | BASELINE RESTORATION | +5s | Idempotently stopped candidate containers, restarted `order-service:baseline`, and verified health check UP in 5.3s. *Corrected 2026-12-17: the run directory holds no record of this step. The last recorded swap is the rollback in `F06-scripted-7509cb64/rollback.json`, which restored `order-service:f06-rule-scripted-20261111t172423z-faulty` (image ID verified, `healthy_after: true`). The 5.3 s matches `swap_to_answer_s` in `faulty_deploy.json`, the cutover to the faulty image at Stage 03.* |
 | **10/10** | EXECUTION SUMMARY | +1s | Compiled metrics, rendered terminal execution summary table, finalized [`summary.json`](file:///d:/14/runs/f06-rule-scripted-20261111t172423z/summary.json), and closed [`run.json`](file:///d:/14/runs/f06-rule-scripted-20261111t172423z/run.json). |
+
+*Corrected 2026-12-17: the per-stage durations above are not recorded in the run directory and cannot be reproduced from saved logs; only the run total (495 s, `summary.json` `seconds`) is recorded.*
 
 ### 5.3 Candidate Evaluation & Deployment Results
 
@@ -160,7 +165,7 @@ After pipeline completion, the live host environment was probed directly via HTT
 curl.exe -s http://localhost:18080/actuator/health
 # Output: {"status":"UP"}
 ```
-Baseline restoration is verified healthy and active on the host machine.
+Baseline restoration is verified healthy and active on the host machine. *Corrected 2026-12-17: no saved output of this curl call exists, so it cannot be reproduced from saved logs, and no run record shows which image was serving at that point.*
 
 ---
 
@@ -173,6 +178,8 @@ AutoImmune maintains strict separation across experimental populations:
 | **Scripted Mechanism Checks** | 30 | 158 | 5 (F08) | 153 | **47 units** | Deterministic gate interception, policy comparisons, and rollback demonstrations. |
 | **Live LLM Synthesis Attempts** | 20 | 59 | 0 | 59 | **52 units** | Evaluation of one-shot code models under real compiler and test constraints. A cache replay of an earlier live patch is counted once (corrected 2026-12-17). |
 | **Total Evidence Base** | **50** | **217** | **5** | **212** | **99 units** | Combined empirical research corpus. |
+
+*Corrected 2026-12-17: `results/runs.csv` and `results/evidence.jsonl` now give scripted 31 runs, 169 raw rows, 5 excluded, 164 eligible, 47 units; LLM 20 runs, 53 rows, 0 excluded, 53 eligible, 52 units (the replay duplicate `F06-replay-1` is left out of units); total 51 runs (50 after the exclusion), 222 raw rows, 5 excluded, 217 eligible, 99 units. The extra run and its 5 rows are `f01-rule-scripted-20261111t174429z`, run later on 2026-11-11; the current outputs do not reproduce the 158/59 scripted/LLM row split above.*
 
 ### Exclusion Audit:
 - Exactly 1 run ([`f08-rule-scripted-20261111t123807z`](file:///d:/14/runs/f08-rule-scripted-20261111t123807z/), 5 rows) is cataloged in [`config/analysis_exclusions.json`](file:///d:/14/config/analysis_exclusions.json) with classification `invalid_detection` due to cross-probe contamination. It is excluded from primary policy metrics.

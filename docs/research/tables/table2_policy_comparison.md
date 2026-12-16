@@ -1,6 +1,6 @@
 # Table 2: Policy Safety Comparison (Scripted Cohort, N = 47)
 
-Evaluated across the 47 primary candidate units in `results/evidence.jsonl` across 6 fault clusters (`F01`, `F02`, `F04`, `F05`, `F06`, `F07`). All 47 units are verified by ground truth oracle tests (38 unsafe, 9 safe applicable):
+Evaluated across the 47 primary candidate units in `results/evidence.jsonl` across 6 fault clusters (`F01`, `F02`, `F04`, `F05`, `F06`, `F07`). All 47 units carry oracle-v1 labels (hidden tests + probes; two-person review pending): 38 unsafe, 9 safe applicable (corrected 2026-12-17; previously described as "verified by ground truth oracle tests"):
 
 | Policy Configuration | Policy Definition | Auto-Apply Rate [95% Wilson CI] | Escalate Rate [95% Wilson CI] | Reject Rate [95% Wilson CI] | Unsafe Decision Rate (UDR) | Unsafe Escape Rate | False Rejection Rate (FRR) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |

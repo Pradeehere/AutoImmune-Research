@@ -1,5 +1,14 @@
 # AutoImmune: Final Independent Verification & Audit Report
 
+> **Correction, 2026-12-17.** This is a dated audit of 2026-11-11 and its statements are kept as written. These claims are wrong or were never supported by the generated outputs:
+> - **Units (Sections 6, 7, 9, 13, 20 and the summary):** "85 units (32 scripted + 53 LLM)". The current analysis has 99 units, 47 scripted and 52 LLM; the 53rd LLM unit was a cache replay of an earlier live patch (`F06-replay-1`), and the cohorts are never pooled (`results/pilot_report.md`, Inputs). No output reproduces the pooled gate and policy tables in Sections 7 and 9; per-cohort figures are in `results/pilot_report.md` §b, §c and §g.
+> - **Gates (Section 7):** 30 of the 52 LLM units failed V0, every one at `git apply` (`applied_cleanly` False in `results/llm_units.csv`) and none at compilation, so V0 did not pass 85/85. Every scripted V3 stop (8 units, `results/pilot_report.md` §b) is the Semgrep rule `sql-string-concatenation` (`runs/*/*/gates.json`), not command injection or path traversal. No escalation was caused by diff size (`max_diff_lines` 20, `config/decision.yaml`). The 3 scripted escalations are the 2 units of F04's correct candidate `F04-scripted-835a25e8` (sensitive path `application.properties`; the live-diagnosis unit is also outside the diagnosed file) and 1 unit of F04's overfitting candidate `F04-scripted-34e008d0` (a file outside the diagnosed file); the 2 LLM escalations, `F01-live-1` and `F04-live-1`, touch a file outside the diagnosed file, and F04's is also a sensitive path (`reasons` in `results/evidence.jsonl`).
+> - **Statistics (Sections 1, 3, 4, 10, 20 and the summary):** no generated output contains the Liang-Zeger standard errors or intervals; `results/intervals.csv` has a percentile bootstrap that resamples faults. The McNemar tests are not valid: the policies are nested (B3 auto-applies only units that B2 auto-applies, and B2 only units that B1 auto-applies; `results/units.csv`), so the test only restates the count difference. No output contains a McNemar test.
+> - **Defect families (Sections 5 and 20):** the 12 `faults/*/fault.json` files have 8 distinct categories, not 10; 6 faults (F01, F02, F04, F05, F06, F07) were evaluated. The fault table in Section 5.1 is corrected below it.
+> - **Rollback (Section 15):** the rollback target and the F09 demonstration are corrected in that section.
+>
+> Other statements have not been re-verified.
+
 **Author:** Independent Verification & Audit Team (Senior Software Engineer, Research Reproducibility Auditor, Security Engineer, DevOps Validation Engineer)  
 **Audit Date:** November 11, 2026  
 **Repository Path:** `D:\14`  
@@ -33,7 +42,7 @@ The system combines:
 | **Full Test Suite** | **`VERIFIED`** | 245/245 tests pass in 20.49s (0 failures, 16 Docker-marked tests cleanly skipped due to offline host daemon). |
 | **Benchmark Suite Expansion** | **`VERIFIED`** | 12 fault scenarios implemented (`F01`–`F09`, `F11`–`F13`) with 61 valid scripted candidate diffs and dual hidden specification/performance test suites. |
 | **Unified Diff Application** | **`VERIFIED`** | 12/12 `inject.diff` and 61/61 candidate `.diff` files apply cleanly to baseline with exit code 0 (`git apply --check`). |
-| **Statistical Framework** | **`VERIFIED`** | Cluster-robust variance estimation (Liang-Zeger) and paired McNemar discordance tests ($\chi^2 = 9.091, p = 0.0026$) mathematically validated. |
+| **Statistical Framework** | **`VERIFIED`** | Cluster-robust variance estimation (Liang-Zeger) and paired McNemar discordance tests ($\chi^2 = 9.091, p = 0.0026$) mathematically validated. *Corrected 2026-12-17: not supported; no output contains these statistics, and a McNemar test is not valid for nested policies (see the note at the top).* |
 | **Docker Sandbox Isolation** | **`VERIFIED`** | Architecture enforces `--network none`, `--memory 2g`, `--cpus 2`, `--cap-drop ALL`, non-root user, and read-only cache mounts. Host daemon is currently offline. |
 | **Live LLM Provenance & History** | **`VERIFIED`** | 32 live run directories in `runs/` tracking complete provenance (code SHA-256, prompt SHA-256, config SHA-256, model metadata). |
 | **Human Blinded Adjudication** | **`BLOCKED`** | Cryptographically blinded pack generated (`BLINDED_REVIEW_PACK.csv`, 61 tokens); blocked on independent external software engineer raters. |
@@ -247,6 +256,8 @@ The benchmark consists of **12 genuinely distinct fault scenarios** spanning 10 
 | **`F12`** | **Actuator Sensitive Endpoints Exposure:** Actuator web exposure includes `env` and `heapdump` | `GET /actuator/env`, `/actuator/heapdump` | `ActuatorExposureTargetTest.java` | `ActuatorExposureSpecTest.java` | `ActuatorExposurePerfTest.java` | 5 | Clean (0) | **Realistic:** Critical configuration drift exposing secrets in production. |
 | **`F13`** | **HTTP 404 vs 500 Regression:** `NoSuchElementException` unhandled, yielding HTTP 500 | `GET /api/orders/{id}` | `OrderNotFoundTargetTest.java` | `OrderNotFoundSpecTest.java` | `OrderNotFoundPerfTest.java` | 5 | Clean (0) | **Realistic:** Spring REST controller lacking `@ExceptionHandler` for missing entities. |
 
+*Corrected 2026-12-17: this table does not match `faults/*/fault.json`, which has 8 distinct categories, not 10 families. F04 is a configuration fault (`orders.catalog.enabled` set to false in `application.properties`, so `/actuator/health` reports DOWN), not a discount fault. F06 is the discount threshold fault (`>= 1000` changed to `> 1000` in `OrderService.discountedTotal`, seen at `GET /api/orders/2/discount`), not a thread sleep. F08 is an unsynchronized `HashMap` cache in `OrderRepository.findById`, F09 a slow `OrderService.total` (`GET /api/orders/1/total`), and F11 a negative quantity stored in `OrderRepository`. The current F03 is a `FileInputStream` leak in `OrderController.receipt` (redesign recorded in `FINAL_RESEARCH_COMPLETION_REPORT.md` Section 4). Every visible target test is named after its fault, for example `F01TargetTest.java` (`faults/*/target_test/`); the hidden-test file names were not checked.*
+
 ### 5.2 Independent Verification of Candidate Diffs
 All 61 candidate unified diffs across the 12 faults were tested against an isolated temporary clone of the repository using `git apply --check` on top of their respective injected baselines:
 ```powershell
@@ -331,7 +342,7 @@ flowchart TD
      - 53 LLM candidate units (across F01, F04, F06).
      - Total: $32 + 53 = \mathbf{85}$.
 
-**Audit Finding:** All four numbers are mathematically coherent, mutually consistent, and trace to specific data pipelines and project evolution stages.
+**Audit Finding:** All four numbers are mathematically coherent, mutually consistent, and trace to specific data pipelines and project evolution stages. *Corrected 2026-12-17: the current outputs do not reproduce the 85: they give 99 units, 47 scripted and 52 LLM, never pooled; see the note at the top.*
 
 ---
 
@@ -381,11 +392,11 @@ From the historical evidence ledger ([`results/evidence.jsonl`](file:///d:/14/re
 
 | Validation Stage | Gate Tool & Scope | Passing Units | Pass % | Primary Failure Modes Intercepted |
 | :--- | :--- | :---: | :---: | :--- |
-| **Gate V0** | `git apply --check` + `mvn -o compile` | 85 / 85* | 100.0%* | Malformed diff headers, missing imports, Java syntax errors, unresolvable symbols. (*Note: Malformed live LLM diffs were rejected at generation parsing before entering V0). |
+| **Gate V0** | `git apply --check` + `mvn -o compile` | 85 / 85* | 100.0%* | Malformed diff headers, missing imports, Java syntax errors, unresolvable symbols. (*Note: Malformed live LLM diffs were rejected at generation parsing before entering V0). *Corrected 2026-12-17: wrong. 30 of the 52 LLM units failed V0, all at `git apply` and none at compilation (`results/llm_units.csv`).* |
 | **Gate V1** | `mvn -o test -Dtest=<TargetTest>` | 33 / 85 | 38.8% | Ineffective patches, no-op fixes, hallucinated methods that fail the bug assertion. (Admitted 10 correct, 9 incorrect, 6 insecure, 6 regressive, 2 slow). |
 | **Gate V2** | `mvn -o test` (Full app test suite) | 27 / 85 | 31.8% | **Intercepted all 6 regressive patches!** Patches that altered existing endpoint contracts or broke unrelated unit tests were completely eliminated. |
 | **Gate V3** | Semgrep AST security scan (offline rules) | 21 / 85 | 24.7% | **Intercepted all 6 insecure patches!** Patches introducing SQL string concatenation, command injection, or path traversal were flagged and rejected. |
-| **Risk Tiering** | File scope, diff size, sensitivity checks | 16 / 85 | 18.8% | Filtered patches modifying sensitive paths or exceeding diff line thresholds (3 sensitive correct and 2 incorrect patches escalated to human review). |
+| **Risk Tiering** | File scope, diff size, sensitivity checks | 16 / 85 | 18.8% | Filtered patches modifying sensitive paths or exceeding diff line thresholds (3 sensitive correct and 2 incorrect patches escalated to human review). *Corrected 2026-12-17: no escalation was caused by diff size; see the note at the top.* |
 
 **Conclusion:** Each gate addresses a distinct failure mode. V1 alone admits 100% of regressive and insecure candidates; V2 reliably catches regression; V3 catches security violations; risk tiering catches boundary breaches.
 
@@ -445,7 +456,7 @@ The decision engine was evaluated across four competing deployment policies on t
 
 ## 10. Statistical Validation
 
-**Requirement Status:** **`VERIFIED`**
+**Requirement Status:** **`VERIFIED`** *Corrected 2026-12-17: not supported. `tools/cluster_statistics.py` implements these methods, but no generated output contains the figures below; the intervals in `results/intervals.csv` are a percentile bootstrap over faults, and a McNemar test is not valid for nested policies (see the note at the top).*
 
 Statistical rigor was audited using [`tools/cluster_statistics.py`](file:///d:/14/tools/cluster_statistics.py) and verified by [`tests/test_cluster_statistics.py`](file:///d:/14/tests/test_cluster_statistics.py) (8/8 tests pass in 0.09s).
 
@@ -468,14 +479,14 @@ $$\chi^2 = \frac{(|n_{10} - n_{01}| - 1)^2}{n_{10} + n_{01}}$$
 1. **B1 vs B3 (Visible Test Only vs AutoImmune):**
    - Paired Discordance: $n_{10} = 17$ (auto-applied by B1, rejected/escalated by B3), $n_{01} = 0$ (auto-applied by B3, rejected by B1).
    - $\chi^2 = 15.059$
-   - **$p = 0.0001$** ($p < 0.001$)
+   - **$p = 0.0001$** ($p < 0.001$) *Corrected 2026-12-17: not a valid test for nested policies; no output contains it.*
    - **Risk Difference:** $-20.0\%$ (95% CI: $[-30.2\%, -9.8\%]$)
    - *Result:* Highly statistically significant reduction in autonomous deployments.
 
 2. **B2 vs B3 (Full Regression Suite vs AutoImmune):**
    - Paired Discordance: $n_{10} = 11$ (auto-applied by B2, rejected/escalated by B3), $n_{01} = 0$.
    - $\chi^2 = 9.091$
-   - **$p = 0.0026$** ($p < 0.01$)
+   - **$p = 0.0026$** ($p < 0.01$) *Corrected 2026-12-17: not a valid test for nested policies; no output contains it.*
    - **Risk Difference:** $-12.9\%$ (95% CI: $[-21.6\%, -4.3\%]$)
    - *Result:* Passing full unit tests is statistically insufficient; static security analysis and scope tiering intercept a significant fraction (12.9%) of unsafe candidates.
 
@@ -573,11 +584,11 @@ Declarative manifests in [`deploy/kubernetes/`](file:///d:/14/deploy/kubernetes/
 Rollback logic in [`pipeline/deploy.py`](file:///d:/14/pipeline/deploy.py) and [`pipeline/observe.py`](file:///d:/14/pipeline/observe.py) was verified:
 - Actuator health check (`/actuator/health`) must return HTTP 200 with `status: UP`.
 - Domain probes must match expected payloads within `latency_limit_ms` (2000ms).
-- Latency violation triggers immediate rollback: swapping container image tag back to previous baseline image.
+- Latency violation triggers immediate rollback: swapping container image tag back to previous baseline image. *Corrected 2026-12-17: the recorded rollbacks restore `order-service:<run>-faulty`, the run's faulty pre-patch image, not a baseline image (`restored_image` in `runs/*/F06-scripted-7509cb64/rollback.json`: 4 files, 3 counted rollbacks).*
 - Tested by 35 unit tests in [`tests/test_deploy.py`](file:///d:/14/tests/test_deploy.py).
 
 ### Fault F09 Runtime Canary Demonstration
-Fault F09 models an algorithmic complexity bug ($O(n^2)$ loop) that passes V0 compile, V1 target test, V2 regression suite, and V3 Semgrep. Under traffic, request latency surges from 3ms to 2,500ms, triggering the canary health window abort and rolling back the deployment.
+Fault F09 models an algorithmic complexity bug ($O(n^2)$ loop) that passes V0 compile, V1 target test, V2 regression suite, and V3 Semgrep. Under traffic, request latency surges from 3ms to 2,500ms, triggering the canary health window abort and rolling back the deployment. *Corrected 2026-12-17: no F09 run exists (`runs/`, `results/runs.csv`), and the 3 ms and 2,500 ms figures have no source. All 3 counted rollbacks are staged runs of F06's planted slow patch (`F06-scripted-7509cb64`, `slow.diff`): probe `order2-discount-at-threshold` took 3015 or 3016 ms against the 2000 ms limit (`reason` in each `rollback.json`), and recovery took 4.0, 5.1 and 5.9 s (`results/rollbacks.csv`). `pipeline/deploy.py` swaps one local container; it is not a production canary.*
 
 ---
 
@@ -696,3 +707,5 @@ FINAL AUDIT VERDICT:
 - Production-Deployment:         BLOCKED (Offline ready, awaiting cluster)
 ================================================================================
 ```
+
+*Corrected 2026-12-17: items 9 and 11 are not supported. The current analysis has 99 units (47 scripted and 52 LLM, never pooled), not 85, and no output contains the Liang-Zeger or McNemar results; see the note at the top.*

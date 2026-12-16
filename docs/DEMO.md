@@ -8,6 +8,11 @@
 > `docs/final_upgrade/reports/PHASE_01_REPORT.md`, section P01.5). Until then do not run `analyse.py` without
 > `--out <scratch folder>`. Lab runs should use `--data-dir <scratch folder>` so they do not append to the
 > evidence file.
+>
+> **Update, 2026-12-17:** the STALE status above no longer holds. `results/` has since been regenerated
+> (`results/pilot_report.md` reports analysis version `analyse-v3`), and on 2026-12-17 `python analyse.py --check`
+> on commit `05eda2c` printed "OK: results/ matches the current inputs" (exit 0).
+
 Run these in the project folder (PowerShell). Every step must succeed before the demo.
 
 ```
@@ -40,13 +45,13 @@ and open two terminal windows in the project folder.
 | 0:00 | Terminal 1: start the live run (command below) | "AutoImmune is a self-healing pipeline prototype for a Java microservice. I'm injecting a seeded configuration fault now: one flag flipped in application.properties makes the health check report DOWN. Detection, the four gates, the decision, deployment and the health window run automatically. This fix edits a sensitive config file, so the policy will stop once and ask me to approve. In this demo the diagnosis is rule-based and the candidate patches are hand-built, so no AI is used." |
 | 0:30 | Switch to the **dashboard**, **System Overview** tab (the first tab, open by default) | "While it runs, here is the candidate-level evidence from every run that produced patch candidates. Runs that failed before that are listed in the run ledger, results\runs.csv. The counts, gate statistics and policy tables are regenerated from the raw run records by analyse.py. The test status and limitations panels come from our audit file, docs\audit\acceptance.json." |
 | 1:30 | Dashboard: **Validation Gates** tab | "Four gates in an isolated Docker sandbox with no network: V0 the patch applies and compiles, V1 target test, V2 full test suite, V3 Semgrep security scan. Each catches a different bad patch: ineffective at V1, regressive at V2, insecure at V3." |
-| 3:00 | Dashboard: **Evidence & Analytics** tab, "Policy Comparison (B0 – B3)" section, scripted cohort | "Same hand-built patches, different policies. We have 26 unsafe candidate units: 13 unsafe patches, each run under two diagnosis modes. With compile plus the target test only, 20 of 26 would be auto-applied. Adding the full suite, 13. One of those extra stops was a sandbox tool error, which we count as not passing. Our full policy, 7. No correct patch was rejected: 0 of 6." |
+| 3:00 | Dashboard: **Evidence & Analytics** tab, "Policy Comparison (B0 – B3)" section, scripted cohort | "Same hand-built patches, different policies. We have 38 unsafe candidate units: hand-built unsafe patches for six faults, with F01, F04 and F06 each run under two diagnosis modes. With compile plus the target test only, 29 of 38 would be auto-applied. Adding the full suite, 20. Our full policy, 11. No correct patch was rejected: 0 of 9." |
 | 4:00 | Back to terminal 1: point at the stage lines | "It detected the fault within seconds. F04 has no stack trace, so in this rule-mode demo the faulty file is taken from the fault definition. That is oracle localisation, not a real diagnosis: the terminal shows oracle_localisation=True, and these runs are left out of our diagnosis accuracy numbers. Now it is gating 5 candidate patches." |
 | ~5:30–8:30 (when the gates finish) | **HUMAN APPROVAL REQUIRED** appears | "This patch edits a sensitive config file, so the policy will not auto-apply it. It asks a human." Let the examiner read the diff. Type **approve**. |
 | approve + about 30 s | Run continues: deploy and health window | "It builds a new image, smoke-tests it side by side, swaps it in, and watches health and latency for 30 s. If anything breaches, it swaps back automatically." |
 | approve + about 1 min | Final summary: **PROMOTED** | "Promoted. Note the wording: the health window passed. The pipeline does not claim the patch is correct." |
 | next | Dashboard: **Deployment & Rollback** tab (the approvals are on the separate **Human Approval** tab) | "We also demonstrated automatic rollback: a planted slow patch passed all four gates, then breached the 2-second latency limit and was rolled back in about 5 seconds, and we verified the old image was really restored. It was a staged test, not a real catch." |
-| +1 min | Dashboard: **Evidence & Analytics** tab, scroll to the "Known Limitations" section | "Our key finding: wrong patches can pass every gate. All three of our hand-built overfitting patches passed V0 to V3. Our independent oracle, with hidden tests the pipeline never sees, found two AI patches that passed every gate and were auto-deployed but are incorrect. Tests alone cannot prove a fix is correct." |
+| +1 min | Dashboard: **Evidence & Analytics** tab, scroll to the "Known Limitations" section | "Our key finding: wrong patches can pass every gate. Five of our six hand-built overfitting patches passed V0 to V3; only F02's was stopped, at V2. Our independent oracle, with hidden tests the pipeline never sees, found two AI patches that passed every gate and were auto-deployed but are incorrect. Tests alone cannot prove a fix is correct." |
 
 Timings from the recorded F04 runs: the prompt appeared 5 min 34 s into `f04-rule-scripted-20261108t175754z` and
 8 min 20 s into `f04-rule-scripted-20261108t205508z`. After approve, PROMOTED came 46 s later in the first run and
@@ -130,9 +135,11 @@ Not repair or rollback by themselves. We measure what each layer of evidence cat
 honestly where tests fail (overfitting).
 
 **What are the limitations?**
-Three seeded faults on one service, no held-out faults, oracle labels not yet reviewed by two people, small samples
-(differences are not statistically established), laptop deployment rather than a production canary, and only three
-human approval decisions (one reject, two approve), made by two team members rather than independent reviewers.
+Six seeded faults evaluated on one service (12 fault packages exist; AI patches only on F01, F04 and F06), no held-out
+faults, oracle labels not yet reviewed by two people, small samples (differences are not statistically established),
+laptop deployment rather than a production canary, and only four human approval decisions, all on the same F04 config
+patch (one reject, three approve, per each run's approval.json; `results\approvals.csv` lists the answer as unknown),
+made by two team members rather than independent reviewers.
 Every model missed F04's configuration root cause, and in rule mode the F04 and F06 diagnosis comes from the fault
 definition (oracle localisation), not from the pipeline.
 

@@ -1,5 +1,7 @@
 # AutoImmune: Research Gap Analysis & Scientific Roadmap
 
+> **Correction, 2026-12-17.** This document is a snapshot of the repository at the time it was written, not a current status. It is undated; it calls run `f04-rule-scripted-20261110t132914z` recent and describes only F01, F04 and F06, so its counts and "Current State" statements are from about 2026-11-10. The LLM unit count, the fault packages and the McNemar test are marked below. Further values that differ from the current outputs: the 85 units in section 2 are 84 under the current tools (32 scripted and 52 LLM; the cache replay `F06-replay-1` of an earlier live patch is counted once, `results/units.csv`); in Gap 3, `qwen2.5-coder:7b` has 29 units, not 30 attempts (the 30th is that replay), and `qwen2.5-coder:1.5b` has 8, both with 0 V1 passes (`results/llm_patch_utility.csv`); and for F04 localisation, `qwen2.5-coder:1.5b` never diagnosed F04, while `qwen2.5-coder:7b` scored 0 of 2 and `gpt-oss-120b` 0 of 1 (`results/llm_diagnosis.csv`).
+
 > **Author:** AutoImmune Research Engineering Team  
 > **Document Version:** 1.0.0  
 > **Target Venues:** ACM SIGSOFT International Symposium on Software Testing and Analysis (ISSTA), ACM International Conference on the Foundations of Software Engineering (FSE), IEEE/ACM International Conference on Automated Software Engineering (ASE), IEEE International Conference on Software Engineering (ICSE).
@@ -76,7 +78,7 @@ graph TD
 ### Gap 1: Benchmark Diversity & Scale (External Validity)
 - **Current State:** Only 3 faults exist (F01: Null handling, F04: Configuration flag, F06: Integer boundary condition).
 - **Scientific Limitation:** Reviewers will dismiss a 3-fault dataset as a toy evaluation. Statistical degrees of freedom at the fault level is $df = 2$.
-- **Target Requirement:** Expand to at least 12 distinct faults spanning 10 defect families:
+- **Target Requirement:** Expand to at least 12 distinct faults spanning 10 defect families: *(Corrected 2026-12-17: 12 fault packages now exist, in 8 `fault.json` categories; 6 of them were evaluated.)*
   1. Boundary condition defect.
   2. Null-pointer / unhandled optional.
   3. Configuration error.

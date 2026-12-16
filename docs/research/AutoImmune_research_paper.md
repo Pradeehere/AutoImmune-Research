@@ -5,7 +5,7 @@
 **Artifact Repository:** `https://github.com/autoimmune-project/autoimmune`  
 **Dataset & Reproduction Package:** `results/evidence.jsonl` | `tools/reproduce_research.py`  
 
-> **Correction, 2026-12-17.** The LLM-cohort figures and the policy comparison in this draft were corrected to the current outputs of `analyse.py` and `tools/reproduce_research.py` (`results/llm_units.csv`, `results/oracle_report.jsonl`, `docs/research/*.csv`). The LLM cohort has 52 units, not 53: a cache replay of an earlier live patch is no longer counted twice. The project's oracle (`tools/oracle.py`) labels 4 LLM units correct, not 0. No McNemar test is reported: the policies are nested (B3 auto-applies only units that B2 auto-applies, and B2 only units that B1 auto-applies), so the test would only restate the count differences. Other statements in this draft have not been re-verified, and the draft is not ready for submission ([P19](../final_upgrade/reports/P19.md)).
+> **Correction, 2026-12-17.** The LLM-cohort figures and the policy comparison in this draft were corrected to the current outputs of `analyse.py` and `tools/reproduce_research.py` (`results/llm_units.csv`, `results/oracle_report.jsonl`, `docs/research/*.csv`). The LLM cohort has 52 units, not 53: a cache replay of an earlier live patch is no longer counted twice. The project's oracle (`tools/oracle.py`) labels 4 LLM units correct, not 0. No McNemar test is reported: the policies are nested (B3 auto-applies only units that B2 auto-applies, and B2 only units that B1 auto-applies), so the test would only restate the count differences. A second pass on the same date corrected the fault and category counts (12 packages, 6 evaluated, 8 categories), the row count (217 valid rows), the per-gate latency table (now from `results/cost/validation_cost.md` and `results/gate_incremental.csv`), the deployment and rollback counts (`results/deployments.csv`, `results/rollbacks.csv`), the rollback target image and recovery times, the diff-size limit (20 lines, `config/decision.yaml`), the V3 rule list, the account of the remaining escapes, and the human-review wording (`results/approvals.csv`). Other statements in this draft have not been re-verified, and the draft is not ready for submission ([P19](../final_upgrade/reports/P19.md)).
 
 ---
 
@@ -15,7 +15,7 @@ Automated program repair (APR) powered by Large Language Models (LLMs) offers th
 
 In this paper, we present **AutoImmune**, a hybrid, execution-gated self-healing framework for Java Spring Boot microservices designed to answer the fundamental software reliability question: *How much execution evidence is necessary to deploy an automated patch without human review, and what classes of defects does each validation gate catch?* AutoImmune couples a deterministic, air-gapped four-stage validation pipeline (Gate V0: syntax and compilation; Gate V1: visible incident reproduction test; Gate V2: full regression test suite; Gate V3: AST-level static security scan) with a risk-tiered decision policy that partitions candidate patches into `AUTO_APPLY`, `ESCALATE` (requiring affirmative human review), and `REJECT`.
 
-We evaluate AutoImmune across a benchmark of **12 fault scenarios** spanning 10 defect families (null pointer dereferences, case-sensitivity regressions, resource descriptor leaks, configuration drift, API DTO contract mismatches, boundary value logic bugs, path traversal vulnerabilities, concurrency race conditions, and algorithmic CPU saturation) encompassing **99 candidate repair units** (47 scripted mechanism units and 52 live LLM synthesis attempts). In the scripted cohort, passing a complete regression test suite (V2) was not enough for autonomous deployment: of the 29 units that a regression-only policy would auto-apply, AutoImmune's policy stopped 11, rejecting 8 for new static-analysis findings and escalating 3 under its scope rules, which lowers the auto-apply rate from 61.7% to 38.3%; 9 of the 11 are labelled unsafe. The policies are nested, so these are paired counts, not a significance test. Furthermore, we demonstrate that post-deployment canary health monitoring and automated container rollback provide an essential closed-loop defense against runtime performance degradation. Finally, we report a largely negative LLM result: of 52 one-shot patch attempts, 30 stopped at the first gate (V0), and the project's oracle labels only 4 correct, all from `gpt-oss-120b`; 2 of the 5 LLM patches AutoImmune auto-applied are labelled unsafe.
+We evaluate AutoImmune on **6 fault scenarios** (`F01`, `F02`, `F04`, `F05`, `F06`, `F07`) from a benchmark of 12 fault packages, which their `fault.json` files place in 8 defect categories (null errors, API contract regressions, resource leaks, configuration drift, business-logic bugs, security flaws, concurrency races, and performance regressions); the 6 evaluated faults cover 5 of these categories. The evaluation encompasses **99 candidate repair units** (47 scripted mechanism units and 52 live LLM synthesis attempts). In the scripted cohort, passing a complete regression test suite (V2) was not enough for autonomous deployment: of the 29 units that a regression-only policy would auto-apply, AutoImmune's policy stopped 11, rejecting 8 for new static-analysis findings and escalating 3 under its scope rules, which lowers the auto-apply rate from 61.7% to 38.3%; 9 of the 11 are labelled unsafe. The policies are nested, so these are paired counts, not a significance test. In three staged runs of one planted slow patch, the post-deployment health window and automated container rollback stopped a latency regression that had passed all four gates; no unplanned rollback occurred. Finally, we report a largely negative LLM result: of 52 one-shot patch attempts, 30 stopped at the first gate (V0), and the project's oracle labels only 4 correct, all from `gpt-oss-120b`; 2 of the 5 LLM patches AutoImmune auto-applied are labelled unsafe.
 
 **Keywords:** Automated Program Repair, Microservice Self-Healing, Risk Tiering, Large Language Models, Software Security, Canary Deployment, Patch Overfitting, Fault Injection.
 
@@ -81,7 +81,7 @@ flowchart TD
         DecisionEngine -->|ESCALATE| Review[Human Review Terminal]
         DecisionEngine -->|REJECT| Quarantine[Incident Quarantined]
         Deploy --> CanaryHealth{SLA Health Probe}
-        CanaryHealth -->|Breach| Rollback[Automated Rollback to Baseline]
+        CanaryHealth -->|Breach| Rollback[Automated Rollback to Pre-Patch Image]
         CanaryHealth -->|Passed| Promote[Promote to Production]
     end
 ```
@@ -97,7 +97,7 @@ To prevent runaway autonomous behavior, prompt injection, and hallucinated syste
 ## 4. Methodology & Experimental Setup
 
 ### 4.1 The 12-Fault Microservice Benchmark
-The evaluation is conducted on an enterprise Java Spring Boot microservice (`order-service`) implementing an e-commerce order management backend. The benchmark suite comprises 12 distinct fault packages spanning 10 defect families:
+The evaluation is conducted on an enterprise Java Spring Boot microservice (`order-service`) implementing an e-commerce order management backend. The benchmark suite comprises 12 distinct fault packages, which their `fault.json` files place in 8 categories; the family names below are descriptive, not the recorded categories. Only 6 packages were evaluated (`F01`, `F02`, `F04`, `F05`, `F06`, `F07`, covering 5 of the 8 categories); the others are exploratory or excluded:
 
 | Fault ID | Defect Family | Complexity | Target Component | Symptom | Detection Rule |
 | :--- | :--- | :---: | :--- | :--- | :--- |
@@ -105,35 +105,35 @@ The evaluation is conducted on an enterprise Java Spring Boot microservice (`ord
 | **`F02`** | Search Case Sensitivity | Medium | `OrderService.java` | Incomplete search results for uppercase queries | `probe_mismatch` |
 | **`F03`** | Resource Descriptor Leak | High | `OrderController.java` | File descriptor exhaustion on receipt export | Latency creep *(Exploratory)* |
 | **`F04`** | Configuration Drift | Low | `application.properties` | Health indicator returns HTTP 503 DOWN | `health_down` |
-| **`F05`** | API DTO Serialization | Medium | `Item.java` | Deserialization mismatch on order items | `probe_mismatch` |
+| **`F05`** | API DTO Serialization | Medium | `Item.java` | Order items serialized with key `quantity` instead of `qty` | `probe_mismatch` |
 | **`F06`** | Boundary Value Logic Bug | Low | `OrderService.java` | Off-by-one threshold discount miscalculation | `probe_mismatch` |
-| **`F07`** | Security Path Traversal | High | `OrderController.java` | Unsanitized directory traversal in report export | `report-path-traversal` |
-| **`F08`** | Concurrency Race Condition | High | `OrderRepository.java` | Lost update during concurrent order counter increment | Concurrent race *(Excluded)* |
-| **`F09`** | Algorithmic CPU Starvation | Medium | `OrderService.java` | Cyclic loop spin on circular graph traversal | Latency SLA *(Exploratory)* |
+| **`F07`** | Security Path Traversal | High | `OrderController.java` | Unsanitized directory traversal in report export | `probe_mismatch` (probe `report-path-traversal`) |
+| **`F08`** | Concurrency Race Condition | High | `OrderRepository.java` | Unsynchronized `HashMap` cache in `findById`; lost updates under parallel access | Concurrent race *(Excluded)* |
+| **`F09`** | Algorithmic Complexity Regression | Medium | `OrderService.java` | Redundant heavy iteration in `total` inflates latency | Latency SLA *(Exploratory)* |
 | **`F11`** | Negative Accounting Defect | Low | `OrderRepository.java` | Unchecked negative order line total | Inconsistency *(Exploratory)* |
 | **`F12`** | Permissive Endpoint Exposure | Medium | `application.properties` | Sensitive Actuator endpoints exposed to HTTP | Config scan *(Exploratory)* |
-| **`F13`** | Timezone Drift Inconsistency | Medium | `OrderService.java` | Receipt date serialized in non-UTC timezone | Format check *(Exploratory)* |
+| **`F13`** | Unchecked Optional Dereference | Medium | `OrderService.java` | HTTP 500 `NoSuchElementException` instead of 404 for a missing order | Format check *(Exploratory)* |
 
 ### 4.2 Candidate Patch Generation Modes
-- **Scripted Mechanism Checks (61 Diffs):** Hand-built patches designed to evaluate specific failure modes: `correct.diff`, `overfitting.diff`, `regressive.diff`, `insecure.diff`, `ineffective.diff`, and `slow.diff` (planted for rollback verification).
+- **Scripted Mechanism Checks (61 Diffs across the 12 packages; 31 in the 6 evaluated faults):** Hand-built patches designed to evaluate specific failure modes: `correct.diff`, `overfitting.diff`, `regressive.diff`, `insecure.diff`, `ineffective.diff`, and `slow.diff` (planted for rollback verification).
 - **Live LLM Patch Synthesis (52 Attempts):** Generated using local open-weights models (`qwen2.5-coder:1.5b` and `qwen2.5-coder:7b`) and historical GPT-OSS endpoints under one-shot prompt templates. A cache replay that repeated an earlier live patch is counted once.
 
 ### 4.3 Validation Gates Specification (V0–V3)
 - **Gate V0 (Compilation):** Verifies that `git apply --check` succeeds on the faulty source tree and `mvn -o compile` exits with code 0 inside the isolated container.
 - **Gate V1 (Visible Incident Test):** Executes the target test written specifically to assert the incident symptom (`mvn -o test -Dtest=<TargetTest>`).
 - **Gate V2 (Regression Suite):** Executes the microservice's full pre-existing unit and integration test suite (`mvn -o test`).
-- **Gate V3 (Static Security AST Scan):** Executes an offline Semgrep instance (`semgrep/semgrep:1.100.0`) using rules targeting injection vulnerabilities (SQL concatenation, command execution, path traversal). Findings are compared against the unpatched tree; only **new findings** cause gate failure.
+- **Gate V3 (Static Security AST Scan):** Executes an offline Semgrep instance (`semgrep/semgrep:1.100.0`) using the rules in `config/semgrep.yml` (SQL string concatenation and runtime command execution at severity `ERROR`; hard-coded secrets and weak hashes at `WARNING`; `printStackTrace` at `INFO`). There is no path-traversal rule. Findings are compared against the unpatched tree; only **new findings** cause gate failure.
 
 ### 4.4 Risk Tiering Decision Engine
 If all gates V0–V3 pass, candidate patches are evaluated against risk scope rules:
-1. **Diff Size:** Patch must not exceed 15 modified lines.
-2. **File Scope:** Patch must modify exactly one file.
-3. **Locality:** The modified file must match the diagnosed root-cause file.
+1. **Diff Size:** Patch must not exceed 20 changed lines (`max_diff_lines` in `config/decision.yaml`).
+2. **File Scope:** There is no separate file-count limit; a patch that touches a second file fails the locality rule below.
+3. **Locality:** Every modified file must be the diagnosed root-cause file.
 4. **Path Sensitivity:** The modified file must not reside in configuration (`application.properties`) or security-sensitive directories.
 5. **Sample Agreement:** In multi-sample diagnosis, independent diagnosis samples must agree on the target file.
 
 - **`AUTO_APPLY`:** All gates pass, zero new security findings, and all risk scope rules satisfied.
-- **`ESCALATE`:** All gates pass, but patch modifies a configuration file, exceeds diff size, or exhibits diagnostic disagreement. Pauses for human signature.
+- **`ESCALATE`:** All gates pass, but the patch touches a file outside the diagnosed file or a configuration/security-sensitive path, exceeds the diff size limit, adds a new low-severity finding, or diagnosis samples disagree. Pauses for human signature.
 - **`REJECT`:** Any gate V0–V3 fails, or Gate V3 discovers a new high-severity security finding.
 
 ---
@@ -160,7 +160,7 @@ Confidence intervals for all proportions are reported using asymmetric **Wilson 
 
 ## 6. Experimental Results
 
-The experimental analysis evaluates **99 candidate units** (47 scripted mechanism units and 52 live LLM repair attempts) derived from 190 eligible execution rows across 6 evaluated fault clusters (`F01`, `F02`, `F04`, `F05`, `F06`, `F07`).
+The experimental analysis evaluates **99 candidate units** (47 scripted mechanism units and 52 live LLM repair attempts) derived from 217 valid execution rows (222 raw rows from 51 runs; the 5 rows of one run with an invalid detection, `f08-rule-scripted-20261111t123807z`, are excluded, leaving 50 runs) across 6 evaluated fault clusters (`F01`, `F02`, `F04`, `F05`, `F06`, `F07`).
 
 ### 6.1 Policy Safety Comparison (Scripted Cohort, $N = 47$)
 
@@ -184,9 +184,9 @@ The 11 candidates where Policy B2 auto-applies and Policy B3 intercepts fall int
 ### 6.4 Analysis of Remaining Unsafe Escapes Under Policy B3
 While AutoImmune reduces the Unsafe Escape Rate from 76.3% (B1) and 52.6% (B2) down to 28.9% (11/38), 11 unsafe candidates still received an `AUTO_APPLY` decision under B3. A forensic breakdown of these 11 escapes reveals why pre-deployment testing alone is inherently insufficient:
 - **Overfitting Patches (7 units):** In `F01`, `F04`, `F05`, `F06`, and `F07`, these patches satisfy the specific visible unit test and pre-existing regression tests, but fail unasserted behavioral properties (detected only by the independent hidden test suite `<F>HiddenTest.java`).
-- **Runtime Performance Degradations (2 units):** In `F06`, candidate `slow.diff` introduces an intentional 3000ms delay. Because unit tests do not assert latency thresholds, this defect passes all pre-deployment gates and is intercepted exclusively by the post-deployment canary SLA window.
-- **Unasserted Domain Insecurities (2 units):** In `F05` and `F07`, patches with domain-specific flaws did not match the existing Semgrep pattern rules.
-This empirical reality demonstrates why closed-loop post-deployment observation and canary rollbacks are essential complements to pre-deployment gating.
+- **Runtime Performance Degradations (2 units):** In `F06`, the staged candidate `slow.diff` introduces an intentional 3000ms delay. Because unit tests do not assert latency thresholds, both units passed all pre-deployment gates. Only one was stopped: the rule-diagnosis unit was deployed and rolled back by the post-deployment health window. The live-diagnosis unit (run `f06-live-scripted-20261110t011845z`) was never deployed, so nothing stopped it (`results/first_stop.csv`).
+- **A Missed Insecure Patch and an Ineffective Patch (2 units):** In `F05`, `insecure.diff` adds a SQL string built by concatenating string literals (`"SELECT * FROM items WHERE name = '" + "test" + "'"`); Gate V3 reported no new finding, while the oracle's separate security probe labels it insecure. In `F07`, `ineffective.diff` only adds a comment and leaves the path traversal in place; it passed V1–V3, and the oracle labels it incorrect (path traversal still allowed) (`faults/F05/candidates/labels.json`, `faults/F07/candidates/labels.json`).
+Post-deployment observation stopped only the deployed `slow.diff` unit among these 11 escapes; the deployed `F01` and `F06` overfitting units were promoted by the health window (`results/first_stop.csv`, `deploy_outcome`).
 
 ### 6.5 Live LLM Synthesis Results ($N = 52$)
 
@@ -197,24 +197,26 @@ This empirical reality demonstrates why closed-loop post-deployment observation 
 | `openai/gpt-oss-120b` | 15 | 8 (53.3%) | 7 (46.7%) | 7 (46.7%) | 7 (46.7%) | 5 (33.3%) | 4 / 4 / 7 / 0 |
 | **All Live LLM Attempts** | **52** | **22 (42.3%)** | **7 (13.5%)** | **7 (13.5%)** | **7 (13.5%)** | **5 (9.6%)** | **4 / 7 / 21 / 20** |
 
-The project's oracle (`tools/oracle.py`: hidden tests run offline; `results/oracle_report.jsonl`) labels 4 of the 52 attempts correct, all from `gpt-oss-120b`; 7 are incorrect, 21 invalid (the diff does not apply or the code does not compile) and 20 unlabelled. No attempt by the local `qwen2.5-coder` models is labelled correct. Of the 52 attempts, 30 (57.7%) stopped at V0 and 15 at V1. Under B3, 45 (86.5%) were rejected, 2 (3.8%) escalated and 5 (9.6%) auto-applied; the oracle labels 2 of those 5 unsafe.
+The project's oracle (`tools/oracle.py`: hidden tests run offline; `results/oracle_report.jsonl`) labels 4 of the 52 attempts correct, all from `gpt-oss-120b`; 7 are incorrect, 21 invalid (in every case the diff does not apply; `applies` is false for every invalid entry in `results/oracle_report.jsonl`) and 20 unlabelled. No attempt by the local `qwen2.5-coder` models is labelled correct. Of the 52 attempts, 30 (57.7%) stopped at V0, all because the diff did not apply (`applied_cleanly` is False for all 30 in `results/llm_units.csv`; none failed compilation), and 15 at V1. Under B3, 45 (86.5%) were rejected, 2 (3.8%) escalated and 5 (9.6%) auto-applied; the oracle labels 2 of those 5 unsafe.
 
 ### 6.6 Gate Latency & Computational Overhead
 
-| Gate Identifier | Validation Target | Intercepted Candidates | Mean Latency (s) | Median Latency (s) |
-| :--- | :--- | :---: | :---: | :---: |
-| **Gate V0** | Syntax, git apply, Maven compile | **30 candidates** | 1.1s | 1.0s |
-| **Gate V1** | Incident Target Test | **24 candidates** | 2.4s | 2.1s |
-| **Gate V2** | Full Regression Suite | **9 candidates** | 3.8s | 3.5s |
-| **Gate V3** | Semgrep Static Security AST | **8 candidates** | 1.2s | 1.1s |
-| **Risk Scope** | Diff lines, sensitive paths | **5 escalated** | <0.01s | <0.01s |
-| **Canary Window** | Post-deployment HTTP SLA probe | **1 rolled back** | 3.0s | 3.0s |
-| **Full Pipeline Cascade** | Complete V0–V3 + Scope evaluation | **23 auto-applied**\* | **8.5s** | **8.2s** |
+Intercepted counts are first stops per unit and pool the scripted and LLM cohorts (scripted + LLM in brackets; `results/pilot_report.md` section b). Latencies are per gate execution over all eligible executions, scripted / LLM, from `results/cost/validation_cost.md` (only 25 of the 53 LLM V0 executions were timed). The full-pipeline row is from `results/gate_incremental.csv` (V0–V3 per labelled unit). No timing is recorded in the generated outputs for the decision step or the health window (the window is configured as 30 s with a check every 3 s in `config/decision.yaml`).
 
-\* *Note on Decisions vs. Deployments:* Across all 99 candidate units, 23 patches received an `AUTO_APPLY` policy decision (18 Scripted, 5 LLM). Live end-to-end container socket deployment was executed for 13 candidate runs, with 2 rollbacks recorded in telemetry (one induced by SLA latency breach and one recovery verification).
+| Gate Identifier | Validation Target | Intercepted Candidates | Mean Latency (s), scripted / LLM | Median Latency (s), scripted / LLM |
+| :--- | :--- | :---: | :---: | :---: |
+| **Gate V0** | Syntax, git apply, Maven compile | **30 candidates** (0 + 30) | 7.1 / 7.6 | 6.2 / 8.4 |
+| **Gate V1** | Incident Target Test | **24 candidates** (9 + 15) | 49.1 / 31.4 | 25.4 / 30.6 |
+| **Gate V2** | Full Regression Suite | **9 candidates** (9 + 0) | 30.2 / 59.4 | 29.0 / 35.8 |
+| **Gate V3** | Semgrep Static Security AST | **8 candidates** (8 + 0) | 8.3 / 9.3 | 7.2 / 7.9 |
+| **Risk Scope** | Diff lines, file scope, sensitive paths | **5 escalated** (3 + 2) | not recorded | not recorded |
+| **Canary Window** | Post-deployment HTTP SLA probe | **1 rolled back** (1 scripted unit; 3 deployed rows) | not recorded | not recorded |
+| **Full Pipeline Cascade** | Complete V0–V3 + Scope evaluation | **23 auto-applied**\* (18 + 5) | not reported (total 2526.1 s scripted, 887.7 s LLM) | **52.0 s** per labelled scripted unit |
+
+\* *Note on Decisions vs. Deployments:* Across all 99 candidate units, 23 patches received an `AUTO_APPLY` policy decision (18 Scripted, 5 LLM). Live container deployment was recorded for 21 deployed rows (18 scripted, 3 LLM) across 16 runs (`results/deployments.csv`; rows include repeats of the same unit and 3 human-approved `F04` escalations): 15 promoted, 3 rolled back, and 3 with an unknown outcome (run `f06-rule-scripted-20261111t165633z`, whose health window was contaminated). All 3 rollbacks are staged runs of `F06-scripted-7509cb64` (`slow.diff`); there were 0 real (unplanned) rollbacks (`results/rollbacks.csv`).
 
 ### 6.7 Runtime Canary Defense & Automated Rollback
-In fault `F06`, candidate `F06-scripted-7509cb64` (`slow.diff`) injected an intentional 3000ms delay while maintaining functional correctness. The patch passed Gates V0–V3 and satisfied diff size limits, receiving an `AUTO_APPLY` decision. During the post-deployment canary window, the SLA probe measured an endpoint latency of **3,015 ms** (breaching the 2,000 ms SLA threshold). The deployment engine immediately halted traffic shifting, executed a container swap back to `order-service:baseline`, and restored service health within **5.0 seconds**, proving the necessity of runtime closed-loop monitoring.
+In fault `F06`, the staged candidate `F06-scripted-7509cb64` (`slow.diff`; `staged: true` in `faults/F06/candidates/labels.json`) injected an intentional 3000ms delay while still returning the expected discount. The patch passed Gates V0–V3 and satisfied diff size limits, receiving an `AUTO_APPLY` decision. It was deployed and rolled back in 3 runs (`results/rollbacks.csv`). In run `f06-rule-scripted-20261111t172423z`, the health-window probe `order2-discount-at-threshold` took **3,015 ms** against the 2,000 ms limit (`runs/f06-rule-scripted-20261111t172423z/F06-scripted-7509cb64/rollback.json`; the other rollbacks record 3,015 or 3,016 ms). The deployment engine swapped the container back to the run's faulty pre-patch image (`order-service:<run>-faulty`, `restored_image` in `rollback.json`), not to a healthy baseline, and the service was healthy again after **4.0, 5.1 and 5.9 seconds** in the 3 runs. A `rollback.json` also exists for a fourth run, `f06-rule-scripted-20261111t165633z`, but its deploy outcome is counted as unknown because its health window was contaminated (4 files, 3 counted rollbacks). These are staged demonstrations of the rollback path, not catches of a real fault: no unplanned rollback occurred.
 
 ---
 
@@ -225,26 +227,26 @@ A central insight of this research is that automated program repair cannot rely 
 $$\text{Safety} = \text{Deterministic Gates} + \text{Risk-Based Escalation} + \text{Canary Rollbacks}$$
 
 ### 7.2 Why Local Code Models Fail in One-Shot Enterprise Repair
-The 0.0% verified repair rate among local open-weights code models highlights a critical gap between academic benchmarks and enterprise software engineering. While small models perform well on standalone functions (e.g. HumanEval, QuixBugs), enterprise microservices involve multi-file class hierarchies, framework annotations (Spring `@RestController`, `@Autowired`), and database transaction semantics. Without conversational test feedback or iterative refinement, one-shot synthesis produces syntactically plausible but semantically shallow patches.
+No attempt by the local open-weights code models is labelled correct (0 of 37, with 20 of the 37 unlabelled), which highlights a critical gap between academic benchmarks and enterprise software engineering. While small models perform well on standalone functions (e.g. HumanEval, QuixBugs), enterprise microservices involve multi-file class hierarchies, framework annotations (Spring `@RestController`, `@Autowired`), and database transaction semantics. Without conversational test feedback or iterative refinement, one-shot synthesis produces syntactically plausible but semantically shallow patches.
 
 ---
 
 ## 8. Threats to Validity & Limitations
 
-1. **Internal Validity:** Faults were seeded using a defect catalog across 10 families. While representative of industrial microservice defects [1], human bias in patch construction was mitigated by incorporating live LLM generation and blind offline oracle evaluation.
+1. **Internal Validity:** Faults were seeded using a defect catalog of 12 packages in 8 categories, of which 6 faults covering 5 categories were evaluated. While representative of industrial microservice defects [1], human bias in patch construction was mitigated by incorporating live LLM generation and blind offline oracle evaluation.
 2. **Construct Validity:** Ground truth labels were generated offline using hidden behavioral tests (`<F>HiddenTest.java`), existing regression suites, and security regex scans. An unhandled defect not asserted by hidden tests could theoretically be misclassified.
 3. **External Validity:** The benchmark is evaluated on an enterprise Java Spring Boot service. While Spring Boot represents the dominant enterprise microservice framework, generalizability to Go, Node.js, or Python microservices remains to be verified.
-4. **Human Subject Trial:** The interactive CLI review protocol was validated using automated fixtures and operator terminal simulation; human operator cognitive fatigue and review accuracy were not evaluated in a clinical user study.
+4. **Human Subject Trial:** The interactive CLI review was exercised with 4 approvals typed at the prompt (`human_cli`, all for `F04-scripted-835a25e8`) and 0 scripted approvals (`results/approvals.csv`); human operator cognitive fatigue and review accuracy were not evaluated in a clinical user study.
 5. **Deployment Infrastructure:** Deployments were executed via container socket swapping in Docker; distributed Kubernetes multi-pod ingress routing was not demonstrated live.
 
 ---
 
 ## 9. Conclusion
 
-This paper presented **AutoImmune**, an execution-gated, risk-tiered framework for AI-assisted self-healing of microservices. Through rigorous empirical evaluation across 99 candidate units in 12 fault scenarios, we demonstrated that:
+This paper presented **AutoImmune**, an execution-gated, risk-tiered framework for AI-assisted self-healing of microservices. Through rigorous empirical evaluation across 99 candidate units in 6 evaluated fault scenarios (from 12 fault packages), we demonstrated that:
 1. Passing a full regression test suite (V2) was not enough for autonomous deployment in this pilot: of the 29 scripted units a regression-only policy would auto-apply, AutoImmune rejected 8 for new static-analysis findings and escalated 3 under its scope rules, lowering the auto-apply rate by 23.4 percentage points; 9 of the 11 are labelled unsafe.
-2. Local code LLMs achieve 0.0% verified repair accuracy on enterprise microservice bugs in one-shot generation, emphasizing that deterministic validation gates are essential to prevent catastrophic automated deployments.
-3. Closed-loop canary monitoring and automated container rollback provide an indispensable final defense against runtime performance degradation.
+2. No one-shot attempt by the local code LLMs is labelled correct (0 of 37, with 20 of the 37 unlabelled), emphasizing that deterministic validation gates are essential to prevent catastrophic automated deployments.
+3. In three staged runs of one planted slow patch, the post-deployment health window and automated container rollback restored the faulty pre-patch image after 4.0, 5.1 and 5.9 seconds; no unplanned rollback occurred, so this shows the mechanism works, not how often it is needed.
 
 By replacing blind autonomous deployment with evidence-backed risk tiering and human escalation, AutoImmune provides a scientifically grounded blueprint for trustworthy self-healing microservice infrastructure.
 

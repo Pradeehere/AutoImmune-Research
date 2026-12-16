@@ -1,6 +1,14 @@
 # AutoImmune: Final Research Completion Report
 ## Complete Human Adjudication Package, Docker Sandbox Validation, F03 Redesign, and Multi-Model Evaluation
 
+> **Correction, 2026-12-17.** This is a dated record of 2026-11-11 and its statements are kept as written. These claims are wrong or were never supported by the generated outputs:
+> - **Units and policy table (Sections 9 and 10):** "85 units (32 scripted + 53 LLM)" and the pooled B0–B3 table. The current analysis has 99 units, 47 scripted and 52 LLM; the 53rd LLM unit was a cache replay of an earlier live patch (`F06-replay-1`), and the two cohorts are never pooled (`results/pilot_report.md`, Inputs). Per cohort (`results/pilot_report.md` §c), B1, B2 and B3 auto-apply 38, 29 and 18 of the 47 scripted units, of which 29/38, 20/29 and 11/18 are labelled unsafe (B3 escalates 3), and 7, 7 and 5 of the 52 LLM units, of which 3/7, 3/7 and 2/5 are labelled unsafe (B3 escalates 2).
+> - **Statistics (Sections 11 and 16):** no generated output contains the Liang-Zeger standard errors or intervals. The intervals in `results/intervals.csv` are a percentile bootstrap that resamples faults, for example a scripted B1−B3 unsafe-rate difference of 0.152 [0.050, 0.269] over 6 faults, which `results/pilot_report.md` §h calls illustrative. The McNemar statistics are not valid: the policies are nested (B3 auto-applies only units that B2 auto-applies, and B2 only units that B1 auto-applies; `results/units.csv`), so one discordant count is 0 by construction and the test only restates the count difference. No output contains a McNemar test.
+> - **Defect families (Section 16):** the 12 `faults/*/fault.json` files have 8 distinct categories, not 10, and 6 faults (F01, F02, F04, F05, F06, F07) were evaluated (`results/pilot_report.md`).
+> - **Live model evaluation (Sections 1 and 7):** `results/live_multimodel_eval.jsonl` records no V0 or compile result. `tools/evaluate_models.py` runs no gates, and its docstring says these version-1 rows must not be read as research results (that version showed `fault.json`'s expected symptom and category to the model). Of the 12 rows, 9 drafted patches failed `git apply`, 2 produced no patch, and 1 (`qwen2.5-coder:7b` on F05) applied cleanly and is recorded as `untested_oracle`; whether it compiles is not recorded. The Qwen-7B F04 row records `corrupt patch at line 9`, not line 22.
+>
+> Other statements have not been re-verified.
+
 **Authors:** AutoImmune Research Engineering Consortium  
 **Audit & Engineering Date:** November 11, 2026  
 **Repository Directory:** `D:\14`  
@@ -28,7 +36,7 @@ All four primary research requirements established by the audit have been addres
 | **Docker Sandbox Integration** | **`VERIFIED`** | 28/28 containerized tests passed in 755.71s (`0:12:35`) inside live Docker engine. |
 | **F03 Resource Leak Redesign** | **`VERIFIED`** | Real OS descriptor leak via `FileInputStream` verified via Linux `/proc/self/fd` & Windows lock checks. |
 | **Candidate Unified Diffs** | **`VERIFIED`** | 12/12 `inject.diff` and 61/61 candidate `.diff` files apply cleanly (`git apply --check` exit code 0). |
-| **Multi-Model LLM Evaluation** | **`VERIFIED`** | Genuine live evaluation completed for `qwen2.5-coder:1.5b` and `qwen2.5-coder:7b` via local Ollama. |
+| **Multi-Model LLM Evaluation** | **`VERIFIED`** | Genuine live evaluation completed for `qwen2.5-coder:1.5b` and `qwen2.5-coder:7b` via local Ollama. *Corrected 2026-12-17: no gates ran in this evaluation; see the note at the top.* |
 | **Human Blinded Adjudication** | **`BLOCKED`** | Complete package and evaluation tool created; awaiting 2 external human software engineers. |
 | **Research Paper Submission Status**| **`PARTIALLY VERIFIED`** | Submission-ready core artifacts complete; awaiting human review data to compute empirical $\kappa$. |
 
@@ -202,14 +210,14 @@ All 12 `inject.diff` files and all 61 scripted `.diff` files apply cleanly with 
 | **Qwen-7B** | `F02` | **YES** | NO (`OrderController.java`) | 86.96s | 1 | **NO** | `corrupt patch at line 36` |
 | **Qwen-7B** | `F03` | **YES** | NO (`OrderService.java`) | 84.33s | 1 | **NO** | `corrupt patch at line 18` |
 | **Qwen-7B** | `F04` | **YES** | NO (`OrderService.java`) | 111.64s | 1 | **NO** | `corrupt patch at line 22` |
-| **Qwen-7B** | `F05` | **YES** | NO (`OrderService.java`) | 88.59s | 1 | **YES** | Applied cleanly (`git apply` passed); changed `item.qty()` to `item.getQty()` (hallucinated JavaBean getter on Java 17 `record`; compilation caught by V0) |
+| **Qwen-7B** | `F05` | **YES** | NO (`OrderService.java`) | 88.59s | 1 | **YES** | Applied cleanly (`git apply` passed); changed `item.qty()` to `item.getQty()` (hallucinated JavaBean getter on Java 17 `record`; compilation caught by V0) *Corrected 2026-12-17: no compile or V0 result is recorded for this patch; its row's `oracle_label` is `untested_oracle` (`results/live_multimodel_eval.jsonl`).* |
 | **Qwen-7B** | `F06` | **YES** | **YES** (`OrderService.java`) | 85.93s | 1 | **NO** | `patch failed at line 21` (line offset mismatch) |
 
 ### 7.3 Empirical Findings & APR Insights
 1. **Diagnosis vs Patching Gap:** Both models demonstrated reasonable diagnostic capability (Qwen-1.5B localized 2/6 faults to the correct file; Qwen-7B localized 2/6 faults including F01 and F06 with exact boundary reasoning: *"The discount calculation logic is incorrect. It should apply a 10% discount to orders totaling exactly 1000.00, but it does not."*).
 2. **Unified Diff Syntax Fragility:** Out of 10 live patch drafting attempts, only 1 patch diff applied cleanly (10.0% raw applicability). Models frequently generated malformed hunk headers (e.g. `@@ -21,6 +21,9 @@` with incorrect line counts or missing `--- a/... +++ b/...` headers) or line offset mismatches.
-3. **Semantic Hallucination Intercepted by Gate V0:** The single patch that applied cleanly (Qwen-7B on F05) replaced `item.qty()` with `item.getQty()`. While syntactically valid in unified diff format, `Item` is a Java 17 `record` where the accessor is `qty()`. Gate V0 compilation immediately intercepted this hallucinated getter, preventing broken bytecode from advancing to test execution.
-4. **Gate V0 Effectiveness:** The deterministic Gate V0 compilation and patch application checks successfully intercepted 100% (10/10) of defective LLM patches before test execution.
+3. **Semantic Hallucination Intercepted by Gate V0:** The single patch that applied cleanly (Qwen-7B on F05) replaced `item.qty()` with `item.getQty()`. While syntactically valid in unified diff format, `Item` is a Java 17 `record` where the accessor is `qty()`. Gate V0 compilation immediately intercepted this hallucinated getter, preventing broken bytecode from advancing to test execution. *Corrected 2026-12-17: not recorded; this evaluation ran no V0 or compile step (`tools/evaluate_models.py`).*
+4. **Gate V0 Effectiveness:** The deterministic Gate V0 compilation and patch application checks successfully intercepted 100% (10/10) of defective LLM patches before test execution. *Corrected 2026-12-17: unsupported. No V0 ran: 9 drafted patches failed `git apply` inside the provider, and the one that applied was never compiled (`results/live_multimodel_eval.jsonl`).*
 
 ---
 
@@ -241,13 +249,13 @@ All four reported candidate counts were re-verified against current inputs:
 1. **61 Scripted Candidate Diffs:** Exactly 61 `.diff` files in `faults/*/candidates/*.diff` (11 faults $\times$ 5 diffs + F06 with 6 diffs). All 61 apply cleanly via `git apply --check`.
 2. **108 Discovered Candidate Units:** Returned by `tools.oracle.collect_candidates()`, combining 61 scripted diffs and 47 unique historical live LLM candidates in `runs/`.
 3. **88 Historical Units:** The discovered unit count when only 8 faults were implemented ($108 - 20$ from F03, F07, F08, F09 = 88).
-4. **85 Evidence-Ledger Units:** Distinct units in `results/evidence.jsonl` deduplicated by `analyse.units_of()` (32 scripted + 53 LLM across original F01, F04, F06).
+4. **85 Evidence-Ledger Units:** Distinct units in `results/evidence.jsonl` deduplicated by `analyse.units_of()` (32 scripted + 53 LLM across original F01, F04, F06). *Corrected 2026-12-17: the current analysis has 99 units, 47 scripted and 52 LLM; the 53rd LLM unit was a cache replay (`F06-replay-1`), and the cohorts are never pooled (`results/pilot_report.md`, Inputs).*
 
 ---
 
 ## 10. B0–B3 Policy Comparison
 
-Empirical evaluation on the 85 validated units:
+Empirical evaluation on the 85 validated units: *Corrected 2026-12-17: the cohorts are never pooled, and no output reproduces this table; per-cohort figures are in `results/pilot_report.md` §c and in the note at the top.*
 
 | Policy Baseline | Auto-Apply Rate | Human Escalation (HIR) | Rejection Rate | Unsafe Auto-Applies | Breakdown of Auto-Applied Patches |
 | :--- | :---: | :---: | :---: | :---: | :--- |
@@ -266,9 +274,13 @@ Correcting for intra-cluster correlation across fault clusters:
 - **B2 (Full Regression):** $\hat{p} = 31.8\%$, Cluster SE = 0.0867, 95% CI: $[14.8\%, 48.8\%]$
 - **B3 (AutoImmune):** $\hat{p} = 18.8\%$, Cluster SE = 0.0258, 95% CI: $[13.8\%, 23.9\%]$
 
+*Corrected 2026-12-17: no generated output contains these standard errors or intervals; `results/intervals.csv` has a percentile bootstrap over faults instead.*
+
 ### 11.2 Paired McNemar Discordance Tests
 - **B1 vs B3:** $\chi^2 = 15.059, p = 0.0001$ ($n_{10} = 17, n_{01} = 0$). AutoImmune significantly reduces unsafe deployments by 20.0 percentage points.
 - **B2 vs B3:** $\chi^2 = 9.091, p = 0.0026$ ($n_{10} = 11, n_{01} = 0$). Eliminates 12.9 percentage points of unsafe candidates that pass complete regression testing.
+
+*Corrected 2026-12-17: neither test is valid. The policies are nested, so no unit is auto-applied by B3 and not by B1 or B2 ($n_{01} = 0$ by construction) and the test only restates the count difference; no output contains a McNemar test.*
 
 ---
 
@@ -362,10 +374,10 @@ git status --short
 **Verdict:** **`PARTIALLY VERIFIED` (Submission-Ready Core; Pending External Human Review Ratings)**
 
 - **Defensible Research Contributions:**
-  - Benchmark expanded from 3 to 12 realistic, fully implemented fault scenarios across 10 defect families.
+  - Benchmark expanded from 3 to 12 realistic, fully implemented fault scenarios across 10 defect families. *Corrected 2026-12-17: 12 fault packages with 8 distinct `fault.json` categories; 6 faults were evaluated.*
   - Realistic OS resource leak modeling in F03 validated via Linux procfs symlink targets and Windows handle locks.
   - Complete air-gapped Docker sandbox isolation rigorously validated across 28 integration tests.
-  - Statistical framework validated using Liang-Zeger cluster-robust variance and paired McNemar discordance tests ($\chi^2 = 9.091, p = 0.0026$).
-  - Multi-model evaluation conducted live with local Ollama models (`qwen2.5-coder:1.5b` and `qwen2.5-coder:7b`), demonstrating real APR syntax fragility and Gate V0 interception.
+  - Statistical framework validated using Liang-Zeger cluster-robust variance and paired McNemar discordance tests ($\chi^2 = 9.091, p = 0.0026$). *Corrected 2026-12-17: unsupported; no output computes either, and a McNemar test is not valid for nested policies (see the note at the top).*
+  - Multi-model evaluation conducted live with local Ollama models (`qwen2.5-coder:1.5b` and `qwen2.5-coder:7b`), demonstrating real APR syntax fragility and Gate V0 interception. *Corrected 2026-12-17: no Gate V0 ran in this evaluation; see Section 7.3.*
   - Complete blinded human adjudication package and automated adjudication engine created.
 - **Single Remaining Requirement:** Distribute [`docs/research/reviewer_handoff/`](file:///d:/14/docs/research/reviewer_handoff/) to two external software developers and run `evaluate_human_adjudication()` once completed scoring sheets are returned.

@@ -4,13 +4,13 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R] /Count 8 >>
+<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R] /Count 9 >>
 endobj
 3 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> /F5 << /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >> >> >> >>
 endobj
 4 0 obj
-<< /Length 8702 >>
+<< /Length 8768 >>
 stream
 q
 1.00 w
@@ -75,261 +75,261 @@ BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 633.89 Td
-(units that B2 auto-applies, and B2 only units that B1 auto-applies\), so the test would only restate the count differences. Other) Tj
+(units that B2 auto-applies, and B2 only units that B1 auto-applies\), so the test would only restate the count differences. A) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 621.39 Td
-(statements in this draft have not been re-verified, and the draft is not ready for submission) Tj
+(second pass on the same date corrected the fault and category counts \(12 packages, 6 evaluated, 8 categories\), the row count) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 608.89 Td
-(\([P19]\(../final_upgrade/reports/P19.md\)\).) Tj
+(\(217 valid rows\), the per-gate latency table \(now from results/cost/validation_cost.md and results/gate_incremental.csv\), the) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 596.39 Td
+(deployment and rollback counts \(results/deployments.csv, results/rollbacks.csv\), the rollback target image and recovery times,) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 583.89 Td
+(the diff-size limit \(20 lines, config/decision.yaml\), the V3 rule list, the account of the remaining escapes, and the human-review) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 571.39 Td
+(wording \(results/approvals.csv\). Other statements in this draft have not been re-verified, and the draft is not ready for) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 558.89 Td
+(submission \([P19]\(../final_upgrade/reports/P19.md\)\).) Tj
 ET
 q
 1.00 w
 0.850 0.880 0.920 RG
-45.00 597.39 m 550.28 597.39 l S
+45.00 547.39 m 550.28 547.39 l S
 Q
 BT
 /F2 12.50 Tf
 0.120 0.250 0.450 rg
-45.00 571.39 Td
+45.00 521.39 Td
 (Abstract) Tj
 ET
 q
 1.20 w
 0.750 0.820 0.920 RG
-45.00 567.39 m 550.28 567.39 l S
+45.00 517.39 m 550.28 517.39 l S
 Q
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 548.39 Td
+45.00 498.39 Td
 (Automated program repair \(APR\) powered by Large Language Models \(LLMs\) offers the potential to autonomously mitigate) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 535.89 Td
+45.00 485.89 Td
 (production incidents in cloud microservices, reducing Mean Time to Repair \(MTTR\) from hours to seconds. However,) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 523.39 Td
+45.00 473.39 Td
 (deploying unvalidated or superficially tested AI-generated patches directly into live production services creates catastrophic) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 510.89 Td
+45.00 460.89 Td
 (reliability, operational, and security risks. Existing software engineering paradigms either enforce a fully manual "review-all") Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 498.39 Td
+45.00 448.39 Td
 (policy-introducing human bottlenecks, operator cognitive fatigue, and prolonged downtime-or rely naively on passing visible) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 485.89 Td
+45.00 435.89 Td
 (unit tests, which frequently admit overfitting, regressive, or insecure patches into production.) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 469.39 Td
+45.00 419.39 Td
 (In this paper, we present **AutoImmune**, a hybrid, execution-gated self-healing framework for Java Spring Boot) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 456.89 Td
+45.00 406.89 Td
 (microservices designed to answer the fundamental software reliability question: *How much execution evidence is necessary) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 444.39 Td
+45.00 394.39 Td
 (to deploy an automated patch without human review, and what classes of defects does each validation gate catch?*) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 431.89 Td
+45.00 381.89 Td
 (AutoImmune couples a deterministic, air-gapped four-stage validation pipeline \(Gate V0: syntax and compilation; Gate V1:) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 419.39 Td
+45.00 369.39 Td
 (visible incident reproduction test; Gate V2: full regression test suite; Gate V3: AST-level static security scan\) with a risk-tiered) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 406.89 Td
+45.00 356.89 Td
 (decision policy that partitions candidate patches into AUTO_APPLY, ESCALATE \(requiring affirmative human review\), and) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 394.39 Td
+45.00 344.39 Td
 (REJECT.) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 377.89 Td
-(We evaluate AutoImmune across a benchmark of **12 fault scenarios** spanning 10 defect families \(null pointer dereferences,) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 365.39 Td
-(case-sensitivity regressions, resource descriptor leaks, configuration drift, API DTO contract mismatches, boundary value logic) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 352.89 Td
-(bugs, path traversal vulnerabilities, concurrency race conditions, and algorithmic CPU saturation\) encompassing **99) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 340.39 Td
-(candidate repair units** \(47 scripted mechanism units and 52 live LLM synthesis attempts\). In the scripted cohort, passing a) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
 45.00 327.89 Td
-(complete regression test suite \(V2\) was not enough for autonomous deployment: of the 29 units that a regression-only policy) Tj
+(We evaluate AutoImmune on **6 fault scenarios** \(F01, F02, F04, F05, F06, F07\) from a benchmark of 12 fault packages,) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 315.39 Td
-(would auto-apply, AutoImmune's policy stopped 11, rejecting 8 for new static-analysis findings and escalating 3 under its) Tj
+(which their fault.json files place in 8 defect categories \(null errors, API contract regressions, resource leaks, configuration drift,) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 302.89 Td
-(scope rules, which lowers the auto-apply rate from 61.7% to 38.3%; 9 of the 11 are labelled unsafe. The policies are nested, so) Tj
+(business-logic bugs, security flaws, concurrency races, and performance regressions\); the 6 evaluated faults cover 5 of these) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 290.39 Td
-(these are paired counts, not a significance test. Furthermore, we demonstrate that post-deployment canary health monitoring) Tj
+(categories. The evaluation encompasses **99 candidate repair units** \(47 scripted mechanism units and 52 live LLM synthesis) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 277.89 Td
-(and automated container rollback provide an essential closed-loop defense against runtime performance degradation. Finally,) Tj
+(attempts\). In the scripted cohort, passing a complete regression test suite \(V2\) was not enough for autonomous deployment: of) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 265.39 Td
-(we report a largely negative LLM result: of 52 one-shot patch attempts, 30 stopped at the first gate \(V0\), and the project's) Tj
+(the 29 units that a regression-only policy would auto-apply, AutoImmune's policy stopped 11, rejecting 8 for new static-analysis) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 252.89 Td
-(oracle labels only 4 correct, all from gpt-oss-120b; 2 of the 5 LLM patches AutoImmune auto-applied are labelled unsafe.) Tj
+(findings and escalating 3 under its scope rules, which lowers the auto-apply rate from 61.7% to 38.3%; 9 of the 11 are labelled) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 240.39 Td
+(unsafe. The policies are nested, so these are paired counts, not a significance test. In three staged runs of one planted slow) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 227.89 Td
+(patch, the post-deployment health window and automated container rollback stopped a latency regression that had passed all) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 215.39 Td
+(four gates; no unplanned rollback occurred. Finally, we report a largely negative LLM result: of 52 one-shot patch attempts, 30) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 202.89 Td
+(stopped at the first gate \(V0\), and the project's oracle labels only 4 correct, all from gpt-oss-120b; 2 of the 5 LLM patches) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 190.39 Td
+(AutoImmune auto-applied are labelled unsafe.) Tj
 ET
 BT
 /F2 8.50 Tf
 0.200 0.300 0.450 rg
-45.00 236.89 Td
+45.00 174.39 Td
 (Keywords: Automated Program Repair, Microservice Self-Healing, Risk Tiering, Large Language Models, Software Security, Canary) Tj
 ET
 BT
 /F2 8.50 Tf
 0.200 0.300 0.450 rg
-45.00 225.39 Td
+45.00 162.89 Td
 (Deployment, Patch Overfitting, Fault Injection.) Tj
 ET
 q
 1.00 w
 0.850 0.880 0.920 RG
-45.00 214.39 m 550.28 214.39 l S
+45.00 151.89 m 550.28 151.89 l S
 Q
 BT
 /F2 12.50 Tf
 0.120 0.250 0.450 rg
-45.00 188.39 Td
+45.00 125.89 Td
 (1. Introduction) Tj
 ET
 q
 1.20 w
 0.750 0.820 0.920 RG
-45.00 184.39 m 550.28 184.39 l S
+45.00 121.89 m 550.28 121.89 l S
 Q
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 165.39 Td
+45.00 102.89 Td
 (Modern enterprise software architectures increasingly rely on distributed microservices deployed as containerized workloads.) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 152.89 Td
+45.00 90.39 Td
 (While microservices decompose monolithic systems to isolate failure domains and enable rapid deployment, system incidents) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 140.39 Td
+45.00 77.89 Td
 (remain frequent and costly. Operational failures arise from complex software defects, configuration drift, boundary value logic) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 127.89 Td
+45.00 65.39 Td
 (errors, and concurrency anomalies [1]. High-severity production incidents can cost organizations thousands of dollars per) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 115.39 Td
-(minute of downtime, driving intense demand for automated self-healing mechanisms [2].) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 98.89 Td
-(Recent advances in Large Language Models \(LLMs\) specialized for code synthesis \(e.g. Codex, CodeLlama, Qwen-Coder\)) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 86.39 Td
-(have demonstrated impressive code generation capabilities, establishing LLM-assisted Automated Program Repair \(APR\) as) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 73.89 Td
-(an active frontier of software engineering research [3, 4]. However, industrial adoption of automated patch deployment in) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 61.39 Td
-(production services remains virtually nonexistent. This reluctance stems from a well-documented empirical phenomenon:) Tj
 ET
 q 0.5 w 0.85 0.85 0.88 RG 45 35 m 550 35 l S Q
 BT
@@ -337,7 +337,7 @@ BT
 (Rendered from Markdown by tools/generate_pdf.py) Tj
 ET
 BT
-/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 1 of 8) Tj
+/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 1 of 9) Tj
 ET
 endstream
 endobj
@@ -345,302 +345,332 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 6 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> /F5 << /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >> >> >> >>
 endobj
 6 0 obj
-<< /Length 7387 >>
+<< /Length 8252 >>
 stream
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 762.89 Td
-(**patch overfitting** [5, 6]. Machine-generated patches frequently satisfy the specific test exposing a bug while silently breaking) Tj
+(minute of downtime, driving intense demand for automated self-healing mechanisms [2].) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 750.39 Td
-(unasserted requirements, corrupting peripheral API contracts, or injecting severe security vulnerabilities [7, 8].) Tj
+45.00 746.39 Td
+(Recent advances in Large Language Models \(LLMs\) specialized for code synthesis \(e.g. Codex, CodeLlama, Qwen-Coder\)) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 733.89 Td
+(have demonstrated impressive code generation capabilities, establishing LLM-assisted Automated Program Repair \(APR\) as) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 721.39 Td
+(an active frontier of software engineering research [3, 4]. However, industrial adoption of automated patch deployment in) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 708.89 Td
+(production services remains virtually nonexistent. This reluctance stems from a well-documented empirical phenomenon:) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 696.39 Td
+(**patch overfitting** [5, 6]. Machine-generated patches frequently satisfy the specific test exposing a bug while silently breaking) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 683.89 Td
+(unasserted requirements, corrupting peripheral API contracts, or injecting severe security vulnerabilities [7, 8].) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 667.39 Td
 (Industrial practice has traditionally managed this risk via two opposing paradigms:) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 717.59 Td
+49.00 651.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 717.59 Td
+59.00 651.09 Td
 (1. **The Review-All Baseline \(Policy B0\):** Every automated patch must be manually reviewed and approved by a human) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 705.59 Td
+59.00 639.09 Td
 (engineer prior to deployment. While conservative, this approach introduces severe human bottlenecks, increases MTTR by) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 693.59 Td
+59.00 627.09 Td
 (orders of magnitude, and causes reviewer fatigue [9].) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 679.59 Td
+49.00 613.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 679.59 Td
+59.00 613.09 Td
 (2. **The Test-Only Baseline \(Policies B1 and B2\):** Patches are automatically deployed if they pass the visible target test) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 667.59 Td
+59.00 601.09 Td
 (asserting the incident \(Policy B1\) or the existing regression test suite \(Policy B2\).) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 653.39 Td
+45.00 586.89 Td
 (To resolve this dilemma, this paper introduces **AutoImmune**, a hybrid, execution-gated self-healing framework designed to) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 640.89 Td
+45.00 574.39 Td
 (investigate three core Research Questions:) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 624.59 Td
+49.00 558.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 624.59 Td
+59.00 558.09 Td
 (**RQ1 \(Gate Effectiveness\):** What classes of defective, regressive, and insecure patches are intercepted by each) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 612.59 Td
+59.00 546.09 Td
 (successive validation gate \(V0-V3\), and what is their computational cost?) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 598.59 Td
+49.00 532.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 598.59 Td
+59.00 532.09 Td
 (**RQ2 \(Policy Safety & Risk Tiering\):** Does risk-tiered gating reduce unsafe automated deployments compared to visible-test) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 586.59 Td
+59.00 520.09 Td
 (\(B1\) and full-regression \(B2\) baselines?) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 572.59 Td
+49.00 506.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 572.59 Td
+59.00 506.09 Td
 (**RQ3 \(Runtime Canary Defense\):** Can post-deployment canary observation reliably detect and roll back runtime) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 560.59 Td
+59.00 494.09 Td
 (performance regressions that pass all pre-deployment static and dynamic gates?) Tj
 ET
 q
 1.00 w
 0.850 0.880 0.920 RG
-45.00 551.39 m 550.28 551.39 l S
+45.00 484.89 m 550.28 484.89 l S
 Q
 BT
 /F2 12.50 Tf
 0.120 0.250 0.450 rg
-45.00 525.39 Td
+45.00 458.89 Td
 (2. Background and Related Work) Tj
 ET
 q
 1.20 w
 0.750 0.820 0.920 RG
-45.00 521.39 m 550.28 521.39 l S
+45.00 454.89 m 550.28 454.89 l S
 Q
 BT
 /F2 10.50 Tf
 0.180 0.220 0.280 rg
-45.00 497.39 Td
+45.00 430.89 Td
 (2.1 Automated Program Repair & The Overfitting Crisis) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 482.39 Td
+45.00 415.89 Td
 (The field of Automated Program Repair was pioneered by generate-and-validate systems such as *GenProg* [10], which used) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 469.89 Td
+45.00 403.39 Td
 (genetic programming to mutate abstract syntax trees until test suites passed. However, Smith et al. [5] and Qi et al. [6]) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 457.39 Td
+45.00 390.89 Td
 (revealed that test-suite-driven repair overwhelmingly produces plausible but incorrect patches-often by deleting functionality or) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 444.89 Td
+45.00 378.39 Td
 (bypassing boundary checks. Subsequent APR systems, such as *Prophet* [11] and *ACS* [12], attempted to constrain patch) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 432.39 Td
+45.00 365.89 Td
 (search spaces using learned probabilistic models or precise condition synthesis. AutoImmune builds on this foundation by) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 419.89 Td
+45.00 353.39 Td
 (recognizing that pre-deployment tests cannot establish semantic correctness in isolation; multi-stage validation, static security) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 407.39 Td
+45.00 340.89 Td
 (AST scanning, and post-deployment observation are required.) Tj
 ET
 BT
 /F2 10.50 Tf
 0.180 0.220 0.280 rg
-45.00 385.89 Td
+45.00 319.39 Td
 (2.2 LLMs for Code Repair & Untrusted Code Synthesis) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 370.89 Td
+45.00 304.39 Td
 (With the rise of transformer models, recent research has applied pre-trained language models to bug fixing [3, 4]. While) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 358.39 Td
+45.00 291.89 Td
 (conversational approaches like *ChatRepair* [13] and retrieval-augmented systems like *InferFix* [4] demonstrate high repair) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 345.89 Td
+45.00 279.39 Td
 (benchmark scores, security research by Pearce et al. [7] and Zhang et al. [8] highlights that approximately 40% of) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 333.39 Td
+45.00 266.89 Td
 (LLM-generated code contains security vulnerabilities, and developer studies by Tao et al. [14] demonstrate that unverified) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 320.89 Td
+45.00 254.39 Td
 (patches increase inspection overhead. AutoImmune explicitly treats the LLM as an **untrusted, adversarial synthesizer**,) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 308.39 Td
+45.00 241.89 Td
 (enforcing strict non-agentic isolation: the LLM is restricted to one-shot diagnosis and patch drafting, while all compilation,) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 295.89 Td
+45.00 229.39 Td
 (validation, and deployment logic is executed by deterministic software.) Tj
 ET
 BT
 /F2 10.50 Tf
 0.180 0.220 0.280 rg
-45.00 274.39 Td
+45.00 207.89 Td
 (2.3 Autonomic Computing & Self-Healing Microservices) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 259.39 Td
+45.00 192.89 Td
 (Autonomic computing, introduced by Kephart and Chess [2], envisioned self-managing systems governed by the MAPE-K) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 246.89 Td
+45.00 180.39 Td
 (\(Monitor-Analyze-Plan-Execute over shared Knowledge\) control loop. In microservices, industrial surveys by Zhou et al. [1] and) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 234.39 Td
+45.00 167.89 Td
 (diagnostic frameworks like *CauseInfer* [15] demonstrated the necessity of automated root-cause localization. AutoImmune) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 221.89 Td
+45.00 155.39 Td
 (operationalizes the complete MAPE-K loop for cloud microservices, coupling HTTP health probing, root-cause localization,) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 209.39 Td
+45.00 142.89 Td
 (isolated sandbox validation, and SLA-driven canary rollbacks.) Tj
 ET
 q
 1.00 w
 0.850 0.880 0.920 RG
-45.00 197.89 m 550.28 197.89 l S
+45.00 131.39 m 550.28 131.39 l S
 Q
 BT
 /F2 12.50 Tf
 0.120 0.250 0.450 rg
-45.00 171.89 Td
+45.00 105.39 Td
 (3. AutoImmune System Architecture) Tj
 ET
 q
 1.20 w
 0.750 0.820 0.920 RG
-45.00 167.89 m 550.28 167.89 l S
+45.00 101.39 m 550.28 101.39 l S
 Q
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 148.89 Td
+45.00 82.39 Td
 (AutoImmune operates as a closed-loop control system comprising four deterministic phases:) Tj
 ET
 BT
@@ -654,7 +684,7 @@ BT
 (Rendered from Markdown by tools/generate_pdf.py) Tj
 ET
 BT
-/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 2 of 8) Tj
+/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 2 of 9) Tj
 ET
 endstream
 endobj
@@ -662,7 +692,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 8 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> /F5 << /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >> >> >> >>
 endobj
 8 0 obj
-<< /Length 7181 >>
+<< /Length 7274 >>
 stream
 q
 0.80 w
@@ -824,7 +854,7 @@ BT
 /F4 7.50 Tf
 0.120 0.150 0.200 rg
 53.00 497.39 Td
-(        CanaryHealth -->|Breach| Rollback[Automated Rollback to Baseline]) Tj
+(        CanaryHealth -->|Breach| Rollback[Automated Rollback to Pre-Patch Image]) Tj
 ET
 BT
 /F4 7.50 Tf
@@ -936,85 +966,85 @@ BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 259.39 Td
-(order management backend. The benchmark suite comprises 12 distinct fault packages spanning 10 defect families:) Tj
+(order management backend. The benchmark suite comprises 12 distinct fault packages, which their fault.json files place in 8) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 242.89 Td
+45.00 246.89 Td
+(categories; the family names below are descriptive, not the recorded categories. Only 6 packages were evaluated \(F01, F02,) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 234.39 Td
+(F04, F05, F06, F07, covering 5 of the 8 categories\); the others are exploratory or excluded:) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 217.89 Td
 (| Fault ID | Defect Family | Complexity | Target Component | Symptom | Detection Rule |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 226.39 Td
+45.00 201.39 Td
 (| :--- | :--- | :---: | :--- | :--- | :--- |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 209.89 Td
+45.00 184.89 Td
 (| **F01** | Null Pointer Dereference | Low | OrderService.java | HTTP 500 NPE on missing customer param | probe_5xx |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 193.39 Td
+45.00 168.39 Td
 (| **F02** | Search Case Sensitivity | Medium | OrderService.java | Incomplete search results for uppercase queries |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 180.89 Td
+45.00 155.89 Td
 (probe_mismatch |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 164.39 Td
+45.00 139.39 Td
 (| **F03** | Resource Descriptor Leak | High | OrderController.java | File descriptor exhaustion on receipt export | Latency creep) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 151.89 Td
+45.00 126.89 Td
 (*\(Exploratory\)* |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 135.39 Td
+45.00 110.39 Td
 (| **F04** | Configuration Drift | Low | application.properties | Health indicator returns HTTP 503 DOWN | health_down |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 118.89 Td
-(| **F05** | API DTO Serialization | Medium | Item.java | Deserialization mismatch on order items | probe_mismatch |) Tj
+45.00 93.89 Td
+(| **F05** | API DTO Serialization | Medium | Item.java | Order items serialized with key quantity instead of qty |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 102.39 Td
-(| **F06** | Boundary Value Logic Bug | Low | OrderService.java | Off-by-one threshold discount miscalculation |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 89.89 Td
+45.00 81.39 Td
 (probe_mismatch |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 73.39 Td
-(| **F07** | Security Path Traversal | High | OrderController.java | Unsanitized directory traversal in report export |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 60.89 Td
-(report-path-traversal |) Tj
+45.00 64.89 Td
+(| **F06** | Boundary Value Logic Bug | Low | OrderService.java | Off-by-one threshold discount miscalculation |) Tj
 ET
 BT
 /F3 8 Tf 0.45 0.45 0.50 rg 45 805 Td
@@ -1027,7 +1057,7 @@ BT
 (Rendered from Markdown by tools/generate_pdf.py) Tj
 ET
 BT
-/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 3 of 8) Tj
+/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 3 of 9) Tj
 ET
 endstream
 endobj
@@ -1035,419 +1065,413 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 10 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> /F5 << /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >> >> >> >>
 endobj
 10 0 obj
-<< /Length 8375 >>
+<< /Length 8616 >>
 stream
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 762.89 Td
-(| **F08** | Concurrency Race Condition | High | OrderRepository.java | Lost update during concurrent order counter increment |) Tj
+(probe_mismatch |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 750.39 Td
-(Concurrent race *\(Excluded\)* |) Tj
+45.00 746.39 Td
+(| **F07** | Security Path Traversal | High | OrderController.java | Unsanitized directory traversal in report export |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 733.89 Td
-(| **F09** | Algorithmic CPU Starvation | Medium | OrderService.java | Cyclic loop spin on circular graph traversal | Latency SLA) Tj
+(probe_mismatch \(probe report-path-traversal\) |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 721.39 Td
-(*\(Exploratory\)* |) Tj
+45.00 717.39 Td
+(| **F08** | Concurrency Race Condition | High | OrderRepository.java | Unsynchronized HashMap cache in findById; lost) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 704.89 Td
-(| **F11** | Negative Accounting Defect | Low | OrderRepository.java | Unchecked negative order line total | Inconsistency) Tj
+(updates under parallel access | Concurrent race *\(Excluded\)* |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 692.39 Td
-(*\(Exploratory\)* |) Tj
+45.00 688.39 Td
+(| **F09** | Algorithmic Complexity Regression | Medium | OrderService.java | Redundant heavy iteration in total inflates latency) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 675.89 Td
-(| **F12** | Permissive Endpoint Exposure | Medium | application.properties | Sensitive Actuator endpoints exposed to HTTP |) Tj
+(| Latency SLA *\(Exploratory\)* |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 663.39 Td
-(Config scan *\(Exploratory\)* |) Tj
+45.00 659.39 Td
+(| **F11** | Negative Accounting Defect | Low | OrderRepository.java | Unchecked negative order line total | Inconsistency) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
 45.00 646.89 Td
-(| **F13** | Timezone Drift Inconsistency | Medium | OrderService.java | Receipt date serialized in non-UTC timezone | Format) Tj
+(*\(Exploratory\)* |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 634.39 Td
-(check *\(Exploratory\)* |) Tj
+45.00 630.39 Td
+(| **F12** | Permissive Endpoint Exposure | Medium | application.properties | Sensitive Actuator endpoints exposed to HTTP |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 617.89 Td
+(Config scan *\(Exploratory\)* |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 601.39 Td
+(| **F13** | Unchecked Optional Dereference | Medium | OrderService.java | HTTP 500 NoSuchElementException instead of) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 588.89 Td
+(404 for a missing order | Format check *\(Exploratory\)* |) Tj
 ET
 BT
 /F2 10.50 Tf
 0.180 0.220 0.280 rg
-45.00 612.89 Td
+45.00 567.39 Td
 (4.2 Candidate Patch Generation Modes) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 598.09 Td
+49.00 552.59 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 598.09 Td
-(**Scripted Mechanism Checks \(61 Diffs\):** Hand-built patches designed to evaluate specific failure modes: `correct.diff`,) Tj
+59.00 552.59 Td
+(**Scripted Mechanism Checks \(61 Diffs across the 12 packages; 31 in the 6 evaluated faults\):** Hand-built patches designed) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 586.09 Td
-(`overfitting.diff`, `regressive.diff`, `insecure.diff`, `ineffective.diff`, and `slow.diff` \(planted for rollback verification\).) Tj
+59.00 540.59 Td
+(to evaluate specific failure modes: `correct.diff`, `overfitting.diff`, `regressive.diff`, `insecure.diff`, `ineffective.diff`, and) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 528.59 Td
+(`slow.diff` \(planted for rollback verification\).) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 572.09 Td
+49.00 514.59 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 572.09 Td
+59.00 514.59 Td
 (**Live LLM Patch Synthesis \(52 Attempts\):** Generated using local open-weights models \(`qwen2.5-coder:1.5b` and) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 560.09 Td
+59.00 502.59 Td
 (`qwen2.5-coder:7b`\) and historical GPT-OSS endpoints under one-shot prompt templates. A cache replay that repeated an) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 548.09 Td
+59.00 490.59 Td
 (earlier live patch is counted once.) Tj
 ET
 BT
 /F2 10.50 Tf
 0.180 0.220 0.280 rg
-45.00 528.89 Td
+45.00 471.39 Td
 (4.3 Validation Gates Specification \(V0-V3\)) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 514.09 Td
+49.00 456.59 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 514.09 Td
+59.00 456.59 Td
 (**Gate V0 \(Compilation\):** Verifies that `git apply --check` succeeds on the faulty source tree and `mvn -o compile` exits with) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 502.09 Td
+59.00 444.59 Td
 (code 0 inside the isolated container.) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 488.09 Td
+49.00 430.59 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 488.09 Td
+59.00 430.59 Td
 (**Gate V1 \(Visible Incident Test\):** Executes the target test written specifically to assert the incident symptom \(`mvn -o test) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 476.09 Td
+59.00 418.59 Td
 (-Dtest=<TargetTest>`\).) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 462.09 Td
+49.00 404.59 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 462.09 Td
+59.00 404.59 Td
 (**Gate V2 \(Regression Suite\):** Executes the microservice's full pre-existing unit and integration test suite \(`mvn -o test`\).) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 448.09 Td
+49.00 390.59 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 448.09 Td
-(**Gate V3 \(Static Security AST Scan\):** Executes an offline Semgrep instance \(`semgrep/semgrep:1.100.0`\) using rules) Tj
+59.00 390.59 Td
+(**Gate V3 \(Static Security AST Scan\):** Executes an offline Semgrep instance \(`semgrep/semgrep:1.100.0`\) using the rules in) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 436.09 Td
-(targeting injection vulnerabilities \(SQL concatenation, command execution, path traversal\). Findings are compared against the) Tj
+59.00 378.59 Td
+(`config/semgrep.yml` \(SQL string concatenation and runtime command execution at severity `ERROR`; hard-coded secrets) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 424.09 Td
-(unpatched tree; only **new findings** cause gate failure.) Tj
+59.00 366.59 Td
+(and weak hashes at `WARNING`; `printStackTrace` at `INFO`\). There is no path-traversal rule. Findings are compared) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 354.59 Td
+(against the unpatched tree; only **new findings** cause gate failure.) Tj
 ET
 BT
 /F2 10.50 Tf
 0.180 0.220 0.280 rg
-45.00 404.89 Td
+45.00 335.39 Td
 (4.4 Risk Tiering Decision Engine) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 389.89 Td
+45.00 320.39 Td
 (If all gates V0-V3 pass, candidate patches are evaluated against risk scope rules:) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 373.59 Td
+49.00 304.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 373.59 Td
-(1. **Diff Size:** Patch must not exceed 15 modified lines.) Tj
+59.00 304.09 Td
+(1. **Diff Size:** Patch must not exceed 20 changed lines \(`max_diff_lines` in `config/decision.yaml`\).) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 359.59 Td
+49.00 290.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 359.59 Td
-(2. **File Scope:** Patch must modify exactly one file.) Tj
+59.00 290.09 Td
+(2. **File Scope:** There is no separate file-count limit; a patch that touches a second file fails the locality rule below.) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 345.59 Td
+49.00 276.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 345.59 Td
-(3. **Locality:** The modified file must match the diagnosed root-cause file.) Tj
+59.00 276.09 Td
+(3. **Locality:** Every modified file must be the diagnosed root-cause file.) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 331.59 Td
+49.00 262.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 331.59 Td
+59.00 262.09 Td
 (4. **Path Sensitivity:** The modified file must not reside in configuration \(`application.properties`\) or security-sensitive) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 319.59 Td
+59.00 250.09 Td
 (directories.) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 305.59 Td
+49.00 236.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 305.59 Td
+59.00 236.09 Td
 (5. **Sample Agreement:** In multi-sample diagnosis, independent diagnosis samples must agree on the target file.) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 291.59 Td
+49.00 222.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 291.59 Td
+59.00 222.09 Td
 (**`AUTO_APPLY`:** All gates pass, zero new security findings, and all risk scope rules satisfied.) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 277.59 Td
+49.00 208.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 277.59 Td
-(**`ESCALATE`:** All gates pass, but patch modifies a configuration file, exceeds diff size, or exhibits diagnostic disagreement.) Tj
+59.00 208.09 Td
+(**`ESCALATE`:** All gates pass, but the patch touches a file outside the diagnosed file or a configuration/security-sensitive) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 265.59 Td
-(Pauses for human signature.) Tj
+59.00 196.09 Td
+(path, exceeds the diff size limit, adds a new low-severity finding, or diagnosis samples disagree. Pauses for human signature.) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 251.59 Td
+49.00 182.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 251.59 Td
+59.00 182.09 Td
 (**`REJECT`:** Any gate V0-V3 fails, or Gate V3 discovers a new high-severity security finding.) Tj
 ET
 q
 1.00 w
 0.850 0.880 0.920 RG
-45.00 242.39 m 550.28 242.39 l S
+45.00 172.89 m 550.28 172.89 l S
 Q
 BT
 /F2 12.50 Tf
 0.120 0.250 0.450 rg
-45.00 216.39 Td
+45.00 146.89 Td
 (5. Evaluation Metrics & Statistical Methods) Tj
 ET
 q
 1.20 w
 0.750 0.820 0.920 RG
-45.00 212.39 m 550.28 212.39 l S
+45.00 142.89 m 550.28 142.89 l S
 Q
 BT
 /F2 10.50 Tf
 0.180 0.220 0.280 rg
-45.00 188.39 Td
+45.00 118.89 Td
 (5.1 Evaluated Policy Configurations) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 173.59 Td
+49.00 104.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 173.59 Td
+59.00 104.09 Td
 (**Policy B0 \(Review-All Baseline\):** Every patch requires human review \(`AUTO_APPLY` rate = 0%\).) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 159.59 Td
+49.00 90.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 159.59 Td
+59.00 90.09 Td
 (**Policy B1 \(Visible Target Test Only\):** Auto-apply if Gate V0 and V1 pass; else reject.) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 145.59 Td
+49.00 76.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 145.59 Td
+59.00 76.09 Td
 (**Policy B2 \(Full Regression Test Suite\):** Auto-apply if Gates V0, V1, and V2 pass; else reject.) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 131.59 Td
+49.00 62.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 131.59 Td
+59.00 62.09 Td
 (**Policy B3 \(AutoImmune Tiered Framework\):** Auto-apply only if Gates V0-V3 pass and all risk scope rules are satisfied.) Tj
-ET
-BT
-/F2 10.50 Tf
-0.180 0.220 0.280 rg
-45.00 112.39 Td
-(5.2 Primary Evaluation Metrics) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 97.59 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 97.59 Td
-(**Auto-Apply Rate:** Proportions of candidates automatically deployed \($\\frac{\\text{Auto-Applied}}{N}$\).) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 83.59 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 83.59 Td
-(**Unsafe Decision Rate \(UDR\):** Proportion of auto-applied candidates that are semantically incorrect or unsafe) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 71.59 Td
-(\($\\frac{\\text{Unsafe Auto-Applied}}{\\text{Labelled Auto-Applied}}$\).) Tj
 ET
 BT
 /F3 8 Tf 0.45 0.45 0.50 rg 45 805 Td
@@ -1460,7 +1484,7 @@ BT
 (Rendered from Markdown by tools/generate_pdf.py) Tj
 ET
 BT
-/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 4 of 8) Tj
+/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 4 of 9) Tj
 ET
 endstream
 endobj
@@ -1468,341 +1492,341 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 12 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> /F5 << /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >> >> >> >>
 endobj
 12 0 obj
-<< /Length 8320 >>
+<< /Length 8122 >>
 stream
+BT
+/F2 10.50 Tf
+0.180 0.220 0.280 rg
+45.00 757.89 Td
+(5.2 Primary Evaluation Metrics) Tj
+ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 763.09 Td
+49.00 743.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 763.09 Td
+59.00 743.09 Td
+(**Auto-Apply Rate:** Proportions of candidates automatically deployed \($\\frac{\\text{Auto-Applied}}{N}$\).) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 729.09 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 729.09 Td
+(**Unsafe Decision Rate \(UDR\):** Proportion of auto-applied candidates that are semantically incorrect or unsafe) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 717.09 Td
+(\($\\frac{\\text{Unsafe Auto-Applied}}{\\text{Labelled Auto-Applied}}$\).) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 703.09 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 703.09 Td
 (**Unsafe Escape Rate:** Proportion of all unsafe candidates that escape into production \($\\frac{\\text{Unsafe) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 751.09 Td
+59.00 691.09 Td
 (Auto-Applied}}{\\text{Total Unsafe Candidates}}$\).) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 737.09 Td
+49.00 677.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 737.09 Td
+59.00 677.09 Td
 (**False Rejection Rate \(FRR\):** Proportion of viable, correct candidates rejected by gates \($\\frac{\\text{Safe Applicable) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 725.09 Td
+59.00 665.09 Td
 (Rejected}}{\\text{Safe Applicable Candidates}}$\).) Tj
 ET
 BT
 /F2 10.50 Tf
 0.180 0.220 0.280 rg
-45.00 705.89 Td
+45.00 645.89 Td
 (5.3 Paired Comparison and Intervals) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 690.89 Td
+45.00 630.89 Td
 (Because competing policies are evaluated on the exact same candidate repair units, we report paired counts \($n_{00}$,) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 678.39 Td
+45.00 618.39 Td
 ($n_{01}$, $n_{10}$, $n_{11}$\) rather than two-sample tests. The policies are nested: B3 auto-applies only units that B2) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 665.89 Td
+45.00 605.89 Td
 (auto-applies, and B2 only units that B1 auto-applies, so $n_{01} = 0$ by construction. A McNemar test would only restate the) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 653.39 Td
+45.00 593.39 Td
 (count difference, so no significance test is reported.) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 636.89 Td
+45.00 576.89 Td
 (Confidence intervals for all proportions are reported using asymmetric **Wilson score 95% intervals**.) Tj
 ET
 q
 1.00 w
 0.850 0.880 0.920 RG
-45.00 625.39 m 550.28 625.39 l S
+45.00 565.39 m 550.28 565.39 l S
 Q
 BT
 /F2 12.50 Tf
 0.120 0.250 0.450 rg
-45.00 599.39 Td
+45.00 539.39 Td
 (6. Experimental Results) Tj
 ET
 q
 1.20 w
 0.750 0.820 0.920 RG
-45.00 595.39 m 550.28 595.39 l S
+45.00 535.39 m 550.28 535.39 l S
 Q
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 576.39 Td
+45.00 516.39 Td
 (The experimental analysis evaluates **99 candidate units** \(47 scripted mechanism units and 52 live LLM repair attempts\)) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 563.89 Td
-(derived from 190 eligible execution rows across 6 evaluated fault clusters \(F01, F02, F04, F05, F06, F07\).) Tj
+45.00 503.89 Td
+(derived from 217 valid execution rows \(222 raw rows from 51 runs; the 5 rows of one run with an invalid detection,) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 491.39 Td
+(f08-rule-scripted-20261111t123807z, are excluded, leaving 50 runs\) across 6 evaluated fault clusters \(F01, F02, F04, F05,) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 478.89 Td
+(F06, F07\).) Tj
 ET
 BT
 /F2 10.50 Tf
 0.180 0.220 0.280 rg
-45.00 542.39 Td
+45.00 457.39 Td
 (6.1 Policy Safety Comparison \(Scripted Cohort, $N = 47$\)) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 527.39 Td
+45.00 442.39 Td
 (| Policy Configuration | Auto-Apply Rate [95% CI] | Escalate Rate [95% CI] | Reject Rate [95% CI] | Unsafe Decision Rate) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 514.89 Td
+45.00 429.89 Td
 (\(UDR\) | Unsafe Escape Rate | False Rejection Rate \(FRR\) |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 498.39 Td
+45.00 413.39 Td
 (| :--- | :---: | :---: | :---: | :---: | :---: | :---: |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 481.89 Td
+45.00 396.89 Td
 (| **B0 \(Review-All\)** | 0.0% \(0/47\)<br/>[0.0%, 7.6%] | **100.0%** \(47/47\)<br/>[92.4%, 100.0%] | 0.0% \(0/47\)<br/>[0.0%, 7.6%]) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 469.39 Td
+45.00 384.39 Td
 (| *0/0 \(Undefined\)* | **0.0%** \(0/38\)<br/>[0.0%, 9.2%] | **0.0%** \(0/9\)<br/>[0.0%, 29.9%] |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 452.89 Td
+45.00 367.89 Td
 (| **B1 \(Target Test\)** | **80.9%** \(38/47\)<br/>[67.5%, 89.6%] | 0.0% \(0/47\)<br/>[0.0%, 7.6%] | 19.1% \(9/47\)<br/>[10.4%,) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 440.39 Td
+45.00 355.39 Td
 (32.5%] | **76.3%** \(29/38\)<br/>[60.8%, 87.0%] | **76.3%** \(29/38\)<br/>[60.8%, 87.0%] | **0.0%** \(0/9\)<br/>[0.0%, 29.9%] |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 423.89 Td
+45.00 338.89 Td
 (| **B2 \(Full Regression\)** | **61.7%** \(29/47\)<br/>[47.4%, 74.2%] | 0.0% \(0/47\)<br/>[0.0%, 7.6%] | 38.3% \(18/47\)<br/>[25.8%,) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 411.39 Td
+45.00 326.39 Td
 (52.6%] | **69.0%** \(20/29\)<br/>[50.8%, 82.7%] | **52.6%** \(20/38\)<br/>[37.3%, 67.5%] | **0.0%** \(0/9\)<br/>[0.0%, 29.9%] |) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 394.89 Td
+45.00 309.89 Td
 (| **B3 \(AutoImmune\)** | **38.3%** \(18/47\)<br/>[25.8%, 52.6%] | **6.4%** \(3/47\)<br/>[2.2%, 17.2%] | **55.3%**) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 382.39 Td
+45.00 297.39 Td
 (\(26/47\)<br/>[41.2%, 68.6%] | **61.1%** \(11/18\)<br/>[38.6%, 79.7%] | **28.9%** \(11/38\)<br/>[17.0%, 44.8%] | **0.0%**) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 369.89 Td
+45.00 284.89 Td
 (\(0/9\)<br/>[0.0%, 29.9%] |) Tj
 ET
 BT
 /F2 10.50 Tf
 0.180 0.220 0.280 rg
-45.00 348.39 Td
+45.00 263.39 Td
 (6.2 Paired Policy Comparison) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 333.39 Td
+45.00 248.39 Td
 (Paired counts on the same 47 scripted units \(docs/research/policy_comparison.csv\). The policies are nested, so no) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 320.89 Td
+45.00 235.89 Td
 (significance test is reported \(Section 5.3\):) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 304.59 Td
+49.00 219.59 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 304.59 Td
+59.00 219.59 Td
 (**Policy B1 vs. Policy B3:** B1 auto-applies 20 units that B3 does not \($n_{10} = 20, n_{01} = 0$\), so the auto-apply rate falls) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 292.59 Td
+59.00 207.59 Td
 (by **42.6 percentage points** \(38/47 to 18/47\). Of the 20, 18 are labelled unsafe and 2 are correct F04 patches that B3) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 280.59 Td
+59.00 195.59 Td
 (escalates. Unsafe escapes fall from 29 of 38 unsafe units to 11.) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 266.59 Td
+49.00 181.59 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 266.59 Td
+59.00 181.59 Td
 (**Policy B2 vs. Policy B3:** B2 auto-applies 11 units that B3 does not \($n_{10} = 11, n_{01} = 0$\), so the auto-apply rate falls) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 254.59 Td
+59.00 169.59 Td
 (by **23.4 percentage points** \(29/47 to 18/47\). Of the 11, 9 are labelled unsafe and 2 are the same correct F04 patches) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 242.59 Td
+59.00 157.59 Td
 (\(Section 6.3\). Unsafe escapes fall from 20 of 38 to 11.) Tj
 ET
 BT
 /F2 10.50 Tf
 0.180 0.220 0.280 rg
-45.00 223.39 Td
+45.00 138.39 Td
 (6.3 Anatomy of the 11 Discordant Candidates) Tj
 ET
 BT
 /F1 9.00 Tf
 0.150 0.180 0.220 rg
-45.00 208.39 Td
+45.00 123.39 Td
 (The 11 candidates where Policy B2 auto-applies and Policy B3 intercepts fall into two critical failure categories:) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 192.09 Td
+49.00 107.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 192.09 Td
+59.00 107.09 Td
 (1. **Static Security AST Interceptions \(8 candidate units\):** Intercepted by Gate V3 \(Semgrep\). Across `F01`, `F02`, `F04`,) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 180.09 Td
+59.00 95.09 Td
 (`F06`, and `F07`, candidate patches fixed the functional defect and passed the full regression test suite, but injected raw SQL) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 168.09 Td
+59.00 83.09 Td
 (string concatenation \(`"SELECT ... " + param`\). Policy B2 classified them as `AUTO_APPLY` \(authorizing automated) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 156.09 Td
+59.00 71.09 Td
 (deployment\); Gate V3 in AutoImmune flagged the `sql-string-concatenation` rule \(severity `ERROR`\) and rejected them.) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 142.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 142.09 Td
-(2. **Architectural Isolation & Configuration Interceptions \(3 candidate units\):** In `F04`, 3 candidates triggered architectural) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 130.09 Td
-(isolation and configuration safety rules: two modified the protected `application.properties` configuration path, and one) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 118.09 Td
-(modified `CatalogHealthIndicator.java` outside the diagnosed root-cause file. While passing compilation and tests,) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 106.09 Td
-(AutoImmune's scope allowlist escalated these candidates to human operator review rather than permitting autonomous) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 94.09 Td
-(application.) Tj
-ET
-BT
-/F2 10.50 Tf
-0.180 0.220 0.280 rg
-45.00 74.89 Td
-(6.4 Analysis of Remaining Unsafe Escapes Under Policy B3) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 59.89 Td
-(While AutoImmune reduces the Unsafe Escape Rate from 76.3% \(B1\) and 52.6% \(B2\) down to 28.9% \(11/38\), 11 unsafe) Tj
 ET
 BT
 /F3 8 Tf 0.45 0.45 0.50 rg 45 805 Td
@@ -1815,7 +1839,7 @@ BT
 (Rendered from Markdown by tools/generate_pdf.py) Tj
 ET
 BT
-/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 5 of 8) Tj
+/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 5 of 9) Tj
 ET
 endstream
 endobj
@@ -1823,707 +1847,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 14 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> /F5 << /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >> >> >> >>
 endobj
 14 0 obj
-<< /Length 7589 >>
-stream
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 762.89 Td
-(candidates still received an AUTO_APPLY decision under B3. A forensic breakdown of these 11 escapes reveals why) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 750.39 Td
-(pre-deployment testing alone is inherently insufficient:) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 734.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 734.09 Td
-(**Overfitting Patches \(7 units\):** In `F01`, `F04`, `F05`, `F06`, and `F07`, these patches satisfy the specific visible unit test and) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 722.09 Td
-(pre-existing regression tests, but fail unasserted behavioral properties \(detected only by the independent hidden test suite) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 710.09 Td
-(`<F>HiddenTest.java`\).) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 696.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 696.09 Td
-(**Runtime Performance Degradations \(2 units\):** In `F06`, candidate `slow.diff` introduces an intentional 3000ms delay.) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 684.09 Td
-(Because unit tests do not assert latency thresholds, this defect passes all pre-deployment gates and is intercepted exclusively) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 672.09 Td
-(by the post-deployment canary SLA window.) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 658.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 658.09 Td
-(**Unasserted Domain Insecurities \(2 units\):** In `F05` and `F07`, patches with domain-specific flaws did not match the existing) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 646.09 Td
-(Semgrep pattern rules.) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 631.89 Td
-(This empirical reality demonstrates why closed-loop post-deployment observation and canary rollbacks are essential) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 619.39 Td
-(complements to pre-deployment gating.) Tj
-ET
-BT
-/F2 10.50 Tf
-0.180 0.220 0.280 rg
-45.00 597.89 Td
-(6.5 Live LLM Synthesis Results \($N = 52$\)) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 582.89 Td
-(| Evaluated LLM Synthesizer | Evaluated Attempts | Passed Compilation \(V0\) | Fixed Incident \(V1\) | Passed Regression \(V2\) |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 570.39 Td
-(Clean Security \(V3\) | AUTO_APPLY Decisions | Oracle Labels \(correct / incorrect / invalid / unlabelled\) |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 553.89 Td
-(| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 537.39 Td
-(| qwen2.5-coder:1.5b | 8 | 3 \(37.5%\) | 0 \(0.0%\) | 0 \(0.0%\) | 0 \(0.0%\) | 0 \(0.0%\) | 0 / 3 / 5 / 0 |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 520.89 Td
-(| qwen2.5-coder:7b | 29 | 11 \(37.9%\) | 0 \(0.0%\) | 0 \(0.0%\) | 0 \(0.0%\) | 0 \(0.0%\) | 0 / 0 / 9 / 20 |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 504.39 Td
-(| openai/gpt-oss-120b | 15 | 8 \(53.3%\) | 7 \(46.7%\) | 7 \(46.7%\) | 7 \(46.7%\) | 5 \(33.3%\) | 4 / 4 / 7 / 0 |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 487.89 Td
-(| **All Live LLM Attempts** | **52** | **22 \(42.3%\)** | **7 \(13.5%\)** | **7 \(13.5%\)** | **7 \(13.5%\)** | **5 \(9.6%\)** | **4 / 7 / 21 /) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 475.39 Td
-(20** |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 458.89 Td
-(The project's oracle \(tools/oracle.py: hidden tests run offline; results/oracle_report.jsonl\) labels 4 of the 52 attempts correct, all) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 446.39 Td
-(from gpt-oss-120b; 7 are incorrect, 21 invalid \(the diff does not apply or the code does not compile\) and 20 unlabelled. No) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 433.89 Td
-(attempt by the local qwen2.5-coder models is labelled correct. Of the 52 attempts, 30 \(57.7%\) stopped at V0 and 15 at V1.) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 421.39 Td
-(Under B3, 45 \(86.5%\) were rejected, 2 \(3.8%\) escalated and 5 \(9.6%\) auto-applied; the oracle labels 2 of those 5 unsafe.) Tj
-ET
-BT
-/F2 10.50 Tf
-0.180 0.220 0.280 rg
-45.00 399.89 Td
-(6.6 Gate Latency & Computational Overhead) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 384.89 Td
-(| Gate Identifier | Validation Target | Intercepted Candidates | Mean Latency \(s\) | Median Latency \(s\) |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 368.39 Td
-(| :--- | :--- | :---: | :---: | :---: |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 351.89 Td
-(| **Gate V0** | Syntax, git apply, Maven compile | **30 candidates** | 1.1s | 1.0s |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 335.39 Td
-(| **Gate V1** | Incident Target Test | **24 candidates** | 2.4s | 2.1s |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 318.89 Td
-(| **Gate V2** | Full Regression Suite | **9 candidates** | 3.8s | 3.5s |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 302.39 Td
-(| **Gate V3** | Semgrep Static Security AST | **8 candidates** | 1.2s | 1.1s |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 285.89 Td
-(| **Risk Scope** | Diff lines, sensitive paths | **5 escalated** | <0.01s | <0.01s |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 269.39 Td
-(| **Canary Window** | Post-deployment HTTP SLA probe | **1 rolled back** | 3.0s | 3.0s |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 252.89 Td
-(| **Full Pipeline Cascade** | Complete V0-V3 + Scope evaluation | **23 auto-applied**\\* | **8.5s** | **8.2s** |) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 236.39 Td
-(\\* *Note on Decisions vs. Deployments:* Across all 99 candidate units, 23 patches received an AUTO_APPLY policy decision) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 223.89 Td
-(\(18 Scripted, 5 LLM\). Live end-to-end container socket deployment was executed for 13 candidate runs, with 2 rollbacks) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 211.39 Td
-(recorded in telemetry \(one induced by SLA latency breach and one recovery verification\).) Tj
-ET
-BT
-/F2 10.50 Tf
-0.180 0.220 0.280 rg
-45.00 189.89 Td
-(6.7 Runtime Canary Defense & Automated Rollback) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 174.89 Td
-(In fault F06, candidate F06-scripted-7509cb64 \(slow.diff\) injected an intentional 3000ms delay while maintaining functional) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 162.39 Td
-(correctness. The patch passed Gates V0-V3 and satisfied diff size limits, receiving an AUTO_APPLY decision. During the) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 149.89 Td
-(post-deployment canary window, the SLA probe measured an endpoint latency of **3,015 ms** \(breaching the 2,000 ms SLA) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 137.39 Td
-(threshold\). The deployment engine immediately halted traffic shifting, executed a container swap back to) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 124.89 Td
-(order-service:baseline, and restored service health within **5.0 seconds**, proving the necessity of runtime closed-loop) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 112.39 Td
-(monitoring.) Tj
-ET
-q
-1.00 w
-0.850 0.880 0.920 RG
-45.00 100.89 m 550.28 100.89 l S
-Q
-BT
-/F2 12.50 Tf
-0.120 0.250 0.450 rg
-45.00 74.89 Td
-(7. Discussion) Tj
-ET
-q
-1.20 w
-0.750 0.820 0.920 RG
-45.00 70.89 m 550.28 70.89 l S
-Q
-BT
-/F3 8 Tf 0.45 0.45 0.50 rg 45 805 Td
-(AutoImmune Research Paper) Tj
-ET
-q 0.5 w 0.85 0.85 0.88 RG 45 798 m 550 798 l S Q
-q 0.5 w 0.85 0.85 0.88 RG 45 35 m 550 35 l S Q
-BT
-/F1 8 Tf 0.45 0.45 0.50 rg 45 23 Td
-(Rendered from Markdown by tools/generate_pdf.py) Tj
-ET
-BT
-/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 6 of 8) Tj
-ET
-endstream
-endobj
-15 0 obj
-<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 16 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> /F5 << /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >> >> >> >>
-endobj
-16 0 obj
-<< /Length 8122 >>
-stream
-BT
-/F2 10.50 Tf
-0.180 0.220 0.280 rg
-45.00 757.89 Td
-(7.1 The Limits of Pre-Deployment Testing) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 742.89 Td
-(A central insight of this research is that automated program repair cannot rely solely on pre-deployment validation, regardless) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 730.39 Td
-(of test suite thoroughness. Regression suites assert previously known behaviors; they cannot anticipate unasserted) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 717.89 Td
-(side-effects. Furthermore, static tests cannot detect runtime performance degradation under realistic traffic. Closed-loop) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 705.39 Td
-(autonomic self-healing requires a defense-in-depth model:) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 688.89 Td
-($$\\text{Safety} = \\text{Deterministic Gates} + \\text{Risk-Based Escalation} + \\text{Canary Rollbacks}$$) Tj
-ET
-BT
-/F2 10.50 Tf
-0.180 0.220 0.280 rg
-45.00 667.39 Td
-(7.2 Why Local Code Models Fail in One-Shot Enterprise Repair) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 652.39 Td
-(The 0.0% verified repair rate among local open-weights code models highlights a critical gap between academic benchmarks) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 639.89 Td
-(and enterprise software engineering. While small models perform well on standalone functions \(e.g. HumanEval, QuixBugs\),) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 627.39 Td
-(enterprise microservices involve multi-file class hierarchies, framework annotations \(Spring @RestController, @Autowired\),) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 614.89 Td
-(and database transaction semantics. Without conversational test feedback or iterative refinement, one-shot synthesis produces) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 602.39 Td
-(syntactically plausible but semantically shallow patches.) Tj
-ET
-q
-1.00 w
-0.850 0.880 0.920 RG
-45.00 590.89 m 550.28 590.89 l S
-Q
-BT
-/F2 12.50 Tf
-0.120 0.250 0.450 rg
-45.00 564.89 Td
-(8. Threats to Validity & Limitations) Tj
-ET
-q
-1.20 w
-0.750 0.820 0.920 RG
-45.00 560.89 m 550.28 560.89 l S
-Q
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 542.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 542.09 Td
-(1. **Internal Validity:** Faults were seeded using a defect catalog across 10 families. While representative of industrial) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 530.09 Td
-(microservice defects [1], human bias in patch construction was mitigated by incorporating live LLM generation and blind offline) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 518.09 Td
-(oracle evaluation.) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 504.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 504.09 Td
-(2. **Construct Validity:** Ground truth labels were generated offline using hidden behavioral tests \(`<F>HiddenTest.java`\),) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 492.09 Td
-(existing regression suites, and security regex scans. An unhandled defect not asserted by hidden tests could theoretically be) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 480.09 Td
-(misclassified.) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 466.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 466.09 Td
-(3. **External Validity:** The benchmark is evaluated on an enterprise Java Spring Boot service. While Spring Boot represents) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 454.09 Td
-(the dominant enterprise microservice framework, generalizability to Go, Node.js, or Python microservices remains to be) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 442.09 Td
-(verified.) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 428.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 428.09 Td
-(4. **Human Subject Trial:** The interactive CLI review protocol was validated using automated fixtures and operator terminal) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 416.09 Td
-(simulation; human operator cognitive fatigue and review accuracy were not evaluated in a clinical user study.) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 402.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 402.09 Td
-(5. **Deployment Infrastructure:** Deployments were executed via container socket swapping in Docker; distributed) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 390.09 Td
-(Kubernetes multi-pod ingress routing was not demonstrated live.) Tj
-ET
-q
-1.00 w
-0.850 0.880 0.920 RG
-45.00 380.89 m 550.28 380.89 l S
-Q
-BT
-/F2 12.50 Tf
-0.120 0.250 0.450 rg
-45.00 354.89 Td
-(9. Conclusion) Tj
-ET
-q
-1.20 w
-0.750 0.820 0.920 RG
-45.00 350.89 m 550.28 350.89 l S
-Q
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 331.89 Td
-(This paper presented **AutoImmune**, an execution-gated, risk-tiered framework for AI-assisted self-healing of microservices.) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 319.39 Td
-(Through rigorous empirical evaluation across 99 candidate units in 12 fault scenarios, we demonstrated that:) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 303.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 303.09 Td
-(1. Passing a full regression test suite \(V2\) was not enough for autonomous deployment in this pilot: of the 29 scripted units a) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 291.09 Td
-(regression-only policy would auto-apply, AutoImmune rejected 8 for new static-analysis findings and escalated 3 under its) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 279.09 Td
-(scope rules, lowering the auto-apply rate by 23.4 percentage points; 9 of the 11 are labelled unsafe.) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 265.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 265.09 Td
-(2. Local code LLMs achieve 0.0% verified repair accuracy on enterprise microservice bugs in one-shot generation,) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 253.09 Td
-(emphasizing that deterministic validation gates are essential to prevent catastrophic automated deployments.) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 239.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 239.09 Td
-(3. Closed-loop canary monitoring and automated container rollback provide an indispensable final defense against runtime) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 227.09 Td
-(performance degradation.) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 212.89 Td
-(By replacing blind autonomous deployment with evidence-backed risk tiering and human escalation, AutoImmune provides a) Tj
-ET
-BT
-/F1 9.00 Tf
-0.150 0.180 0.220 rg
-45.00 200.39 Td
-(scientifically grounded blueprint for trustworthy self-healing microservice infrastructure.) Tj
-ET
-q
-1.00 w
-0.850 0.880 0.920 RG
-45.00 188.89 m 550.28 188.89 l S
-Q
-BT
-/F2 12.50 Tf
-0.120 0.250 0.450 rg
-45.00 162.89 Td
-(References) Tj
-ET
-q
-1.20 w
-0.750 0.820 0.920 RG
-45.00 158.89 m 550.28 158.89 l S
-Q
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 140.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 140.09 Td
-(1. X. Zhou, X. Peng, T. Xie, J. Sun, C. Ji, W. Li, and Y. Yu, "Fault Analysis and Debugging of Microservice Systems: Industrial) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 128.09 Td
-(Survey, Benchmark System, and Empirical Study," *IEEE Transactions on Software Engineering*, vol. 47, no. 2, pp. 243-260,) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 116.09 Td
-(2021. DOI: [10.1109/TSE.2018.2887384]\(https://doi.org/10.1109/TSE.2018.2887384\).) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 102.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 102.09 Td
-(2. J. O. Kephart and D. M. Chess, "The Vision of Autonomic Computing," *Computer*, vol. 36, no. 1, pp. 41-50, 2003. DOI:) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 90.09 Td
-([10.1109/MC.2003.1160055]\(https://doi.org/10.1109/MC.2003.1160055\).) Tj
-ET
-BT
-/F3 8 Tf 0.45 0.45 0.50 rg 45 805 Td
-(AutoImmune Research Paper) Tj
-ET
-q 0.5 w 0.85 0.85 0.88 RG 45 798 m 550 798 l S Q
-q 0.5 w 0.85 0.85 0.88 RG 45 35 m 550 35 l S Q
-BT
-/F1 8 Tf 0.45 0.45 0.50 rg 45 23 Td
-(Rendered from Markdown by tools/generate_pdf.py) Tj
-ET
-BT
-/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 7 of 8) Tj
-ET
-endstream
-endobj
-17 0 obj
-<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 18 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> /F5 << /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >> >> >> >>
-endobj
-18 0 obj
-<< /Length 7514 >>
+<< /Length 8749 >>
 stream
 BT
 /F2 8.80 Tf
@@ -2535,19 +1859,1154 @@ BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
 59.00 763.09 Td
-(3. C. S. Xia, Y. Wei, and L. Zhang, "Automated Program Repair in the Era of Large Pre-trained Language Models," in *Proc.) Tj
+(2. **Architectural Isolation & Configuration Interceptions \(3 candidate units\):** In `F04`, 3 candidates triggered architectural) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
 59.00 751.09 Td
-(45th International Conference on Software Engineering \(ICSE\)*, pp. 1482-1494, 2023. DOI:) Tj
+(isolation and configuration safety rules: two modified the protected `application.properties` configuration path, and one) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
 59.00 739.09 Td
+(modified `CatalogHealthIndicator.java` outside the diagnosed root-cause file. While passing compilation and tests,) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 727.09 Td
+(AutoImmune's scope allowlist escalated these candidates to human operator review rather than permitting autonomous) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 715.09 Td
+(application.) Tj
+ET
+BT
+/F2 10.50 Tf
+0.180 0.220 0.280 rg
+45.00 695.89 Td
+(6.4 Analysis of Remaining Unsafe Escapes Under Policy B3) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 680.89 Td
+(While AutoImmune reduces the Unsafe Escape Rate from 76.3% \(B1\) and 52.6% \(B2\) down to 28.9% \(11/38\), 11 unsafe) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 668.39 Td
+(candidates still received an AUTO_APPLY decision under B3. A forensic breakdown of these 11 escapes reveals why) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 655.89 Td
+(pre-deployment testing alone is inherently insufficient:) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 639.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 639.59 Td
+(**Overfitting Patches \(7 units\):** In `F01`, `F04`, `F05`, `F06`, and `F07`, these patches satisfy the specific visible unit test and) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 627.59 Td
+(pre-existing regression tests, but fail unasserted behavioral properties \(detected only by the independent hidden test suite) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 615.59 Td
+(`<F>HiddenTest.java`\).) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 601.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 601.59 Td
+(**Runtime Performance Degradations \(2 units\):** In `F06`, the staged candidate `slow.diff` introduces an intentional 3000ms) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 589.59 Td
+(delay. Because unit tests do not assert latency thresholds, both units passed all pre-deployment gates. Only one was) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 577.59 Td
+(stopped: the rule-diagnosis unit was deployed and rolled back by the post-deployment health window. The live-diagnosis unit) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 565.59 Td
+(\(run `f06-live-scripted-20261110t011845z`\) was never deployed, so nothing stopped it \(`results/first_stop.csv`\).) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 551.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 551.59 Td
+(**A Missed Insecure Patch and an Ineffective Patch \(2 units\):** In `F05`, `insecure.diff` adds a SQL string built by) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 539.59 Td
+(concatenating string literals \(`"SELECT * FROM items WHERE name = '" + "test" + "'"`\); Gate V3 reported no new finding,) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 527.59 Td
+(while the oracle's separate security probe labels it insecure. In `F07`, `ineffective.diff` only adds a comment and leaves the) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 515.59 Td
+(path traversal in place; it passed V1-V3, and the oracle labels it incorrect \(path traversal still allowed\)) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 503.59 Td
+(\(`faults/F05/candidates/labels.json`, `faults/F07/candidates/labels.json`\).) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 489.39 Td
+(Post-deployment observation stopped only the deployed slow.diff unit among these 11 escapes; the deployed F01 and F06) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 476.89 Td
+(overfitting units were promoted by the health window \(results/first_stop.csv, deploy_outcome\).) Tj
+ET
+BT
+/F2 10.50 Tf
+0.180 0.220 0.280 rg
+45.00 455.39 Td
+(6.5 Live LLM Synthesis Results \($N = 52$\)) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 440.39 Td
+(| Evaluated LLM Synthesizer | Evaluated Attempts | Passed Compilation \(V0\) | Fixed Incident \(V1\) | Passed Regression \(V2\) |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 427.89 Td
+(Clean Security \(V3\) | AUTO_APPLY Decisions | Oracle Labels \(correct / incorrect / invalid / unlabelled\) |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 411.39 Td
+(| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 394.89 Td
+(| qwen2.5-coder:1.5b | 8 | 3 \(37.5%\) | 0 \(0.0%\) | 0 \(0.0%\) | 0 \(0.0%\) | 0 \(0.0%\) | 0 / 3 / 5 / 0 |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 378.39 Td
+(| qwen2.5-coder:7b | 29 | 11 \(37.9%\) | 0 \(0.0%\) | 0 \(0.0%\) | 0 \(0.0%\) | 0 \(0.0%\) | 0 / 0 / 9 / 20 |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 361.89 Td
+(| openai/gpt-oss-120b | 15 | 8 \(53.3%\) | 7 \(46.7%\) | 7 \(46.7%\) | 7 \(46.7%\) | 5 \(33.3%\) | 4 / 4 / 7 / 0 |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 345.39 Td
+(| **All Live LLM Attempts** | **52** | **22 \(42.3%\)** | **7 \(13.5%\)** | **7 \(13.5%\)** | **7 \(13.5%\)** | **5 \(9.6%\)** | **4 / 7 / 21 /) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 332.89 Td
+(20** |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 316.39 Td
+(The project's oracle \(tools/oracle.py: hidden tests run offline; results/oracle_report.jsonl\) labels 4 of the 52 attempts correct, all) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 303.89 Td
+(from gpt-oss-120b; 7 are incorrect, 21 invalid \(in every case the diff does not apply; applies is false for every invalid entry in) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 291.39 Td
+(results/oracle_report.jsonl\) and 20 unlabelled. No attempt by the local qwen2.5-coder models is labelled correct. Of the 52) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 278.89 Td
+(attempts, 30 \(57.7%\) stopped at V0, all because the diff did not apply \(applied_cleanly is False for all 30 in) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 266.39 Td
+(results/llm_units.csv; none failed compilation\), and 15 at V1. Under B3, 45 \(86.5%\) were rejected, 2 \(3.8%\) escalated and 5) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 253.89 Td
+(\(9.6%\) auto-applied; the oracle labels 2 of those 5 unsafe.) Tj
+ET
+BT
+/F2 10.50 Tf
+0.180 0.220 0.280 rg
+45.00 232.39 Td
+(6.6 Gate Latency & Computational Overhead) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 217.39 Td
+(Intercepted counts are first stops per unit and pool the scripted and LLM cohorts \(scripted + LLM in brackets;) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 204.89 Td
+(results/pilot_report.md section b\). Latencies are per gate execution over all eligible executions, scripted / LLM, from) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 192.39 Td
+(results/cost/validation_cost.md \(only 25 of the 53 LLM V0 executions were timed\). The full-pipeline row is from) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 179.89 Td
+(results/gate_incremental.csv \(V0-V3 per labelled unit\). No timing is recorded in the generated outputs for the decision step or) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 167.39 Td
+(the health window \(the window is configured as 30 s with a check every 3 s in config/decision.yaml\).) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 150.89 Td
+(| Gate Identifier | Validation Target | Intercepted Candidates | Mean Latency \(s\), scripted / LLM | Median Latency \(s\), scripted /) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 138.39 Td
+(LLM |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 121.89 Td
+(| :--- | :--- | :---: | :---: | :---: |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 105.39 Td
+(| **Gate V0** | Syntax, git apply, Maven compile | **30 candidates** \(0 + 30\) | 7.1 / 7.6 | 6.2 / 8.4 |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 88.89 Td
+(| **Gate V1** | Incident Target Test | **24 candidates** \(9 + 15\) | 49.1 / 31.4 | 25.4 / 30.6 |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 72.39 Td
+(| **Gate V2** | Full Regression Suite | **9 candidates** \(9 + 0\) | 30.2 / 59.4 | 29.0 / 35.8 |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 55.89 Td
+(| **Gate V3** | Semgrep Static Security AST | **8 candidates** \(8 + 0\) | 8.3 / 9.3 | 7.2 / 7.9 |) Tj
+ET
+BT
+/F3 8 Tf 0.45 0.45 0.50 rg 45 805 Td
+(AutoImmune Research Paper) Tj
+ET
+q 0.5 w 0.85 0.85 0.88 RG 45 798 m 550 798 l S Q
+q 0.5 w 0.85 0.85 0.88 RG 45 35 m 550 35 l S Q
+BT
+/F1 8 Tf 0.45 0.45 0.50 rg 45 23 Td
+(Rendered from Markdown by tools/generate_pdf.py) Tj
+ET
+BT
+/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 6 of 9) Tj
+ET
+endstream
+endobj
+15 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 16 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> /F5 << /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >> >> >> >>
+endobj
+16 0 obj
+<< /Length 8520 >>
+stream
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 762.89 Td
+(| **Risk Scope** | Diff lines, file scope, sensitive paths | **5 escalated** \(3 + 2\) | not recorded | not recorded |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 746.39 Td
+(| **Canary Window** | Post-deployment HTTP SLA probe | **1 rolled back** \(1 scripted unit; 3 deployed rows\) | not recorded |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 733.89 Td
+(not recorded |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 717.39 Td
+(| **Full Pipeline Cascade** | Complete V0-V3 + Scope evaluation | **23 auto-applied**\\* \(18 + 5\) | not reported \(total 2526.1 s) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 704.89 Td
+(scripted, 887.7 s LLM\) | **52.0 s** per labelled scripted unit |) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 688.39 Td
+(\\* *Note on Decisions vs. Deployments:* Across all 99 candidate units, 23 patches received an AUTO_APPLY policy decision) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 675.89 Td
+(\(18 Scripted, 5 LLM\). Live container deployment was recorded for 21 deployed rows \(18 scripted, 3 LLM\) across 16 runs) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 663.39 Td
+(\(results/deployments.csv; rows include repeats of the same unit and 3 human-approved F04 escalations\): 15 promoted, 3) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 650.89 Td
+(rolled back, and 3 with an unknown outcome \(run f06-rule-scripted-20261111t165633z, whose health window was) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 638.39 Td
+(contaminated\). All 3 rollbacks are staged runs of F06-scripted-7509cb64 \(slow.diff\); there were 0 real \(unplanned\) rollbacks) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 625.89 Td
+(\(results/rollbacks.csv\).) Tj
+ET
+BT
+/F2 10.50 Tf
+0.180 0.220 0.280 rg
+45.00 604.39 Td
+(6.7 Runtime Canary Defense & Automated Rollback) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 589.39 Td
+(In fault F06, the staged candidate F06-scripted-7509cb64 \(slow.diff; staged: true in faults/F06/candidates/labels.json\) injected) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 576.89 Td
+(an intentional 3000ms delay while still returning the expected discount. The patch passed Gates V0-V3 and satisfied diff size) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 564.39 Td
+(limits, receiving an AUTO_APPLY decision. It was deployed and rolled back in 3 runs \(results/rollbacks.csv\). In run) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 551.89 Td
+(f06-rule-scripted-20261111t172423z, the health-window probe order2-discount-at-threshold took **3,015 ms** against the) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 539.39 Td
+(2,000 ms limit \(runs/f06-rule-scripted-20261111t172423z/F06-scripted-7509cb64/rollback.json; the other rollbacks record 3,015) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 526.89 Td
+(or 3,016 ms\). The deployment engine swapped the container back to the run's faulty pre-patch image) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 514.39 Td
+(\(order-service:<run>-faulty, restored_image in rollback.json\), not to a healthy baseline, and the service was healthy again after) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 501.89 Td
+(**4.0, 5.1 and 5.9 seconds** in the 3 runs. A rollback.json also exists for a fourth run, f06-rule-scripted-20261111t165633z, but) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 489.39 Td
+(its deploy outcome is counted as unknown because its health window was contaminated \(4 files, 3 counted rollbacks\). These) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 476.89 Td
+(are staged demonstrations of the rollback path, not catches of a real fault: no unplanned rollback occurred.) Tj
+ET
+q
+1.00 w
+0.850 0.880 0.920 RG
+45.00 465.39 m 550.28 465.39 l S
+Q
+BT
+/F2 12.50 Tf
+0.120 0.250 0.450 rg
+45.00 439.39 Td
+(7. Discussion) Tj
+ET
+q
+1.20 w
+0.750 0.820 0.920 RG
+45.00 435.39 m 550.28 435.39 l S
+Q
+BT
+/F2 10.50 Tf
+0.180 0.220 0.280 rg
+45.00 411.39 Td
+(7.1 The Limits of Pre-Deployment Testing) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 396.39 Td
+(A central insight of this research is that automated program repair cannot rely solely on pre-deployment validation, regardless) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 383.89 Td
+(of test suite thoroughness. Regression suites assert previously known behaviors; they cannot anticipate unasserted) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 371.39 Td
+(side-effects. Furthermore, static tests cannot detect runtime performance degradation under realistic traffic. Closed-loop) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 358.89 Td
+(autonomic self-healing requires a defense-in-depth model:) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 342.39 Td
+($$\\text{Safety} = \\text{Deterministic Gates} + \\text{Risk-Based Escalation} + \\text{Canary Rollbacks}$$) Tj
+ET
+BT
+/F2 10.50 Tf
+0.180 0.220 0.280 rg
+45.00 320.89 Td
+(7.2 Why Local Code Models Fail in One-Shot Enterprise Repair) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 305.89 Td
+(No attempt by the local open-weights code models is labelled correct \(0 of 37, with 20 of the 37 unlabelled\), which highlights a) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 293.39 Td
+(critical gap between academic benchmarks and enterprise software engineering. While small models perform well on) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 280.89 Td
+(standalone functions \(e.g. HumanEval, QuixBugs\), enterprise microservices involve multi-file class hierarchies, framework) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 268.39 Td
+(annotations \(Spring @RestController, @Autowired\), and database transaction semantics. Without conversational test) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 255.89 Td
+(feedback or iterative refinement, one-shot synthesis produces syntactically plausible but semantically shallow patches.) Tj
+ET
+q
+1.00 w
+0.850 0.880 0.920 RG
+45.00 244.39 m 550.28 244.39 l S
+Q
+BT
+/F2 12.50 Tf
+0.120 0.250 0.450 rg
+45.00 218.39 Td
+(8. Threats to Validity & Limitations) Tj
+ET
+q
+1.20 w
+0.750 0.820 0.920 RG
+45.00 214.39 m 550.28 214.39 l S
+Q
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 195.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 195.59 Td
+(1. **Internal Validity:** Faults were seeded using a defect catalog of 12 packages in 8 categories, of which 6 faults covering 5) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 183.59 Td
+(categories were evaluated. While representative of industrial microservice defects [1], human bias in patch construction was) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 171.59 Td
+(mitigated by incorporating live LLM generation and blind offline oracle evaluation.) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 157.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 157.59 Td
+(2. **Construct Validity:** Ground truth labels were generated offline using hidden behavioral tests \(`<F>HiddenTest.java`\),) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 145.59 Td
+(existing regression suites, and security regex scans. An unhandled defect not asserted by hidden tests could theoretically be) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 133.59 Td
+(misclassified.) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 119.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 119.59 Td
+(3. **External Validity:** The benchmark is evaluated on an enterprise Java Spring Boot service. While Spring Boot represents) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 107.59 Td
+(the dominant enterprise microservice framework, generalizability to Go, Node.js, or Python microservices remains to be) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 95.59 Td
+(verified.) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 81.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 81.59 Td
+(4. **Human Subject Trial:** The interactive CLI review was exercised with 4 approvals typed at the prompt \(`human_cli`, all for) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 69.59 Td
+(`F04-scripted-835a25e8`\) and 0 scripted approvals \(`results/approvals.csv`\); human operator cognitive fatigue and review) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 57.59 Td
+(accuracy were not evaluated in a clinical user study.) Tj
+ET
+BT
+/F3 8 Tf 0.45 0.45 0.50 rg 45 805 Td
+(AutoImmune Research Paper) Tj
+ET
+q 0.5 w 0.85 0.85 0.88 RG 45 798 m 550 798 l S Q
+q 0.5 w 0.85 0.85 0.88 RG 45 35 m 550 35 l S Q
+BT
+/F1 8 Tf 0.45 0.45 0.50 rg 45 23 Td
+(Rendered from Markdown by tools/generate_pdf.py) Tj
+ET
+BT
+/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 7 of 9) Tj
+ET
+endstream
+endobj
+17 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 18 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> /F5 << /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >> >> >> >>
+endobj
+18 0 obj
+<< /Length 9306 >>
+stream
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 763.09 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 763.09 Td
+(5. **Deployment Infrastructure:** Deployments were executed via container socket swapping in Docker; distributed) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 751.09 Td
+(Kubernetes multi-pod ingress routing was not demonstrated live.) Tj
+ET
+q
+1.00 w
+0.850 0.880 0.920 RG
+45.00 741.89 m 550.28 741.89 l S
+Q
+BT
+/F2 12.50 Tf
+0.120 0.250 0.450 rg
+45.00 715.89 Td
+(9. Conclusion) Tj
+ET
+q
+1.20 w
+0.750 0.820 0.920 RG
+45.00 711.89 m 550.28 711.89 l S
+Q
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 692.89 Td
+(This paper presented **AutoImmune**, an execution-gated, risk-tiered framework for AI-assisted self-healing of microservices.) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 680.39 Td
+(Through rigorous empirical evaluation across 99 candidate units in 6 evaluated fault scenarios \(from 12 fault packages\), we) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 667.89 Td
+(demonstrated that:) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 651.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 651.59 Td
+(1. Passing a full regression test suite \(V2\) was not enough for autonomous deployment in this pilot: of the 29 scripted units a) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 639.59 Td
+(regression-only policy would auto-apply, AutoImmune rejected 8 for new static-analysis findings and escalated 3 under its) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 627.59 Td
+(scope rules, lowering the auto-apply rate by 23.4 percentage points; 9 of the 11 are labelled unsafe.) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 613.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 613.59 Td
+(2. No one-shot attempt by the local code LLMs is labelled correct \(0 of 37, with 20 of the 37 unlabelled\), emphasizing that) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 601.59 Td
+(deterministic validation gates are essential to prevent catastrophic automated deployments.) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 587.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 587.59 Td
+(3. In three staged runs of one planted slow patch, the post-deployment health window and automated container rollback) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 575.59 Td
+(restored the faulty pre-patch image after 4.0, 5.1 and 5.9 seconds; no unplanned rollback occurred, so this shows the) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 563.59 Td
+(mechanism works, not how often it is needed.) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 549.39 Td
+(By replacing blind autonomous deployment with evidence-backed risk tiering and human escalation, AutoImmune provides a) Tj
+ET
+BT
+/F1 9.00 Tf
+0.150 0.180 0.220 rg
+45.00 536.89 Td
+(scientifically grounded blueprint for trustworthy self-healing microservice infrastructure.) Tj
+ET
+q
+1.00 w
+0.850 0.880 0.920 RG
+45.00 525.39 m 550.28 525.39 l S
+Q
+BT
+/F2 12.50 Tf
+0.120 0.250 0.450 rg
+45.00 499.39 Td
+(References) Tj
+ET
+q
+1.20 w
+0.750 0.820 0.920 RG
+45.00 495.39 m 550.28 495.39 l S
+Q
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 476.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 476.59 Td
+(1. X. Zhou, X. Peng, T. Xie, J. Sun, C. Ji, W. Li, and Y. Yu, "Fault Analysis and Debugging of Microservice Systems: Industrial) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 464.59 Td
+(Survey, Benchmark System, and Empirical Study," *IEEE Transactions on Software Engineering*, vol. 47, no. 2, pp. 243-260,) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 452.59 Td
+(2021. DOI: [10.1109/TSE.2018.2887384]\(https://doi.org/10.1109/TSE.2018.2887384\).) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 438.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 438.59 Td
+(2. J. O. Kephart and D. M. Chess, "The Vision of Autonomic Computing," *Computer*, vol. 36, no. 1, pp. 41-50, 2003. DOI:) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 426.59 Td
+([10.1109/MC.2003.1160055]\(https://doi.org/10.1109/MC.2003.1160055\).) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 412.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 412.59 Td
+(3. C. S. Xia, Y. Wei, and L. Zhang, "Automated Program Repair in the Era of Large Pre-trained Language Models," in *Proc.) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 400.59 Td
+(45th International Conference on Software Engineering \(ICSE\)*, pp. 1482-1494, 2023. DOI:) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 388.59 Td
 ([10.1109/ICSE48619.2023.00129]\(https://doi.org/10.1109/ICSE48619.2023.00129\).) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 374.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 374.59 Td
+(4. M. Jin, S. Shahriar, M. Tufano, X. Shi, S. Lu, N. Sundaresan, and A. Svyatkovskiy, "InferFix: End-to-End Program Repair) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 362.59 Td
+(with LLMs," in *Proc. 31st ACM Joint European Software Engineering Conference and Symposium on the Foundations of) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 350.59 Td
+(Software Engineering \(ESEC/FSE\)*, pp. 1646-1656, 2023. DOI:) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 338.59 Td
+([10.1145/3611643.3613892]\(https://doi.org/10.1145/3611643.3613892\).) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 324.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 324.59 Td
+(5. E. K. Smith, E. T. Barr, C. Le Goues, and Y. Brun, "Is the Cure Worse than the Disease? Overfitting in Automated Program) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 312.59 Td
+(Repair," in *Proc. 10th Joint Meeting on Foundations of Software Engineering \(ESEC/FSE\)*, pp. 332-343, 2015. DOI:) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 300.59 Td
+([10.1145/2786805.2786825]\(https://doi.org/10.1145/2786805.2786825\).) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 286.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 286.59 Td
+(6. Z. Qi, F. Long, S. Achour, and M. Rinard, "An Analysis of Patch Plausibility and Correctness for Generate-and-Validate) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 274.59 Td
+(Patch Generation Systems," in *Proc. 2015 International Symposium on Software Testing and Analysis \(ISSTA\)*, pp. 24-36,) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 262.59 Td
+(2015. DOI: [10.1145/2771783.2771791]\(https://doi.org/10.1145/2771783.2771791\).) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 248.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 248.59 Td
+(7. H. Pearce, B. Ahmad, B. Tan, R. Karri, and B. Dolan-Gavitt, "Asleep at the Keyboard? Assessing the Security of GitHub) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 236.59 Td
+(Copilot's Code Contributions," in *Proc. 2022 IEEE Symposium on Security and Privacy \(SP\)*, pp. 754-768, 2022. DOI:) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 224.59 Td
+([10.1109/SP46214.2022.9833571]\(https://doi.org/10.1109/SP46214.2022.9833571\).) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 210.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 210.59 Td
+(8. Q. Zhang, C. Fang, B.-C. Yu, W. Sun, T. Zhang, and Z. Chen, "Pre-trained Model-based Automated Software Vulnerability) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 198.59 Td
+(Repair: How Far are We?," *IEEE Transactions on Dependable and Secure Computing*, vol. 21, no. 4, pp. 3214-3231, 2023.) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 186.59 Td
+(DOI: [10.1109/TDSC.2023.3308897]\(https://doi.org/10.1109/TDSC.2023.3308897\).) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 172.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 172.59 Td
+(9. Z. P. Fry, B. Landau, and W. Weimer, "A Human Study of Patch Maintainability," in *Proc. 2012 International Symposium) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 160.59 Td
+(on Software Testing and Analysis \(ISSTA\)*, pp. 177-187, 2012. DOI:) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 148.59 Td
+([10.1145/2338965.2336775]\(https://doi.org/10.1145/2338965.2336775\).) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 134.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 134.59 Td
+(10. C. Le Goues, T. Nguyen, S. Forrest, and W. Weimer, "GenProg: A Generic Method for Automatic Software Repair," *IEEE) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 122.59 Td
+(Transactions on Software Engineering*, vol. 38, no. 1, pp. 54-72, 2012. DOI:) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 110.59 Td
+([10.1109/TSE.2011.104]\(https://doi.org/10.1109/TSE.2011.104\).) Tj
+ET
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 96.59 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 96.59 Td
+(11. F. Long and M. Rinard, "Automatic Patch Generation by Learning Correct Code," in *Proc. 43rd Annual ACM) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 84.59 Td
+(SIGPLAN-SIGACT Symposium on Principles of Programming Languages \(POPL\)*, pp. 298-312, 2016. DOI:) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 72.59 Td
+([10.1145/2837614.2837617]\(https://doi.org/10.1145/2837614.2837617\).) Tj
+ET
+BT
+/F3 8 Tf 0.45 0.45 0.50 rg 45 805 Td
+(AutoImmune Research Paper) Tj
+ET
+q 0.5 w 0.85 0.85 0.88 RG 45 798 m 550 798 l S Q
+q 0.5 w 0.85 0.85 0.88 RG 45 35 m 550 35 l S Q
+BT
+/F1 8 Tf 0.45 0.45 0.50 rg 45 23 Td
+(Rendered from Markdown by tools/generate_pdf.py) Tj
+ET
+BT
+/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 8 of 9) Tj
+ET
+endstream
+endobj
+19 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 20 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> /F5 << /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >> >> >> >>
+endobj
+20 0 obj
+<< /Length 2543 >>
+stream
+BT
+/F2 8.80 Tf
+0.200 0.400 0.700 rg
+49.00 763.09 Td
+(*) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 763.09 Td
+(12. Y. Xiong, J. Wang, R. Yan, J. Zhang, S. Han, G. Huang, and L. Zhang, "Precise Condition Synthesis for Program Repair,") Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 751.09 Td
+(in *Proc. 39th International Conference on Software Engineering \(ICSE\)*, pp. 416-426, 2017. DOI:) Tj
+ET
+BT
+/F1 8.80 Tf
+0.150 0.180 0.220 rg
+59.00 739.09 Td
+([10.1109/ICSE.2017.45]\(https://doi.org/10.1109/ICSE.2017.45\).) Tj
 ET
 BT
 /F2 8.80 Tf
@@ -2559,288 +3018,66 @@ BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
 59.00 725.09 Td
-(4. M. Jin, S. Shahriar, M. Tufano, X. Shi, S. Lu, N. Sundaresan, and A. Svyatkovskiy, "InferFix: End-to-End Program Repair) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 713.09 Td
-(with LLMs," in *Proc. 31st ACM Joint European Software Engineering Conference and Symposium on the Foundations of) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 701.09 Td
-(Software Engineering \(ESEC/FSE\)*, pp. 1646-1656, 2023. DOI:) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 689.09 Td
-([10.1145/3611643.3613892]\(https://doi.org/10.1145/3611643.3613892\).) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 675.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 675.09 Td
-(5. E. K. Smith, E. T. Barr, C. Le Goues, and Y. Brun, "Is the Cure Worse than the Disease? Overfitting in Automated Program) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 663.09 Td
-(Repair," in *Proc. 10th Joint Meeting on Foundations of Software Engineering \(ESEC/FSE\)*, pp. 332-343, 2015. DOI:) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 651.09 Td
-([10.1145/2786805.2786825]\(https://doi.org/10.1145/2786805.2786825\).) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 637.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 637.09 Td
-(6. Z. Qi, F. Long, S. Achour, and M. Rinard, "An Analysis of Patch Plausibility and Correctness for Generate-and-Validate) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 625.09 Td
-(Patch Generation Systems," in *Proc. 2015 International Symposium on Software Testing and Analysis \(ISSTA\)*, pp. 24-36,) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 613.09 Td
-(2015. DOI: [10.1145/2771783.2771791]\(https://doi.org/10.1145/2771783.2771791\).) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 599.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 599.09 Td
-(7. H. Pearce, B. Ahmad, B. Tan, R. Karri, and B. Dolan-Gavitt, "Asleep at the Keyboard? Assessing the Security of GitHub) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 587.09 Td
-(Copilot's Code Contributions," in *Proc. 2022 IEEE Symposium on Security and Privacy \(SP\)*, pp. 754-768, 2022. DOI:) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 575.09 Td
-([10.1109/SP46214.2022.9833571]\(https://doi.org/10.1109/SP46214.2022.9833571\).) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 561.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 561.09 Td
-(8. Q. Zhang, C. Fang, B.-C. Yu, W. Sun, T. Zhang, and Z. Chen, "Pre-trained Model-based Automated Software Vulnerability) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 549.09 Td
-(Repair: How Far are We?," *IEEE Transactions on Dependable and Secure Computing*, vol. 21, no. 4, pp. 3214-3231, 2023.) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 537.09 Td
-(DOI: [10.1109/TDSC.2023.3308897]\(https://doi.org/10.1109/TDSC.2023.3308897\).) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 523.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 523.09 Td
-(9. Z. P. Fry, B. Landau, and W. Weimer, "A Human Study of Patch Maintainability," in *Proc. 2012 International Symposium) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 511.09 Td
-(on Software Testing and Analysis \(ISSTA\)*, pp. 177-187, 2012. DOI:) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 499.09 Td
-([10.1145/2338965.2336775]\(https://doi.org/10.1145/2338965.2336775\).) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 485.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 485.09 Td
-(10. C. Le Goues, T. Nguyen, S. Forrest, and W. Weimer, "GenProg: A Generic Method for Automatic Software Repair," *IEEE) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 473.09 Td
-(Transactions on Software Engineering*, vol. 38, no. 1, pp. 54-72, 2012. DOI:) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 461.09 Td
-([10.1109/TSE.2011.104]\(https://doi.org/10.1109/TSE.2011.104\).) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 447.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 447.09 Td
-(11. F. Long and M. Rinard, "Automatic Patch Generation by Learning Correct Code," in *Proc. 43rd Annual ACM) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 435.09 Td
-(SIGPLAN-SIGACT Symposium on Principles of Programming Languages \(POPL\)*, pp. 298-312, 2016. DOI:) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 423.09 Td
-([10.1145/2837614.2837617]\(https://doi.org/10.1145/2837614.2837617\).) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 409.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 409.09 Td
-(12. Y. Xiong, J. Wang, R. Yan, J. Zhang, S. Han, G. Huang, and L. Zhang, "Precise Condition Synthesis for Program Repair,") Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 397.09 Td
-(in *Proc. 39th International Conference on Software Engineering \(ICSE\)*, pp. 416-426, 2017. DOI:) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 385.09 Td
-([10.1109/ICSE.2017.45]\(https://doi.org/10.1109/ICSE.2017.45\).) Tj
-ET
-BT
-/F2 8.80 Tf
-0.200 0.400 0.700 rg
-49.00 371.09 Td
-(*) Tj
-ET
-BT
-/F1 8.80 Tf
-0.150 0.180 0.220 rg
-59.00 371.09 Td
 (13. C. S. Xia and L. Zhang, "Automated Program Repair via Conversation: Fixing 162 out of 337 Bugs for $0.42 Each Using) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 359.09 Td
+59.00 713.09 Td
 (ChatGPT," in *Proc. 33rd ACM SIGSOFT International Symposium on Software Testing and Analysis \(ISSTA\)*, pp. 834-846,) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 347.09 Td
+59.00 701.09 Td
 (2024. DOI: [10.1145/3650212.3680323]\(https://doi.org/10.1145/3650212.3680323\).) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 333.09 Td
+49.00 687.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 333.09 Td
+59.00 687.09 Td
 (14. Y. Tao, J. Kim, S. Kim, and C. Xu, "Automatically Generated Patches as Debugging Aids: A Human Study," in *Proc. 22nd) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 321.09 Td
+59.00 675.09 Td
 (ACM SIGSOFT International Symposium on Foundations of Software Engineering \(FSE\)*, pp. 67-77, 2014. DOI:) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 309.09 Td
+59.00 663.09 Td
 ([10.1145/2635868.2635873]\(https://doi.org/10.1145/2635868.2635873\).) Tj
 ET
 BT
 /F2 8.80 Tf
 0.200 0.400 0.700 rg
-49.00 295.09 Td
+49.00 649.09 Td
 (*) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 295.09 Td
+59.00 649.09 Td
 (15. P. Chen, Y. Qi, P. Zheng, and D. Hou, "CauseInfer: Automatic and Distributed Performance Diagnosis with Hierarchical) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 283.09 Td
+59.00 637.09 Td
 (Causality Graph in Large Distributed Systems," in *Proc. 2014 IEEE Conference on Computer Communications \(INFOCOM\)*,) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
-59.00 271.09 Td
+59.00 625.09 Td
 (pp. 1887-1895, 2014. DOI: [10.1109/INFOCOM.2014.6848128]\(https://doi.org/10.1109/INFOCOM.2014.6848128\).) Tj
 ET
 BT
@@ -2854,33 +3091,35 @@ BT
 (Rendered from Markdown by tools/generate_pdf.py) Tj
 ET
 BT
-/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 8 of 8) Tj
+/F2 8 Tf 0.40 0.40 0.45 rg 500 23 Td (Page 9 of 9) Tj
 ET
 endstream
 endobj
 xref
-0 19
+0 21
 0000000000 65535 f 
 0000000015 00000 n 
 0000000064 00000 n 
-0000000167 00000 n 
-0000000598 00000 n 
-0000009352 00000 n 
-0000009783 00000 n 
-0000017222 00000 n 
-0000017653 00000 n 
-0000024886 00000 n 
-0000025318 00000 n 
-0000033746 00000 n 
-0000034179 00000 n 
-0000042552 00000 n 
-0000042985 00000 n 
-0000050627 00000 n 
-0000051060 00000 n 
-0000059235 00000 n 
-0000059668 00000 n 
+0000000174 00000 n 
+0000000605 00000 n 
+0000009425 00000 n 
+0000009856 00000 n 
+0000018160 00000 n 
+0000018591 00000 n 
+0000025917 00000 n 
+0000026349 00000 n 
+0000035018 00000 n 
+0000035451 00000 n 
+0000043626 00000 n 
+0000044059 00000 n 
+0000052861 00000 n 
+0000053294 00000 n 
+0000061867 00000 n 
+0000062300 00000 n 
+0000071659 00000 n 
+0000072092 00000 n 
 trailer
-<< /Size 19 /Root 1 0 R >>
+<< /Size 21 /Root 1 0 R >>
 startxref
-67235
+74688
 %%EOF

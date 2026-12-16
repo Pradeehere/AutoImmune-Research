@@ -35,6 +35,8 @@ This guide was written on 2026-11-11, and parts of it are out of date. The follo
 
 On owner instruction, the three CSVs in this folder were regenerated with `python tools/reproduce_research.py` (the dashboard was written outside the repository, so `results/` did not change), and `python tools/reproduce_research.py --check` then exited 0. They now count 52 AI-written units, not 53, carry rollback and deploy-outcome columns, and report nested-policy counts without a McNemar test. The previous files remain in Git history. Later on 2026-12-17 the 53-unit, oracle and McNemar claims in this folder's documents and tables were corrected to these outputs, and the two PDFs were regenerated with `tools/generate_pdf.py`; other statements in those documents have not been re-verified.
 
+> **Correction, 2026-12-17.** Sections 2 and 3 were corrected in place: the Python versions (from `.venv/pyvenv.cfg`, `requirements.lock` and the runs' `run.json`), the package list (from `requirements.txt`), the steps of `tools/reproduce_research.py` and what `--check` covers. The unsourced run time of about 5 seconds was removed. `results/risk/` and `results/cost/` predate the current code and are not covered by `--check` (section 3.2).
+
 ---
 
 ## 1. Reproduction Overview & Core Principles
@@ -51,46 +53,50 @@ AutoImmune is architected for **zero-variance deterministic reproducibility**. T
 
 ### 2.1 Host Environment
 - **Operating System:** Windows 10/11, Ubuntu 22.04 LTS, or macOS (tested on Windows 11).
-- **Python Runtime:** Python 3.10, 3.11, or 3.12 (verified on Python 3.12.6).
+- **Python Runtime:** Python 3.12. The recorded runs used Python 3.12.0 and 3.12.6 (`runs/*/run.json` provenance), `requirements.lock` was verified with CPython 3.12.0 on 2026-11-08, and the project virtual environment is Python 3.12.10 (`.venv/pyvenv.cfg`). `tools/reproduce_research.py` refuses Python older than 3.10; no run with 3.10 or 3.11 is recorded.
 - **Container Engine:** Docker Desktop or Docker CE $\ge 24.0$ (with Linux containers enabled).
 - **Disk Space:** $\ge 15\text{ GB}$ available space (for container layers and local Maven repository cache).
 - **Memory:** $\ge 8\text{ GB}$ RAM (Docker allocated $\ge 4\text{ GB}$).
 
 ### 2.2 Python Dependencies
-The virtual environment requirements are frozen in `requirements.txt`:
+`requirements.txt` lists the package names without versions:
 ```text
-pytest>=8.0.0
-pyyaml>=6.0.1
-requests>=2.31.0
-jsonschema>=4.21.0
-scipy>=1.11.0
+pyyaml
+requests
+jsonschema
+pandas
+pytest
 ```
+The exact versions are pinned in `requirements.lock` (install with `pip install -r requirements.lock`).
 
 ---
 
 ## 3. One-Click Reproduction Instructions
 
-To reproduce every table, metric, paired test, and visual artifact presented in the research paper from the raw evidence:
+To check `results/` against the raw evidence and regenerate the three research CSVs and the dashboard:
 
 ### 3.1 Full Analysis & Artifact Regeneration
 Execute from the repository root:
 ```powershell
 python tools/reproduce_research.py
 ```
-This single command executes in $\approx 5\text{ seconds}$ and performs:
-1. **Environment Verification:** Validates Python version and workspace paths.
-2. **Input Hashing:** Verifies SHA-256 hashes of `evidence.jsonl`, `analysis_exclusions.json`, and all 12 `labels.json` files.
-3. **Pilot Analysis Generation:** Executes `analyse.py` to regenerate all 11 CSV files and [`results/pilot_report.md`](file:///d:/14/results/pilot_report.md).
-4. **Dashboard Compilation:** Executes `tools/make_dashboard.py` to generate the interactive standalone HTML visualization ([`results/dashboard.html`](file:///d:/14/results/dashboard.html)).
-5. **Statistical Recalculation:** Recomputes Wilson 95% confidence intervals and the paired policy counts (no McNemar test: the policies are nested), and exports [`docs/research/final_results.csv`](file:///d:/14/docs/research/final_results.csv), [`docs/research/policy_comparison.csv`](file:///d:/14/docs/research/policy_comparison.csv), and [`docs/research/fault_level_results.csv`](file:///d:/14/docs/research/fault_level_results.csv).
-6. **Self-Verification:** Runs `analyse.py --check` to guarantee byte-for-byte consistency.
+This command (`reproduce-research-v2`) performs five steps:
+1. **Environment:** prints the Python version and platform, and stops if Python is older than 3.10.
+2. **Inputs:** checks that `results/evidence.jsonl`, `config/analysis_exclusions.json` and `faults/` exist, and prints the row, excluded-run and label-file counts. It prints the first 12 hex digits of the SHA-256 of `evidence.jsonl`, `analysis_exclusions.json`, `results/oracle_report.jsonl` and each `labels.json` in its final summary, but compares them with no stored value.
+3. **`analyse.py --check`:** the 15 files that `analyse.py` writes to `results/` (14 CSV files and `pilot_report.md`) must match what the current inputs produce. If they do not, the tool stops with exit code 1 and regenerates nothing, unless `--regenerate-results` is given; then `analyse.py` rewrites `results/` after archiving the previous outputs under `results/archive/`.
+4. **Research CSVs:** recomputes `final_results.csv` (with Wilson 95% intervals), `policy_comparison.csv` (paired counts of nested policies, no McNemar test) and `fault_level_results.csv`, and writes them to `docs/research/` (or `--out-dir`).
+5. **Dashboard:** runs `tools/make_dashboard.py` to write `results/dashboard.html` (or `--dashboard`).
+
+It then prints a summary of computed values, each with its source.
 
 ### 3.2 Non-Destructive Verification Check
 To verify that existing results match the raw inputs without altering any files:
 ```powershell
 python tools/reproduce_research.py --check
 ```
-Exit code `0` confirms that all published artifacts are 100% current and uncorrupted.
+In this mode steps 1 to 3 run as above, step 4 compares the three research CSVs byte for byte with the files on disk without writing them, and step 5 is skipped. Exit code `0` means that the 15 files in `results/` written by `analyse.py` and the three research CSVs in this folder match what the current inputs produce. It does not cover `results/dashboard.html`, the PDFs, `results/risk/` or `results/cost/`.
+
+`results/risk/` and `results/cost/` on disk predate the current code. They were written on 2026-11-13 by the first versions of `tools/risk_model.py` and `tools/validation_cost.py` (schema 1; the current code writes schema 2, see [`RISK_AND_COST_METHODS.md`](RISK_AND_COST_METHODS.md)). `risk_estimation.json` and `risk_report.md` count 53 LLM research units with 21 unlabelled, where the current tools count 52 and 20. A private regeneration on 2026-12-17 changed no estimate: every number in `results/cost/` and the files `risk_metrics.csv` and `risk_dataset.csv` came out identical, and only the unit counts, wording and schema changed. The files were not regenerated; that is the owner's decision.
 
 ### 3.3 Full Test Suite Execution
 To verify the entire 250-test regression suite covering orchestrators, sandboxes, detectors, and statistical estimators:
