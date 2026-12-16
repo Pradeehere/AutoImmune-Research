@@ -26,18 +26,22 @@ Research question: how much execution evidence lets an AI patch deploy without h
   (diag_mode and patch_mode separately). Scripted and rule results are never reported as LLM results.
 - Keys only from environment variables. Never commit secrets.
 
-## Gates (one definition, run inside Docker with --network none)
+## Gates (one definition; V0-V3 run inside Docker with --network none, V4 on the host)
 - V0: patch applies (git apply --check) and mvn compile passes.
 - V1: visible target test for the fault passes.
 - V2: full existing test suite passes.
 - V3: Semgrep; count only findings that are NEW compared with the unpatched code, with severity.
+- V4: overfitting check (pipeline/overfit.py), after V3 passes. Reads only the diff and the visible target test, runs
+  no candidate code. Fails when the patch adds an equality test on a value the target test uses (e.g. `id == 2` for
+  /api/orders/2). It does not catch partial fixes.
 - A timeout or tool error is NOT a pass.
 
 ## Decision (rule-based tier, not a probability)
 - REJECT (high): V0, V1 or V2 fails, or a new high-severity finding.
-- ESCALATE (medium): all gates pass but a new low-severity finding, diff larger than the size limit, a file outside the
-  diagnosed file, a config/security-sensitive path, or diagnosis samples disagree.
-- AUTO_APPLY (low): all gates pass, no new findings, diff inside the diagnosed file and within the size limit.
+- ESCALATE (medium): V0-V3 pass but V4 fails or did not pass (never REJECT on V4), a new low-severity finding, diff
+  larger than the size limit, a file outside the diagnosed file, a config/security-sensitive path, or diagnosis
+  samples disagree.
+- AUTO_APPLY (low): all gates pass (V0-V4), no new findings, diff inside the diagnosed file and within the size limit.
 - Every decision records tier, decision and reasons. Thresholds in config/decision.yaml.
 
 ## Deploy and rollback
