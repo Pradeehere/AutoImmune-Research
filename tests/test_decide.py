@@ -16,10 +16,14 @@ SQL = {"rule_id": "sql-string-concatenation", "file": SVC, "line": 43, "severity
 SECRET = {"rule_id": "hardcoded-secret", "file": SVC, "line": 12, "severity": "WARNING", "message": "m"}
 
 
-def gates(v0="pass", v1="pass", v2="pass", v3="pass", findings=()):
+def gates(v0="pass", v1="pass", v2="pass", v3="pass", findings=(), v4="pass", hits=()):
+    """v4=None: a gates.json from before V4 (gates-v3 and older), which has no V4 entry at all."""
+    named = [("V0", v0), ("V1", v1), ("V2", v2), ("V3", v3)] + ([("V4", v4)] if v4 is not None else [])
     g = {name: {"status": s, "seconds": 1.0, "exit_code": 0 if s == "pass" else 1, "log_tail": ""}
-         for name, s in (("V0", v0), ("V1", v1), ("V2", v2), ("V3", v3))}
+         for name, s in named}
     g["V3"]["new_findings"] = list(findings) if v3 in ("pass", "fail") else None
+    if v4 is not None:
+        g["V4"]["hits"] = list(hits)
     return {"run_id": "r", "fault_id": "F06", "candidate_id": "F06-scripted-abc", "gates": g}
 
 
@@ -163,7 +167,7 @@ def test_auto_apply_when_everything_is_inside_the_envelope():
     assert (d.tier, d.decision) == ("low", "AUTO_APPLY")
     assert d.reasons == (f"all gates passed with no new findings; 2-line diff inside the diagnosed file {SVC}",)
     # decide-v2 (P01): path normalisation, allowed roots, source-file check, wider sensitive paths.
-    assert d.policy_version == policy_version(CONFIG) and d.policy_version.startswith("decide-v2+")
+    assert d.policy_version == policy_version(CONFIG) and d.policy_version.startswith("decide-v3+")
 
 
 def test_policy_version_changes_with_thresholds():

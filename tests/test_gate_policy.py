@@ -258,7 +258,7 @@ def test_run_gates_rejects_out_of_scope_patch_at_v0(tmp_path, monkeypatch, isola
     assert ADVERSARIAL[name][1] in "; ".join(g["V0"]["policy_violations"])
     assert [g[x]["status"] for x in ("V1", "V2", "V3")] == ["not_run"] * 3
     assert fake.calls == [] and res["passed_all"] is False
-    assert res["gates_version"] == "gates-v3"
+    assert res["gates_version"] == "gates-v4"
     assert g["V0"]["container_seconds"] is None and g["V0"]["host_seconds"] >= 0
     assert list(isolated_tmp.iterdir()) == []
 
