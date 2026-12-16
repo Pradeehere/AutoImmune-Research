@@ -21,7 +21,8 @@ from pipeline.targets import Target, validate_target
 
 LOG = logging.getLogger(__name__)
 SWEEP_INTERVAL_S = 30          # orphaned-release sweep: at most this often (each sweep opens a database transaction)
-DATABASE_RETRY_S = 5           # pause after a database error before the worker loop tries again
+DATABASE_RETRY_S = 5           # first pause after a database error; it doubles with each further error in a row
+DATABASE_RETRY_MAX_S = 60      # longest pause while the database stays unreachable
 
 
 @dataclass(frozen=True)
@@ -84,6 +85,7 @@ def main() -> int:
         handlers["target.release"] = release_handler(database, args.tenant, registry, store, args.artifact_root,
                                                      manifest_digest)
     next_sweep = time.monotonic()
+    database_errors = 0                                    # database errors in a row; 0 once a loop pass succeeds
     try:
         while True:
             if releasing and time.monotonic() >= next_sweep:
@@ -94,15 +96,25 @@ def main() -> int:
                     LOG.exception("release sweep failed")
             try:
                 worked = work_once(queue, args.tenant, handlers)
-            except OperationalError:
+            except OperationalError as exc:
                 if args.once:
                     raise
                 # PostgreSQL unreachable or slow to answer (for example a connect timeout under load). A job claimed
                 # before the error keeps its lease only until it expires; then it is requeued, and fencing refuses
-                # any late result. Any other exception still ends the worker.
-                LOG.exception("database error in the worker loop; retrying in %s s", DATABASE_RETRY_S)
-                time.sleep(DATABASE_RETRY_S)
+                # any late result. Any other exception still ends the worker. The retry is logged but not bounded,
+                # like the sweep: a long-running worker waits for the database rather than exiting.
+                database_errors += 1
+                wait = min(DATABASE_RETRY_S * 2 ** min(database_errors - 1, 8), DATABASE_RETRY_MAX_S)
+                if database_errors == 1:                   # one traceback per outage, then one line per error
+                    LOG.exception("database error in the worker loop; retrying in %s s", wait)
+                else:
+                    LOG.warning("database error %d in a row in the worker loop: %s; retrying in %s s",
+                                database_errors, exc, wait)
+                time.sleep(wait)
                 continue
+            if database_errors:
+                LOG.warning("worker loop reached the database again after %d errors in a row", database_errors)
+                database_errors = 0
             if args.once:
                 return 0
             if not worked:
