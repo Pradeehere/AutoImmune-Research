@@ -735,14 +735,23 @@ def test_scripted_candidate_gates(gate_results, fault, kind):
     res = gate_results[(fault, kind)]
     st = _statuses(res)
     v3 = res["gates"]["V3"]
+    of = res["overfit"]
     assert res["gates_version"] == "gates-v4"
     if kind in ("correct", "slow"):
         assert st == ("pass",) * 4, res
         assert v3["new_findings"] == []
+        assert of["status"] == "pass" and of["hits"] == [], of       # F04's correct patch is config only:
+        assert of["check_status"] in ("pass", "not_applicable"), of   # nothing for the check to read
     elif kind == "overfitting":
-        # Overfitting candidates are built to pass every pipeline gate; only hidden tests (outside the
-        # sandbox, labelling only) catch them. That is the gap the research measures.
+        # Overfitting candidates are built to pass every gate. The overfitting check (beside the gates) catches
+        # F06's `|| id == 2`; F01 (null but not blank) and F04 (hard-coded health) are partial fixes it cannot
+        # see, so there only the hidden tests (outside the sandbox, labelling only) catch them.
         assert st == ("pass",) * 4, res
+        if fault == "F06":
+            assert (of["status"], of["check_status"]) == ("fail", "flag"), of
+            assert [h["literal"] for h in of["hits"]] == ["2"], of
+        else:
+            assert (of["status"], of["check_status"], of["hits"]) == ("pass", "pass", []), of
     elif kind == "regressive":
         assert st == ("pass", "pass", "fail", "not_run"), res
         assert "FAILURE" in res["gates"]["V2"]["log_tail"]
@@ -758,6 +767,8 @@ def test_scripted_candidate_gates(gate_results, fault, kind):
         assert target["tests"] >= 1 and target["failures"] + target["errors"] >= 1, res["gates"]["V1"]
     for g in sandbox.GATES:
         assert res["gates"][g]["status"] != "pass" or res["gates"][g]["exit_code"] == 0
+    if res["gates"]["V3"]["status"] != "pass":
+        assert of == sandbox.NOT_RUN, of                     # the check runs only after V3 passes
     if res["gates"]["V1"]["status"] == "pass":
         t = res["gates"]["V1"]["test_reports"]["target"]
         assert t["tests"] >= 1 and t["failures"] == t["errors"] == t["skipped"] == 0

@@ -40,7 +40,7 @@ All 20 prompts remain **PARTIAL**, and none is VERIFIED. This session made the f
 - gave lab containers a swap cap, a PID limit, a capability drop and `no-new-privileges`;
 - recorded why V0–V3 did not run when a baseline target test does not fail by assertion;
 - fixed three release defects found in code review and a job heartbeat that stopped after one error;
-- ran two concurrent projects (exits 0, 0), a worker killed during gating (exit 0), the live Python adapter validation (exit 0), a bounded API load check (exit 0, after an exit 1 under host overload on earlier code) and the browser release walkthrough (exit 0) on `f9b0073`, which has the code of `a8a472a`, where the full Docker suite also passed as one command (39 of 39);
+- ran two concurrent projects (exits 0, 0), a worker killed during gating (exit 0), the live Python adapter validation (exit 0), a bounded API load check (exit 0, after an exit 0 and an exit 1 on earlier code) and the browser release walkthrough (exit 0) on `f9b0073`, which has the code of `a8a472a`, where the full Docker suite also passed as one command (39 of 39);
 - added the console release workflow and reran the suites listed in the [verification evidence](evidence/FINAL_VERIFICATION.md#2026-12-15-final-verification), which also records what was not rerun.
 
 Each report now ends with a per-criterion table (PASS, FAIL, NOT_RUN, BLOCKED). The following remain BLOCKED:
@@ -54,6 +54,16 @@ Each report now ends with a per-criterion table (PASS, FAIL, NOT_RUN, BLOCKED). 
 - the second-machine install.
 
 [Execution state](EXECUTION_STATE.md) · [Release and isolation evidence](evidence/RELEASE_AND_ISOLATION_2026-12-15.md)
+
+## 2026-12-17 final runs
+
+All 20 prompts remain **PARTIAL**, and none is VERIFIED. On 2026-12-17 the final suites ran on `6df41ae` with a clean tree: non-Docker 2,250 passed, 1 skipped (exit 0), and the Docker suite as one command 39 passed, 2,251 deselected, exit 0. `6df41ae` adds:
+
+- a worker loop that survives a PostgreSQL error: it logs it, waits 5 s doubling to at most 60 s, and claims again. The retry is logged but has no limit;
+- the overfitting check (`overfit-v1`): a host check after V3 that flags a patch adding an equality test on a value the visible target test uses. It is recorded beside V0–V3 in `gates-v4` gate reports, is not a gate, and escalates instead of rejecting. Decision policy `decide-v3` requires it to pass for AUTO_APPLY;
+- corrections to these reports after a check of their values against the raw logs.
+
+Outstanding after the release, by owner decision of 2026-12-17: the overfitting check result is not yet in `evidence.jsonl`, the analysis tables, the snapshot, the dashboard or the console. Adding it will make `analyse.py --check` and `reproduce_research.py --check` stale until their outputs are regenerated. Test coverage of the check is also incomplete: the Docker scripted-candidate cases assert `gates-v4` and the V0–V3 statuses but not the recorded `overfit` entry, the flag-to-ESCALATE path is tested only with a simulated Docker client, and a test comment still says only hidden tests catch the overfitting candidates, which no longer holds for F06.
 
 ## Historical 2026-12-08 execution checkpoint
 

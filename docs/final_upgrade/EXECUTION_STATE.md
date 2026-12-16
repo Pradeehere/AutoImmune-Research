@@ -35,7 +35,7 @@ Audit prerequisites and private evidence locations are recorded in [P00](reports
 
 ## Continuation on 2026-12-15
 
-- Checkout: `upgrade/phase-01`. The 2026-12-14 working tree is committed as `32da518`. The owner committed this session's code and earlier document updates as `bdc1aad`, `a5f7224`, `be14ea0` and `a8a472a`; the final checks ran on `a8a472a`. The 2026-12-15 report updates were committed as `f9b0073` at the owner's request and reached `research/main` through a push the agent did not make. The 2026-12-16 live checks ran on `f9b0073`, whose code equals `a8a472a`; their report updates are uncommitted. The agent pushed and reset nothing.
+- Checkout: `upgrade/phase-01`. The 2026-12-14 working tree is committed as `32da518`. The owner committed this session's code and earlier document updates as `bdc1aad`, `a5f7224`, `be14ea0` and `a8a472a`; most 2026-12-15 checks ran on the working tree as it developed into those commits, and the batches that recorded a HEAD recorded `a8a472a`. The 2026-12-15 report updates were committed as `f9b0073` at the owner's request and reached `research/main` through a push the agent did not make. The 2026-12-16 live checks ran on `f9b0073`, whose code equals `a8a472a`; their report updates were committed as `5d91ecf`. The agent pushed and reset nothing.
 - Environment provisioned:
   - Python 3.12.10 virtual environment, Temurin JDK 17.0.21 and Maven 3.9.11.
   - Docker Desktop engine 29.10.1 with the Maven, Semgrep and PostgreSQL 17 images.
@@ -63,13 +63,13 @@ Audit prerequisites and private evidence locations are recorded in [P00](reports
   - code review of the release path found that an exception inside the cutover was reported as not deployed, that a release whose job died stayed `running` forever, and that a full tenant queue at approval gave HTTP 500. They are fixed in `a8a472a`, with integration tests;
   - the job heartbeat stopped after one database error, so a long validation lost its lease and its result was dropped without a log line. It now retries and logs (`a8a472a`).
 - Verified end to end:
-  - three Docker releases through the real API, worker and lab adapter: promoted, rolled back in 5.3 s, and reconciled after a killed worker in 7.5 s. On `a8a472a` they were repeated, rerun alone after host overload broke their setup in the full suite: rolled back in 5.5 s and reconciled in 5.5 s. On 2026-12-16 the full Docker suite passed as one command on `f9b0073` (39 of 39): promoted, rolled back in 6.9 s and reconciled in 8.2 s;
+  - three Docker releases through the real API, worker and lab adapter: promoted, rolled back in 5.3 s, and reconciled after a killed worker in 7.5 s. On `a8a472a` they were repeated, rerun after database connect timeouts broke their setup in the full suite: rolled back in 5.5 s and reconciled in 5.5 s. On 2026-12-16 the full Docker suite passed as one command on `f9b0073` (39 of 39): promoted, rolled back in 6.9 s and reconciled in 8.2 s;
   - a real-browser release walkthrough ending in `promoted`, on the console before `a8a472a` and again on the final console;
   - runtime isolation probes with planted evaluator material;
   - two projects validated at the same time by two worker processes (exits 0, 0, and again 0, 0 on `f9b0073`);
   - the live Python adapter validation on `f9b0073`: the job succeeded on attempt 1 with V0–V3 passing (exit 0);
   - a worker killed during Docker gating, whose job a new worker recovered after the lease expired (exit 0, attempt 2 succeeded, on the code before `a8a472a` and again on `f9b0073`);
-  - a bounded API load check of 600 authenticated requests from 8 threads: 3 HTTP 503s from database connection timeouts under host overload on the code before `a8a472a` (exit 1), and no server error on `f9b0073` (exit 0).
+  - a bounded API load check of 600 authenticated requests from 8 threads: on the code before `a8a472a` no server error (exit 0), then 3 HTTP 503s whose cause was not logged (exit 1); on `f9b0073` no server error (exit 0).
 - Final suites are listed in [verification evidence](evidence/FINAL_VERIFICATION.md#2026-12-15-final-verification).
 - Still BLOCKED or NOT_RUN:
   - evaluator separation from the shared host account, and VM-backed isolation;
@@ -77,7 +77,21 @@ Audit prerequisites and private evidence locations are recorded in [P00](reports
   - OpenTelemetry and Prometheus, and OAuth sessions;
   - held-out data (0 held-out faults), live model runs (no credential) and two human reviews;
   - hosted CI: the workflow starts only on a pull request or a manual start, and the project's four GitHub repositories had no Actions run when checked on 2026-12-16;
-  - Compose after migration `0002_release`: two attempts on 2026-12-16 failed on network errors (Docker Hub lookup, PyPI timeouts) before the stack started;
+  - Compose after migration `0002_release`: two attempts on 2026-12-16 failed on network errors: a Docker Hub lookup, then a PyPI read timeout in the migration image build after PostgreSQL and the runtime role had started;
   - an install on a second machine;
   - the three committed `docs/research/*.csv` files, which `tools/reproduce_research.py --check` reports as stale. Regenerating them is an owner decision.
+- The manuscript remains NOT_READY. The software is not release-ready.
+
+## Final runs on 2026-12-17
+
+- Checkout: `upgrade/phase-01` at `6df41ae`, clean. The owner committed the 2026-12-17 code as it was written: the worker's database-error retry with backoff (`29edf4b`, tests `844c36c` and `67a6718`), the overfitting check (`overfit-v1`, sandbox `gates-v4`, decision policy `decide-v3`) and docstring updates in `pipeline/releases.py` (`6df41ae`). The agent pushed and reset nothing.
+- The overfitting check is not a gate: gate reports keep V0–V3 under `gates` and record the check beside them as `overfit`. It runs on the host after V3 passes, reads only the diff and the visible target test, and escalates instead of rejecting. Operator-staged release patches still escalate under `decide-v3`, because they carry no diagnosis and the check is not run for them.
+- Final suites on `6df41ae`, one at a time, after the local site was stopped and the lab baseline restored:
+  - non-Docker with the PostgreSQL test database: 2,250 passed, 1 skipped (symbolic links), 39 deselected, exit 0;
+  - Docker as one command: 39 passed, 2,251 deselected, exit 0;
+  - research checks exit 0; reproduction check exit 1 (the three stale `docs/research/*.csv` files);
+  - the original F01 CLI with `gates-v4`: exit 0, 2 AUTO_APPLY and 3 REJECT, each matching all 7 historical rows for its candidate ID; the overfitting check passed both AUTO_APPLY candidates, including F01's scripted overfitting candidate, a partial fix the check does not catch.
+- Report corrections: a check of the report values against the raw logs found no wrong test totals, exit codes, durations or latencies. It found wrong details and unsupported claims, now corrected: a test count (25, not 20, `test_sandbox` passes), a preview port, the stage at which Compose failed, a stale "not committed" note, causes stated without a log (host overload, database timeouts), probe values that came from test assertions rather than printed output, a skipped symlink test counted under a passing row, and checks attributed to `a8a472a` whose logs predate it.
+- Outstanding after the release, by owner decision of 2026-12-17: the overfitting check result is not yet in `evidence.jsonl`, the analysis tables, the snapshot, the dashboard or the console. Adding it will make `analyse.py --check` and `reproduce_research.py --check` stale until their outputs are regenerated.
+- Also outstanding: the Docker scripted-candidate cases in `tests/test_sandbox.py` assert `gates-v4` and the V0–V3 statuses but not the recorded `overfit` entry; the flag-to-ESCALATE path is tested only with a simulated Docker client; and the comment that only hidden tests catch the overfitting candidates no longer holds for F06.
 - The manuscript remains NOT_READY. The software is not release-ready.
