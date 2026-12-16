@@ -13,7 +13,7 @@ In Docker, through the real API and worker processes:
 - a slow candidate breached the 2,000 ms probe limit and was rolled back to the previous image ID in 5.3 s;
 - a hard-killed worker's release was reconciled in 7.5 s.
 
-On `a8a472a` the three cases were repeated with the lab container limits (rerun alone after host overload broke their setup in the full suite): release `813b68b4` was promoted, `76476a86` rolled back in 5.5 s and `6b807713` reconciled in 5.5 s.
+On `a8a472a` the three cases were repeated with the lab container limits (rerun alone after host overload broke their setup in the full suite): release `813b68b4` was promoted, `76476a86` rolled back in 5.5 s and `6b807713` reconciled in 5.5 s. On 2026-12-16 the full Docker suite passed as one command on `f9b0073` (39 of 39): release `ed4d6fc3` was promoted, `9494c380` rolled back in 6.9 s and `8ed4534e` reconciled in 8.2 s.
 
 A real-browser walkthrough also ended in `promoted`. The automated tests issued every approval through reviewer credentials, so no person approved these lab releases.
 
@@ -21,7 +21,7 @@ Isolation tests planted evaluator material and secrets on the host and probed th
 
 Two projects were validated concurrently, and a worker killed during Docker gating had its job recovered by a new worker. A validation that cannot start, because the baseline target test errors instead of failing, now says so in `not_run_reason`. F01 is such a case through the worker.
 
-Code review of the release path found three defects, fixed in `a8a472a` with integration tests: an exception inside the cutover was reported as not deployed, a release whose job died stayed `running`, and a full tenant queue at approval gave HTTP 500. The job heartbeat also stopped after one database error, which left the first live Python adapter run stuck; it now retries and logs.
+Code review of the release path found three defects, fixed in `a8a472a` with integration tests: an exception inside the cutover was reported as not deployed, a release whose job died stayed `running`, and a full tenant queue at approval gave HTTP 500. The job heartbeat also stopped after one database error, which left the first live Python adapter run stuck; it now retries and logs, and the live Python adapter run succeeded on `f9b0073`.
 
 | Release gate (directive section 18) | Result |
 |---|---|
@@ -29,14 +29,14 @@ Code review of the release path found three defects, fixed in `a8a472a` with int
 | Durable release reconciliation | PASS, killed worker reconciled in Docker, plus integration tests |
 | Verified promotion and rollback | PASS, by image ID in the lab. No traffic canary. |
 | Evaluator isolation at the required level | BLOCKED. Container level passes; host-account and VM separation are missing. |
-| Multi-project isolation | NOT MET. Two projects were validated at the same time in separate, per-project gate containers (exits 0, 0). Release uses one shared lab. |
-| Complete worker and validation workflow | PASS for Java Maven end to end. The live Python adapter validation FAILED before `a8a472a` (job stuck after a heartbeat error); the fix is unit tested and the live run was not repeated. |
-| Full regression tests | Non-Docker: PASS on `a8a472a` in the repeated run (1 failed, 2,167 passed, 1 skipped, 39 deselected in 852.55 s, exit 1; repeated: 2,168 passed, 1 skipped, 39 deselected, exit 0 (one failure from a database connection timeout under machine load; it passed alone)). Docker: the full suite as one command on `a8a472a` exited 1 from host overload (6 failed, 30 passed, 2,169 deselected, 3 errors); the 9 affected tests then passed rerun as one command (9 passed in 1,390.51 s (exit 0)). There is no single clean full Docker run on `a8a472a`; an earlier full run on the code before it passed 39 of 39. Frontend 95 of 95 unit tests passed, 0 failed. |
+| Multi-project isolation | NOT MET. Two projects were validated at the same time in separate, per-project gate containers (exits 0, 0 on the code before `a8a472a` and again on `f9b0073`). Release uses one shared lab. |
+| Complete worker and validation workflow | PASS. Java Maven end to end. The live Python adapter validation, which failed before `a8a472a` (job stuck after a heartbeat error), succeeded on `f9b0073` (the code of `a8a472a`) with V0–V3 passing. Release stays limited to `java-maven`. |
+| Full regression tests | PASS. Non-Docker: PASS on `a8a472a` in the repeated run (1 failed, 2,167 passed, 1 skipped, 39 deselected in 852.55 s, exit 1; repeated: 2,168 passed, 1 skipped, 39 deselected, exit 0 (one failure from a database connection timeout under machine load; it passed alone)). Docker: the full suite as one command passed 39 of 39 on `f9b0073` (the code of `a8a472a`) on 2026-12-16 (exit 0); an earlier run on `a8a472a` exited 1 from host overload, and its 9 affected tests then passed rerun as one command. Frontend 95 of 95 unit tests passed, 0 failed. |
 | Security and authorization tests | PASS in the tested scope. Independent security review is outstanding. |
 | Research evidence integrity | PASS, raw evidence and outputs unchanged |
 | Research output freshness | PASS for `results/`. FAIL for the three committed `docs/research/*.csv`: `tools/reproduce_research.py --check` exits 1 because they predate `reproduce-research-v2`. Regenerating them is an owner decision. |
 | Reproducible setup | PASS on this machine. A second-machine install was not done. |
-| Verified infrastructure and CI | BLOCKED. Hosted CI did not run, and Compose was not repeated after `0002_release`. |
+| Verified infrastructure and CI | BLOCKED. Hosted CI never ran: the workflow starts only on a pull request or a manual start, and the project's four GitHub repositories had no Actions run when checked on 2026-12-16. Compose after `0002_release` could not be checked: two attempts failed on network errors before the stack started. |
 
 **The software is not release-ready.** Research publication is a separate gate. It is also not met: there are 0 held-out faults, no live model runs, no independent human ratings, no frozen protocol v2 and no independent reproduction. The manuscript remains NOT_READY. Details: [execution state](../EXECUTION_STATE.md) · [verification evidence](../evidence/FINAL_VERIFICATION.md#2026-12-15-final-verification) · [release and isolation evidence](../evidence/RELEASE_AND_ISOLATION_2026-12-15.md).
 

@@ -39,6 +39,8 @@ The full Docker suite on `a8a472a`, which adds the release fixes found in code r
 
 All 2 deploy records of that run carry `lab_limits`. Builds took 3 s and 3.6 s, smoke checks 14 s and 9.4 s.
 
+On 2026-12-16 the complete Docker suite ran again as one command on `f9b0073`, which has the code of `a8a472a`: 39 passed, 2,169 deselected in 1,883.99 s (exit 0). Its releases: `ed4d6fc3` promoted (11 of 11 checks, image ID verified), `9494c380` rolled back after a 3,016 ms probe against the 2,000 ms limit (restored and verified in 6.9 s), and `8ed4534e` reconciled after its worker was killed in the health window (restored and verified in 8.2 s). Both deploy records carry `lab_limits`. An attempt started shortly before stopped after 11 passed, when Docker Desktop was force-ended outside the test run, and is not counted.
+
 Health window: 30 s, 3 s interval, `/actuator/health` UP. The 4 probes in `config/probes.yaml` must each answer in under 2,000 ms: `order1-total` (`950.00`), `order2-discount-at-threshold`, `search-alice` and `search-no-customer`. In the first passing run, smoke checks on port 18081 passed in 8.5 s and 10.8 s.
 
 Each release recorded `release.requested`, `approval.requested`, `approval.decided`, `release.queued`, `release.cutover_intent` and `release.state_changed` events. The final event was `release.promoted` or `release.rolled_back`. In the passing run, the reconciled release lacked the final `release.rolled_back` event. The reconcile path now writes it, and both the integration test and the Docker test assert it. That Docker assertion is verified by the full Docker suite run listed in [verification evidence](FINAL_VERIFICATION.md).
@@ -89,7 +91,7 @@ The fixture plants a canary in `hidden_tests/`, `labels.json`, a reference fix a
 
 The table records what one probe run printed. In places the tests assert less: a uid other than 0, at most 5 processes, and no canary, `AUTOIMMUNE` or `API_KEY` environment variable.
 
-The Docker isolation file passed 5 of 5 after the fix (exit 0, 22.9 s). It passed again in both full Docker suites, the second on `a8a472a` (5 passed). Its first resource run failed the memory test (exit 1). Host-side tests refuse:
+The Docker isolation file passed 5 of 5 after the fix (exit 0, 22.9 s). It passed again in all three full Docker suites: on the code before `a8a472a`, on `a8a472a` (5 passed while other tests failed from host overload) and on `f9b0073`, the code of `a8a472a` (5 passed, exit 0). Its first resource run failed the memory test (exit 1). Host-side tests refuse:
 
 - evaluator paths and symlinks during source acquisition;
 - traversal, absolute paths and device names;

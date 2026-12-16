@@ -40,7 +40,7 @@ All 20 prompts remain **PARTIAL**, and none is VERIFIED. This session made the f
 - gave lab containers a swap cap, a PID limit, a capability drop and `no-new-privileges`;
 - recorded why V0–V3 did not run when a baseline target test does not fail by assertion;
 - fixed three release defects found in code review and a job heartbeat that stopped after one error;
-- ran two concurrent projects (exits 0, 0) and a worker killed during gating (exit 0) on the code before `a8a472a`, not on it; a bounded API load check failed (exit 1);
+- ran two concurrent projects (exits 0, 0), a worker killed during gating (exit 0), the live Python adapter validation (exit 0), a bounded API load check (exit 0, after an exit 1 under host overload on earlier code) and the browser release walkthrough (exit 0) on `f9b0073`, which has the code of `a8a472a`, where the full Docker suite also passed as one command (39 of 39);
 - added the console release workflow and reran the suites listed in the [verification evidence](evidence/FINAL_VERIFICATION.md#2026-12-15-final-verification), which also records what was not rerun.
 
 Each report now ends with a per-criterion table (PASS, FAIL, NOT_RUN, BLOCKED). The following remain BLOCKED:

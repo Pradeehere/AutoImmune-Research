@@ -35,7 +35,7 @@ Audit prerequisites and private evidence locations are recorded in [P00](reports
 
 ## Continuation on 2026-12-15
 
-- Checkout: `upgrade/phase-01`. The 2026-12-14 working tree is committed as `32da518`. The owner committed this session's code and earlier document updates as `bdc1aad`, `a5f7224`, `be14ea0` and `a8a472a`; the final checks ran on `a8a472a`. The final report updates are uncommitted. The agent committed, pushed and reset nothing.
+- Checkout: `upgrade/phase-01`. The 2026-12-14 working tree is committed as `32da518`. The owner committed this session's code and earlier document updates as `bdc1aad`, `a5f7224`, `be14ea0` and `a8a472a`; the final checks ran on `a8a472a`. The 2026-12-15 report updates were committed as `f9b0073` at the owner's request and reached `research/main` through a push the agent did not make. The 2026-12-16 live checks ran on `f9b0073`, whose code equals `a8a472a`; their report updates are uncommitted. The agent pushed and reset nothing.
 - Environment provisioned:
   - Python 3.12.10 virtual environment, Temurin JDK 17.0.21 and Maven 3.9.11.
   - Docker Desktop engine 29.10.1 with the Maven, Semgrep and PostgreSQL 17 images.
@@ -63,19 +63,21 @@ Audit prerequisites and private evidence locations are recorded in [P00](reports
   - code review of the release path found that an exception inside the cutover was reported as not deployed, that a release whose job died stayed `running` forever, and that a full tenant queue at approval gave HTTP 500. They are fixed in `a8a472a`, with integration tests;
   - the job heartbeat stopped after one database error, so a long validation lost its lease and its result was dropped without a log line. It now retries and logs (`a8a472a`).
 - Verified end to end:
-  - three Docker releases through the real API, worker and lab adapter: promoted, rolled back in 5.3 s, and reconciled after a killed worker in 7.5 s. On `a8a472a` they were repeated, rerun alone after host overload broke their setup in the full suite: rolled back in 5.5 s and reconciled in 5.5 s;
-  - a real-browser release walkthrough ending in `promoted`;
+  - three Docker releases through the real API, worker and lab adapter: promoted, rolled back in 5.3 s, and reconciled after a killed worker in 7.5 s. On `a8a472a` they were repeated, rerun alone after host overload broke their setup in the full suite: rolled back in 5.5 s and reconciled in 5.5 s. On 2026-12-16 the full Docker suite passed as one command on `f9b0073` (39 of 39): promoted, rolled back in 6.9 s and reconciled in 8.2 s;
+  - a real-browser release walkthrough ending in `promoted`, on the console before `a8a472a` and again on the final console;
   - runtime isolation probes with planted evaluator material;
-  - two projects validated at the same time by two worker processes (exits 0, 0);
-  - a worker killed during Docker gating, whose job a new worker recovered after the lease expired (exit 0, attempt 2 succeeded);
-  - a bounded API load check: 600 authenticated requests from 8 threads with 3 HTTP 503s from database connection timeouts (exit 1, not rerun on `a8a472a`).
+  - two projects validated at the same time by two worker processes (exits 0, 0, and again 0, 0 on `f9b0073`);
+  - the live Python adapter validation on `f9b0073`: the job succeeded on attempt 1 with V0–V3 passing (exit 0);
+  - a worker killed during Docker gating, whose job a new worker recovered after the lease expired (exit 0, attempt 2 succeeded, on the code before `a8a472a` and again on `f9b0073`);
+  - a bounded API load check of 600 authenticated requests from 8 threads: 3 HTTP 503s from database connection timeouts under host overload on the code before `a8a472a` (exit 1), and no server error on `f9b0073` (exit 0).
 - Final suites are listed in [verification evidence](evidence/FINAL_VERIFICATION.md#2026-12-15-final-verification).
 - Still BLOCKED or NOT_RUN:
   - evaluator separation from the shared host account, and VM-backed isolation;
   - routed canaries and per-project lab isolation;
   - OpenTelemetry and Prometheus, and OAuth sessions;
-  - a completed live second-ecosystem adapter run: the only run, before `a8a472a`, ended with its job stuck in `running`; the heartbeat fix was tested in unit tests but the live run was not repeated;
   - held-out data (0 held-out faults), live model runs (no credential) and two human reviews;
-  - hosted CI (needs a push the owner has not authorized) and an install on a second machine;
+  - hosted CI: the workflow starts only on a pull request or a manual start, and the project's four GitHub repositories had no Actions run when checked on 2026-12-16;
+  - Compose after migration `0002_release`: two attempts on 2026-12-16 failed on network errors (Docker Hub lookup, PyPI timeouts) before the stack started;
+  - an install on a second machine;
   - the three committed `docs/research/*.csv` files, which `tools/reproduce_research.py --check` reports as stale. Regenerating them is an owner decision.
 - The manuscript remains NOT_READY. The software is not release-ready.
