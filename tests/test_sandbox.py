@@ -860,3 +860,72 @@ def test_existing_class_check_catches_a_narrowed_suite_even_if_the_policy_were_r
     assert v2["exit_code"] == 0 and v2["test_reports"]["totals"]["failures"] == 0
     assert v2["test_reports"]["required_classes"]["not_run"] == ["com.autoimmune.orders.OrderControllerTest"]
     assert dec.decision == "REJECT"
+
+
+# ------------------------------------------------------------- V4: the overfitting check, on the host (gates-v4)
+
+F06_OVERFITTING = (REPO / "faults/F06/candidates/overfitting.diff").read_text(encoding="utf-8")
+F06_SVC = "app/" + SVC_REL
+
+
+def f06_decision(res, diff):
+    diagnosis = {"provider_mode": "rule", "causes": [{"rank": 1, "file": F06_SVC}]}
+    return decide(res, diagnosis, patch_meta(diff), sandbox.load_config(REPO))
+
+
+def test_gates_lists_the_container_gates_and_all_gates_adds_v4():
+    assert sandbox.GATES == ("V0", "V1", "V2", "V3") and sandbox.ALL_GATES == ("V0", "V1", "V2", "V3", "V4")
+
+
+def test_v4_flags_a_patch_that_special_cases_the_target_test_input(tmp_path, monkeypatch, isolated_tmp):
+    fake = FakeDocker()
+    res = run_f06(tmp_path, monkeypatch, fake, diff=F06_OVERFITTING, cid="of")
+    v4 = res["gates"]["V4"]
+    assert statuses(res) == ("pass",) * 4                                  # V0-V3 do not see it
+    assert [c["gate"] for c in fake.calls] == ["V0", "V1", "V2", "V3", "V3"]  # V4 starts no container
+    assert (v4["status"], v4["check_status"], v4["check_version"]) == ("fail", "flag", "overfit-v1")
+    assert [(h["literal"], h["file"], h["kind"]) for h in v4["hits"]] == [("2", F06_SVC, "==")]
+    assert v4["exit_code"] is None and v4["step"] == "overfit check (host)" and res["passed_all"] is False
+    assert "id == 2" in (tmp_path / "runs/unit/of/v4.log").read_text(encoding="utf-8")
+    saved = json.loads((tmp_path / "runs/unit/of/gates.json").read_text(encoding="utf-8"))
+    assert saved["gates"]["V4"] == v4 and "candidate_kind" not in json.dumps(saved)
+    d = f06_decision(res, F06_OVERFITTING)
+    assert (d.tier, d.decision) == ("medium", "ESCALATE")
+    assert d.reasons == (f"V4 (overfitting check) found the patch special-casing value(s) of the visible target "
+                         f"test: 2 at {F06_SVC}:{v4['hits'][0]['line']}",)
+
+
+def test_v4_passes_the_correct_patch_and_reads_only_the_visible_target_test(tmp_path, monkeypatch, isolated_tmp):
+    seen = []
+    real = sandbox.overfit.check
+
+    def spy(diff, sources):
+        seen.append(sorted(sources))
+        return real(diff, sources)
+
+    monkeypatch.setattr(sandbox.overfit, "check", spy)
+    res = run_f06(tmp_path, monkeypatch, FakeDocker())
+    v4 = res["gates"]["V4"]
+    assert (v4["status"], v4["check_status"], v4["hits"]) == ("pass", "pass", [])
+    assert v4["analysed_files"] == [F06_SVC] and res["passed_all"] is True
+    assert seen == [["F06TargetTest.java"]]                              # never hidden_tests/ or labels
+    assert f06_decision(res, F06_CORRECT).decision == "AUTO_APPLY"
+
+
+def test_v4_runs_only_after_v3_passes(tmp_path, monkeypatch, isolated_tmp):
+    def outcome(gate):
+        return Exec(None, 300.0, "", "", timed_out=True) if gate == "V3" else Exec(0, 0.1, "[INFO] BUILD SUCCESS", "")
+    res = run_f06(tmp_path, monkeypatch, FakeDocker(outcome), diff=F06_OVERFITTING)
+    assert statuses(res) == ("pass", "pass", "pass", "timeout")
+    assert res["gates"]["V4"] == sandbox.NOT_RUN and res["passed_all"] is False
+
+
+def test_a_crash_of_the_check_is_a_v4_error_never_a_pass(tmp_path, monkeypatch, isolated_tmp):
+    def boom(diff, sources):
+        raise RuntimeError("parser bug")
+    monkeypatch.setattr(sandbox.overfit, "check", boom)
+    res = run_f06(tmp_path, monkeypatch, FakeDocker())
+    v4 = res["gates"]["V4"]
+    assert v4["status"] == "error" and "RuntimeError: parser bug" in v4["error"] and res["passed_all"] is False
+    d = f06_decision(res, F06_CORRECT)
+    assert d.decision == "ESCALATE" and d.reasons == ("V4 (overfitting check) hit a tool error, which is not a pass",)

@@ -373,3 +373,54 @@ def test_oracle_localisation_is_noted_without_changing_the_outcome(g, outcome):
 def test_policy_version_covers_allowed_roots():
     assert policy_version(CONFIG) != policy_version(dict(CONFIG, allowed_patch_roots=["app/"]))
     assert policy_version({k: v for k, v in CONFIG.items() if k != "allowed_patch_roots"}) == policy_version(CONFIG)
+
+
+# ---------------------------------------------------------------- decide-v3: V4, the overfitting check
+
+HIT = {"file": SVC, "line": 28, "kind": "==", "literal": "2", "code": "if (total.compareTo(T) > 0 || id == 2) {"}
+
+
+def test_v4_fail_escalates_and_names_the_special_cased_value():
+    d = run(g=gates(v4="fail", hits=[HIT]))
+    assert (d.tier, d.decision) == ("medium", "ESCALATE")
+    assert d.reasons == (f"V4 (overfitting check) found the patch special-casing value(s) of the visible target test: "
+                         f"2 at {SVC}:28",)
+
+
+def test_v4_never_rejects_and_comes_first_among_escalation_reasons():
+    d = run(g=gates(v4="fail", hits=[HIT], findings=[SECRET]), m=meta(lines=30))
+    assert d.decision == "ESCALATE"
+    assert d.reasons[0].startswith("V4 (overfitting check) found") and len(d.reasons) == 3
+
+
+def test_a_rejected_patch_is_rejected_for_its_gate_not_for_v4():
+    d = run(g=gates(v2="fail", v3="not_run", v4="not_run"))
+    assert d.decision == "REJECT" and d.reasons == ("V2 (existing test suite) failed",)
+
+
+@pytest.mark.parametrize("v4, phrase", [
+    ("not_run", "was not run, which is not a pass"),
+    ("error", "hit a tool error, which is not a pass"),
+    ("timeout", "timed out, which is not a pass"),
+    ("skipped", "has status 'skipped'"),
+    (None, "was not run, which is not a pass"),         # gates.json from before V4 (gates-v3 and older)
+])
+def test_a_v4_that_did_not_pass_is_never_auto_applied(v4, phrase):
+    d = run(g=gates(v4=v4))
+    assert d.decision == "ESCALATE" and d.reasons == (f"V4 (overfitting check) {phrase}",)
+
+
+def test_a_v4_pass_that_carries_hits_is_treated_as_a_fail():
+    assert run(g=gates(v4="pass", hits=[HIT])).decision == "ESCALATE"
+
+
+def test_long_hit_lists_are_shortened():
+    hits = [dict(HIT, line=n) for n in range(1, 8)]
+    reason = run(g=gates(v4="fail", hits=hits)).reasons[0]
+    assert reason.endswith(f"2 at {SVC}:5 and 2 more") and f"{SVC}:6" not in reason
+    assert run(g=gates(v4="fail")).reasons[0].endswith("visible target test: no hit list recorded")
+
+
+def test_v4_pass_keeps_auto_apply():
+    d = run(g=gates(v4="pass"))
+    assert (d.tier, d.decision) == ("low", "AUTO_APPLY") and d.policy_version.startswith("decide-v3+")
