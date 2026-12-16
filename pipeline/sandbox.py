@@ -1,4 +1,4 @@
-"""Validation gates V0-V3 for one candidate patch, each in a locked-down Docker container.
+"""Validation gates V0-V4 for one candidate patch: V0-V3 each in a locked-down Docker container, V4 on the host.
 
     run_gates(fault_id, patch, run_id) -> dict, also written to runs/<run_id>/<candidate_id>/gates.json
 
@@ -708,6 +708,33 @@ def _v0(patched: Path, tmp: Path, diff: str, roots: list[str], timeout: float, l
                    host_seconds=round(max(total - ex.seconds, 0.0), 1), container_seconds=round(ex.seconds, 1))
 
 
+def _v4(diff: str, target_files: list[Path], logs: dict) -> dict:
+    """V4 on the host: overfit.check over the diff and the visible target test files. No container, no candidate
+    code. A crash of the check is a tool error ("error"), never a pass."""
+    start = time.monotonic()
+    try:
+        res = overfit.check(diff, {f.name: f.read_text(encoding="utf-8") for f in target_files})
+    except Exception as e:  # noqa: BLE001 - any failure of the check must be recorded, not mistaken for a pass
+        res = {"check": "overfit", "version": overfit.OVERFIT_VERSION, "status": "error", "hits": [],
+               "analysed_files": [], "skipped_files": [], "test_literals": None,
+               "error": f"the overfitting check crashed: {type(e).__name__}: {e}"}
+    status = {"flag": "fail", "pass": "pass", "not_applicable": "pass"}.get(res["status"], "error")
+    if res["status"] == "flag":
+        log = "patch special-cases target-test value(s): " + "; ".join(
+            f"{h['literal']} at {h['file']}:{h['line']}: {h['code']}" for h in res["hits"])
+    elif res["status"] == "not_applicable":
+        log = "no .java file in the diff, nothing to check: " + ", ".join(res["skipped_files"])
+    elif res["status"] == "pass":
+        log = "no new equality test on a target-test value in " + ", ".join(res["analysed_files"])
+    else:
+        log = f"overfitting check error: {res['error']}"
+    logs["V4"] = log
+    return _record(status, time.monotonic() - start, None, log, step="overfit check (host)",
+                   check=res["check"], check_version=res["version"], check_status=res["status"], hits=res["hits"],
+                   analysed_files=res["analysed_files"], skipped_files=res["skipped_files"],
+                   test_literals=res["test_literals"], error=res["error"])
+
+
 def run_gates(fault_id: str, patch, run_id: str | None = None, *, repo: Path = REPO,
               runs_dir: Path | None = None, config: dict | None = None) -> dict:
     repo = Path(repo)
@@ -796,9 +823,13 @@ def run_gates(fault_id: str, patch, run_id: str | None = None, *, repo: Path = R
                                       new_findings=new, baseline_findings=len(b_find), patched_findings=len(p_find),
                                       semgrep_warnings=b_warn + p_warn)
 
-    for g in GATES:
+    # V4: overfitting check on the host (the diff and the visible target test only; no candidate code runs)
+    if gates.get("V3", {}).get("status") == "pass":
+        gates["V4"] = _v4(diff, target_files, logs)
+
+    for g in ALL_GATES:
         gates.setdefault(g, dict(NOT_RUN))
-    result["passed_all"] = all(gates[g]["status"] == "pass" for g in GATES)
+    result["passed_all"] = all(gates[g]["status"] == "pass" for g in ALL_GATES)
     result["finished_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for g, text in logs.items():
         (out_dir / f"{g.lower()}.log").write_text(text, encoding="utf-8")
