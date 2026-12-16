@@ -142,7 +142,7 @@ All 15 references in `docs/research/references.bib` were verified against CrossR
 ### Finding 7: Consistency Across Paper Sections
 - **Abstract & Introduction:** Align on the core research question, the 100 candidate units, the 4-gate architecture, and the 0.0% LLM repair negative result. *[Corrected 2026-12-17: 99 units; the oracle labels 4 LLM attempts correct.]*
 - **Methodology & Results:** Section 4 defines the exact decision thresholds implemented in `config/decision.yaml`; Section 6 reports the exact metrics resulting from those thresholds.
-- **Threats to Validity & Conclusion:** Section 8 explicitly states the limitations of one-shot generation, the single-service microservice benchmark, simulated human review, and Docker-based deployment. *Corrected 2026-12-17: the recorded approvals were not simulated: `results/approvals.csv` records 4 approvals typed at the CLI prompt (`human_cli`, all for `F04-scripted-835a25e8`) and 0 `scripted_test` approvals. No user study was run.*
+- **Threats to Validity & Conclusion:** Section 8 explicitly states the limitations of one-shot generation, the single-service microservice benchmark, simulated human review, and Docker-based deployment. *Corrected 2026-12-17: the recorded approvals were not simulated: `results/approvals.csv` records 4 decisions typed at the CLI prompt (`human_cli`, all for `F04-scripted-835a25e8`; 3 approve and 1 reject in the runs' `approval.json`) and 0 `scripted_test` approvals. No user study was run.*
 
 ---
 
@@ -165,7 +165,7 @@ All 15 references in `docs/research/references.bib` were verified against CrossR
 ### Finding 10: Elimination of Unsupported Claims
 - **No Production Safety Guarantees:** The paper avoids claiming "guaranteed safety"; it frames AutoImmune as a risk-mitigation and empirical gating framework.
 - **No Live Multi-Node Kubernetes Claims:** The paper explicitly acknowledges in Section 8 that deployments were executed via Docker container socket swapping, not live Kubernetes ingress routing.
-- **No Fabricated Human Subject Trials:** The paper acknowledges that the interactive CLI was evaluated via automated test fixtures and terminal simulation, not a clinical user study. *Corrected 2026-12-17: `results/approvals.csv` records 4 approvals typed at the CLI prompt (`human_cli`) and none from a script (`scripted_test`).*
+- **No Fabricated Human Subject Trials:** The paper acknowledges that the interactive CLI was evaluated via automated test fixtures and terminal simulation, not a clinical user study. *Corrected 2026-12-17: `results/approvals.csv` records 4 decisions typed at the CLI prompt (`human_cli`; 3 approve, 1 reject) and none from a script (`scripted_test`).*
 
 ---
 

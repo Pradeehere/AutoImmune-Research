@@ -67,7 +67,7 @@
    Exposing only `/v1/public/*` to the internet through a reverse-proxy path allowlist is a recorded alternative. It is rejected for v1 because the internet would then reach a process that holds DB credentials. It needs explicit owner approval and a P18 security review if chosen.
 6. **Transition from the legacy file.**
    - The current `evidence_snapshot.json` is **not** `public_ok`. It contains per-candidate oracle labels, diffs and authored prose ([07 §12](../07_research_protocol_versioning.md)). It is therefore excluded from any public build **now**.
-   - It stays readable in the team build only, until P17 ships the bundle reader, with the banner "legacy, unsealed development-pilot export (not a research snapshot)". The file itself is not modified.
+   - It stays readable in the team build only, until P17 ships the bundle reader, with the banner "legacy, unsealed development-pilot export (not a research snapshot)". The file itself is not modified. *Note, 2026-12-17: on owner instruction it was later replaced by a current `tools/export_ui_data.py` export (`export-v4`, schema 2); the earlier file remains in Git history, and the replacement is still not `public_ok`.*
    - The research part of `tools/export_ui_data.py` becomes the bundle exporter (evaluator generator). Authored prose moves into `Claim` text that is linked to metric ids, or is dropped.
 7. **Synthetic UI fixtures.**
    - The UI may be developed against a checked-in synthetic TEST fixture (`origin = synthetic_fixture`, `created_by = test:*`), clearly segregated from real data.

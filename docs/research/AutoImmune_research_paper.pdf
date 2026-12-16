@@ -2198,7 +2198,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Contents 16 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> /F5 << /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >> >> >> >>
 endobj
 16 0 obj
-<< /Length 8520 >>
+<< /Length 8573 >>
 stream
 BT
 /F1 9.00 Tf
@@ -2518,19 +2518,19 @@ BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
 59.00 81.59 Td
-(4. **Human Subject Trial:** The interactive CLI review was exercised with 4 approvals typed at the prompt \(`human_cli`, all for) Tj
+(4. **Human Subject Trial:** The interactive CLI review was exercised with 4 decisions typed at the prompt \(`human_cli`, all for) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
 59.00 69.59 Td
-(`F04-scripted-835a25e8`\) and 0 scripted approvals \(`results/approvals.csv`\); human operator cognitive fatigue and review) Tj
+(`F04-scripted-835a25e8`: 3 approve and 1 reject in the runs' `approval.json`\) and 0 scripted approvals) Tj
 ET
 BT
 /F1 8.80 Tf
 0.150 0.180 0.220 rg
 59.00 57.59 Td
-(accuracy were not evaluated in a clinical user study.) Tj
+(\(`results/approvals.csv`\); human operator cognitive fatigue and review accuracy were not evaluated in a clinical user study.) Tj
 ET
 BT
 /F3 8 Tf 0.45 0.45 0.50 rg 45 805 Td
@@ -3114,12 +3114,12 @@ xref
 0000044059 00000 n 
 0000052861 00000 n 
 0000053294 00000 n 
-0000061867 00000 n 
-0000062300 00000 n 
-0000071659 00000 n 
-0000072092 00000 n 
+0000061920 00000 n 
+0000062353 00000 n 
+0000071712 00000 n 
+0000072145 00000 n 
 trailer
 << /Size 21 /Root 1 0 R >>
 startxref
-74688
+74741
 %%EOF

@@ -3,7 +3,7 @@
 Offline analyses of recorded evidence. Neither changes the gates or the decision engine, which remains a
 rule-based tier (`pipeline/decide.py`, `config/decision.yaml`). Results are pilot-scale.
 
-> **Correction, 2026-12-17.** The version table named older constants (`analyse-v2`, `risk-v2`, `cost-v2`); the code now writes `analyse-v3`, `risk-v3` and `cost-v4`. The files now in `results/risk/` and `results/cost/` were written on 2026-11-13 by the first versions (schema 1), not by this code (see Versions). The Labels section said every `labels.json` entry was written by the offline oracle; `results/oracle_report.jsonl` holds oracle records only for F01, F04 and F06.
+> **Correction, 2026-12-17.** The version table named older constants (`analyse-v2`, `risk-v2`, `cost-v2`); the code now writes `analyse-v3`, `risk-v3` and `cost-v4`. The files in `results/risk/` and `results/cost/` had been written on 2026-11-13 by the first versions (schema 1); they were regenerated with this code later that day, on owner instruction (see Versions). The Labels section said every `labels.json` entry was written by the offline oracle; `results/oracle_report.jsonl` holds oracle records only for F01, F04 and F06.
 
 | Analysis | Code | Output | Tests |
 |---|---|---|---|
@@ -33,13 +33,13 @@ has the expected schema version and every input hash it records (`inputs.evidenc
 `exclusions_sha256_12`, `oracle_report_sha256_12`, `labels_sha256_12`) equals the snapshot's own; a file that does
 not record one of them, or any file when the snapshot's evidence hash is unknown, is reported as unavailable.
 
-**Files on disk.** The files now in `results/risk/` and `results/cost/` were written on 2026-11-13 by risk-v1 and
-cost-v1 (schema 1; `analysis_timestamp` in each JSON), not by the code described here, so the exporter, which expects
-schema 2, reports them as unavailable. `risk_estimation.json` and `risk_report.md` count 53 LLM research units with 21
-unlabelled; the current tools count 52 and 20 (the replay duplicate is separated). A private regeneration on
-2026-12-17 changed no estimate: every number in `results/cost/` and the files `risk_metrics.csv` and
-`risk_dataset.csv` came out identical, and only the unit counts, wording and schema changed. Regenerating them is the
-owner's decision.
+**Files on disk.** `results/risk/` and `results/cost/` were regenerated with this code on 2026-12-17, on owner
+instruction. Until then they held files written on 2026-11-13 by risk-v1 and cost-v1 (schema 1), which the exporter
+reported as unavailable and which counted 53 LLM research units with 21 unlabelled; they now count 52 and 20 (the
+replay duplicate is separated). No estimate changed: `risk_dataset.csv`, `risk_metrics.csv`, `risk_predictions.csv`
+and every number in `results/cost/` are the same apart from line endings. The committed UI snapshot
+(`frontend/public/data/evidence_snapshot.json`), until then an older schema-1 export, was then replaced by
+a current export (`export-v4`, schema 2), also on owner instruction, and now carries these files.
 
 ## Unit of analysis
 

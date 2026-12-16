@@ -41,7 +41,8 @@ import analyse  # noqa: E402
 
 # 1 (implicit): snapshots up to 2026-11-13. 2 (P01): see SNAPSHOT_SCHEMA_CHANGES.md.
 SNAPSHOT_SCHEMA_VERSION = 2
-EXPORT_VERSION = "export-v3"
+# export-v4: a run whose fault cannot be resolved gets fault_name null, not the placeholder "unknown".
+EXPORT_VERSION = "export-v4"
 GATES = ("V0", "V1", "V2", "V3")
 UNKNOWN = "unknown"
 
@@ -821,7 +822,7 @@ def build_snapshot(evidence: Path, runs_dir: Path, faults_dir: Path, results_dir
             elif outcome == "healthy_watch":
                 short_fault_name = "No fault (healthy watch)"
             else:
-                short_fault_name = UNKNOWN
+                short_fault_name = None   # no fault recorded: no name (the console treats any name as one)
             plain_outcome = plain_outcome_of(run_candidates, run_json)
             runs_data.append({
                 "run_id": run_id,
@@ -829,7 +830,7 @@ def build_snapshot(evidence: Path, runs_dir: Path, faults_dir: Path, results_dir
                 "fault_name": short_fault_name,
                 "fault_description": f_info.get("description"),
                 "fault_source": f_info.get("source"),
-                "headline": f"{short_fault_name}, {plain_outcome[:1].lower() + plain_outcome[1:]}",
+                "headline": f"{short_fault_name or UNKNOWN}, {plain_outcome[:1].lower() + plain_outcome[1:]}",
                 "plain_outcome": plain_outcome,
                 "diag_mode": run_json.get("diag_mode"),
                 "patch_mode": run_json.get("patch_mode"),

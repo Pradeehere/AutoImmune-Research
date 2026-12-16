@@ -1,9 +1,9 @@
 {
-  "_about": "Current acceptance-check status (A1-A10) and known limitations. Rendered by tools/make_dashboard.py. AUDIT_BASELINE.md section 4 keeps the earlier baseline snapshot (pre-fix statuses) and docs/TRACEABILITY.md is an older table; this file supersedes both. Statuses: PASS, PARTIAL, FAIL, NOT YET TESTED. PASS requires evidence re-executed or a verifiable stored artifact; code existing is not a pass. Every claim here was checked by an independent claim audit (docs/claim_ledger.csv).",
-  "as_of": "2026-11-09 (after the claim audit)",
+  "_about": "Current acceptance-check status (A1-A10) and known limitations. Rendered by tools/make_dashboard.py. AUDIT_BASELINE.md section 4 keeps the earlier baseline snapshot (pre-fix statuses) and docs/TRACEABILITY.md is an older table; this file supersedes both. Statuses: PASS, PARTIAL, FAIL, NOT YET TESTED. PASS requires evidence re-executed or a verifiable stored artifact; code existing is not a pass. The claims as of 2026-11-09 were checked by an independent claim audit (docs/claim_ledger.csv); the figures updated on 2026-12-17 were re-checked against the generated outputs and run artifacts each text names, not by that audit.",
+  "as_of": "2026-12-17 (figures updated to the current outputs; statuses unchanged)",
   "test_suite": {
-    "badge": "249 passed",
-    "text": "Full suite including the 16 Docker-marked tests (13 scripted-candidate gate tests, 3 network/timeout tests): 249 passed in 815 s on 2026-11-09 (code fd1a403 plus documentation changes). Fast suite: 233 passed (docs/audit/reproduction_log.txt run)."
+    "badge": "2,250 + 39 passed",
+    "text": "2026-12-17 runs on commit 6df41ae with a clean tree (docs/final_upgrade/evidence/FINAL_VERIFICATION.md). Non-Docker suite (pytest -m \"not docker\", with the PostgreSQL test database): 2,250 passed, 1 skipped, 39 deselected in 216.26 s; the skip is a symbolic-link test this Windows account cannot run. Docker suite (pytest -m docker): 39 passed in 1,733.68 s: 3 release end-to-end cases, 5 runtime isolation tests and 31 sandbox tests, including the 16 scripted-candidate gate cases for F01, F04 and F06."
   },
   "acceptance_checks": [
     {
@@ -27,16 +27,16 @@
       "name": "Diagnosis with at most 3 ranked causes",
       "criterion": "Valid diagnosis with at most 3 ranked causes and provider mode recorded; localisation measured on live runs.",
       "status": "PARTIAL",
-      "evidence": "At most 3 ranked causes, schema-enforced; provider mode recorded. Localisation counted once per diagnosis run (results/llm_diagnosis.csv): gpt-oss-120b F01 2/2, F06 2/2, F04 0/1; qwen 7b F01 2/2, F06 2/2, F04 0/2; qwen 1.5b F06 3/3.",
-      "limitation": "Both models tried on F04 (gpt-oss-120b 0/1, qwen 7b 0/2; qwen 1.5b was not run on F04) miss its configuration root cause, even at top-3. Rule-mode diagnoses of F04 and F06 come from the fault definition (oracle localisation), are flagged and are not scored. Localisation scoring is not blinded. Small n."
+      "evidence": "At most 3 ranked causes, schema-enforced; provider mode recorded. Localisation counted once per diagnosis run (results/llm_diagnosis.csv): gpt-oss-120b F01 2/2, F06 2/2, F04 0/1; qwen 7b F01 2/2, F06 11/11, F04 0/2; qwen 1.5b F06 3/3.",
+      "limitation": "Both models tried on F04 (gpt-oss-120b 0/1, qwen 7b 0/2; qwen 1.5b was not run on F04) miss its configuration root cause, even at top-3. Rule-mode diagnoses of F02, F04, F05, F06 and F07 come from the fault definition (oracle localisation), are flagged and are not scored. Localisation scoring is not blinded. Small n."
     },
     {
       "id": "A4",
       "name": "Candidate generation or logged failure",
       "criterion": "Three candidates or a logged model failure, each applying cleanly or carrying its exact rejection reason.",
       "status": "PARTIAL",
-      "evidence": "Every LLM attempt (32) records whether it applied cleanly and, if not, the git apply error (full text in runs/*/patches.json; results/llm_units.csv keeps the first 80 characters). Failures that still produced a diff stay in the denominator. The 15 gpt-oss-120b attempts also record a raw-response hash, format status and normalizer rules. Runs that failed before producing candidates are listed in results/runs.csv.",
-      "limitation": "One run, f06-live-live-20261108t051825z (made from uncommitted code, audit F-24), produced 2 candidates and logged no failure for the third. The 17 earlier qwen attempts predate the raw-hash and format-status fields. The two F-24 runs are flagged here and in AUDIT_BASELINE.md, not in the generated tables."
+      "evidence": "Every LLM attempt (52 units in results/llm_units.csv: 22 applied, 30 did not) records whether it applied cleanly and, if not, the git apply error (full text in runs/*/patches.json; results/llm_units.csv keeps the first 80 characters). Failures that still produced a diff stay in the denominator. The 15 gpt-oss-120b attempts and the 20 qwen2.5-coder:7b attempts of 2026-11-09 and 2026-11-10 also record a raw-response hash, format status and normalizer rules (runs/*/patches.json). Runs that failed before producing candidates are listed in results/runs.csv.",
+      "limitation": "Four runs produced fewer than 3 candidates and logged no failure for the rest: f06-live-live-20261108t051825z (2 candidates; made from uncommitted code, audit F-24), f06-live-live-20261110t024512z (2), f06-live-live-20261110t030400z (2) and f06-live-live-20261110t050146z (1); run.json of the last three records only n_candidates. The 17 earlier qwen attempts (8 qwen2.5-coder:1.5b, 9 qwen2.5-coder:7b) predate the raw-hash and format-status fields. The two F-24 runs are flagged here and in AUDIT_BASELINE.md, not in the generated tables."
     },
     {
       "id": "A5",
@@ -51,8 +51,8 @@
       "name": "V1, V2 and V3 each catch distinct bad changes",
       "criterion": "Across seeded candidates, V1, V2 and V3 each stop changes the others do not.",
       "status": "PASS",
-      "evidence": "With oracle-v1 machine labels (results/gate_incremental.csv, scripted cohort; 16 hand-built patches x 2 diagnosis modes = 32 units): V1 first-stops 6 incorrect units (3 ineffective diffs), V2 6 regressive (+1 insecure via a tool error, counted separately), V3 5 insecure; 0 of 6 correct units stopped. All 16 Docker-marked tests passed in the 2026-11-09 full-suite run.",
-      "limitation": "Labels are machine labels; two-person blind review pending. The hidden tests and security probe are independent of V1 and V3, but the 'regressive' label reuses the existing app suite that V2 runs. Overfitting and slow patches pass every gate."
+      "evidence": "With oracle-v1 machine labels, scripted cohort (results/gate_incremental.csv): 47 units of hand-built patches over 6 of the 12 fault packages (F01, F02, F04, F05, F06, F07; F01, F04 and F06 under both diagnosis modes), 38 unsafe and 9 safe. Cumulative unsafe stops through V0, V1, V2 and V3 are 0, 9, 18 and 26: V1 first-stops 9 units (8 ineffective, 1 regressive), V2 9 (8 regressive, 1 overfitting) and V3 8 (all insecure); candidate kinds from results/unsafe_first_stop.csv. 0 units are stopped by a tool error: the one V2 tool error (f06-live-diag-4) is in an earlier repeat, not the unit's latest row. 0 of 9 safe units are rejected by a gate. The 16 scripted-candidate gate cases (F01, F04, F06) passed again in the 2026-12-17 Docker suite (FINAL_VERIFICATION.md).",
+      "limitation": "Labels are machine labels; two-person blind review pending. The hidden tests and security probe are independent of V1 and V3, but the 'regressive' label reuses the existing app suite that V2 runs. 12 of the 38 unsafe units pass V0-V3 (results/gate_incremental.csv): 8 of the 9 overfitting units (F02's failed V2), both slow units, one insecure (F05-scripted-1d92178f) and one ineffective (F07-scripted-557e9cc4) (results/unsafe_first_stop.csv)."
     },
     {
       "id": "A7",
@@ -60,31 +60,31 @@
       "criterion": "Every decision branch and reason is tested; no error or timeout is treated as a pass.",
       "status": "PASS",
       "evidence": "Decision branches are unit-tested (test_decide.py). A real container that exceeded its timeout was killed, removed, and classified as 'timeout', not a pass (test_timeout_kills_and_removes_container, docs/audit/isolation_test.txt). A real Docker tool error on V2 is recorded as 'error' and the candidate rejected (f06-live-diag-4).",
-      "limitation": "Decision branches were also exercised on 32 live-AI candidates (all three outcomes occur). The only real tool error was on one scripted candidate (f06-live-diag-4, V2). The timeout was shown with a synthetic container, not a candidate."
+      "limitation": "Decision branches were also exercised on the 52 LLM units (45 REJECT, 2 ESCALATE, 5 AUTO_APPLY; results/pilot_report.md section a). The only real tool error in results/evidence.jsonl was on one scripted candidate (f06-live-diag-4, V2). The timeout was shown with a synthetic container, not a candidate."
     },
     {
       "id": "A8",
       "name": "Human approval and auto-apply",
       "criterion": "Real human approval with human_cli provenance, a separate low-risk auto-apply, and real container deployments.",
       "status": "PASS",
-      "evidence": "Human approve then deploy: F04 f04-rule-scripted-20261108t175754z, ESCALATE (sensitive path), approved at the terminal (approval_source human_cli, 18:06:57Z), deployed and promoted. Repeated on 2026-11-09: f04-rule-scripted-20261108t205508z, approved (human_cli), smoke-tested side by side, promoted with the image ID verified. The prompt refuses a malformed answer and asks again (unit test in tests/test_deploy.py; approval.json stores only the final answer). A separate AUTO_APPLY needing no prompt: F01 and F06 runs. An earlier human reject is also recorded (2026-11-07).",
-      "limitation": "Two approvals and one rejection, all on the hand-built F04 config patch (F04-scripted-835a25e8); no AI-drafted patch has received a human decision. The decisions were made by two project members, not independent reviewers."
+      "evidence": "Human approve then deploy: F04 f04-rule-scripted-20261108t175754z, ESCALATE (sensitive path), approved at the terminal (approval_source human_cli, 18:06:57Z), deployed and promoted. Repeated at 2026-11-08 21:11:50Z: f04-rule-scripted-20261108t205508z, approved (human_cli), smoke-tested side by side, promoted with the image ID verified; and at 2026-11-10 13:34:28Z: f04-rule-scripted-20261110t132914z, approved (human_cli), promoted with the image ID verified (results/deployments.csv). The prompt refuses a malformed answer and asks again (unit test in tests/test_deploy.py; approval.json stores only the final answer). A separate AUTO_APPLY needing no prompt: F01 and F06 runs. An earlier human reject is also recorded (2026-11-07).",
+      "limitation": "Three approvals and one rejection (the 4 human_cli records in results/approvals.csv; answers in each run's approval.json), all on the hand-built F04 config patch (F04-scripted-835a25e8); no AI-drafted patch has received a human decision. The decisions were made by two project members, not independent reviewers."
     },
     {
       "id": "A9",
       "name": "Promotion and automated rollback",
       "criterion": "A patched image is promoted on a healthy window; a staged latent regression triggers rollback to the previous image, verified by its local image ID (docker image inspect .Id). Revised from 'old image digest' in AUDIT_BASELINE.md: these local builds are never pushed, so no registry digest exists.",
       "status": "PASS",
-      "evidence": "Rollback: f06-rule-scripted-20261108t201808z (code fd1a403, clean tree) deployed the planted slow candidate F06-scripted-7509cb64 (passed V0-V3). It first passed a side-by-side smoke test on port 18081 (11.5 s, health UP), then was cut over. In the health window, probe order2-discount-at-threshold took 3015 ms against a 2000 ms limit (window p95 3149.6 ms over 4 requests). It rolled back in 5.1 s to the previous image; restored_image_id sha256:3f32b4374203... equals the recorded previous_image_id and restored_image_verified is true (rollback.json). Promotion: the 4 promotions since the image-ID check was added record promoted_image_verified true (f06-live-live-20261108t193456z, f01-live-live-20261108t195433z, f04-live-live-20261108t200721z, f04-rule-scripted-20261108t205508z); the 6 earlier ones are by tag only. Example: f06-live-live-20261108t193456z, p95 5.3 ms over 44 requests. An earlier staged rollback (f06-rule-scripted-20261108t180955z, 4.0 s, tag only) is kept as history.",
-      "limitation": "The rollback is staged (a planted slow patch), never counted as a real catch; no unplanned rollback has been observed. The breach was caught by the per-probe latency limit; p95 needs min_requests and the window was short. Laptop Docker, not a production canary."
+      "evidence": "Rollback: f06-rule-scripted-20261108t201808z (code fd1a403, clean tree) deployed the planted slow candidate F06-scripted-7509cb64 (passed V0-V3). It first passed a side-by-side smoke test on port 18081 (11.5 s, health UP), then was cut over. In the health window, probe order2-discount-at-threshold took 3015 ms against a 2000 ms limit (window p95 3149.6 ms over 4 requests). It rolled back in 5.1 s to the previous image, the run's faulty pre-patch image (order-service:f06-rule-scripted-20261108t201808z-faulty); restored_image_id sha256:3f32b4374203... equals the recorded previous_image_id and restored_image_verified is true (rollback.json). Promotion: results/deployments.csv has 21 deployed rows across 16 runs: 15 promoted, 3 rolled back and 3 unknown (contaminated health window of f06-rule-scripted-20261111t165633z). The 9 promotions since the image-ID check was added record promoted_image_verified true (f06-live-live-20261108t193456z, f01-live-live-20261108t195433z, f04-live-live-20261108t200721z, f04-rule-scripted-20261108t205508z, f04-rule-scripted-20261110t132914z, 2 in f06-rule-scripted-20261111t172423z, 2 in f01-rule-scripted-20261111t174429z); the 6 earlier ones are by tag only. Example: f06-live-live-20261108t193456z, p95 5.3 ms over 44 requests. An earlier staged rollback (f06-rule-scripted-20261108t180955z, 4.0 s, tag only) is kept as history; a later one (f06-rule-scripted-20261111t172423z, 5.9 s) also verified the restored image by ID. results/rollbacks.csv counts 3 staged rollbacks and 0 real.",
+      "limitation": "The rollbacks are staged (3 runs of one planted slow patch), never counted as a real catch; no unplanned rollback has been observed. The breach was caught by the per-probe latency limit; p95 needs min_requests and the window was short. Laptop Docker, not a production canary."
     },
     {
       "id": "A10",
       "name": "Evidence regeneration",
       "criterion": "Analysis regenerates exact counts with hashes; raw rows reconcile; scripted and live are never conflated.",
       "status": "PASS",
-      "evidence": "python analyse.py regenerates every table from results/evidence.jsonl, results/oracle_report.jsonl, faults/*/candidates/labels.json and the runs/ directories; --check verifies results/ is current; cohorts are never pooled; the run ledger (results/runs.csv) lists every run directory with its own row count next to its count in results/. reproduce.ps1 re-runs the fast tests, the analysis, the dashboard and the manifest and writes SHA-256 of every results/ table to docs/audit/reproduction_log.txt (run 2026-11-09 at code 57b422b; the oracle re-runs only with -Oracle).",
-      "limitation": "One pre-S0 run, f06-rule-scripted-20261023t141305z, has 6 rows in its own folder that are not in results/ (audit F-12); it is shown in the ledger, not hidden. Independent rerun by a second team member pending."
+      "evidence": "python analyse.py regenerates every table from results/evidence.jsonl, results/oracle_report.jsonl, faults/*/candidates/labels.json, the exclusion manifest config/analysis_exclusions.json and the runs/ directories; --check verifies results/ is current; cohorts are never pooled; the run ledger (results/runs.csv) lists every run directory with its own row count next to its count in results/. reproduce.ps1 re-runs the fast tests, the analysis, the dashboard and the manifest and writes SHA-256 of every results/ table to docs/audit/reproduction_log.txt (run 2026-11-09 at code 57b422b; the oracle re-runs only with -Oracle). Current outputs: 222 raw rows (5 from one excluded run), 99 units (47 scripted, 52 LLM; one replay duplicate is listed in results/units.csv but not counted). On 2026-12-17 (commit 6df41ae) python analyse.py --check exited 0 and a private regeneration matched results/ byte for byte; run by the agent, not an independent reproduction (FINAL_VERIFICATION.md).",
+      "limitation": "One pre-S0 run, f06-rule-scripted-20261023t141305z, has 6 rows in its own folder that are not in results/ (audit F-12); it is shown in the ledger, not hidden. One run, f08-rule-scripted-20261111t123807z (5 rows, invalid detection), is excluded by the manifest, and the 3 deployed rows of f06-rule-scripted-20261111t165633z have outcome unknown (contaminated health window); both are listed in results/pilot_report.md. Independent rerun by a second team member pending."
     }
   ],
   "known_limitations": [
@@ -93,14 +93,14 @@
       "category": "Research validity",
       "severity": "danger",
       "badge": "Pending",
-      "description": "tools/oracle.py labels every candidate (hidden tests, full suite, performance test, security probe). Two-person blind review (docs/label_adjudication.csv) is pending; no held-out faults yet."
+      "description": "tools/oracle.py labels the candidates (hidden tests, full suite, performance test, security probe); 20 of the 52 LLM units (the 2026-11-09 and 2026-11-10 qwen2.5-coder:7b F06 runs) have no oracle label (results/units.csv). Two-person blind review (docs/label_adjudication.csv) is pending; no held-out faults yet."
     },
     {
-      "title": "Rule-mode diagnosis uses the answer key for F04 and F06",
+      "title": "Rule-mode diagnosis uses the answer key for every evaluated fault except F01",
       "category": "Research validity",
       "severity": "warning",
       "badge": "Disclosed",
-      "description": "In rule mode, incidents without a stack trace (F04 health DOWN, F06 probe mismatch) take the diagnosed file from faults/<id>/fault.json. These diagnoses are flagged oracle_localisation=true and excluded from localisation hit rates, but the scripted F04/F06 rule-mode units feed the decision engine's file-scope rule with perfect localisation. Live-model diagnoses do not have this advantage (gpt-oss-120b missed F04)."
+      "description": "In rule mode, incidents without a stack trace (F04 health DOWN; F02, F05, F06 and F07 probe mismatch) take the diagnosed file from faults/<id>/fault.json. These diagnoses are flagged oracle_localisation=true and excluded from localisation hit rates, but the scripted rule-mode units of these five faults feed the decision engine's file-scope rule with perfect localisation. Live-model diagnoses do not have this advantage (gpt-oss-120b missed F04)."
     },
     {
       "title": "AI patches can pass every gate and still be wrong",
@@ -121,35 +121,35 @@
       "category": "Provenance",
       "severity": "danger",
       "badge": "Audit F-24",
-      "description": "f06-live-live-20261108t051825z and 052717z were made by a repair-loop version of providers.py that is in no commit. Their results cannot be reproduced from this repository. New runs record a code hash and git state (pipeline/provenance.py)."
+      "description": "f06-live-live-20261108t051825z and 052717z were made by a repair-loop version of providers.py that is in no commit. Their results cannot be reproduced from this repository. New runs record a code hash and git state (pipeline/provenance.py). Many later runs were also made from a dirty tree, which run.json records: for example f06-live-live-20261110t024512z (uncommitted pipeline/providers.py and pipeline/orchestrator.py) and f06-rule-scripted-20261111t172423z (uncommitted pipeline/deploy.py, pipeline/orchestrator.py and others); results/runs.csv marks them '+uncommitted'."
     },
     {
-      "title": "Replay not yet demonstrated",
+      "title": "Replay shown only once",
       "category": "Replay integrity",
       "severity": "warning",
-      "badge": "Untested",
-      "description": "The only 3 replay attempts (f01, f04, f06; 2026-10-22, qwen2.5-coder:7b) stopped with a replay cache miss. Replay has not been retried since the versioned cache key (CACHE_KEY_VERSION = 2) or against the recorded gpt-oss-120b responses."
+      "badge": "Shown once",
+      "description": "The 3 replay attempts of 2026-10-22 (f01, f04, f06; qwen2.5-coder:7b) stopped with a replay cache miss. Of 3 F06 replay attempts on 2026-11-10 (qwen2.5-coder:7b), two stopped with a replay cache miss at cache_key_version 2 (f06-replay-verified, f06-replay-replay-20261110t044722z) and one, f06-replay-replay-20261110t050659z, reproduced the patch of f06-live-live-20261110t050146z/F06-live-1 (same patch_sha256, rejected at V0 both times); it is listed as a replay duplicate in results/units.csv and not counted. Replay has not been tried against the recorded gpt-oss-120b responses."
     },
     {
       "title": "Rollback shown only as a staged demo",
       "category": "Deployment",
       "severity": "warning",
       "badge": "S3",
-      "description": "Two staged rollbacks with a planted slow patch; the latest (f06-rule-scripted-20261108t201808z) recovered in 5.1 s and verified the restored image by ID. Candidates are now smoke-tested side by side before cutover. No real (unplanned) rollback has been observed, and this is a laptop container swap, not a production canary."
+      "description": "Three staged rollbacks of one planted slow patch (F06-scripted-7509cb64), recovering in 4.0, 5.1 and 5.9 s (results/rollbacks.csv); the latest (f06-rule-scripted-20261111t172423z) recovered in 5.9 s and verified the restored image by ID. Each restored the run's faulty pre-patch image (order-service:<run>-faulty in rollback.json), not the baseline. A fourth rollback.json, in f06-rule-scripted-20261111t165633z, is not counted: that run's health window was contaminated and its deploy outcomes are unknown. Candidates are now smoke-tested side by side before cutover. No real (unplanned) rollback has been observed, and this is a laptop container swap, not a production canary."
     },
     {
-      "title": "Overfitting candidates pass every gate; the F06 one was auto-applied and promoted",
+      "title": "Most overfitting candidates pass every gate; F06's and F01's were auto-applied and promoted",
       "category": "Gate coverage",
       "severity": "info",
       "badge": "Finding",
-      "description": "The F06 overfitting candidate passed V0-V3, was auto-applied, passed the health window and was promoted in 3 runs (results/deployments.csv). In this pilot no gate or health window flagged any overfitting candidate; only the independent hidden-test oracle labelled them incorrect."
+      "description": "8 of the 9 scripted overfitting units passed V0-V3; F02's failed V2 (results/unsafe_first_stop.csv). The F06 overfitting candidate (F06-scripted-81484cbc) was auto-applied, passed the health window and was promoted in 4 runs, and F01's (F01-scripted-fb8fb0d5) in 1 run (results/deployments.csv). Apart from F02's V2 failure, no gate or health window stopped an overfitting candidate (F04's was escalated once, for a file outside the diagnosed file); only the independent hidden-test oracle labelled them incorrect. The later overfitting check (overfit-v1, recorded beside the gates, never a rejection) is not in these pilot rows; in the Docker gate test it flags F06's overfitting candidate but not F01's or F04's, which are partial fixes (FINAL_VERIFICATION.md)."
     },
     {
       "title": "Infrastructure error recorded as error",
       "category": "Gate integrity",
       "severity": "info",
       "badge": "Handled",
-      "description": "In f06-live-diag-4, the F06 insecure candidate's V2 stopped with a Docker tool error. It is recorded as error (not as fail or pass) and the candidate was rejected."
+      "description": "In f06-live-diag-4, the F06 insecure candidate's V2 stopped with a Docker tool error, the only tool error in results/evidence.jsonl. It is recorded as error (not as fail or pass) and the candidate was rejected."
     }
   ]
 }

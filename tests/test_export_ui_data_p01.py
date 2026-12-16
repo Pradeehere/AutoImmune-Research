@@ -187,6 +187,18 @@ def test_x1_fault_names_and_descriptions_come_from_fault_json(root, tmp_path):
         assert invented not in text
 
 
+def test_v1_unresolved_fault_has_no_name_instead_of_the_word_unknown(root, tmp_path):
+    # A run directory with no run.json, incident or evidence row (like runs/audit-verify-f03) names no fault.
+    # The exporter wrote the placeholder "unknown" into fault_name, which the console's test V1 reads as an
+    # unsourced fault name (the word also appears on the pages for other reasons). No fault means no name.
+    snap = export(root, tmp_path)
+    r = run_of(snap, "empty")
+    assert r["fault_id"] is None
+    assert r["fault_name"] is None
+    assert r["fault_source"] is None
+    assert r["headline"].startswith(ex.UNKNOWN + ", ")
+
+
 # --------------------------------------------------------------------------- X2
 
 def test_x2_case_studies_are_derived_from_artifacts_with_sources(root, tmp_path):

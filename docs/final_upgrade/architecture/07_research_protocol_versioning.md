@@ -389,7 +389,7 @@ The JSON file is the enforceable list. The snapshot builder (offline evaluator),
 
 | File | Observation | Consequence |
 |---|---|---|
-| `frontend/public/data/evidence_snapshot.json` (git-tracked) | `offline_oracle_label` set on 220 of 241 candidates; `diff_snippet` on 241; 4 authored `case_studies` with `oracle_ground_truth`; authored `research_questions` summaries; `metadata.analyse_check` = `STALE` at export (2026-11-13, git dirty) | Not `public_ok`. Team-mode legacy view only, with a banner; to be excluded from any public build (P17/P18). |
+| `frontend/public/data/evidence_snapshot.json` (git-tracked) | `offline_oracle_label` set on 220 of 241 candidates; `diff_snippet` on 241; 4 authored `case_studies` with `oracle_ground_truth`; authored `research_questions` summaries; `metadata.analyse_check` = `STALE` at export (2026-11-13, git dirty). *Note, 2026-12-17: the file was replaced on owner instruction by an `export-v4` export (schema 2) whose `analyse_check` is `PASS`; it still holds the same 220 labels, diff snippets on 241 candidates and the 4 case studies.* | Not `public_ok`. Team-mode legacy view only, with a banner; to be excluded from any public build (P17/P18). |
 | `docs/research/BLINDED_REVIEW_PACK.csv` (git-tracked, 61 rows) | Columns include `fault_id` and `diff_sha12` next to `blind_id` | Join keys from blind token to candidate. P12 must regenerate the packets without join keys (R8); `BlindMapping` is evaluator-only. |
 | `results/oracle_report.jsonl` (git-ignored) | Labels live under `results/`, which tools also treat as general output | Evaluator store only. |
 | `tools/oracle.py` | By default writes `faults/<id>/candidates/labels.json` (D12) | P12: write only to the evaluator store. |
@@ -468,7 +468,7 @@ The fallback serves the UI without the API (jury-demo backup, public read-only s
 
 **Exporter.** It replaces the research part of `tools/export_ui_data.py`. It reads sealed snapshots only, from the research store or a sealed-snapshot export directory, and never reads `results/*.csv`, `runs/` or `faults/`.
 
-**Legacy file.** `frontend/public/data/evidence_snapshot.json` stays in the repository as a historical, unsealed export and is not modified here. It is not `public_ok`, because it contains per-candidate oracle labels, diffs and authored prose. It may only be shown in the team build with the banner "legacy, unsealed development-pilot export (2026-11-13; analyse --check STALE at export)". P18 excludes it from the public build. `frontend/src/App.tsx` currently fetches it from `/data/evidence_snapshot.json`.
+**Legacy file.** `frontend/public/data/evidence_snapshot.json` stays in the repository as a historical, unsealed export and is not modified here. *Note, 2026-12-17: on owner instruction it was later replaced by a current `tools/export_ui_data.py` export (`export-v4`, schema 2); the earlier file remains in Git history. It is still a legacy, unsealed export and not `public_ok`. The banner text in this paragraph, also in `contracts/v1/research_allowlist.json`, describes the earlier export and was not changed.* It is not `public_ok`, because it contains per-candidate oracle labels, diffs and authored prose. It may only be shown in the team build with the banner "legacy, unsealed development-pilot export (2026-11-13; analyse --check STALE at export)". P18 excludes it from the public build. `frontend/src/App.tsx` currently fetches it from `/data/evidence_snapshot.json`.
 
 ## 13. Open decisions and kernel issues
 
