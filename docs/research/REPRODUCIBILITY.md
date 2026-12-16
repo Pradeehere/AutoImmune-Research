@@ -31,6 +31,10 @@ This guide was written on 2026-11-11, and parts of it are out of date. The follo
   - "pinned, air-gapped Docker images": the images are named by tag, not digest, and only the V0–V3 gate containers run without a network;
   - "frozen in `requirements.txt`": that file lists package names without versions; the pinned versions are in `requirements.lock`.
 
+## Update on 2026-12-17
+
+On owner instruction, the three CSVs in this folder were regenerated with `python tools/reproduce_research.py` (the dashboard was written outside the repository, so `results/` did not change), and `python tools/reproduce_research.py --check` then exited 0. They now count 52 AI-written units, not 53, carry rollback and deploy-outcome columns, and report nested-policy counts without a McNemar test. The previous files remain in Git history. The text of this guide and of other documents in this folder, including the research paper, `STATISTICAL_ANALYSIS.md`, `RESEARCH_GAP_ANALYSIS.md` and `END_TO_END_VALIDATION_REPORT.md`, still quotes the old values and has not been revised.
+
 ---
 
 ## 1. Reproduction Overview & Core Principles
