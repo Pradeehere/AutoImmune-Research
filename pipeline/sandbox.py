@@ -18,7 +18,14 @@ diff (the "patched" tree). Each gate gets a fresh copy of the tree it needs:
       unknown; new WARNING/INFO findings are recorded and leave the status pass (decide.py turns them into
       ESCALATE). Any Semgrep error about a production file, a skipped rule, or a production .java file missing
       from paths.scanned is an error.
-Gates run in order and stop at the first that does not pass; the rest are "not_run".
+  V4  overfitting check (pipeline/overfit.py), on the HOST after V3 passes: no container, and no candidate code
+      runs. It reads only the diff and the visible target test (the files V1 copies). fail = the patch adds an
+      equality test on a value the target test sends or expects (F06: `|| id == 2` for GET /api/orders/2/discount);
+      a diff with no .java file is a pass with check_status "not_applicable"; a diff it cannot read, or a crash of
+      the check, is an error. decide.py turns a V4 fail into ESCALATE, never REJECT (the comparison may be a real
+      rule, so a human looks).
+Gates run in order and stop at the first that does not pass; the rest are "not_run". GATES lists the four container
+gates V0-V3 (the columns every table shows); ALL_GATES adds V4. passed_all covers ALL_GATES.
 Status is pass / fail / error / timeout / not_run. A timeout, a tool error or missing test evidence is never a pass.
 
 Patch scope policy (V0, before git apply): every path the diff names (both 'diff --git' names, every ---/+++
@@ -49,6 +56,9 @@ gates_version.
 gates-v2 -> gates-v3 (2026-12-15): --memory-swap equals --memory. Docker's default let a container use the same
 amount again in swap, so a candidate held 2.8 GiB under "--memory 2g" before it was killed
 (tests/test_runtime_isolation.py). This is the P02 sandbox profile's memory_swap_mb (compatibility check E-04).
+
+gates-v3 -> gates-v4 (2026-12-17): V4, the overfitting check (overfit-v1), runs after V3 and is recorded in
+gates.json with its hits; passed_all covers V0-V4. GATES still lists V0-V3; ALL_GATES = GATES + V4.
 """
 from __future__ import annotations
 
@@ -70,15 +80,17 @@ from pathlib import Path
 
 import yaml
 
+from pipeline import overfit
 from pipeline.decide import allowed_roots, is_high_severity, normalise_path, parse_diff, strip_component
 
-GATES_VERSION = "gates-v3"
+GATES_VERSION = "gates-v4"
 REPO = Path(__file__).resolve().parents[1]
 MAVEN_IMAGE = "maven:3.9-eclipse-temurin-17"
 SEMGREP_IMAGE = "semgrep/semgrep:1.100.0"
 M2_VOLUME = "autoimmune-m2"
 TEST_DIR = "app/src/test/java/com/autoimmune/orders"      # default when fault.json has no test_dir
-GATES = ("V0", "V1", "V2", "V3")
+GATES = ("V0", "V1", "V2", "V3")                # the container gates
+ALL_GATES = (*GATES, "V4")                       # + V4, the host overfitting check
 LOG_TAIL_LINES = 25
 MVN = ["-o", "-B", "-Dmaven.repo.local=/m2/repository", "-Duser.home=/tmp"]
 # V1/V2: tests must really run; command-line values for the properties a candidate could otherwise flip.
