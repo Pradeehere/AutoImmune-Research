@@ -16,15 +16,15 @@ SQL = {"rule_id": "sql-string-concatenation", "file": SVC, "line": 43, "severity
 SECRET = {"rule_id": "hardcoded-secret", "file": SVC, "line": 12, "severity": "WARNING", "message": "m"}
 
 
-def gates(v0="pass", v1="pass", v2="pass", v3="pass", findings=(), v4="pass", hits=()):
-    """v4=None: a gates.json from before V4 (gates-v3 and older), which has no V4 entry at all."""
-    named = [("V0", v0), ("V1", v1), ("V2", v2), ("V3", v3)] + ([("V4", v4)] if v4 is not None else [])
+def gates(v0="pass", v1="pass", v2="pass", v3="pass", findings=(), overfit="pass", hits=()):
+    """overfit=None: a gates.json from before the overfitting check (gates-v3 and older): no "overfit" entry."""
     g = {name: {"status": s, "seconds": 1.0, "exit_code": 0 if s == "pass" else 1, "log_tail": ""}
-         for name, s in named}
+         for name, s in (("V0", v0), ("V1", v1), ("V2", v2), ("V3", v3))}
     g["V3"]["new_findings"] = list(findings) if v3 in ("pass", "fail") else None
-    if v4 is not None:
-        g["V4"]["hits"] = list(hits)
-    return {"run_id": "r", "fault_id": "F06", "candidate_id": "F06-scripted-abc", "gates": g}
+    result = {"run_id": "r", "fault_id": "F06", "candidate_id": "F06-scripted-abc", "gates": g}
+    if overfit is not None:
+        result["overfit"] = {"status": overfit, "seconds": 0.0, "exit_code": None, "log_tail": "", "hits": list(hits)}
+    return result
 
 
 def diag(file=SVC, mode="rule", **extra):
@@ -375,52 +375,61 @@ def test_policy_version_covers_allowed_roots():
     assert policy_version({k: v for k, v in CONFIG.items() if k != "allowed_patch_roots"}) == policy_version(CONFIG)
 
 
-# ---------------------------------------------------------------- decide-v3: V4, the overfitting check
+# ---------------------------------------------------------------- decide-v3: the overfitting check (not a gate)
 
 HIT = {"file": SVC, "line": 28, "kind": "==", "literal": "2", "code": "if (total.compareTo(T) > 0 || id == 2) {"}
+FOUND = "overfitting check found the patch special-casing value(s) of the visible target test: "
 
 
-def test_v4_fail_escalates_and_names_the_special_cased_value():
-    d = run(g=gates(v4="fail", hits=[HIT]))
+def test_an_overfitting_flag_escalates_and_names_the_special_cased_value():
+    d = run(g=gates(overfit="fail", hits=[HIT]))
     assert (d.tier, d.decision) == ("medium", "ESCALATE")
-    assert d.reasons == (f"V4 (overfitting check) found the patch special-casing value(s) of the visible target test: "
-                         f"2 at {SVC}:28",)
+    assert d.reasons == (FOUND + f"2 at {SVC}:28",)
 
 
-def test_v4_never_rejects_and_comes_first_among_escalation_reasons():
-    d = run(g=gates(v4="fail", hits=[HIT], findings=[SECRET]), m=meta(lines=30))
+def test_the_overfitting_check_never_rejects_and_comes_first_among_escalation_reasons():
+    d = run(g=gates(overfit="fail", hits=[HIT], findings=[SECRET]), m=meta(lines=30))
     assert d.decision == "ESCALATE"
-    assert d.reasons[0].startswith("V4 (overfitting check) found") and len(d.reasons) == 3
+    assert d.reasons[0].startswith(FOUND) and len(d.reasons) == 3
 
 
-def test_a_rejected_patch_is_rejected_for_its_gate_not_for_v4():
-    d = run(g=gates(v2="fail", v3="not_run", v4="not_run"))
+def test_a_rejected_patch_is_rejected_for_its_gate_not_for_the_overfitting_check():
+    d = run(g=gates(v2="fail", v3="not_run", overfit="not_run"))
     assert d.decision == "REJECT" and d.reasons == ("V2 (existing test suite) failed",)
 
 
-@pytest.mark.parametrize("v4, phrase", [
+@pytest.mark.parametrize("overfit, phrase", [
     ("not_run", "was not run, which is not a pass"),
     ("error", "hit a tool error, which is not a pass"),
     ("timeout", "timed out, which is not a pass"),
     ("skipped", "has status 'skipped'"),
-    (None, "was not run, which is not a pass"),         # gates.json from before V4 (gates-v3 and older)
+    (None, "was not run, which is not a pass"),       # gates.json from before the check (gates-v3 and older)
 ])
-def test_a_v4_that_did_not_pass_is_never_auto_applied(v4, phrase):
-    d = run(g=gates(v4=v4))
-    assert d.decision == "ESCALATE" and d.reasons == (f"V4 (overfitting check) {phrase}",)
+def test_an_overfitting_check_that_did_not_pass_is_never_auto_applied(overfit, phrase):
+    d = run(g=gates(overfit=overfit))
+    assert d.decision == "ESCALATE" and d.reasons == (f"overfitting check {phrase}",)
 
 
-def test_a_v4_pass_that_carries_hits_is_treated_as_a_fail():
-    assert run(g=gates(v4="pass", hits=[HIT])).decision == "ESCALATE"
+def test_given_only_the_gates_section_the_overfitting_check_counts_as_not_run():
+    d = run(g=gates()["gates"])
+    assert d.decision == "ESCALATE" and d.reasons == ("overfitting check was not run, which is not a pass",)
+
+
+def test_the_check_is_not_a_gate():
+    assert "V4" not in decide_mod.GATE_NAMES and "V4" not in gates()["gates"]
+
+
+def test_an_overfitting_pass_that_carries_hits_is_treated_as_a_fail():
+    assert run(g=gates(overfit="pass", hits=[HIT])).decision == "ESCALATE"
 
 
 def test_long_hit_lists_are_shortened():
     hits = [dict(HIT, line=n) for n in range(1, 8)]
-    reason = run(g=gates(v4="fail", hits=hits)).reasons[0]
+    reason = run(g=gates(overfit="fail", hits=hits)).reasons[0]
     assert reason.endswith(f"2 at {SVC}:5 and 2 more") and f"{SVC}:6" not in reason
-    assert run(g=gates(v4="fail")).reasons[0].endswith("visible target test: no hit list recorded")
+    assert run(g=gates(overfit="fail")).reasons[0] == FOUND + "no hit list recorded"
 
 
-def test_v4_pass_keeps_auto_apply():
-    d = run(g=gates(v4="pass"))
+def test_an_overfitting_pass_keeps_auto_apply():
+    d = run(g=gates(overfit="pass"))
     assert (d.tier, d.decision) == ("low", "AUTO_APPLY") and d.policy_version.startswith("decide-v3+")
