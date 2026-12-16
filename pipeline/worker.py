@@ -11,6 +11,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from uuid import UUID
 
+from psycopg import OperationalError
+
 from pipeline.artifacts import ArtifactStore
 from pipeline.jobs import Queue, work_once
 from pipeline.persistence import Persistence
@@ -19,6 +21,7 @@ from pipeline.targets import Target, validate_target
 
 LOG = logging.getLogger(__name__)
 SWEEP_INTERVAL_S = 30          # orphaned-release sweep: at most this often (each sweep opens a database transaction)
+DATABASE_RETRY_S = 5           # pause after a database error before the worker loop tries again
 
 
 @dataclass(frozen=True)
@@ -89,7 +92,17 @@ def main() -> int:
                     sweep_orphaned(database, args.tenant, args.artifact_root)
                 except Exception:                          # retried on the next loop; validation work continues
                     LOG.exception("release sweep failed")
-            worked = work_once(queue, args.tenant, handlers)
+            try:
+                worked = work_once(queue, args.tenant, handlers)
+            except OperationalError:
+                if args.once:
+                    raise
+                # PostgreSQL unreachable or slow to answer (for example a connect timeout under load). A job claimed
+                # before the error keeps its lease only until it expires; then it is requeued, and fencing refuses
+                # any late result. Any other exception still ends the worker.
+                LOG.exception("database error in the worker loop; retrying in %s s", DATABASE_RETRY_S)
+                time.sleep(DATABASE_RETRY_S)
+                continue
             if args.once:
                 return 0
             if not worked:
