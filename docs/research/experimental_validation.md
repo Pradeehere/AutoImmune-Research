@@ -74,7 +74,7 @@ Validation gates run sequentially in Docker containers under strict confinement:
 
 | Gate | Criterion Enforced | Tools & Environment | Verified Interceptions |
 | :--- | :--- | :--- | :--- |
-| **V0** | Git diff applies cleanly; Maven builds production code. | `git apply --check` + `mvn -o compile` | Intercepted 31 of 53 live LLM patches (58.5%) that contained syntax errors, missing semicolons, or invalid type references. |
+| **V0** | Git diff applies cleanly; Maven builds production code. | `git apply --check` + `mvn -o compile` | Intercepted 30 of 52 live LLM patches (57.7%) that contained syntax errors, missing semicolons, or invalid type references. |
 | **V1** | Visible target test passes. | `mvn -o test -Dtest=<TargetTest>` | Intercepted 15 live LLM patches and 9 scripted `ineffective` patches that failed to fix the observed incident. |
 | **V2** | Full regression test suite passes without regressions. | `mvn -o test` (app existing suite) | Intercepted 9 scripted `regressive` patches across `F01`, `F02`, `F04`, `F06` that fixed the incident but broke existing endpoints. |
 | **V3** | AST-level static security scan detects no new findings. | `semgrep/semgrep:1.100.0` (offline) | Intercepted 8 scripted `insecure` patches that introduced SQL string concatenation or command execution. |

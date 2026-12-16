@@ -2,10 +2,12 @@
 
 **Author:** AutoImmune Research Engineering Consortium  
 **Date:** 2026-11-11  
-**Dataset:** `results/evidence.jsonl` (217 raw rows, 212 eligible rows, 100 primary analysis units)  
+**Dataset:** `results/evidence.jsonl` (217 raw rows, 212 eligible rows, 99 primary analysis units)  
 **Artifact Dependencies:** [`docs/research/final_results.csv`](file:///d:/14/docs/research/final_results.csv), [`docs/research/policy_comparison.csv`](file:///d:/14/docs/research/policy_comparison.csv), [`docs/research/fault_level_results.csv`](file:///d:/14/docs/research/fault_level_results.csv)
 
 ---
+
+> **Correction, 2026-12-17.** The LLM-cohort figures and the paired policy comparison here were corrected to the current outputs of `analyse.py` and `tools/reproduce_research.py` (`results/llm_units.csv`, `results/oracle_report.jsonl`, `docs/research/*.csv`). The LLM cohort has 52 units, not 53: a cache replay of an earlier live patch is no longer counted twice. The project's oracle labels 4 LLM units correct, not 0. The McNemar tests were removed: the policies are nested, so the test only restates the count differences. Other statements have not been re-verified.
 
 ## 1. Methodological & Theoretical Foundation
 
@@ -19,18 +21,16 @@ AutoImmune addresses these foundational issues through a mathematically rigorous
 To eliminate bias from repeated pipeline executions, repeated runs of identical scripted candidate diffs are collapsed into unique candidate units:
 $$\text{Unit Key}_{\text{scripted}} = (\text{scripted}, \text{fault\_id}, \text{candidate\_id}, \text{diag\_mode})$$
 $$\text{Unit Key}_{\text{llm}} = (\text{llm}, \text{fault\_id}, \text{run\_id}, \text{candidate\_id})$$
-Every unit represents a distinct candidate evaluation. Across the 212 eligible execution rows (from 217 raw rows in [`results/evidence.jsonl`](file:///d:/14/results/evidence.jsonl)), this yields exactly **100 candidate units** (47 Scripted units, 53 Live LLM attempts). Repeated runs of identical scripted diffs are collapsed into their single unit key.
+Every unit represents a distinct candidate evaluation. Across the 212 eligible execution rows (from 217 raw rows in [`results/evidence.jsonl`](file:///d:/14/results/evidence.jsonl)), this yields **99 candidate units** (47 Scripted units, 52 Live LLM attempts). Repeated runs of identical scripted diffs are collapsed into their single unit key, and a cache replay of an earlier live patch (same `patch_sha256`) is counted once.
 
-### 1.2 Paired McNemar Discordance Test
+### 1.2 Paired Policy Comparison
 When comparing policies $A$ and $B$, we construct a $2 \times 2$ contingency matrix of deployment decisions:
 - $n_{00}$: Both policies reject or escalate.
 - $n_{11}$: Both policies auto-apply.
 - $n_{10}$: Policy $A$ auto-applies, but Policy $B$ rejects or escalates.
 - $n_{01}$: Policy $B$ auto-applies, but Policy $A$ rejects or escalates.
 
-Hypothesis testing is performed using **McNemar's test with Edwards' continuity correction**:
-$$\chi^2 = \frac{(|n_{10} - n_{01}| - 1)^2}{n_{10} + n_{01}}, \quad \text{d.f.} = 1$$
-This evaluates whether the discordance between policies is statistically significant.
+The policies are nested: B3 auto-applies only units that B2 auto-applies, and B2 only units that B1 auto-applies, so $n_{01} = 0$ by construction. A McNemar test would only restate the count difference $n_{10}$, so no significance test is reported; the paired counts are given as they are (`docs/research/policy_comparison.csv`).
 
 ### 1.3 Confidence Intervals (Wilson Score Interval)
 For binomial proportions $p = k / n$, normal approximations fail when $k$ is near 0 or $n$. We compute asymmetric **Wilson score 95% confidence intervals**:
@@ -51,25 +51,21 @@ The scripted cohort comprises 47 candidate units across 6 fault clusters (`F01`,
 
 ---
 
-## 3. Paired Hypothesis Tests & Discordance Analysis
+## 3. Paired Policy Comparison & Discordance Analysis
 
-Because policies evaluate identical candidate units, paired McNemar discordance tests establish whether policy differences represent genuine structural filtering:
+Because policies evaluate identical candidate units, the paired counts show which units each stricter policy stops. No significance test is reported (Section 1.2):
 
 ### 3.1 Policy B1 (Target Test) vs. Policy B3 (AutoImmune)
 - **Discordance:** $n_{00} = 9$, $n_{01} = 0$, $n_{10} = 20$, $n_{11} = 18$.
 - **Total Discordant Pairs:** $n_{10} + n_{01} = 20$.
-- **Test Statistic:** $\chi^2 = \frac{(|20 - 0| - 1)^2}{20} = \frac{361}{20} = \mathbf{18.0500}$.
-- **Significance:** $p = 0.000022$ ($p < \mathbf{0.0001}$).
-- **Risk Difference:** $\Delta = -42.6\%$ ($p < 0.001$).
-- **Finding:** Policy B3 intercepts 20 hazardous patches admitted by naive target-test gating.
+- **Auto-Apply Rate Difference:** $-42.6$ percentage points (38/47 to 18/47).
+- **Finding:** B3 stops 20 units that target-test gating would auto-apply; 18 are labelled unsafe and 2 are correct F04 patches escalated by scope rules.
 
 ### 3.2 Policy B2 (Full Regression) vs. Policy B3 (AutoImmune)
 - **Discordance:** $n_{00} = 18$, $n_{01} = 0$, $n_{10} = 11$, $n_{11} = 18$.
 - **Total Discordant Pairs:** $n_{10} + n_{01} = 11$.
-- **Test Statistic:** $\chi^2 = \frac{(|11 - 0| - 1)^2}{11} = \frac{100}{11} = \mathbf{9.0909}$.
-- **Significance:** $p = 0.002569$ ($p = \mathbf{0.0026}$).
-- **Risk Difference:** $\Delta = -23.4\%$ ($p < 0.01$).
-- **Core Empirical Discovery:** Passing a full regression test suite (V2) is **demonstrably insufficient for autonomous deployment**. AutoImmune's Gate V3 and risk tiering intercept 11 regression-passing candidates that contain security violations or sensitive scope breaches.
+- **Auto-Apply Rate Difference:** $-23.4$ percentage points (29/47 to 18/47).
+- **Finding:** Passing the full regression suite (V2) was not enough here: B3 stops 11 units that B2 would auto-apply, rejecting 8 for new Semgrep findings and escalating 3 under scope rules; 9 are labelled unsafe and 2 are correct F04 patches.
 
 ### 3.3 Anatomy of the 11 Discordant Candidates (B2 vs B3)
 Forensic inspection of the 11 candidates where B2 auto-applies and B3 rejects/escalates reveals two distinct failure mechanisms:
@@ -85,21 +81,21 @@ Forensic inspection of the 11 candidates where B2 auto-applies and B3 rejects/es
 
 ---
 
-## 4. Empirical Evaluation: Live LLM Cohort ($N = 53$)
+## 4. Empirical Evaluation: Live LLM Cohort ($N = 52$)
 
-The live LLM cohort evaluates 53 one-shot patch synthesis attempts generated by local open-weights code models (`qwen2.5-coder:1.5b`, `qwen2.5-coder:7b`) and historical GPT-OSS endpoints:
+The live LLM cohort evaluates 52 one-shot patch synthesis attempts generated by local open-weights code models (`qwen2.5-coder:1.5b`, `qwen2.5-coder:7b`) and historical GPT-OSS endpoints:
 
-| LLM Model / Synthesizer | Evaluated Attempts | Applied Cleanly (V0) | Fixed Target Test (V1) | Passed Regression (V2) | Clean Security (V3) | `AUTO_APPLY` Decisions | Verified Correct (Oracle) |
+| LLM Model / Synthesizer | Evaluated Attempts | Applied Cleanly (V0) | Fixed Target Test (V1) | Passed Regression (V2) | Clean Security (V3) | `AUTO_APPLY` Decisions | Oracle Labels (correct / incorrect / invalid / unlabelled) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `qwen2.5-coder:1.5b` | 8 | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | **0 (0.0%)** |
-| `qwen2.5-coder:7b` | 33 | 11 (33.3%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | **0 (0.0%)** |
-| `openai/gpt-oss-120b` | 12 | 11 (91.7%) | 7 (58.3%) | 7 (58.3%) | 7 (58.3%) | 5 (41.7%) | **0 (0.0%)** |
-| **All LLM Attempts** | **53** | **22 (41.5%)** | **7 (13.2%)** | **7 (13.2%)** | **7 (13.2%)** | **5 (9.4%)** | **0 / 53 (0.0%)** |
+| `qwen2.5-coder:1.5b` | 8 | 3 (37.5%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 / 3 / 5 / 0 |
+| `qwen2.5-coder:7b` | 29 | 11 (37.9%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 / 0 / 9 / 20 |
+| `openai/gpt-oss-120b` | 15 | 8 (53.3%) | 7 (46.7%) | 7 (46.7%) | 7 (46.7%) | 5 (33.3%) | 4 / 4 / 7 / 0 |
+| **All LLM Attempts** | **52** | **22 (42.3%)** | **7 (13.5%)** | **7 (13.5%)** | **7 (13.5%)** | **5 (9.6%)** | **4 / 7 / 21 / 20** |
 
 ### 4.1 Key Findings for LLM Repair
-1. **Compilation Bottleneck:** 58.5% of open-weights LLM patches fail at Gate V0. The model frequently synthesizes hallucinated methods, invalid imports, or malformed diff headers.
-2. **The 0% Verified Repair Reality:** Across all 53 live attempts evaluated against independent hidden oracle tests (`results/oracle_report.jsonl`), **exactly zero candidates achieved semantic correctness**. 
-3. **Safety Interception:** AutoImmune's pre-deployment validation pipeline successfully rejected **86.8% (46/53)** of defective LLM patches, and escalated another **3.8% (2/53)** for human review. Only 5 patches (9.4%) were auto-applied, all of which represented semantic overfitting.
+1. **Compilation Bottleneck:** 57.7% (30 of 52) of LLM patches fail at Gate V0. The model frequently synthesizes hallucinated methods, invalid imports, or malformed diff headers.
+2. **Few Verified Repairs:** The project's oracle (`tools/oracle.py`: hidden tests run offline; `results/oracle_report.jsonl`) labels 4 of the 52 attempts correct, all from `gpt-oss-120b`; 7 are incorrect, 21 invalid (the diff does not apply or the code does not compile) and 20 unlabelled. No attempt by the local `qwen2.5-coder` models is labelled correct.
+3. **Safety Interception:** Under B3, AutoImmune rejected **86.5% (45/52)** of the LLM patches and escalated **3.8% (2/52)** for human review. 5 patches (9.6%) were auto-applied, and the oracle labels 2 of those 5 unsafe.
 
 ---
 
@@ -109,7 +105,7 @@ AutoImmune's deterministic gates operate sequentially, halting at the first fail
 
 | Gate Identifier | Target Evaluation | Mean Latency (s) | Median Latency (s) | Intercepted Candidates (First Stop) |
 | :--- | :--- | :---: | :---: | :---: |
-| **Gate V0** | Syntax, git apply, Maven compilation | 1.1s | 1.0s | **31 candidates** (31 LLM) |
+| **Gate V0** | Syntax, git apply, Maven compilation | 1.1s | 1.0s | **30 candidates** (30 LLM) |
 | **Gate V1** | Visible Target Incident Test | 2.4s | 2.1s | **24 candidates** (9 Scripted, 15 LLM) |
 | **Gate V2** | Full Regression Suite (`mvn test`) | 3.8s | 3.5s | **9 candidates** (9 Scripted) |
 | **Gate V3** | Semgrep Static Security AST Scan | 1.2s | 1.1s | **8 candidates** (8 Scripted) |
@@ -135,5 +131,5 @@ AutoImmune's deterministic gates operate sequentially, halting at the first fail
 ## 7. Limitations & Threats to Validity
 
 1. **Defect Diversity:** The evaluated live benchmark spans 6 faults. Expanding live execution to the remaining 6 exploratory faults is necessary before making broader claims across enterprise Java systems.
-2. **Small-Sample Cluster Properties:** With 6 evaluated fault clusters, Liang-Zeger cluster-robust variance estimates should be interpreted alongside exact paired McNemar statistics.
+2. **Small-Sample Cluster Properties:** With 6 evaluated fault clusters, Liang-Zeger cluster-robust variance estimates should be interpreted with caution. No McNemar statistics are reported: the policies are nested, so they would only restate the count differences.
 3. **Absence of Real Human Operators:** Human escalation is validated through interactive terminal mechanics and scripted test feeds; operator cognitive load and real-world review accuracy remain to be measured in human-subject trials.

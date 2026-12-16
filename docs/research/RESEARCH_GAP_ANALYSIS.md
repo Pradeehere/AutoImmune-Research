@@ -40,6 +40,8 @@ The current repository records 154 baseline evidence rows (159 total after recen
 | **$B_3$** | $11 / 32$ | $34.4\%$ | $3 / 32$ | $9.4\%$ | $7 / 26$ | **$26.9\%$** $[13.7\%, 46.1\%]$ |
 
 #### LLM Cohort (`gpt-oss-120b`, `qwen2.5-coder:7b`, `qwen2.5-coder:1.5b`; $n = 53$ units, 7 oracle-unsafe):
+*Corrected 2026-12-17: this count included a cache replay of an earlier live patch twice. The current tools count 52 units ([`final_results.csv`](final_results.csv)): B1 and B2 auto-apply 7/52, B3 auto-applies 5/52 and escalates 2/52; the unsafe-escape counts are unchanged.*
+
 | Policy | Auto-Applied ($k/n$) | Auto-Apply Rate | Human Escalated ($k/n$) | HIR | Unsafe Escapes ($k/n$) | Unsafe Escape Rate (95% Wilson CI) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **$B_0$** | $0 / 53$ | $0.0\%$ | $53 / 53$ | $100.0\%$ | $0 / 7$ | **$0.0\%$** $[0.0\%, 35.4\%]$ |
@@ -111,7 +113,7 @@ graph TD
 - **Scientific Limitation:** Candidates generated for the same fault are **correlated** (nested within fault clusters). Treating them as independent i.i.d. trials underestimates standard errors and inflates false positive significance claims.
 - **Target Requirement:**
   - Implement cluster-robust standard errors (CRSE) clustering at the fault level.
-  - Report paired significance testing via McNemar's test for differences between $B_1$, $B_2$, and $B_3$.
+  - Report paired significance testing via McNemar's test for differences between $B_1$, $B_2$, and $B_3$. *(Corrected 2026-12-17: not applicable. The policies are nested, so $n_{01} = 0$ by construction and the test only restates the count difference; the current tools report the paired counts without a test.)*
 
 ---
 
@@ -122,5 +124,5 @@ graph TD
 | **R1** | **Fault Catalog Expansion** | Author 10 new fault scenarios (F02, F03, F05, F07–F13) with full artifacts (`fault.json`, `inject.diff`, `target_test/`, `hidden_tests/`, and scripted candidate cohorts). | [`docs/research/FAULT_CATALOG.md`](file:///d:/14/docs/research/FAULT_CATALOG.md)<br>`faults/F02/` through `faults/F13/` |
 | **R2** | **Experimental Protocol & Data Split** | Partition benchmark into 6 development faults and 6 held-out evaluation faults. Freeze experimental splits. | [`docs/research/EXPERIMENT_PROTOCOL.md`](file:///d:/14/docs/research/EXPERIMENT_PROTOCOL.md)<br>[`docs/data_split.json`](file:///d:/14/docs/data_split.json) |
 | **R3** | **Independent Adjudication Protocol** | Author blind adjudication protocol, populate candidate review ledger, and compute Cohen's $\kappa$ metric. | [`docs/research/LABEL_ADJUDICATION.md`](file:///d:/14/docs/research/LABEL_ADJUDICATION.md)<br>[`docs/label_adjudication.csv`](file:///d:/14/docs/label_adjudication.csv) |
-| **R4** | **Clustered Statistical Engine** | Build Python analysis tool calculating cluster-adjusted standard errors, McNemar paired comparisons, and risk-reduction ratios. | [`docs/research/STATISTICAL_ANALYSIS.md`](file:///d:/14/docs/research/STATISTICAL_ANALYSIS.md)<br>`tools/statistical_analysis.py` |
+| **R4** | **Clustered Statistical Engine** | Build Python analysis tool calculating cluster-adjusted standard errors, McNemar paired comparisons *(dropped, corrected 2026-12-17: not valid for nested policies)*, and risk-reduction ratios. | [`docs/research/STATISTICAL_ANALYSIS.md`](file:///d:/14/docs/research/STATISTICAL_ANALYSIS.md)<br>`tools/statistical_analysis.py` |
 | **R5** | **Academic Paper Manuscript** | Complete full research paper draft with related work, threats to validity, and formal mathematical formulations. | [`docs/research/RESEARCH_PAPER.md`](file:///d:/14/docs/research/RESEARCH_PAPER.md) |

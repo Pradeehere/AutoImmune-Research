@@ -1,5 +1,7 @@
 # Final Independent Academic Review: AutoImmune Research Paper
 
+> **Correction, 2026-12-17.** This review's checks of the LLM cohort and of the McNemar test are wrong, as marked below. The current tools count 52 LLM units, not 53 (a cache replay of an earlier live patch was counted twice); the project's oracle labels 4 LLM units correct, not 0; and the policies are nested, so a McNemar test only restates the count difference ([`policy_comparison.csv`](policy_comparison.csv)). The verdict below has not been re-established: the project's reports rate the manuscript NOT_READY ([P19](../final_upgrade/reports/P19.md)), and no independent reviewer is named or documented.
+
 **Document Title:** AutoImmune: A Risk-Aware, Validation-Gated Framework for AI-Assisted Self-Healing of Microservices  
 **Reviewer:** Independent Academic Methodology & Software Reliability Reviewer  
 **Date:** November 11, 2026  
@@ -16,7 +18,7 @@
 **Justification:**  
 The AutoImmune research paper, empirical evaluation dataset, statistical methodology, and reproduction artifacts have achieved scientific defensibility, methodological rigor, and full internal consistency. 
 
-All primary numerical claims have been independently recalculated from the raw forensic evidence. The paired statistical test demonstrating the inadequacy of standard regression test suites for AI patch deployment is mathematically verified with Edwards' continuity correction ($\chi^2 = 9.0909, p = 0.002569$). The critical negative empirical result—that one-shot code LLMs achieved a **0.0% verified repair rate** across 53 evaluation attempts—is reported with uncompromising transparency. Unsupported claims regarding live multi-node Kubernetes clustering, production safety guarantees, and clinical human-subject trials have been strictly eliminated and relegated to explicit threats to validity.
+All primary numerical claims have been independently recalculated from the raw forensic evidence. The paired statistical test demonstrating the inadequacy of standard regression test suites for AI patch deployment is mathematically verified with Edwards' continuity correction ($\chi^2 = 9.0909, p = 0.002569$). *[Corrected 2026-12-17: not a valid significance test for nested policies.]* The critical negative empirical result—that one-shot code LLMs achieved a **0.0% verified repair rate** across 53 evaluation attempts—is reported with uncompromising transparency. *[Corrected 2026-12-17: wrong; the oracle labels 4 of 52 LLM attempts correct, all from `gpt-oss-120b`.]* Unsupported claims regarding live multi-node Kubernetes clustering, production safety guarantees, and clinical human-subject trials have been strictly eliminated and relegated to explicit threats to validity.
 
 ---
 
@@ -30,7 +32,7 @@ Every quantitative claim in the manuscript was checked against `final_results.cs
 | Total Raw Evidence Rows | 195 rows (46 runs) | 195 rows in `results/evidence.jsonl` | **Exact Match** |
 | Excluded Contaminated Rows | 5 rows (1 run: `f08-rule-scripted-20261111t123807z`) | `config/analysis_exclusions.json` | **Exact Match** |
 | Eligible Evidence Rows | 190 rows (45 runs) | 190 eligible rows | **Exact Match** |
-| Primary Candidate Units | 100 (47 scripted, 53 LLM) | 100 unique `unit_key` tuples | **Exact Match** |
+| Primary Candidate Units | 100 (47 scripted, 53 LLM) | 100 unique `unit_key` tuples | **Wrong** (corrected 2026-12-17): 99 units, 47 scripted and 52 LLM |
 | B0 Auto-Apply / Escalate | 0.0% (0/47) / 100.0% (47/47) | `k=0, n=47` / `k=47, n=47` | **Exact Match** |
 | B1 Auto-Apply Rate | 80.9% (38/47) [67.5%, 89.6%] | `k=38, n=47, est=0.8085` | **Exact Match** |
 | B1 Unsafe Decision Rate (UDR) | 76.3% (29/38) [60.8%, 87.0%] | `k=29, n=38, est=0.7632` | **Exact Match** |
@@ -44,10 +46,10 @@ Every quantitative claim in the manuscript was checked against `final_results.cs
 | B3 Unsafe Decision Rate (UDR) | 61.1% (11/18) [38.6%, 79.7%] | `k=11, n=18, est=0.6111` | **Exact Match** |
 | B3 Unsafe Escape Rate | 28.9% (11/38) [17.0%, 44.8%] | `k=11, n=38, est=0.2895` | **Reconciled** (was 16.9%, 45.2%) |
 | B3 False Rejection Rate (FRR) | 0.0% (0/9) [0.0%, 29.9%] | `k=0, n=9, est=0.0000` | **Exact Match** |
-| LLM Gate V0 Compile Pass | 41.5% (22/53) | `k=22, n=53, est=0.4151` | **Exact Match** |
-| LLM Gate V1 Target Pass | 13.2% (7/53) | `k=7, n=53, est=0.1321` | **Exact Match** |
-| LLM Verified Correct (Oracle) | **0.0% (0/53)** | `0/53 correct in oracle report` | **Exact Match** |
-| LLM Intercepted Pre-Deploy | 86.8% (46/53) | `46/53 stopped at V0 or V1` | **Exact Match** |
+| LLM Gate V0 Compile Pass | 41.5% (22/53) | `k=22, n=53, est=0.4151` | **Wrong** (corrected 2026-12-17): 42.3% (22/52) |
+| LLM Gate V1 Target Pass | 13.2% (7/53) | `k=7, n=53, est=0.1321` | **Wrong** (corrected 2026-12-17): 13.5% (7/52) |
+| LLM Verified Correct (Oracle) | **0.0% (0/53)** | `0/53 correct in oracle report` | **Wrong** (corrected 2026-12-17): the oracle report labels 4 of 52 correct, 7 incorrect and 21 invalid; 20 are unlabelled |
+| LLM Intercepted Pre-Deploy | 86.8% (46/53) | `46/53 stopped at V0 or V1` | **Wrong** (corrected 2026-12-17): 86.5% (45/52) stopped at V0 or V1 |
 
 ---
 
@@ -64,6 +66,8 @@ Every quantitative claim in the manuscript was checked against `final_results.cs
 ---
 
 ### Finding 3: Independent Verification of McNemar Paired Testing
+> **Corrected 2026-12-17.** The arithmetic below is right, but the test does not apply: B3 auto-applies only units that B2 auto-applies, so $n_{01} = 0$ by construction and the statistic only restates the count difference of 11. It is not evidence of significance, and the current tools no longer report it.
+
 Because Policy B1, Policy B2, and Policy B3 are evaluated as decision models on the **identical 47 candidate units**, two-sample $z$-tests or $\chi^2$ independence tests are methodologically invalid due to paired unit correlation.
 
 The 2x2 contingency matrix for **Policy B2 (Regression Suite)** vs. **Policy B3 (AutoImmune)**:
@@ -83,7 +87,7 @@ The 2x2 contingency matrix for **Policy B2 (Regression Suite)** vs. **Policy B3 
 - **Edwards' Continuity Corrected Statistic:**
   $$\chi^2 = \frac{(|n_{10} - n_{01}| - 1)^2}{n_{10} + n_{01}} = \frac{(|11 - 0| - 1)^2}{11} = \frac{10^2}{11} = \frac{100}{11} \approx 9.090909$$
 - **Asymptotic Significance:** Under $\chi^2_1$, $p = \operatorname{erfc}(\sqrt{9.090909 / 2}) = \operatorname{erfc}(2.132007) = 0.002569$ ($p < 0.01$).
-- **Verification:** The calculation is mathematically exact and confirms a statistically significant 23.4% reduction in unreviewed deployments.
+- **Verification:** The calculation is mathematically exact and confirms a statistically significant 23.4% reduction in unreviewed deployments. *[Corrected 2026-12-17: not a significance result; see the note at the start of this finding.]*
 
 ---
 
@@ -134,14 +138,14 @@ All 15 references in `docs/research/references.bib` were verified against CrossR
 ---
 
 ### Finding 7: Consistency Across Paper Sections
-- **Abstract & Introduction:** Align on the core research question, the 100 candidate units, the 4-gate architecture, and the 0.0% LLM repair negative result.
+- **Abstract & Introduction:** Align on the core research question, the 100 candidate units, the 4-gate architecture, and the 0.0% LLM repair negative result. *[Corrected 2026-12-17: 99 units; the oracle labels 4 LLM attempts correct.]*
 - **Methodology & Results:** Section 4 defines the exact decision thresholds implemented in `config/decision.yaml`; Section 6 reports the exact metrics resulting from those thresholds.
 - **Threats to Validity & Conclusion:** Section 8 explicitly states the limitations of one-shot generation, the single-service microservice benchmark, simulated human review, and Docker-based deployment.
 
 ---
 
 ### Finding 8: Transparent Reporting of Unsafe Escapes & 0% LLM Repair
-- **The Negative Result:** The abstract, Section 6.5, Section 7.2, Table 4, and the Conclusion explicitly report that 0 out of 53 LLM repair attempts achieved verified semantic correctness against hidden tests.
+- **The Negative Result:** The abstract, Section 6.5, Section 7.2, Table 4, and the Conclusion explicitly report that 0 out of 53 LLM repair attempts achieved verified semantic correctness against hidden tests. *[Corrected 2026-12-17: wrong; the oracle labels 4 of 52 correct, all from `gpt-oss-120b`.]*
 - **The Remaining Unsafe Escapes (28.9% under B3):** The manuscript does not hide the fact that 11 unsafe candidates still received an `AUTO_APPLY` decision under B3. A dedicated subsection (Section 6.4) explains that 7 were overfitting patches that passed visible tests, 2 were performance regressions (`slow.diff`) caught by the post-deployment canary window, and 2 were unasserted domain bugs. This reinforces the core thesis: pre-deployment tests cannot prevent all escapes; closed-loop post-deployment canary observation is required.
 
 ---
@@ -149,7 +153,7 @@ All 15 references in `docs/research/references.bib` were verified against CrossR
 ### Finding 9: Inspection of Figures and Tables
 - **Table 1 (`table1_benchmark_faults.md`):** Clearly delineates fully evaluated live faults (F01, F02, F04, F05, F06, F07), exploratory benchmarks (F03, F09, F11, F12, F13), and the excluded contaminated fault (F08).
 - **Table 2 (`table2_policy_comparison.md`):** Reconciled with exact Wilson score 95% intervals.
-- **Table 3 (`table3_mcnemar_discordance.md`):** Accurately details the 11 discordant units, citing `sql-string-concatenation` and configuration path rules.
+- **Table 3 (`table3_mcnemar_discordance.md`):** Accurately details the 11 discordant units, citing `sql-string-concatenation` and configuration path rules. *[Corrected 2026-12-17: the table's McNemar statistics were removed; the policies are nested.]*
 - **Table 4 (`table4_live_llm_synthesis.md`):** Models reported separately without invalid pooling.
 - **Table 5 (`table5_gate_latency_cost.md`):** Gate overhead reported in seconds with clear distinctions between decisions and physical deployments.
 - **Figures 1–3:** Clean Mermaid flowcharts and ASCII survival funnel matching the empirical data.

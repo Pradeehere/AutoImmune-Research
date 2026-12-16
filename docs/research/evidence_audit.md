@@ -1,5 +1,7 @@
 # AutoImmune: Comprehensive Repository & Evidence Audit
 
+> **Correction, 2026-12-17.** This audit counted 53 LLM units and 100 units in all. The current tools count a cache replay of an earlier live patch (`F06-replay-1`, same `patch_sha256`) once, giving 52 LLM units and 99 in all, and the project's oracle labels 4 LLM units correct, not 0. The affected table rows and the unit sum are marked below; the rest of the audit has not been re-verified.
+
 **Author:** AutoImmune Research Engineering Consortium  
 **Date:** 2026-11-11  
 **Repository State:** Code `90c31f9` | Working Directory `D:\14`  
@@ -17,11 +19,11 @@
 | **Total Raw Evidence Rows** | 217 rows | Preserved verbatim in [`results/evidence.jsonl`](file:///d:/14/results/evidence.jsonl). |
 | **Explicitly Excluded Runs** | 1 run (5 candidate rows) | `f08-rule-scripted-20261111t123807z` excluded via [`config/analysis_exclusions.json`](file:///d:/14/config/analysis_exclusions.json) (`invalid_detection`). |
 | **Eligible Experimental Runs** | 49 runs (212 rows) | 49 runs across 6 fault clusters (`F01`, `F02`, `F04`, `F05`, `F06`, `F07`). |
-| **Primary Analysis Units** | 100 candidate units | **47 Scripted units** (across 6 faults and 2 diag modes) + **53 Live LLM attempts**. |
+| **Primary Analysis Units** | 100 candidate units | **47 Scripted units** (across 6 faults and 2 diag modes) + **53 Live LLM attempts**. *Corrected 2026-12-17: 99 units, 47 scripted and 52 LLM (see the note above).* |
 | **Execution Modes in Evidence** | 15 Completed / 18 Gates-Only / 17 Historical | Fully distinguished; gates-only runs evaluate pre-deployment policy without modifying live service. |
 | **Historical Baseline (Pre-Expansion)** | 85 candidate units | Historical evaluation was restricted to `F01`, `F04`, and `F06` (35 scripted, 50 LLM). |
 | **Extended Evaluation Expansion** | +15 candidate units | Scripted evaluations added for `F02` (5), `F05` (5), and `F07` (5). |
-| **Verified Live LLM Repairs** | **0 / 53 (0.0%)** | Zero live LLM candidates passed independent hidden-oracle semantic verification. |
+| **Verified Live LLM Repairs** | **0 / 53 (0.0%)** | Zero live LLM candidates passed independent hidden-oracle semantic verification. *Corrected 2026-12-17: wrong; `results/oracle_report.jsonl` labels 4 of the 52 LLM units correct, 7 incorrect and 21 invalid, and 20 are unlabelled.* |
 | **Independent Human Review Trials** | **0 Conducted** | Interactive CLI review protocol is fully implemented; actual double-blind human study remains future work. |
 | **Kubernetes Demonstrations** | **0 Executed** | All sandboxing and deployments executed in deterministic Docker runtime; no live K8s cluster claimed. |
 
@@ -182,6 +184,7 @@ Applying this grouping to the 190 eligible rows yields exactly **100 candidate u
   - `F04`: 6 repair attempts across 2 live runs.
   - `F06`: 38 repair attempts across 14 live runs and 1 replay run.
   - *Sum:* $9 + 6 + 38 = 53\text{ units}$.
+  - *Corrected 2026-12-17:* the current tools count the replay run's patch, a cache replay of an earlier live patch, once: F06 has 37 units and the sum is 52.
 
 ### 5.2 Repeat Consistency Audit
 Repeated scripted runs collapsed into single units exhibited **100% decision and gate consistency** across all units except for exactly one documented unit:
@@ -194,4 +197,4 @@ Repeated scripted runs collapsed into single units exhibited **100% decision and
 1. **Evidence Integrity:** All 195 raw evidence rows are intact. No raw evidence has been erased, altered, or retroactively edited.
 2. **Exclusion Defense:** The single excluded run (`f08-rule-scripted-20261111t123807z`) is defensibly excluded due to documented detector cross-contamination, preserved in audit logs, and separately disclosed in report headers.
 3. **Reproducibility Guarantee:** All 100 analysis units are deterministically derivable from `results/evidence.jsonl` using the frozen exclusion manifest.
-4. **Boundary Realism:** Verified repairs among live LLM candidates remain exactly **0.0%**. No false successes are reported.
+4. **Boundary Realism:** Verified repairs among live LLM candidates remain exactly **0.0%**. No false successes are reported. *Corrected 2026-12-17: wrong; `results/oracle_report.jsonl` labels 4 of the 52 LLM units correct, all from `gpt-oss-120b`, and none from the local `qwen2.5-coder` models.*

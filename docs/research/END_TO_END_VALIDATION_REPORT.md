@@ -171,8 +171,8 @@ AutoImmune maintains strict separation across experimental populations:
 | Evidence Population | Raw Runs | Raw Rows | Excluded | Eligible Rows | Analysis Units | Analytical Focus |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | **Scripted Mechanism Checks** | 30 | 158 | 5 (F08) | 153 | **47 units** | Deterministic gate interception, policy comparisons, and rollback demonstrations. |
-| **Live LLM Synthesis Attempts** | 20 | 59 | 0 | 59 | **53 units** | Evaluation of one-shot code models under real compiler and test constraints. |
-| **Total Evidence Base** | **50** | **217** | **5** | **212** | **100 units** | Combined empirical research corpus. |
+| **Live LLM Synthesis Attempts** | 20 | 59 | 0 | 59 | **52 units** | Evaluation of one-shot code models under real compiler and test constraints. A cache replay of an earlier live patch is counted once (corrected 2026-12-17). |
+| **Total Evidence Base** | **50** | **217** | **5** | **212** | **99 units** | Combined empirical research corpus. |
 
 ### Exclusion Audit:
 - Exactly 1 run ([`f08-rule-scripted-20261111t123807z`](file:///d:/14/runs/f08-rule-scripted-20261111t123807z/), 5 rows) is cataloged in [`config/analysis_exclusions.json`](file:///d:/14/config/analysis_exclusions.json) with classification `invalid_detection` due to cross-probe contamination. It is excluded from primary policy metrics.
@@ -189,7 +189,7 @@ AutoImmune maintains strict separation across experimental populations:
 ## 7. Remaining Blockers & Threats to Validity
 
 1. **Local LLM One-Shot Semantic Correctness (0.0%):**
-   Across 53 live LLM repair attempts, zero candidates passed independent hidden-oracle tests. This empirical reality is preserved as a central scientific finding: code LLMs require deterministic pre-deployment validation gates to prevent defective patches from entering production.
+   Across the 52 live LLM repair attempts, the project's oracle labels 4 correct, all from `gpt-oss-120b`, and none from the local `qwen2.5-coder` models (corrected 2026-12-17; the earlier text said 0 of 53). Code LLMs in this pilot still need deterministic pre-deployment validation gates to keep defective patches out of production.
 2. **Kubernetes Multi-Node Clustering:**
    All end-to-end deployments operate via container swapping on Docker. Distributed multi-pod canary traffic shifting with Kubernetes ingress remains implemented in manifests but unvalidated on a live cluster.
 3. **Human Review Protocol:**

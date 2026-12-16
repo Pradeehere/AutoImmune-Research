@@ -74,7 +74,7 @@ The following matrix compares AutoImmune against prominent state-of-the-art fram
 
 ## 4. Distinct Novelty Claims & Contributions
 
-1. **Empirical Disproof of Regression-Test Sufficiency:** Demonstrating through paired McNemar tests ($\chi^2 = 9.0909, p = 0.002569$) that full regression suites (V2) admit 23.4% of hazardous patches containing static security vulnerabilities or configuration breaches.
+1. **Evidence Against Regression-Test Sufficiency:** In the scripted pilot, AutoImmune's policy stops 11 of the 29 units a regression-only policy (V2) would auto-apply, rejecting 8 for new static-analysis findings and escalating 3 under scope rules; 9 of the 11 are labelled unsafe. These are paired counts of nested policies, not a significance test (corrected 2026-12-17).
 2. **Deterministic, Air-Gapped Sandbox Architecture:** Enforcing physical network isolation (`--network none`), dropped Linux capabilities, and read-only cache mounts to eliminate prompt injection and sandbox poisoning.
 3. **Multi-Tier Risk Decision Engine:** Combining gate evidence, diff line limits, single-file locality, path allowlists, and multi-sample diagnosis agreement to partition patches into `AUTO_APPLY`, `ESCALATE`, and `REJECT`.
 4. **Closed-Loop Runtime Defense:** Proving that post-deployment canary health monitoring catches algorithmic performance bugs that pass all pre-deployment gates, restoring baseline service health in 5.0 seconds.

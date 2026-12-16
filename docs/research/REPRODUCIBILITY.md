@@ -33,7 +33,7 @@ This guide was written on 2026-11-11, and parts of it are out of date. The follo
 
 ## Update on 2026-12-17
 
-On owner instruction, the three CSVs in this folder were regenerated with `python tools/reproduce_research.py` (the dashboard was written outside the repository, so `results/` did not change), and `python tools/reproduce_research.py --check` then exited 0. They now count 52 AI-written units, not 53, carry rollback and deploy-outcome columns, and report nested-policy counts without a McNemar test. The previous files remain in Git history. The text of this guide and of other documents in this folder, including the research paper, `STATISTICAL_ANALYSIS.md`, `RESEARCH_GAP_ANALYSIS.md` and `END_TO_END_VALIDATION_REPORT.md`, still quotes the old values and has not been revised.
+On owner instruction, the three CSVs in this folder were regenerated with `python tools/reproduce_research.py` (the dashboard was written outside the repository, so `results/` did not change), and `python tools/reproduce_research.py --check` then exited 0. They now count 52 AI-written units, not 53, carry rollback and deploy-outcome columns, and report nested-policy counts without a McNemar test. The previous files remain in Git history. Later on 2026-12-17 the 53-unit, oracle and McNemar claims in this folder's documents and tables were corrected to these outputs, and the two PDFs were regenerated with `tools/generate_pdf.py`; other statements in those documents have not been re-verified.
 
 ---
 
@@ -82,7 +82,7 @@ This single command executes in $\approx 5\text{ seconds}$ and performs:
 2. **Input Hashing:** Verifies SHA-256 hashes of `evidence.jsonl`, `analysis_exclusions.json`, and all 12 `labels.json` files.
 3. **Pilot Analysis Generation:** Executes `analyse.py` to regenerate all 11 CSV files and [`results/pilot_report.md`](file:///d:/14/results/pilot_report.md).
 4. **Dashboard Compilation:** Executes `tools/make_dashboard.py` to generate the interactive standalone HTML visualization ([`results/dashboard.html`](file:///d:/14/results/dashboard.html)).
-5. **Statistical Recalculation:** Recomputes paired McNemar discordance tests ($\chi^2 = 9.0909, p = 0.002569$), Wilson 95% confidence intervals, and exports [`docs/research/final_results.csv`](file:///d:/14/docs/research/final_results.csv), [`docs/research/policy_comparison.csv`](file:///d:/14/docs/research/policy_comparison.csv), and [`docs/research/fault_level_results.csv`](file:///d:/14/docs/research/fault_level_results.csv).
+5. **Statistical Recalculation:** Recomputes Wilson 95% confidence intervals and the paired policy counts (no McNemar test: the policies are nested), and exports [`docs/research/final_results.csv`](file:///d:/14/docs/research/final_results.csv), [`docs/research/policy_comparison.csv`](file:///d:/14/docs/research/policy_comparison.csv), and [`docs/research/fault_level_results.csv`](file:///d:/14/docs/research/fault_level_results.csv).
 6. **Self-Verification:** Runs `analyse.py --check` to guarantee byte-for-byte consistency.
 
 ### 3.2 Non-Destructive Verification Check

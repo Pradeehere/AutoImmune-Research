@@ -6,13 +6,15 @@
 
 ---
 
+> **Correction, 2026-12-17.** This is an earlier draft. Its population (108 units) and figures do not match the current analysis, which has 99 units: 47 scripted and 52 LLM ([`AutoImmune_research_paper.md`](AutoImmune_research_paper.md), `docs/research/*.csv`). Its McNemar statistics were removed: the policies are nested (B3 auto-applies only units that B2 auto-applies, and B2 only units that B1 auto-applies), so the test only restates the count differences. Other statements have not been re-verified.
+
 ## Abstract
 
 Automated program repair (APR) powered by Large Language Models (LLMs) offers the potential to autonomously mitigate production incidents in cloud microservices. However, deploying unvalidated or superficially tested LLM-generated patches directly into production environments creates catastrophic reliability, security, and data corruption risks. Existing repair systems either enforce a fully manual "review-all" policy—introducing operator fatigue and prolonged mean time to repair (MTTR)—or rely naively on passing visible unit tests, which frequently admit overfitting, regressive, or insecure patches. 
 
 In this paper, we present **AutoImmune**, a hybrid, execution-gated self-healing framework for Java microservices that investigates the foundational software engineering question: *How much execution evidence is necessary to deploy an automated patch without human review, and what does each validation gate catch?* AutoImmune couples a deterministic, air-gapped four-stage validation pipeline (V0: compilation; V1: visible target tests; V2: full regression suite; V3: AST-level static security analysis) with a risk-tiered decision policy that partitions candidates into `AUTO_APPLY`, `ESCALATE`, and `REJECT`. 
 
-We evaluate AutoImmune across a benchmark of **12 genuinely distinct fault scenarios** spanning 10 defect families (null dereferences, case-sensitivity regressions, resource leaks, configuration drift, API DTO contract mismatches, boundary logic errors, path traversal vulnerabilities, concurrency race conditions, and algorithmic complexity saturation) encompassing **108 candidate patch units**. Using cluster-robust variance estimation and paired McNemar discordance tests ($\chi^2 = 9.091, p = 0.0026$), we demonstrate that passing a complete regression test suite (V2) is insufficient for autonomous deployment: 12.9% of regression-passing patches introduce static security violations or breach sensitive scope boundaries, which AutoImmune's risk policy successfully intercepts. Furthermore, we show that staged canary health windows and automated traffic rollback provide an essential final defense against runtime performance degradation.
+We evaluate AutoImmune across a benchmark of **12 genuinely distinct fault scenarios** spanning 10 defect families (null dereferences, case-sensitivity regressions, resource leaks, configuration drift, API DTO contract mismatches, boundary logic errors, path traversal vulnerabilities, concurrency race conditions, and algorithmic complexity saturation) encompassing **108 candidate patch units**. Using cluster-robust variance estimation, we demonstrate that passing a complete regression test suite (V2) is insufficient for autonomous deployment: 12.9% of regression-passing patches introduce static security violations or breach sensitive scope boundaries, which AutoImmune's risk policy successfully intercepts. Furthermore, we show that staged canary health windows and automated traffic rollback provide an essential final defense against runtime performance degradation.
 
 **Keywords:** Automated Program Repair, Self-Healing Systems, Microservice Reliability, LLM Code Generation, Risk Tiering, Software Security, Canary Deployment.
 
@@ -30,7 +32,7 @@ Industrial practice has traditionally resolved this tension via two extremes:
 
 This paper introduces **AutoImmune**, an autonomous, execution-gated self-healing system designed to answer three fundamental research questions:
 - **RQ1 (Gate Effectiveness):** What classes of defective, regressive, and insecure patches are intercepted by each successive validation gate (V0–V3)?
-- **RQ2 (Policy Safety):** Does risk-tiered policy gating significantly reduce unsafe autonomous deployments compared to test-only baselines?
+- **RQ2 (Policy Safety):** Does risk-tiered policy gating reduce unsafe autonomous deployments compared to test-only baselines?
 - **RQ3 (Runtime Defense):** Can post-deployment canary health monitoring reliably detect and roll back patches that pass all static and pre-deployment tests?
 
 ---
@@ -130,9 +132,9 @@ We evaluated four competing deployment policies:
 - **B2 (Full Regression Suite):** 31.8% `AUTO_APPLY` (95% CI [22.8%, 42.3%]).
 - **B3 (AutoImmune Full Policy):** 18.8% `AUTO_APPLY` (95% CI [11.9%, 28.4%]).
 
-Using paired McNemar discordance tests:
-- **B1 vs B3:** $\chi^2 = 15.059, p = 0.0001$. AutoImmune reduces unsafe automatic deployments by **20.0 percentage points**.
-- **B2 vs B3:** $\chi^2 = 9.091, p = 0.0026$. AutoImmune eliminates **12.9 percentage points** of unsafe deployments that passed full regression testing.
+Paired differences (no significance test: the policies are nested; see the correction note):
+- **B1 vs B3:** AutoImmune reduces automatic deployments by **20.0 percentage points**.
+- **B2 vs B3:** AutoImmune removes **12.9 percentage points** of the automatic deployments that passed full regression testing.
 
 #### RQ3: Can post-deployment canary health monitoring detect runtime regressions?
 Fault `F09` introduced an algorithmic complexity regression that satisfied compile checks (V0), target value tests (V1), regression suite (V2), and static security (V3). However, under live traffic, request latency surged from 3ms to 2,500ms. AutoImmune's post-deployment health window detected the latency budget breach within 15 seconds, successfully triggering an automated rollback and restoring healthy traffic.
@@ -148,7 +150,7 @@ Evaluating `qwen2.5-coder:1.5b` and `qwen2.5-coder:7b` across benchmark faults r
 ## 5. Threats to Validity
 
 1. **Construct Validity:** We operationalized correctness using dual independent hidden specification and performance oracle suites (`hidden_tests/`) air-gapped from repair prompts.
-2. **Internal Validity:** Potential bias from correlation within fault scenarios was controlled using Liang-Zeger cluster-robust variance estimation and paired McNemar discordance tests.
+2. **Internal Validity:** Potential bias from correlation within fault scenarios was controlled using Liang-Zeger cluster-robust variance estimation.
 3. **External Validity:** The benchmark evaluates a representative enterprise Spring Boot microservice. Generalizability across other languages and polyglot architectures remains future work.
 
 ---

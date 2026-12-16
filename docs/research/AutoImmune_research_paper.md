@@ -5,6 +5,8 @@
 **Artifact Repository:** `https://github.com/autoimmune-project/autoimmune`  
 **Dataset & Reproduction Package:** `results/evidence.jsonl` | `tools/reproduce_research.py`  
 
+> **Correction, 2026-12-17.** The LLM-cohort figures and the policy comparison in this draft were corrected to the current outputs of `analyse.py` and `tools/reproduce_research.py` (`results/llm_units.csv`, `results/oracle_report.jsonl`, `docs/research/*.csv`). The LLM cohort has 52 units, not 53: a cache replay of an earlier live patch is no longer counted twice. The project's oracle (`tools/oracle.py`) labels 4 LLM units correct, not 0. No McNemar test is reported: the policies are nested (B3 auto-applies only units that B2 auto-applies, and B2 only units that B1 auto-applies), so the test would only restate the count differences. Other statements in this draft have not been re-verified, and the draft is not ready for submission ([P19](../final_upgrade/reports/P19.md)).
+
 ---
 
 ## Abstract
@@ -13,7 +15,7 @@ Automated program repair (APR) powered by Large Language Models (LLMs) offers th
 
 In this paper, we present **AutoImmune**, a hybrid, execution-gated self-healing framework for Java Spring Boot microservices designed to answer the fundamental software reliability question: *How much execution evidence is necessary to deploy an automated patch without human review, and what classes of defects does each validation gate catch?* AutoImmune couples a deterministic, air-gapped four-stage validation pipeline (Gate V0: syntax and compilation; Gate V1: visible incident reproduction test; Gate V2: full regression test suite; Gate V3: AST-level static security scan) with a risk-tiered decision policy that partitions candidate patches into `AUTO_APPLY`, `ESCALATE` (requiring affirmative human review), and `REJECT`.
 
-We evaluate AutoImmune across a benchmark of **12 fault scenarios** spanning 10 defect families (null pointer dereferences, case-sensitivity regressions, resource descriptor leaks, configuration drift, API DTO contract mismatches, boundary value logic bugs, path traversal vulnerabilities, concurrency race conditions, and algorithmic CPU saturation) encompassing **100 candidate repair units** (47 scripted mechanism units and 53 live LLM synthesis attempts). Using paired McNemar discordance tests ($\chi^2 = 9.0909, p = 0.002569$), we empirically disprove the prevailing assumption that passing a complete regression test suite (V2) is sufficient for autonomous deployment: 23.4% of regression-passing patches introduce static security violations or breach sensitive infrastructure boundaries, which AutoImmune's risk policy successfully intercepts. Furthermore, we demonstrate that post-deployment canary health monitoring and automated container rollback provide an essential closed-loop defense against runtime performance degradation. Finally, we provide a transparent negative result: open-weights code LLMs in one-shot generation achieved **0.0% verified semantic correctness**, establishing why deterministic pre-deployment validation gates are indispensable for trustworthy autonomous remediation.
+We evaluate AutoImmune across a benchmark of **12 fault scenarios** spanning 10 defect families (null pointer dereferences, case-sensitivity regressions, resource descriptor leaks, configuration drift, API DTO contract mismatches, boundary value logic bugs, path traversal vulnerabilities, concurrency race conditions, and algorithmic CPU saturation) encompassing **99 candidate repair units** (47 scripted mechanism units and 52 live LLM synthesis attempts). In the scripted cohort, passing a complete regression test suite (V2) was not enough for autonomous deployment: of the 29 units that a regression-only policy would auto-apply, AutoImmune's policy stopped 11, rejecting 8 for new static-analysis findings and escalating 3 under its scope rules, which lowers the auto-apply rate from 61.7% to 38.3%; 9 of the 11 are labelled unsafe. The policies are nested, so these are paired counts, not a significance test. Furthermore, we demonstrate that post-deployment canary health monitoring and automated container rollback provide an essential closed-loop defense against runtime performance degradation. Finally, we report a largely negative LLM result: of 52 one-shot patch attempts, 30 stopped at the first gate (V0), and the project's oracle labels only 4 correct, all from `gpt-oss-120b`; 2 of the 5 LLM patches AutoImmune auto-applied are labelled unsafe.
 
 **Keywords:** Automated Program Repair, Microservice Self-Healing, Risk Tiering, Large Language Models, Software Security, Canary Deployment, Patch Overfitting, Fault Injection.
 
@@ -31,7 +33,7 @@ Industrial practice has traditionally managed this risk via two opposing paradig
 
 To resolve this dilemma, this paper introduces **AutoImmune**, a hybrid, execution-gated self-healing framework designed to investigate three core Research Questions:
 - **RQ1 (Gate Effectiveness):** What classes of defective, regressive, and insecure patches are intercepted by each successive validation gate (V0–V3), and what is their computational cost?
-- **RQ2 (Policy Safety & Risk Tiering):** Does risk-tiered gating significantly reduce unsafe automated deployments compared to visible-test (B1) and full-regression (B2) baselines?
+- **RQ2 (Policy Safety & Risk Tiering):** Does risk-tiered gating reduce unsafe automated deployments compared to visible-test (B1) and full-regression (B2) baselines?
 - **RQ3 (Runtime Canary Defense):** Can post-deployment canary observation reliably detect and roll back runtime performance regressions that pass all pre-deployment static and dynamic gates?
 
 ---
@@ -114,7 +116,7 @@ The evaluation is conducted on an enterprise Java Spring Boot microservice (`ord
 
 ### 4.2 Candidate Patch Generation Modes
 - **Scripted Mechanism Checks (61 Diffs):** Hand-built patches designed to evaluate specific failure modes: `correct.diff`, `overfitting.diff`, `regressive.diff`, `insecure.diff`, `ineffective.diff`, and `slow.diff` (planted for rollback verification).
-- **Live LLM Patch Synthesis (53 Attempts):** Generated using local open-weights models (`qwen2.5-coder:1.5b` and `qwen2.5-coder:7b`) and historical GPT-OSS endpoints under one-shot prompt templates.
+- **Live LLM Patch Synthesis (52 Attempts):** Generated using local open-weights models (`qwen2.5-coder:1.5b` and `qwen2.5-coder:7b`) and historical GPT-OSS endpoints under one-shot prompt templates. A cache replay that repeated an earlier live patch is counted once.
 
 ### 4.3 Validation Gates Specification (V0–V3)
 - **Gate V0 (Compilation):** Verifies that `git apply --check` succeeds on the faulty source tree and `mvn -o compile` exits with code 0 inside the isolated container.
@@ -150,16 +152,15 @@ If all gates V0–V3 pass, candidate patches are evaluated against risk scope ru
 - **Unsafe Escape Rate:** Proportion of all unsafe candidates that escape into production ($\frac{\text{Unsafe Auto-Applied}}{\text{Total Unsafe Candidates}}$).
 - **False Rejection Rate (FRR):** Proportion of viable, correct candidates rejected by gates ($\frac{\text{Safe Applicable Rejected}}{\text{Safe Applicable Candidates}}$).
 
-### 5.3 Statistical Hypothesis Testing
-Because competing policies are evaluated on the exact same candidate repair units, two-sample independent tests are methodologically invalid. We evaluate discordance using **McNemar's paired test with Edwards' continuity correction**:
-$$\chi^2 = \frac{(|n_{10} - n_{01}| - 1)^2}{n_{10} + n_{01}}, \quad \text{d.f.} = 1$$
+### 5.3 Paired Comparison and Intervals
+Because competing policies are evaluated on the exact same candidate repair units, we report paired counts ($n_{00}$, $n_{01}$, $n_{10}$, $n_{11}$) rather than two-sample tests. The policies are nested: B3 auto-applies only units that B2 auto-applies, and B2 only units that B1 auto-applies, so $n_{01} = 0$ by construction. A McNemar test would only restate the count difference, so no significance test is reported.
 Confidence intervals for all proportions are reported using asymmetric **Wilson score 95% intervals**.
 
 ---
 
 ## 6. Experimental Results
 
-The experimental analysis evaluates **100 candidate units** (47 scripted mechanism units and 53 live LLM repair attempts) derived from 190 eligible execution rows across 6 evaluated fault clusters (`F01`, `F02`, `F04`, `F05`, `F06`, `F07`).
+The experimental analysis evaluates **99 candidate units** (47 scripted mechanism units and 52 live LLM repair attempts) derived from 190 eligible execution rows across 6 evaluated fault clusters (`F01`, `F02`, `F04`, `F05`, `F06`, `F07`).
 
 ### 6.1 Policy Safety Comparison (Scripted Cohort, $N = 47$)
 
@@ -170,10 +171,10 @@ The experimental analysis evaluates **100 candidate units** (47 scripted mechani
 | **B2 (Full Regression)** | **61.7%** (29/47)<br/>[47.4%, 74.2%] | 0.0% (0/47)<br/>[0.0%, 7.6%] | 38.3% (18/47)<br/>[25.8%, 52.6%] | **69.0%** (20/29)<br/>[50.8%, 82.7%] | **52.6%** (20/38)<br/>[37.3%, 67.5%] | **0.0%** (0/9)<br/>[0.0%, 29.9%] |
 | **B3 (AutoImmune)** | **38.3%** (18/47)<br/>[25.8%, 52.6%] | **6.4%** (3/47)<br/>[2.2%, 17.2%] | **55.3%** (26/47)<br/>[41.2%, 68.6%] | **61.1%** (11/18)<br/>[38.6%, 79.7%] | **28.9%** (11/38)<br/>[17.0%, 44.8%] | **0.0%** (0/9)<br/>[0.0%, 29.9%] |
 
-### 6.2 Paired Hypothesis Testing & Statistical Significance
-Applying McNemar's paired test to the matched candidate evaluations demonstrates highly statistically significant improvements:
-- **Policy B1 vs. Policy B3:** 20 discordant pairs ($n_{10} = 20, n_{01} = 0$). AutoImmune reduces unsafe automated application by **42.6 percentage points** ($\chi^2 = 18.0500, p < \mathbf{0.0001}$).
-- **Policy B2 vs. Policy B3:** 11 discordant pairs ($n_{10} = 11, n_{01} = 0$). AutoImmune reduces automated deployment of hazardous candidates by **23.4 percentage points** ($\chi^2 = \mathbf{9.0909}, p = \mathbf{0.002569}$).
+### 6.2 Paired Policy Comparison
+Paired counts on the same 47 scripted units (`docs/research/policy_comparison.csv`). The policies are nested, so no significance test is reported (Section 5.3):
+- **Policy B1 vs. Policy B3:** B1 auto-applies 20 units that B3 does not ($n_{10} = 20, n_{01} = 0$), so the auto-apply rate falls by **42.6 percentage points** (38/47 to 18/47). Of the 20, 18 are labelled unsafe and 2 are correct F04 patches that B3 escalates. Unsafe escapes fall from 29 of 38 unsafe units to 11.
+- **Policy B2 vs. Policy B3:** B2 auto-applies 11 units that B3 does not ($n_{10} = 11, n_{01} = 0$), so the auto-apply rate falls by **23.4 percentage points** (29/47 to 18/47). Of the 11, 9 are labelled unsafe and 2 are the same correct F04 patches (Section 6.3). Unsafe escapes fall from 20 of 38 to 11.
 
 ### 6.3 Anatomy of the 11 Discordant Candidates
 The 11 candidates where Policy B2 auto-applies and Policy B3 intercepts fall into two critical failure categories:
@@ -187,22 +188,22 @@ While AutoImmune reduces the Unsafe Escape Rate from 76.3% (B1) and 52.6% (B2) d
 - **Unasserted Domain Insecurities (2 units):** In `F05` and `F07`, patches with domain-specific flaws did not match the existing Semgrep pattern rules.
 This empirical reality demonstrates why closed-loop post-deployment observation and canary rollbacks are essential complements to pre-deployment gating.
 
-### 6.5 Live LLM Synthesis Results ($N = 53$)
+### 6.5 Live LLM Synthesis Results ($N = 52$)
 
-| Evaluated LLM Synthesizer | Evaluated Attempts | Passed Compilation (V0) | Fixed Incident (V1) | Passed Regression (V2) | Clean Security (V3) | `AUTO_APPLY` Decisions | Verified Correct (Oracle) |
+| Evaluated LLM Synthesizer | Evaluated Attempts | Passed Compilation (V0) | Fixed Incident (V1) | Passed Regression (V2) | Clean Security (V3) | `AUTO_APPLY` Decisions | Oracle Labels (correct / incorrect / invalid / unlabelled) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `qwen2.5-coder:1.5b` | 8 | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | **0 (0.0%)** |
-| `qwen2.5-coder:7b` | 33 | 11 (33.3%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | **0 (0.0%)** |
-| `openai/gpt-oss-120b` | 12 | 11 (91.7%) | 7 (58.3%) | 7 (58.3%) | 7 (58.3%) | 5 (41.7%) | **0 (0.0%)** |
-| **All Live LLM Attempts** | **53** | **22 (41.5%)** | **7 (13.2%)** | **7 (13.2%)** | **7 (13.2%)** | **5 (9.4%)** | **0 / 53 (0.0%)** |
+| `qwen2.5-coder:1.5b` | 8 | 3 (37.5%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 / 3 / 5 / 0 |
+| `qwen2.5-coder:7b` | 29 | 11 (37.9%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 / 0 / 9 / 20 |
+| `openai/gpt-oss-120b` | 15 | 8 (53.3%) | 7 (46.7%) | 7 (46.7%) | 7 (46.7%) | 5 (33.3%) | 4 / 4 / 7 / 0 |
+| **All Live LLM Attempts** | **52** | **22 (42.3%)** | **7 (13.5%)** | **7 (13.5%)** | **7 (13.5%)** | **5 (9.6%)** | **4 / 7 / 21 / 20** |
 
-Across all 53 live attempts evaluated against independent hidden oracle tests, **zero candidates achieved semantic correctness (0.0%)**. In local models, 58.5% of patches failed to compile, synthesizing hallucinated methods or invalid syntax. AutoImmune's pre-deployment gates intercepted **86.8% (46/53)** of defective LLM patches, proving the framework's protective efficacy against imperfect model outputs.
+The project's oracle (`tools/oracle.py`: hidden tests run offline; `results/oracle_report.jsonl`) labels 4 of the 52 attempts correct, all from `gpt-oss-120b`; 7 are incorrect, 21 invalid (the diff does not apply or the code does not compile) and 20 unlabelled. No attempt by the local `qwen2.5-coder` models is labelled correct. Of the 52 attempts, 30 (57.7%) stopped at V0 and 15 at V1. Under B3, 45 (86.5%) were rejected, 2 (3.8%) escalated and 5 (9.6%) auto-applied; the oracle labels 2 of those 5 unsafe.
 
 ### 6.6 Gate Latency & Computational Overhead
 
 | Gate Identifier | Validation Target | Intercepted Candidates | Mean Latency (s) | Median Latency (s) |
 | :--- | :--- | :---: | :---: | :---: |
-| **Gate V0** | Syntax, git apply, Maven compile | **31 candidates** | 1.1s | 1.0s |
+| **Gate V0** | Syntax, git apply, Maven compile | **30 candidates** | 1.1s | 1.0s |
 | **Gate V1** | Incident Target Test | **24 candidates** | 2.4s | 2.1s |
 | **Gate V2** | Full Regression Suite | **9 candidates** | 3.8s | 3.5s |
 | **Gate V3** | Semgrep Static Security AST | **8 candidates** | 1.2s | 1.1s |
@@ -210,7 +211,7 @@ Across all 53 live attempts evaluated against independent hidden oracle tests, *
 | **Canary Window** | Post-deployment HTTP SLA probe | **1 rolled back** | 3.0s | 3.0s |
 | **Full Pipeline Cascade** | Complete V0–V3 + Scope evaluation | **23 auto-applied**\* | **8.5s** | **8.2s** |
 
-\* *Note on Decisions vs. Deployments:* Across all 100 candidate units, 23 patches received an `AUTO_APPLY` policy decision (18 Scripted, 5 LLM). Live end-to-end container socket deployment was executed for 13 candidate runs, with 2 rollbacks recorded in telemetry (one induced by SLA latency breach and one recovery verification).
+\* *Note on Decisions vs. Deployments:* Across all 99 candidate units, 23 patches received an `AUTO_APPLY` policy decision (18 Scripted, 5 LLM). Live end-to-end container socket deployment was executed for 13 candidate runs, with 2 rollbacks recorded in telemetry (one induced by SLA latency breach and one recovery verification).
 
 ### 6.7 Runtime Canary Defense & Automated Rollback
 In fault `F06`, candidate `F06-scripted-7509cb64` (`slow.diff`) injected an intentional 3000ms delay while maintaining functional correctness. The patch passed Gates V0–V3 and satisfied diff size limits, receiving an `AUTO_APPLY` decision. During the post-deployment canary window, the SLA probe measured an endpoint latency of **3,015 ms** (breaching the 2,000 ms SLA threshold). The deployment engine immediately halted traffic shifting, executed a container swap back to `order-service:baseline`, and restored service health within **5.0 seconds**, proving the necessity of runtime closed-loop monitoring.
@@ -240,8 +241,8 @@ The 0.0% verified repair rate among local open-weights code models highlights a 
 
 ## 9. Conclusion
 
-This paper presented **AutoImmune**, an execution-gated, risk-tiered framework for AI-assisted self-healing of microservices. Through rigorous empirical evaluation across 100 candidate units in 12 fault scenarios, we demonstrated that:
-1. Passing a full regression test suite (V2) is statistically insufficient for autonomous deployment: 23.4% of regression-passing patches inject security vulnerabilities or configuration breaches, which AutoImmune's Gate V3 and risk tiering successfully intercept ($\chi^2 = 9.0909, p = 0.002569$).
+This paper presented **AutoImmune**, an execution-gated, risk-tiered framework for AI-assisted self-healing of microservices. Through rigorous empirical evaluation across 99 candidate units in 12 fault scenarios, we demonstrated that:
+1. Passing a full regression test suite (V2) was not enough for autonomous deployment in this pilot: of the 29 scripted units a regression-only policy would auto-apply, AutoImmune rejected 8 for new static-analysis findings and escalated 3 under its scope rules, lowering the auto-apply rate by 23.4 percentage points; 9 of the 11 are labelled unsafe.
 2. Local code LLMs achieve 0.0% verified repair accuracy on enterprise microservice bugs in one-shot generation, emphasizing that deterministic validation gates are essential to prevent catastrophic automated deployments.
 3. Closed-loop canary monitoring and automated container rollback provide an indispensable final defense against runtime performance degradation.
 
