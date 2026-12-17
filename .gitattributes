@@ -4,3 +4,5 @@
 *.png binary
 *.jar binary
 *.pdf binary
+# Published run evidence is stored byte for byte. The pipeline wrote some of these files on Windows, with CRLF.
+post_freeze/** -text

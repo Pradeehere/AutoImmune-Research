@@ -73,6 +73,9 @@ out the oracle's Maven output (`log_tail`), which contains hidden-test output.
 - `oracle_summary.jsonl`: one row per candidate, as above.
 - `REDACTIONS.txt`: the files changed in copying, with each original's SHA-256.
 
+The files are stored byte for byte (`post_freeze/** -text` in `.gitattributes`). Some run files have CRLF line
+endings because the pipeline wrote them on Windows.
+
 ## Redaction
 
 The `data_dir` and `evidence_file` fields of each `run.json` held the private data folder's path, which contains the
