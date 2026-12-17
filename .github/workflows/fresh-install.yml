@@ -44,6 +44,16 @@ jobs:
           Write-Output "::notice title=Fast suite (exit $code)::$summary"
           foreach ($s in ($out | Select-String -Pattern '^SKIPPED')) { Write-Output "::notice title=Skipped::$($s.Line)" }
           exit $code
+      - name: The symbolic-link test (skipped on the owner's laptop, which has no Developer Mode)
+        # Must run here, not skip: a skip fails the step.
+        run: |
+          $out = .\.venv\Scripts\python -m pytest "tests/test_runtime_isolation.py::test_artifact_store_refuses_a_symlinked_artifact" -q -rs 2>&1
+          $code = $LASTEXITCODE
+          $out | Write-Output
+          $line = ($out | Select-String -Pattern '\d+ (passed|failed|skipped|error)' | Select-Object -Last 1).Line
+          Write-Output "::notice title=Symbolic-link test (exit $code)::$line"
+          if ($out | Select-String -Pattern 'SKIPPED') { Write-Output "::error title=Symbolic-link test::skipped"; exit 1 }
+          exit $code
       - name: LOCAL_PLATFORM - split check
         run: |
           .\.venv\Scripts\python -m tools.study_inputs split-check docs/data_split.json
