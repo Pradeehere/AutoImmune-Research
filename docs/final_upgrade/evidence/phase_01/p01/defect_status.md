@@ -126,7 +126,7 @@
 | TESTS-TOOLING-19 | P2 | DEFERRED | integrator | — | gen_diffs covers 3 of 12 faults: P11 |
 | TESTS-TOOLING-20 | P2 | FIXED | research-tools | 1 | fmt_seconds and fmt_pct render 'n/a' and never 0. |
 | TESTS-TOOLING-21 | P2 | FIXED | integrator | — | pytest.ini: testpaths adds tools/research (22 tests), --strict-markers |
-| TESTS-TOOLING-22 | P2 | HUMAN DECISION | integrator | — | tracked UI snapshot publishes oracle labels that .gitignore calls never-published; keep, redact or move is a team decision |
+| TESTS-TOOLING-22 | P2 | HUMAN DECISION | integrator | — | tracked UI snapshot publishes oracle labels that .gitignore calls never-published; keep, redact or move is a team decision. *Decided 2026-12-17 by the owner: keep, with the policy text corrected.* |
 | TESTS-TOOLING-23 | P2 | DEFERRED | integrator | — | reproduce.ps1 venv check: P18 (operational workaround documented in P00.1) |
 | TESTS-TOOLING-4 | P2 | FIXED | research-tools | 5 | The guard is an AST scan of code-level strings, constant concatenations and f-strings, so it does not depend on the read API. Exemptions and limits are described under RT-REV-1 and RT-REV-8. |
 | B6 | P2 | FIXED | frontend | 2 | (1) ink-orbit: with flow given, a missing count is null → 'EVIDENCE ROWS: UNKNOWN', and a chart with fewer than 2 points draws 'NO DATA RECORDED' instead of a placeholder series. (2) Cross-page links are wired through A… |

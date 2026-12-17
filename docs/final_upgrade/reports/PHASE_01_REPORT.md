@@ -323,7 +323,7 @@ Decisions the integration owner must take (nothing was applied):
 1. **Approve or reject publishing the regenerated views** (replace `results/*`, `results/risk`, `results/cost` and the UI snapshot with the files in `p01_derived_final/`; `analyse.py` archives the previous outputs by hash before overwriting).
 2. **Run `f06-rule-scripted-20261111t165633z` (finding W3).** Its container was replaced by a concurrent run and its health window used an uncommitted probe that no F06 build can satisfy. Under `analyse-v2` the first-stop tables no longer depend on it, but both "real" (unplanned) rollbacks in the evidence come only from it. Options computed in the change log: keep as is (2 real rollbacks); treat its three deploy outcomes as unknown; exclude the run (in both cases **0 real health-window rollbacks remain** — only the staged slow-patch rollbacks).
 3. **The 15 F02/F05/F07 units** carry labels that claim `oracle-v1` but were not produced by the oracle (APP-FAULTS-2, RESEARCH-TOOLS-1), and their fault packages have known asset defects (P00.9). Until P12 re-labels them, decide whether they stay in the pilot tables with a caveat or are excluded.
-4. **Oracle labels in the tracked UI snapshot** (TESTS-TOOLING-22): `.gitignore` says labels are never published, but the snapshot shows the oracle label of 220 candidates. Keep (with the policy text corrected), redact, or serve only from a private build.
+4. **Oracle labels in the tracked UI snapshot** (TESTS-TOOLING-22): `.gitignore` says labels are never published, but the snapshot shows the oracle label of 220 candidates. Keep (with the policy text corrected), redact, or serve only from a private build. *Decided 2026-12-17 by the owner: keep, with the policy text corrected.*
 
 ### P01.6 Deferred to later packages
 
@@ -644,7 +644,7 @@ python verify_protected.py . %USERPROFILE%\AutoImmune_private_backups\P00_202611
 1. **Publish the regenerated derived views, or not** (P01.5 item 1). Until then `analyse.py --check` reports STALE on purpose and the README carries an out-of-date notice.
 2. **The contaminated run `f06-rule-scripted-20261111t165633z`** (P01.5 item 2): keep, treat its deploy outcomes as unknown, or exclude. With either of the last two, no real health-window rollback remains in the evidence.
 3. **The 15 F02/F05/F07 units with labels the oracle did not produce** (P01.5 item 3): keep with a caveat or exclude until P12.
-4. **Oracle labels in the tracked UI snapshot** (P01.5 item 4): keep and correct the policy text, redact, or serve from a private build.
+4. **Oracle labels in the tracked UI snapshot** (P01.5 item 4): keep and correct the policy text, redact, or serve from a private build. *Decided 2026-12-17 by the owner: keep, with the policy text corrected.*
 5. **Label for `decide-v2`** (P02.4, XP-1): may its rows be reported as B3, or do they need a new policy label?
 6. **P02**: the MUST / SHOULD / DEFER scope table and load rebalancing; the defaults listed in P02.6; signatures in `architecture/SIGNOFF.md`.
 7. **The open majors of D.5 and D.4 (V2)**: fix now (a short P01 follow-up), or accept and assign to the listed packages.

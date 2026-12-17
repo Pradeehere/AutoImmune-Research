@@ -19,7 +19,9 @@ cache/*
 results/*
 !results/.gitkeep
 
-# Evaluator-only benchmark assets (never published)
+# Evaluator-only benchmark assets: hidden tests and labels.json files are never committed.
+# The tracked UI snapshot (frontend/public/data/evidence_snapshot.json) does carry each candidate's offline
+# oracle label, by owner decision of 2026-12-17 (TESTS-TOOLING-22); that snapshot is not public_ok.
 **/hidden_tests/
 **/labels.json
 
