@@ -66,7 +66,7 @@ offline (`--network none`), so they also need the images `maven:3.9-eclipse-temu
 
 ```
 py -3.12 -m venv .venv
-.\.venv\Scripts\pip install -r requirements.lock
+.\.venv\Scripts\pip install -r requirements-platform.txt   # requirements.lock plus the platform packages the tests import
 .\.venv\Scripts\python -m pytest -rs          # full suite; the Docker tests skip without the setup above
 .\.venv\Scripts\python analyse.py --check     # results/ match the raw evidence (run before any new pipeline run)
 .\.venv\Scripts\python -m pipeline run --fault F06 --diag-mode rule --patch-mode scripted

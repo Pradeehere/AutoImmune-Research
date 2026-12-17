@@ -1,0 +1,44 @@
+name: Fresh install from the README
+
+# P18 #1 (partial): a clean checkout installed on a fresh GitHub-hosted Windows machine by following README.md
+# "Setup and tests" word for word, then the fast suite. A hosted cloud machine, not a person's second computer, and
+# no Docker (the README's Docker setup needs Docker Desktop with Linux containers, which these runners do not have).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-readme:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python 3.12 ("Needs Python 3.12")
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Machine
+        run: |
+          [System.Environment]::OSVersion.VersionString
+          py -0p
+          git --version
+      - name: README - create the virtual environment
+        run: py -3.12 -m venv .venv
+      - name: README - install the dependencies
+        run: .\.venv\Scripts\pip install -r requirements-platform.txt
+      - name: README - fast suite, no Docker
+        run: |
+          .\.venv\Scripts\python -m pytest -m "not docker" -q -rs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: LOCAL_PLATFORM - split check
+        run: |
+          .\.venv\Scripts\python -m tools.study_inputs split-check docs/data_split.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

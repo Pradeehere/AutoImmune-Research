@@ -93,7 +93,7 @@ Docker tests are skipped (shown by `-rs`). The fast suite needs no Docker. Do no
 
 ```
 py -3.12 -m venv .venv
-.\.venv\Scripts\pip install -r requirements.lock
+.\.venv\Scripts\pip install -r requirements-platform.txt   # requirements.lock plus the platform packages the tests import
 .\.venv\Scripts\python -m pytest -rs              # full suite (the Docker tests alone took about 29 min on 2026-12-17)
 .\.venv\Scripts\python -m pytest -m "not docker"  # fast suite, no Docker
 ```

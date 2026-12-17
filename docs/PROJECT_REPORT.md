@@ -365,7 +365,7 @@ both were among the 3 actually deployed and promoted.
 ## Appendix A: Reproduce
 ```
 py -3.12 -m venv .venv
-.\.venv\Scripts\pip install -r requirements.lock
+.\.venv\Scripts\pip install -r requirements-platform.txt   # requirements.lock plus the platform packages the tests import
 .\.venv\Scripts\python tools\oracle.py --only-new                       # oracle labels first (Docker; needs faults/*/hidden_tests/)
 powershell -ExecutionPolicy Bypass -File reproduce.ps1 -Tests          # full test suite (Docker) + rebuild all tables, dashboard and manifest from recorded evidence
 ```

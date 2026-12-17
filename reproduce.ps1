@@ -20,7 +20,7 @@ Set-Location $PSScriptRoot
 
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
     py -3.12 -m venv .venv
-    .\.venv\Scripts\pip install -r requirements.lock
+    .\.venv\Scripts\pip install -r requirements-platform.txt   # requirements.lock plus the platform packages the tests import
 }
 $py = ".\.venv\Scripts\python.exe"
 
