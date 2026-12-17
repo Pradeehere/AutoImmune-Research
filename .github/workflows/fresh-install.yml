@@ -35,9 +35,15 @@ jobs:
       - name: README - install the dependencies
         run: .\.venv\Scripts\pip install -r requirements-platform.txt
       - name: README - fast suite, no Docker
+        # The summary and skip reasons also go out as annotations, which GitHub shows without signing in.
         run: |
-          .\.venv\Scripts\python -m pytest -m "not docker" -q -rs
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $out = .\.venv\Scripts\python -m pytest -m "not docker" -q -rs 2>&1
+          $code = $LASTEXITCODE
+          $out | Write-Output
+          $summary = ($out | Select-String -Pattern '\d+ (passed|failed|error)' | Select-Object -Last 1).Line
+          Write-Output "::notice title=Fast suite (exit $code)::$summary"
+          foreach ($s in ($out | Select-String -Pattern '^SKIPPED')) { Write-Output "::notice title=Skipped::$($s.Line)" }
+          exit $code
       - name: LOCAL_PLATFORM - split check
         run: |
           .\.venv\Scripts\python -m tools.study_inputs split-check docs/data_split.json
