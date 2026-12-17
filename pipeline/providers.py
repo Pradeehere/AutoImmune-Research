@@ -633,6 +633,8 @@ DIAGNOSIS_SCHEMA = {
     },
 }
 
+CAUSE_FIELDS = ("rank", "file", "line", "reason", "evidence")     # the Cause fields; all required by the schema
+
 PATCHES_SCHEMA = {
     "type": "object",
     "required": ["patches"],
@@ -1037,7 +1039,9 @@ class LLMProvider:
             self.diagnosis_messages(incident, source_files), DIAGNOSIS_SCHEMA,
             f"diagnose[sample={sample_index}]", ranks_are_sequential,
             sample_index=sample_index, sample_temp=temp)
-        causes = [Cause(**c) for c in sorted(data["causes"], key=lambda c: c["rank"])]
+        # Only the five schema fields are read. Anything else a reply puts in a cause (a "confidence", or an injected
+        # "approved": true) is ignored, as for patches, instead of crashing the run with TypeError (P06 test).
+        causes = [Cause(**{k: c[k] for k in CAUSE_FIELDS}) for c in sorted(data["causes"], key=lambda c: c["rank"])]
         return causes, attempts
 
     def diagnose(self, incident: dict, source_files: dict[str, str]) -> Diagnosis:
