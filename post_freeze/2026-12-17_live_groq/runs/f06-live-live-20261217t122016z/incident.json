@@ -1,0 +1,51 @@
+{
+  "run_id": "f06-live-live-20261217t122016z",
+  "timestamp": "2026-12-17T12:20:47+00:00",
+  "rule": "probe_mismatch",
+  "rules_fired": [
+    "probe_mismatch"
+  ],
+  "kind": "probe_mismatch",
+  "endpoint": "/api/orders/2/discount",
+  "status": 200,
+  "expected": "900.00",
+  "actual": "1000.00",
+  "consecutive_bad_checks": 2,
+  "failing_check": {
+    "at": "2026-12-17T12:20:47+00:00",
+    "health": {
+      "http": 200,
+      "value": "{\"status\":\"UP\"}",
+      "ms": 15,
+      "status": "UP"
+    },
+    "probes": [
+      {
+        "probe": "order2-discount-at-threshold",
+        "path": "/api/orders/2/discount",
+        "http": 200,
+        "value": "1000.00",
+        "ms": 32,
+        "expect_status": 200,
+        "expect_body": "900.00"
+      }
+    ],
+    "metrics": {
+      "http": 200,
+      "ms": 32,
+      "error": null
+    },
+    "t_s": 5.1
+  },
+  "evidence": [
+    "/api/orders/2/discount returned http=200 value='1000.00', expected http=200 value='900.00'"
+  ],
+  "stack_trace": null,
+  "stack_trace_source": null,
+  "observer_version": "observer-v2",
+  "fault_id": "F06",
+  "detection_probes_selected_by_fault": true,
+  "detection_probes": [
+    "order2-discount-at-threshold"
+  ]
+}

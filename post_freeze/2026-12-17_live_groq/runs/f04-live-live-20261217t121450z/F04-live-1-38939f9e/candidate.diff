@@ -1,0 +1,21 @@
+--- a/app/src/main/java/com/autoimmune/orders/CatalogHealthIndicator.java
++++ b/app/src/main/java/com/autoimmune/orders/CatalogHealthIndicator.java
+@@ -15,11 +15,11 @@
+         this.enabled = enabled;
+     }
+ 
+-    @Override
+-    public Health health() {
+-        if (enabled) {
+-            return Health.up().withDetail("catalog", "enabled").build();
+-        }
+-        return Health.down().withDetail("catalog", "disabled").build();
+-    }
++    @Override
++    public Health health() {
++        // The catalog being disabled is not a failure condition for the service.
++        // Report the service as UP and include the catalog state as a detail.
++        String status = enabled ? "enabled" : "disabled";
++        return Health.up().withDetail("catalog", status).build();
++    }
+ }

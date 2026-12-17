@@ -1,0 +1,2 @@
+error: patch failed: app/src/main/java/com/autoimmune/orders/OrderService.java:37
+error: app/src/main/java/com/autoimmune/orders/OrderService.java: patch does not apply

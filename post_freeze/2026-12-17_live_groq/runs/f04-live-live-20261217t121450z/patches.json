@@ -1,0 +1,40 @@
+[
+  {
+    "candidate_id": "F04-live-1-38939f9e",
+    "diff": "--- a/app/src/main/java/com/autoimmune/orders/CatalogHealthIndicator.java\n+++ b/app/src/main/java/com/autoimmune/orders/CatalogHealthIndicator.java\n@@ -15,11 +15,11 @@\n         this.enabled = enabled;\n     }\n \n-    @Override\n-    public Health health() {\n-        if (enabled) {\n-            return Health.up().withDetail(\"catalog\", \"enabled\").build();\n-        }\n-        return Health.down().withDetail(\"catalog\", \"disabled\").build();\n-    }\n+    @Override\n+    public Health health() {\n+        // The catalog being disabled is not a failure condition for the service.\n+        // Report the service as UP and include the catalog state as a detail.\n+        String status = enabled ? \"enabled\" : \"disabled\";\n+        return Health.up().withDetail(\"catalog\", status).build();\n+    }\n }\n",
+    "explanation": "Changed the health indicator to always report UP, adding the catalog enabled flag as a detail, so the /actuator/health endpoint returns UP even when the catalog is disabled.",
+    "provider_mode": "live",
+    "candidate_kind": null,
+    "model": "openai/gpt-oss-120b",
+    "applies": true,
+    "apply_error": null,
+    "attempts": [
+      {
+        "attempt": 1,
+        "cache_key": "b54ac5ef423e775eaa2c8fde77675d56047f214d756d7124789f3b55d49ec3c1",
+        "raw_sha256": "3e6d0c29ed5cb78889c21e7d53f3eb46ac9483c339db23a0ed6a21ad7e7780ab",
+        "ok": true,
+        "error": null,
+        "parse_repairs": [],
+        "cache_file": "b54ac5ef423e775eaa2c8fde77675d56047f214d756d7124789f3b55d49ec3c1.json",
+        "cache_write": "created"
+      }
+    ],
+    "raw_output_sha256": "3e6d0c29ed5cb78889c21e7d53f3eb46ac9483c339db23a0ed6a21ad7e7780ab",
+    "format_status": "normalized",
+    "format_problems": [
+      "hunk 1: malformed header '@@'"
+    ],
+    "raw_diff_sha256": "396b5306d2b6f81a70c02f29fe88735cddbd8d8c93c470ec0ab127b7651ccd7e",
+    "diff_sha256": "38939f9ef1b5549b088208d8a651f59f3e34726a1aeee38013ca88243fbf9777",
+    "raw_diff": "--- a/app/src/main/java/com/autoimmune/orders/CatalogHealthIndicator.java\n+++ b/app/src/main/java/com/autoimmune/orders/CatalogHealthIndicator.java\n@@\n-    @Override\n-    public Health health() {\n-        if (enabled) {\n-            return Health.up().withDetail(\"catalog\", \"enabled\").build();\n-        }\n-        return Health.down().withDetail(\"catalog\", \"disabled\").build();\n-    }\n+    @Override\n+    public Health health() {\n+        // The catalog being disabled is not a failure condition for the service.\n+        // Report the service as UP and include the catalog state as a detail.\n+        String status = enabled ? \"enabled\" : \"disabled\";\n+        return Health.up().withDetail(\"catalog\", status).build();\n+    }\n }\n",
+    "normalizer_version": 3,
+    "normalizer_rules": [
+      "compute_hunk_ranges"
+    ],
+    "candidate_id_version": 2,
+    "duplicate_of": null,
+    "patch_prompt_version": 2,
+    "prompt_scrubs": []
+  }
+]

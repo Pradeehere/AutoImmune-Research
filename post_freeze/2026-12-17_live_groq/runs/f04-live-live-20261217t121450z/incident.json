@@ -1,0 +1,40 @@
+{
+  "run_id": "f04-live-live-20261217t121450z",
+  "timestamp": "2026-12-17T12:15:14+00:00",
+  "rule": "health_down",
+  "rules_fired": [
+    "health_down"
+  ],
+  "kind": "health_down",
+  "endpoint": "/actuator/health",
+  "status": 503,
+  "expected": "UP",
+  "actual": "DOWN",
+  "consecutive_bad_checks": 2,
+  "failing_check": {
+    "at": "2026-12-17T12:15:14+00:00",
+    "health": {
+      "http": 503,
+      "value": "{\"status\":\"DOWN\"}",
+      "ms": 32,
+      "error_body": "{\"status\":\"DOWN\"}",
+      "status": "DOWN"
+    },
+    "probes": [],
+    "metrics": {
+      "http": 200,
+      "ms": 31,
+      "error": null
+    },
+    "t_s": 5.1
+  },
+  "evidence": [
+    "/actuator/health http=503 status=DOWN {\"status\":\"DOWN\"}"
+  ],
+  "stack_trace": null,
+  "stack_trace_source": null,
+  "observer_version": "observer-v2",
+  "fault_id": "F04",
+  "detection_probes_selected_by_fault": true,
+  "detection_probes": []
+}

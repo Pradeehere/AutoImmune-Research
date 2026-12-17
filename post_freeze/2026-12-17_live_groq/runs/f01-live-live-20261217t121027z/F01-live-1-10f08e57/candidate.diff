@@ -1,0 +1,23 @@
+--- a/app/src/main/java/com/autoimmune/orders/OrderService.java
++++ b/app/src/main/java/com/autoimmune/orders/OrderService.java
+@@ -42,10 +42,14 @@
+         return total;
+     }
+ 
+-    public List<Order> searchByCustomer(String customer) {
+-        String name = customer.trim();
+-        return repository.findAll().stream()
+-                .filter(o -> o.customer().equalsIgnoreCase(name))
+-                .toList();
+-    }
++    public List<Order> searchByCustomer(String customer) {
++        // Validate input: a missing or blank customer parameter should result in a 400 Bad Request.
++        if (customer == null || customer.trim().isEmpty()) {
++            throw new MissingCustomerException();
++        }
++        String name = customer.trim();
++        return repository.findAll().stream()
++                .filter(o -> o.customer().equalsIgnoreCase(name))
++                .toList();
++    }
+ }

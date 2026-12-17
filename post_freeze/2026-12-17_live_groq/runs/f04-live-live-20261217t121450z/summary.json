@@ -1,0 +1,26 @@
+{
+  "run_id": "f04-live-live-20261217t121450z",
+  "fault_id": "F04",
+  "diag_mode": "live",
+  "patch_mode": "live",
+  "incident_rule": "health_down",
+  "diagnosed_file": "app/src/main/java/com/autoimmune/orders/CatalogHealthIndicator.java",
+  "oracle_localisation": false,
+  "choice": "AUTO_APPLY with the fewest diff lines (14)",
+  "seconds": 264,
+  "candidates": [
+    {
+      "candidate_id": "F04-live-1-38939f9e",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "tier": "low",
+      "decision": "AUTO_APPLY",
+      "deployed": true,
+      "result": "promoted"
+    }
+  ]
+}

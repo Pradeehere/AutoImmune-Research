@@ -1,0 +1,5 @@
+Files in this folder whose text was changed when it was copied from the private originals: the private data-dir
+path (which contains the OS login name) was replaced by <private data dir>. Nothing else differs.
+runs/f01-live-live-20261217t121027z/run.json  original sha256 e5e35d1d54b558bb228941eb36e8fae91d5f09b36279e0f43e139789531c7972
+runs/f04-live-live-20261217t121450z/run.json  original sha256 752253766c07bedc95c9be798f23c789f8b06833f6d91a672239fa14a1721170
+runs/f06-live-live-20261217t122016z/run.json  original sha256 988a8c2e39b6a8450d8a75ee823ef54eafb34515b74f15537859e62d0e89b21a

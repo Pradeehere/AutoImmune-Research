@@ -1,0 +1,16 @@
+{
+  "tier": "low",
+  "decision": "AUTO_APPLY",
+  "reasons": [
+    "all gates passed with no new findings; 16-line diff inside the diagnosed file app/src/main/java/com/autoimmune/orders/OrderService.java"
+  ],
+  "policy_version": "decide-v3+e2f24a09",
+  "patch_meta": {
+    "files_touched": [
+      "app/src/main/java/com/autoimmune/orders/OrderService.java"
+    ],
+    "diff_lines": 16
+  },
+  "source_files_passed": true,
+  "source_files_count": 10
+}

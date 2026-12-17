@@ -1,0 +1,36 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+      "line": 46,
+      "reason": "NullPointerException when 'customer' request parameter is omitted (null) because the code calls customer.trim() without a null check",
+      "evidence": "public List<Order> searchByCustomer(String customer) { String name = customer.trim(); ... }"
+    }
+  ],
+  "provider_mode": "live",
+  "model": "openai/gpt-oss-120b",
+  "attempts": [
+    {
+      "attempt": 1,
+      "cache_key": "e70dae9dde648f6372b258780f95d46d070f9160b13ca5d4761160a7ffa9f636",
+      "raw_sha256": "3ac1f444bda1075f86463a6312bc9cda79db7a71aab74e1b15449970bf586a72",
+      "ok": true,
+      "error": null,
+      "parse_repairs": [],
+      "cache_file": "e70dae9dde648f6372b258780f95d46d070f9160b13ca5d4761160a7ffa9f636.json",
+      "cache_write": "created"
+    }
+  ],
+  "oracle_localisation": false,
+  "samples": [
+    {
+      "sample": 0,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+      "line": 46
+    }
+  ],
+  "samples_disagree": null,
+  "top1_hit": true,
+  "top3_hit": true
+}

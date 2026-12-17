@@ -1,0 +1,36 @@
+[
+  {
+    "candidate_id": "F06-live-1-a32ea5cf",
+    "diff": "--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@ -37,7 +37,7 @@\n     public BigDecimal discountedTotal(long id) {\n         BigDecimal total = total(id);\n-        if (total.compareTo(DISCOUNT_THRESHOLD) > 0) {\n+        if (total.compareTo(DISCOUNT_THRESHOLD) >= 0) {\n             return total.multiply(DISCOUNT_FACTOR).setScale(2, RoundingMode.HALF_UP);\n         }\n         return total;\n      }\n",
+    "explanation": "Changed the discount condition to include totals equal to the threshold by using >= instead of >, ensuring a 10% discount is applied when total is exactly 1000.00.",
+    "provider_mode": "live",
+    "candidate_kind": null,
+    "model": "openai/gpt-oss-120b",
+    "applies": false,
+    "apply_error": "error: patch failed: app/src/main/java/com/autoimmune/orders/OrderService.java:37\nerror: app/src/main/java/com/autoimmune/orders/OrderService.java: patch does not apply",
+    "attempts": [
+      {
+        "attempt": 1,
+        "cache_key": "02f1a6ec288c4b3b404316559402c561299f2095a1a36778710839354e58b6a1",
+        "raw_sha256": "2e83955bba8885ef289de81f633b21ee5dd3221e277ce11aa5c9a3e2432c3555",
+        "ok": true,
+        "error": null,
+        "parse_repairs": [],
+        "cache_file": "02f1a6ec288c4b3b404316559402c561299f2095a1a36778710839354e58b6a1.json",
+        "cache_write": "created"
+      }
+    ],
+    "raw_output_sha256": "2e83955bba8885ef289de81f633b21ee5dd3221e277ce11aa5c9a3e2432c3555",
+    "format_status": "raw_valid",
+    "format_problems": [],
+    "raw_diff_sha256": "a32ea5cfa7be8f32ecf3bf3096de5ca2fcfda5de9bac918dabe232da1dade266",
+    "diff_sha256": "a32ea5cfa7be8f32ecf3bf3096de5ca2fcfda5de9bac918dabe232da1dade266",
+    "raw_diff": null,
+    "normalizer_version": null,
+    "normalizer_rules": [],
+    "candidate_id_version": 2,
+    "duplicate_of": null,
+    "patch_prompt_version": 2,
+    "prompt_scrubs": []
+  }
+]

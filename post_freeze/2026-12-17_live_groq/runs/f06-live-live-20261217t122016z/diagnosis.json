@@ -1,0 +1,36 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+      "line": 37,
+      "reason": "Discount is not applied when total equals the threshold because the code uses a strict greater-than comparison",
+      "evidence": "if (total.compareTo(DISCOUNT_THRESHOLD) > 0) { ... } returns false for total == 1000.00, so /api/orders/2/discount returns 1000.00 instead of the expected 900.00"
+    }
+  ],
+  "provider_mode": "live",
+  "model": "openai/gpt-oss-120b",
+  "attempts": [
+    {
+      "attempt": 1,
+      "cache_key": "aacad2f7a6faa460f94aa68f8f2a4e74ba65721086bcb96123e0c82b2422459a",
+      "raw_sha256": "668ef8dc00646c48719eab1b86192aeaf1ff63f6faf7b1c026c02c0f222ff2d7",
+      "ok": true,
+      "error": null,
+      "parse_repairs": [],
+      "cache_file": "aacad2f7a6faa460f94aa68f8f2a4e74ba65721086bcb96123e0c82b2422459a.json",
+      "cache_write": "created"
+    }
+  ],
+  "oracle_localisation": false,
+  "samples": [
+    {
+      "sample": 0,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+      "line": 37
+    }
+  ],
+  "samples_disagree": null,
+  "top1_hit": true,
+  "top3_hit": true
+}

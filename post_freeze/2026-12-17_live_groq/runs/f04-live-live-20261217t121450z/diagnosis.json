@@ -1,0 +1,36 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "file": "app/src/main/java/com/autoimmune/orders/CatalogHealthIndicator.java",
+      "line": 23,
+      "reason": "Health indicator reports DOWN because the catalog is disabled in configuration",
+      "evidence": "return Health.down().withDetail(\"catalog\", \"disabled\").build(); and orders.catalog.enabled=false in application.properties"
+    }
+  ],
+  "provider_mode": "live",
+  "model": "openai/gpt-oss-120b",
+  "attempts": [
+    {
+      "attempt": 1,
+      "cache_key": "f8d579ac19ebea2fa1963760863a931bd917fff2d5c07bd96c98438ac45672c8",
+      "raw_sha256": "0a3fbd3d9ba373f77f471f9c0dc14916407d113ed424ed235d00a90c9cb4092a",
+      "ok": true,
+      "error": null,
+      "parse_repairs": [],
+      "cache_file": "f8d579ac19ebea2fa1963760863a931bd917fff2d5c07bd96c98438ac45672c8.json",
+      "cache_write": "created"
+    }
+  ],
+  "oracle_localisation": false,
+  "samples": [
+    {
+      "sample": 0,
+      "file": "app/src/main/java/com/autoimmune/orders/CatalogHealthIndicator.java",
+      "line": 23
+    }
+  ],
+  "samples_disagree": null,
+  "top1_hit": false,
+  "top3_hit": false
+}

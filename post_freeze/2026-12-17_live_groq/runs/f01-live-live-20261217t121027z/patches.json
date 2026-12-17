@@ -1,0 +1,43 @@
+[
+  {
+    "candidate_id": "F01-live-1-10f08e57",
+    "diff": "--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@ -42,10 +42,14 @@\n         return total;\n     }\n \n-    public List<Order> searchByCustomer(String customer) {\n-        String name = customer.trim();\n-        return repository.findAll().stream()\n-                .filter(o -> o.customer().equalsIgnoreCase(name))\n-                .toList();\n-    }\n+    public List<Order> searchByCustomer(String customer) {\n+        // Validate input: a missing or blank customer parameter should result in a 400 Bad Request.\n+        if (customer == null || customer.trim().isEmpty()) {\n+            throw new MissingCustomerException();\n+        }\n+        String name = customer.trim();\n+        return repository.findAll().stream()\n+                .filter(o -> o.customer().equalsIgnoreCase(name))\n+                .toList();\n+    }\n }\n",
+    "explanation": "Adds a null/blank check for the 'customer' request parameter and throws MissingCustomerException, causing Spring to return HTTP 400 instead of a 500 NPE.",
+    "provider_mode": "live",
+    "candidate_kind": null,
+    "model": "openai/gpt-oss-120b",
+    "applies": true,
+    "apply_error": null,
+    "attempts": [
+      {
+        "attempt": 1,
+        "cache_key": "4c9353ed3a827f73cee40519fd5f437f0cf579d048e6021a6864818f9ee2db7b",
+        "raw_sha256": "fe05c5fb44608e8420eaa5282591406df26c241009b6def91b73a512743c0f04",
+        "ok": true,
+        "error": null,
+        "parse_repairs": [],
+        "cache_file": "4c9353ed3a827f73cee40519fd5f437f0cf579d048e6021a6864818f9ee2db7b.json",
+        "cache_write": "created"
+      }
+    ],
+    "raw_output_sha256": "fe05c5fb44608e8420eaa5282591406df26c241009b6def91b73a512743c0f04",
+    "format_status": "normalized",
+    "format_problems": [
+      "no trailing newline",
+      "hunk 1: malformed header '@@'"
+    ],
+    "raw_diff_sha256": "db68dc36404ff95951866973350dfd3adf564ff0e1a92b5a4d71438ddb9d7a66",
+    "diff_sha256": "10f08e57b4dd6f01f8f24d31f842faa4df0920a8dcc256af60b4715d3de5783e",
+    "raw_diff": "--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@\n-    public List<Order> searchByCustomer(String customer) {\n-        String name = customer.trim();\n-        return repository.findAll().stream()\n-                .filter(o -> o.customer().equalsIgnoreCase(name))\n-                .toList();\n-    }\n+    public List<Order> searchByCustomer(String customer) {\n+        // Validate input: a missing or blank customer parameter should result in a 400 Bad Request.\n+        if (customer == null || customer.trim().isEmpty()) {\n+            throw new MissingCustomerException();\n+        }\n+        String name = customer.trim();\n+        return repository.findAll().stream()\n+                .filter(o -> o.customer().equalsIgnoreCase(name))\n+                .toList();\n+    }\n*** End of File ***",
+    "normalizer_version": 3,
+    "normalizer_rules": [
+      "drop_patch_markers",
+      "trailing_newline",
+      "compute_hunk_ranges"
+    ],
+    "candidate_id_version": 2,
+    "duplicate_of": null,
+    "patch_prompt_version": 2,
+    "prompt_scrubs": []
+  }
+]
