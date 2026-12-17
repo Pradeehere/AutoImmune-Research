@@ -89,7 +89,17 @@ Needs Python 3.12. The pipeline and the `docker`-marked tests (39 in the 2026-12
 docs/final_upgrade/evidence/FINAL_VERIFICATION.md) also need a running Docker daemon (Docker Desktop on
 Windows) with the `maven:3.9-eclipse-temurin-17` and `semgrep/semgrep:1.100.0` images pulled and the `autoimmune-m2`
 Maven cache volume populated once with network access (the gates run Maven offline against it). Without these the
-Docker tests are skipped (shown by `-rs`). The fast suite needs no Docker. Do not copy a `.venv` between machines; create it fresh:
+Docker tests are skipped (shown by `-rs`). The fast suite needs no Docker. To fill the cache volume once on a new
+machine (with network access, about 1–2 minutes; checked on 2026-12-17 against a new volume, then built offline
+with no network as the sandbox's non-root user):
+
+```
+docker pull maven:3.9-eclipse-temurin-17
+docker pull semgrep/semgrep:1.100.0
+docker run --rm -v autoimmune-m2:/m2 -v "${PWD}\app:/src:ro" maven:3.9-eclipse-temurin-17 sh -c "cp -r /src /tmp/app && cd /tmp/app && mvn -B -q -Dmaven.repo.local=/m2/repository clean test"
+```
+
+Do not copy a `.venv` between machines; create it fresh:
 
 ```
 py -3.12 -m venv .venv
