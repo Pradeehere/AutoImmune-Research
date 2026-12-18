@@ -159,6 +159,20 @@ def test_rollback_card_is_computed_from_rollbacks_csv(site2):
     assert "1 real (unplanned), 1 staged (planted demo)" in html
 
 
+def test_rollback_headline_counts_rollbacks_csv_not_raw_evidence_rows(site2):
+    """2026-12-18: the headline said 6 (raw rows) beside "3 staged": rows of a run with an untrusted deploy outcome."""
+    tmp, ev, docs, _ = site2
+    path = tmp / "results" / "rollbacks.csv"
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    assert len(lines) == 3                               # header + the two rollbacks in the evidence
+    path.write_text("".join(lines[:2]), encoding="utf-8")                    # the analysis counts only one of them
+    data = build_dashboard_data(tmp, ev, tmp / "results", docs)
+    assert (data["rollback_count"], data["rollback_untrusted"]) == (1, 1)
+    out = tmp / "dash2.html"
+    generate_dashboard(tmp, ev, tmp / "results", docs, out)
+    assert "1 more recorded in evidence are not counted there (deploy outcome not trusted)" in out.read_text(encoding="utf-8")
+
+
 def test_no_hand_typed_fault_mechanism_or_rollback_text(site2):
     *_, html = site2
     for stale in ("Unified diff syntax error", "Order calculation logic regression", "(F01, F04, F06)",

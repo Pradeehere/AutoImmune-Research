@@ -208,6 +208,12 @@ def build_dashboard_data(repo_root: Path, evidence_path: Path, results_dir: Path
     
     rollback_kinds = (Counter(r.get("kind") for r in rollbacks)
                       if (results_dir / "rollbacks.csv").exists() else None)
+    # The headline counts what rollbacks.csv counts. Raw evidence rows also include runs whose deploy outcome
+    # config/analysis_exclusions.json does not trust (3 of 6 on 2026-12-18); those are named, not counted.
+    rollback_untrusted = 0
+    if rollback_kinds is not None:
+        counted = sum(rollback_kinds.values())
+        rollback_untrusted, rollback_count = max(0, rollback_count - counted), counted
 
     # Acceptance checks and limitations come from one data file, never from this code (audit: stale claims)
     acc_path = docs_dir / "audit" / "acceptance.json"
@@ -229,6 +235,7 @@ def build_dashboard_data(repo_root: Path, evidence_path: Path, results_dir: Path
         "decision_counts": decision_counts,
         "deployed_count": deployed_count,
         "rollback_count": rollback_count,
+        "rollback_untrusted": rollback_untrusted,
         "approval_counts": approval_counts,
         "diag_modes": diag_modes,
         "patch_modes": patch_modes,
@@ -280,6 +287,9 @@ def render_html(data: dict) -> str:
     rk = data.get("rollback_kinds")
     rollback_subtext = (f"{rk.get('real', 0)} real (unplanned), {rk.get('staged', 0)} staged (planted demo); "
                         "source: results/rollbacks.csv" if rk is not None else "results/rollbacks.csv not found")
+    if data.get("rollback_untrusted"):
+        rollback_subtext += (f"; {data['rollback_untrusted']} more recorded in evidence are not counted there "
+                             "(deploy outcome not trusted)")
     cfg = data.get("decision_config") or {}
 
     # acceptance.json is hand-maintained: say so, with its hash and date, and flag rollback statements that
