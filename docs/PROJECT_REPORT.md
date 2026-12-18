@@ -97,7 +97,7 @@ against the full texts before publication):
 - **ORCA** (arXiv 2608.17018): telemetry-grounded patch verification (only the conclusion was read).
 - **HealBench** (arXiv 2609.39086): only a snippet was read; it appears close to our trust theme.
 
-Our narrower contribution is a reproducible comparison of deployment policies on the *same* independently labelled
+Our narrower contribution is a reproducible comparison of deployment policies on the *same* labelled
 candidates, including real AI patches.
 
 ---
@@ -180,7 +180,8 @@ service ──► detector ──► diagnose (LLM | rule) ──► draft patch
   once. A performance test requires under 1000 ms. A regex security probe on added lines uses a different technique
   from gate V3, but it checks the same two classes as V3's high-severity rules (SQL string concatenation, process
   execution), so it is not independent of V3. **Machine labels; two-person blind review is pending**
-  (`docs/label_adjudication.csv`).
+  (`docs/label_adjudication.csv`). *Corrected 2026-12-18: this holds for F01, F04 and F06. The labels of F02, F05 and
+  F07 (15 of the 47 scripted units) were not produced by the oracle, and their origin is not verified.*
 - **Policies:**
   - B0: a human reviews everything (an assumed perfect reviewer);
   - B1: V0 + V1;
@@ -221,7 +222,7 @@ not rerun the pipeline, deployments or live AI runs.
 stopped (cumulative, of 38): 0 / 9 / 18 / 26 through V0 / V1 / V2 / V3; 0 stopped by a tool error; 0 of 9 correct
 rejected; gate time 310.8 / 1336.6 / 2292.4 / 2526.1 s.*
 
-The oracle independently labelled all 16 scripted patches exactly as their builders intended. 14 of the 32 units
+The oracle labelled all 16 scripted patches exactly as their builders intended. 14 of the 32 units
 pass every gate: the 6 correct units and 8 unsafe ones, which are 6 **overfitting** (labelled incorrect) and 2 **slow**
 units. *Corrected 2026-12-17: now 21 of the 47 units pass every gate: 9 correct and 12 unsafe, which are 8
 overfitting, 2 slow, F05's insecure unit and F07's ineffective unit (`results/units.csv`; "still through" 12 in
@@ -318,7 +319,8 @@ diagnoses are not in this table: for F04 and F06 they are oracle localisation (s
   fault packages; still no held-out set.*
 - Rule-mode diagnosis of F04 and F06 is oracle localisation (copied from `fault.json`), so the scripted F04/F06
   rule-mode policy results assume perfect localisation. The live model missed F04.
-- Machine oracle labels: two-person blind review is pending.
+- Machine oracle labels: two-person blind review is pending. *Corrected 2026-12-18: the labels of F02, F05 and F07
+  (15 of the 47 scripted units, 12 of the 38 unsafe ones) were not produced by the oracle.*
 - The security probe is not independent of V3: its two regex rules cover the same classes as V3's two high-severity
   Semgrep rules; only the technique differs.
 - Small, clustered samples: the AI cohort has 5 auto-applies over 3 faults.
