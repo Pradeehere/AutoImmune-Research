@@ -2,7 +2,7 @@
 
 21 December 2026. Tested on a local installation on one Windows computer. This is a review by the author of the changes with automated tests, **not an independent penetration test**.
 
-**Result:** no Critical or High finding is open in the platform itself. Two Java advisories could matter for the demo service. They are fixed in a separate version that needs approval, because `app/pom.xml` belongs to the published experiment.
+**Result:** no Critical or High finding is open. The 64 known problems in the Java libraries are down to 3, and none of those applies here. A second, separate review of the platform code found 20 more problems. All are fixed, each with a test that fails on the old code.
 
 ## Changes and how each was tested
 
@@ -22,12 +22,33 @@
 | HTTPS | TLS 1.2 and 1.3 only, HTTP/2, HSTS, redirect from HTTP | running platform with a test certificate |
 | API documentation | Off unless `AUTOIMMUNE_API_DOCS=1` | `/docs` gives 404 |
 
+### Found by the second review on 21 December
+
+The 14 of the 20 that concern security or availability:
+
+| Problem | Now | Tested by |
+|---|---|---|
+| Every workspace could use every registered project | Each project names its workspaces. The API, the admin command and the worker check it for every job | `test_platform_api.py`, `test_releases.py`, `test_worker_loop.py` |
+| After a restore, revoked tokens and old sessions worked again | Tokens are revoked again and all sessions end | `test_platform_ctl.py`, and a real restore |
+| A patch could fill the disk or the memory with its output | A gate container stops at 64 MB of output or 1 GB of files, and the result is an error, never a pass | `test_targets.py`, real containers |
+| One client with wrong tokens could lock out everybody behind the same gateway | A valid token is never refused because of other people's attempts | `test_platform_api.py` |
+| A release job could be cancelled behind the back of its release | Only checks can be cancelled; releases have their own abort | `test_releases.py`, `test_persistence.py` |
+| A job could take the key of a release and block it | Such keys are refused | `test_releases.py` |
+| Two release requests at once could end in a database deadlock | One fixed order of locks, and one retry | `test_releases.py` |
+| A report that can't be stored stopped the worker | Only that job fails | `test_jobs_heartbeat.py`, `test_persistence.py` |
+| Broken Unicode in a request gave an internal error | Answered with 422 | `test_platform_api.py` |
+| On Linux, other users could read the installation's passwords | Files are private to the operator; containers read them through a group | `test_platform_ctl.py`, on Linux |
+| The API container could reach the internet | Its networks are internal; only the web server has a way out | `test_platform_ctl.py`, real containers |
+| The redirect to HTTPS lost the port | The port is kept | real web server |
+| Cleanup could offer an image that a release still needed for a rollback | It asks the database, and offers nothing when that fails | `test_cleanup.py`, `test_releases.py` |
+| Recovery took a process that it may not inspect for a dead one | It counts as unknown, and nothing is taken over | `test_recovery.py` |
+
 ## Containers
 
 | Container | User | Files | Privileges | Network |
 |---|---|---|---|---|
 | Gates V0 to V3 | normal user | source copy only; no hidden tests, no secrets | none, no Docker socket | **none** |
-| Deployed service (lab) | 10001, new | read-only, 64 MB `/tmp`, new | all capabilities dropped | Docker's default network, port on this computer only |
+| Deployed service (lab) | 10001 | read-only, 64 MB `/tmp` | all capabilities dropped | port on this computer only; **no way out**: its route is removed right after the start |
 | API | 10001 | read-only; registry and artifacts read-only | all dropped | internal, no published port |
 | Web server | 101 | read-only | all dropped | port on this computer only |
 | PostgreSQL | starts as root, then switches to `postgres` | own volume | no new privileges | port on this computer only |
@@ -38,36 +59,35 @@ No container gets the Docker socket. Only the worker, a normal program on the co
 
 | Scan | Result |
 |---|---|
-| Python packages (`pip-audit`) | 0 known vulnerabilities |
-| npm packages (`npm audit`) | 0 |
-| Secrets in 78 commits (gitleaks 8.30.1) | 0. The default rules flagged 195 values: 193 are SHA-256 cache keys, one is a made-up test value, one is a run ID. The exceptions are in `.gitleaks.toml` and `.gitleaksignore`. |
+| Python packages (`pip-audit`) | @@PIP@@ |
+| npm packages (`npm audit`) | @@NPM@@ |
+| Secrets in @@COMMITS@@ commits (gitleaks 8.30.1) | @@LEAKS@@. The default rules flagged 195 values: 193 are SHA-256 cache keys, one is a made-up test value, one is a run ID. The exceptions are in `.gitleaks.toml` and `.gitleaksignore`. |
 | Secrets in the files of this upgrade | 0 |
-| CI workflows (actionlint) | 0 |
-| Java libraries (OSV) | 64 advisories in the published version, **3** in `experiments/java-deps-v2` |
+| CI workflows (actionlint) | @@ACTIONLINT@@ |
+| Java libraries (OSV-Scanner 2.8.0) | 64 advisories before, **3** now. None applies; the reasons are in `config/osv-scanner.toml`, and CI fails on any other |
 
 ## Java advisories
 
-The version in `app/pom.xml` has 64: 9 critical, 22 high, 24 moderate, 9 low. "Reachable" is judged from the service's code and configuration and, where the title was unclear, the advisory text. No attack was tried. The service only answers GET requests, reads no request bodies, and has no sign-in, templates, uploads or HTTP/2.
+The libraries in `app/pom.xml` were updated on 21 December 2026: Spring Boot 3.5.16, Tomcat 10.1.63, Jackson 2.21.10 and Log4j API 2.25.6. All 11 tests of the service pass with them. The published experiment used the old ones, which stay in [experiments/pilot-v1](../../experiments/pilot-v1/README.md) so that it can be repeated.
 
-- **Two could matter:** the Micrometer denial of service and the Tomcat request smuggling. In the lab the service listens on this computer only, so the exposure is small. It would not be on a network.
-- **Remedy:** [experiments/java-deps-v2](../../experiments/java-deps-v2/README.md). The three left there have no fix in this Spring line and concern features the service doesn't use.
-
+- **Before:** 64 advisories (9 critical, 22 high, 24 moderate, 9 low). Two could matter for this service: a denial of service in Micrometer and request smuggling in Tomcat. Both are gone.
+- **Left:** 3, with no fix for this Spring line. They concern event streams, XSLT pages and form errors, and the service has none of them. A fix needs Spring Boot 4.
+- "Reachable" in the table at the end is judged from the service's code and settings. No attack was tried.
 
 ## Open risks
 
 | Severity | Risk | Why it is open |
 |---|---|---|
-| Medium | The Java advisories above | Changing `app/pom.xml` needs approval of a new experiment version |
-| Medium | A deployed patch can open network connections | The lab uses Docker's default network, because its ports must be reachable. The patch has passed the gates by then. |
 | Medium | All workspaces share one lab | Releases run one at a time and only replace what they own; they aren't isolated from each other |
 | Medium | The research console's data contains the offline correctness labels | Deliberate for the project's own copy (decision of 17 December 2026). Don't host it publicly without deciding this again. The pipeline never reads this file. |
 | Low | Sign-in is by token; no single sign-on or second factor | Needs an identity provider |
+| Low | A deployed patch has network access for a moment, until a helper container has removed its route | Docker can't publish a port without a route. The patch has passed the gates by then |
 | Low | Failed sign-ins are counted per API process | Enough for the single process used here |
 | Low | Styles may be inline (`style-src 'unsafe-inline'`) | The pages set bar widths and positions this way; scripts may not |
 
-## All 64 Java advisories
+## The 64 Java advisories of the old libraries
 
-| Severity | Advisory | Library | What | Reachable here? | Fixed in | Gone in java-deps-v2 |
+| Severity | Advisory | Library | What | Reachable here? | Fixed in | Gone now |
 |---|---|---|---|---|---|---|
 | Critical | [GHSA-j9f9-w8pj-32f8](https://osv.dev/GHSA-j9f9-w8pj-32f8) CVE-2026-47890 | spring-webmvc 6.2.11 | Spring Framework Server Sent Event stream corruption while rendering fragments | No: no event streams | no fix in 6.2 | no |
 | Critical | [GHSA-pc63-qcmh-9cmg](https://osv.dev/GHSA-pc63-qcmh-9cmg) CVE-2026-47884 | spring-webmvc 6.2.11 | Spring Framework Improper Path Limitation in XsltView | No: no XSLT views | no fix in 6.2 | no |

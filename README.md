@@ -1,6 +1,10 @@
 # AutoImmune
 
-AutoImmune is a B.Tech research prototype: a hybrid self-healing pipeline for a Java Spring Boot service (order-service). It observes the service, detects a fault with rule-based checks, and localises it. In live mode a model diagnoses it. In rule mode the pipeline uses the top application stack frame; incidents with no stack trace (F04 health DOWN, F06 probe mismatch) instead take the file named in `faults/<id>/fault.json` (oracle localisation, flagged `oracle_localisation=true` in diagnosis.json and excluded from localisation hit rates). Candidate patches come next: in live mode the model is asked for three (one early run returned two); scripted runs read every hand-built candidate for the fault (5 for F01 and F04, 6 for F06). Each candidate goes through up to four gates, in order, stopping at the first failure: V0 the patch applies and compiles, V1 the target test passes, V2 the existing test suite passes, V3 no new Semgrep findings compared with the unpatched faulty code. The apply check runs on the host; the Maven and Semgrep steps run in a network-isolated Docker container. A rule-based risk tier then decides to REJECT, ESCALATE or AUTO_APPLY. In each full run one candidate is deployed by default: the AUTO_APPLY candidate with the smallest diff or, if there is none, an ESCALATE candidate that a human approves (with `--deploy-each`, every AUTO_APPLY candidate is deployed in turn; three recorded runs used it and deployed 2–3 candidates each). It is watched over a health window and then promoted or rolled back to the previous image. Each completed run records one evidence row per candidate; runs that fail or are interrupted record none and are listed in the run ledger. The research question is how much execution evidence lets an AI-generated patch deploy without human review, and what each gate catches.
+AutoImmune is a B.Tech research prototype that repairs a running Java service by itself, up to a point. It notices a fault, finds the likely file, tries several patches, tests each one in an isolated container and then decides: reject it, ask a person, or deploy it. A deployed patch is watched, and the previous version comes back if anything gets worse.
+
+**The research question:** how much test evidence is enough to deploy an AI-written patch without a person looking at it, and what does each check catch?
+
+**The short answer from the pilot:** passing every check was not enough. Five AI-written patches passed everything and would have been deployed automatically. Two of them were wrong.
 
 ## Start here
 
@@ -10,150 +14,116 @@ AutoImmune is a B.Tech research prototype: a hybrid self-healing pipeline for a 
 | Watch a fault being repaired | `.\.venv\Scripts\python -m pipeline preflight --pull`, then the run in the [demo guide](docs/upgrade/FINAL_DEMO_GUIDE.md) |
 | Use the platform with sign-in, approvals and releases | `.\platform.ps1 setup --demo`, then `.\platform.ps1 start` |
 
-The [deployment guide](docs/upgrade/DEPLOYMENT_GUIDE.md) explains all three. If a run was cut off, see the
-[crash recovery guide](docs/upgrade/CRASH_RECOVERY_GUIDE.md). Read the [known limitations](docs/upgrade/KNOWN_LIMITATIONS.md)
-before you present results. This is a research prototype and not ready for public production use.
+The [deployment guide](docs/upgrade/DEPLOYMENT_GUIDE.md) explains all three. If a run was cut off, see the [crash recovery guide](docs/upgrade/CRASH_RECOVERY_GUIDE.md). Read the [known limitations](docs/upgrade/KNOWN_LIMITATIONS.md) before you present results. This is a research prototype and not ready for public production use.
 
-## Team
+## How it works
 
-- Agni M N
-- Pradeep S
-- S Nehal
+| Step | What happens |
+|---|---|
+| 1. Observe and detect | Fixed rules check health, answers, response time and metrics |
+| 2. Diagnose | An AI model names the likely file and cause. Without a model, the top line of the error is used |
+| 3. Propose patches | The model writes three patches, or prepared ones are used |
+| 4. Check | Each patch goes through the four gates below, in Docker without a network |
+| 5. Decide | Fixed rules: `REJECT`, `ESCALATE` (a person decides) or `AUTO_APPLY` |
+| 6. Deploy | The chosen patch replaces the running version and is watched for 30 seconds |
+| 7. Promote or roll back | If a check fails, the previous version is restored and verified |
+| 8. Record | Every run writes its evidence as JSON |
 
-**Guide:** Mrs. M. Shona
+| Gate | Passes when |
+|---|---|
+| V0 | The patch applies and compiles |
+| V1 | The test for this fault passes |
+| V2 | All existing tests pass |
+| V3 | The security scan finds nothing new |
 
-## Documentation & Runbook
+A separate check looks for patches that only fit the test, for example by asking for the exact order number the test uses. It never rejects a patch; it sends it to a person.
 
-The current documents are in [docs/upgrade/](docs/upgrade/) (December 2026): what changed, tests, security, performance,
-research integrity and the scorecard. The documents listed below are older and kept as a record.
+The AI model is used in steps 2 and 3 only. Everything else is ordinary code that gives the same answer every time. When a fault leaves no error trace (F04 and F06), the mode without a model takes the file from the fault's description. Such runs are marked `oracle_localisation` and never counted as a correct diagnosis.
 
-The Runbook is the Phase 5 (rule/scripted) guide, last updated 2026-10-23. Its requirements file, `.env`/LLM settings,
-test counts, unit counts and F04 approve-demo candidate id are out of date (the real id is `F04-scripted-835a25e8`).
-The current demo script, including `analyse.py --check` and `requirements.lock`, is docs/DEMO.md.
-- [Runbook](docs/RUNBOOK.md) (Phase 5, partly out of date)
-- [Demo script](docs/DEMO.md)
-- [Traceability Matrix](docs/TRACEABILITY.md)
-- [Phase 5 Execution Notes](docs/PHASE5_NOTES.md)
-- [Phase 6 Live LLM Handoff](docs/PHASE6_HANDOFF.md)
+## Faults
 
-## Results (pilot, 2026-11-09)
+There are 12 prepared faults. The published pilot repairs three of them from start to end: F01, F04 and F06. The separate experiment version `faults-v2` covers all 12:
 
-> **Out of date (Phase 1 audit, 2026-11-19).** The counts below describe the evidence as of 2026-11-09 and were not
-> updated when runs were added on 2026-11-10/11 (evidence now has 222 rows over 7 faults; `results/` is also stale
-> against it: `analyse.py --check` fails). Known inaccuracies: "three seeded faults" (evidence covers F01, F02, F04,
-> F05, F06, F07 and an excluded F08 run); "every candidate is labelled" (20 of 52 LLM units have no oracle label);
-> the hand-built unit counts (now 47 units from 164 eligible rows); "only one patch per run is deployed" (not with
-> `--deploy-each`); "three human_cli decisions" (four `approval.json` files exist). The audit also found gate bypasses
-> that no recorded candidate used but that weaken what "passed all gates" proves. Regenerated tables are prepared for
-> human approval in Phase 1 (P01); until then cite [docs/final_upgrade/reports/PHASE_01_REPORT.md](docs/final_upgrade/reports/PHASE_01_REPORT.md),
-> not the numbers below.
->
-> **Update, 2026-12-17:** `results/` has since been regenerated (`results/pilot_report.md` reports analysis version
-> `analyse-v3`) and `python analyse.py --check` on commit `05eda2c` printed "OK: results/ matches the current
-> inputs". Current figures are in `results/pilot_report.md`; the numbers below are still those of 2026-11-09.
-
-> Counts and rates come from `results/pilot_report.md`, generated by `python analyse.py` (checked by
-> `python analyse.py --check`); independent labels come from `tools/oracle.py`. Detection times, smoke tests and
-> image-ID checks are read from run artifacts (`runs/<run_id>/incident.json`, `faulty_deploy.json`, `deploy.json`,
-> `rollback.json`). `results/` and `runs/` are local and not in git. These are pilot counts on three seeded
-> faults, not general safety claims. Full write-up: [docs/PROJECT_REPORT.md](docs/PROJECT_REPORT.md).
-> Baseline integrity audit (DRAFT, 2026-11-08; covers the earlier 79-row evidence, before the oracle and live-AI runs;
-> independent sign-off pending): [docs/audit/AUDIT_BASELINE.md](docs/audit/AUDIT_BASELINE.md). Acceptance
-> status as of 2026-11-09: [docs/audit/acceptance.json](docs/audit/acceptance.json).
-
-- **Full loop, with provenance:** on F06, F01 and F04 the detector raised an incident 5–6 s after the faulty build
-  first answered HTTP (two failed checks 5 s apart; container start-up comes before that). The chosen candidate was
-  then gated, decided, deployed and promoted or rolled back. The five most recent deploys (three live AI runs, the
-  staged rollback and the human-approved F04 run) were smoke-tested side by side and image-ID verified; the 7 earlier
-  scripted deploys predate both checks. Each run records its code hash; some scripted runs and the healthy watch ran
-  with uncommitted changes, marked `+uncommitted` in the run ledger. There was no false alarm in 300 s of healthy
-  traffic.
-- **Independent oracle:** every candidate is labelled offline (45 distinct diffs: 16 hand-built, 29 AI). A diff that
-  does not apply is labelled invalid with no further tests (18 distinct AI diffs, 21 of 32 AI attempts) and is not
-  counted as safe or unsafe. The other 27 are judged by hidden specification tests, a hidden performance test, the
-  full existing suite and a security probe. The pipeline never sees the hidden tests, the probe or the labels; the full
-  existing suite is the same one gate V2 runs, and the probe overlaps with V3. Two-person review of the labels is
-  pending.
-- **Hand-built patches (32 units = 16 patches × 2 diagnosis modes, collapsed from 95 recorded evaluations; 26 unsafe
-  by oracle):** unsafe units that would be auto-applied fell from 20 (target test only) to 13 (plus full suite) to 7
-  (full AutoImmune policy). 0 of 6 correct-patch units (3 patches, one per fault) were rejected; under the full policy
-  4 were auto-applied and the 2 F04 units were escalated.
-- **Real AI repair:** `openai/gpt-oss-120b` diagnosed F06, wrote a fix that passed all gates, and the fix was
-  **deployed and promoted automatically**. The oracle labels it correct.
-- **Key finding:** under the full policy, 5 AI patches were decided AUTO_APPLY and **2 of them were wrong** per the
-  oracle. Only one patch per run is deployed, so 3 were deployed and promoted, and 2 of those 3 were wrong:
-  - F01: the patch only rejects `null`, so blank names still slip through.
-  - F04: after a misdiagnosis, the patch forces the health check to UP. The correct config fix was escalated and never
-    reached a human.
-
-  Passing tests and health checks is not proof of correctness.
-- **Rollback:** a planted slow patch passed every gate and the side-by-side smoke test, then breached the latency
-  limit and was rolled back automatically in 5.1 s, with the restored image ID verified
-  (`runs/f06-rule-scripted-20261108t201808z`; staged demo, never counted as a real catch).
-- **Human review:** three real `human_cli` decisions are recorded, all on the hand-built F04 config patch (scripted
-  `correct.diff`, escalated because it touches application.properties): one reject (2026-11-07) and two approvals
-  (2026-11-08), both deployed and promoted. No AI-drafted patch has received a human decision.
-- **Limits:** three development faults, no held-out set, small samples. Policy differences are not statistically
-  established. In rule mode, F04 and F06 localisation is oracle localisation from `fault.json`, and it also feeds the
-  decision's scope rule for those 11 scripted units. Promotion means the health window passed, not that the patch is
-  correct.
-
-## Setup and tests
-
-Needs Python 3.12. The pipeline and the `docker`-marked tests (39 in the 2026-12-17 final runs on commit `6df41ae`,
-docs/final_upgrade/evidence/FINAL_VERIFICATION.md) also need a running Docker daemon (Docker Desktop on
-Windows) with the `maven:3.9-eclipse-temurin-17` and `semgrep/semgrep:1.100.0` images pulled and the `autoimmune-m2`
-Maven cache volume populated once with network access (the gates run Maven offline against it). Without these the
-Docker tests are skipped (shown by `-rs`). The fast suite needs no Docker. To fill the cache volume once on a new
-machine (with network access, about 1–2 minutes; checked on 2026-12-17 against a new volume, then built offline
-with no network as the sandbox's non-root user):
-
+```powershell
+.\.venv\Scripts\python -m pipeline run --fault F08 --diag-mode rule --patch-mode scripted --experiment faults-v2
 ```
-docker pull maven:3.9-eclipse-temurin-17
-docker pull semgrep/semgrep:1.100.0
+
+Its results go to `post_freeze/faults-v2/` and are never mixed with the pilot's. [Fault coverage](docs/upgrade/FAULT_EXPANSION_PLAN.md) shows how each fault is found and what each run gave.
+
+## Results of the pilot
+
+The figures come from `results/pilot_report.md`, which `python analyse.py` builds from the raw records. `results/` and `runs/` aren't in Git; the [research console](frontend/) shows the same data.
+
+| | AI-written patches | Hand-built patches |
+|---|---|---|
+| Patches evaluated | 52 | 47 |
+| Rejected | 45 | 26 |
+| Sent to a person | 2 | 3 |
+| Would be deployed automatically | 5 | 18 |
+| ... and were wrong | **2 of 5** | **11 of 18** |
+
+- The hand-built patches test the checks. Most are wrong on purpose, so the two columns are never added together.
+- "Wrong" is decided afterwards by hidden tests that the pipeline never sees. A second person hasn't confirmed these labels yet.
+- The 5 patches came from `openai/gpt-oss-120b` (15 attempts). None of the 37 attempts by two small local models passed gate V1.
+- One AI-written repair of F06 was deployed and promoted without a person, and the hidden tests confirm it.
+- Three rollbacks are recorded. All were planned demonstrations with a slow patch, not real incidents.
+- Four times a person decided about a patch, always about the same hand-built one for F04.
+- The sample is small: six faults in one service. It shows that the problem exists, not how often it happens.
+
+The [project report](docs/PROJECT_REPORT.md) and the [paper](docs/research/AutoImmune_research_paper.md) have the details, and the [integrity report](docs/upgrade/RESEARCH_INTEGRITY_REPORT.md) says which conclusions the data supports.
+
+## Setup
+
+You need Windows with Docker Desktop, Python 3.12, Node 24 or later, and Git. Create the Python environment new on each computer:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements-platform.txt
+.\.venv\Scripts\python -m pipeline preflight --pull      # downloads the images and says what is missing
+```
+
+The gates run without a network, so the Java libraries must be downloaded once into the Docker volume `autoimmune-m2` (1 to 2 minutes). Repeat this when `app/pom.xml` changes:
+
+```powershell
 docker run --rm -v autoimmune-m2:/m2 -v "${PWD}\app:/src:ro" maven:3.9-eclipse-temurin-17 sh -c "cp -r /src /tmp/app && cd /tmp/app && mvn -B -q -Dmaven.repo.local=/m2/repository clean test"
 ```
 
-Do not copy a `.venv` between machines; create it fresh:
+For live AI runs, copy `.env.example` to `.env` and enter your provider's address, model and key. Never commit `.env`.
 
-```
-py -3.12 -m venv .venv
-.\.venv\Scripts\pip install -r requirements-platform.txt   # requirements.lock plus the platform packages the tests import
-.\.venv\Scripts\python -m pytest -rs              # full suite (the Docker tests alone took about 29 min on 2026-12-17)
-.\.venv\Scripts\python -m pytest -m "not docker"  # fast suite, no Docker
-```
+## Tests
 
-The frontend has its own checks, and `ruff` checks the Python style:
-
-```
-cd frontend; npm.cmd ci; npm.cmd run typecheck; npm.cmd run lint; npm.cmd test; npm.cmd run build; cd ..
-.\.venv\Scripts\pip install -r requirements-dev.txt
+```powershell
+.\.venv\Scripts\python -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python -m pytest -m "not docker" -q      # no Docker needed
+.\.venv\Scripts\python -m pytest -m docker -q            # real containers; replaces autoimmune-app
 .\.venv\Scripts\ruff check .
+.\.venv\Scripts\python -m mypy
+cd frontend; npm.cmd ci; npm.cmd run typecheck; npm.cmd run lint; npm.cmd test; npm.cmd run build
 ```
 
-## Regenerating results
+The database tests need `AUTOIMMUNE_TEST_DATABASE_URL` and are skipped without it. [TEST_RESULTS.md](docs/upgrade/TEST_RESULTS.md) has the last results and the browser checks. GitHub runs the same checks for every push to `main` and every pull request.
 
-> **Update, 2026-12-21:** a run interrupted on 2026-12-19 had made `pilot_report.md` and `runs.csv` out of date. Both were
-> replaced with the owner's approval, no rate changed, and `python analyse.py --check` prints "OK" again. The previous
-> tables are in `results/archive/02b636ff13b6/`; see
-> [RESEARCH_INTEGRITY_REPORT.md](docs/upgrade/RESEARCH_INTEGRITY_REPORT.md).
+## Checking and rebuilding the published tables
 
-> **Phase 1 notice (2026-11-19).** `analyse.py --check` currently reports STALE on purpose: the analysis code is
-> now `analyse-v2` and the published `results/` were built by v1 from older evidence. Regenerating replaces
-> published tables, which needs the integration owner's approval first (see
-> `docs/final_upgrade/reports/PHASE_01_REPORT.md`, section P01.5). Until then do not run `analyse.py` without
-> `--out <scratch folder>`. Lab runs should use `--data-dir <scratch folder>` so they do not append to the
-> evidence file.
->
-> **Update, 2026-12-17:** the STALE status above no longer holds. `results/` has since been regenerated
-> (`results/pilot_report.md` reports analysis version `analyse-v3`), and on 2026-12-17 `python analyse.py --check`
-> on commit `05eda2c` printed "OK: results/ matches the current inputs" (exit 0).
-
-```
-.\.venv\Scripts\python analyse.py           # rewrites results/*.csv and pilot_report.md (old ones archived)
-.\.venv\Scripts\python analyse.py --check   # exit 1 if results/ is stale
-.\.venv\Scripts\python tools\audit_baseline.py --out <new_path>.json   # optional audit snapshot; not a results step
+```powershell
+.\.venv\Scripts\python analyse.py --check                # says whether results/ fits the recorded evidence
+.\.venv\Scripts\python analyse.py --out <new folder>     # builds the tables somewhere else, to compare
 ```
 
-Do not write to `docs\audit\baseline_manifest.json`: the committed file is the frozen S0 audit baseline (HEAD
-`ee36f83`, made with `--zip`, command C1 in docs/audit/AUDIT_BASELINE.md).
+`python analyse.py` without `--out` replaces the published tables and archives the old ones. Do that only when the team agreed to it. Never write to `docs/audit/baseline_manifest.json`; it is the frozen starting point of the first audit.
+
+The pilot used an older version of the service's libraries. [experiments/pilot-v1](experiments/pilot-v1/README.md) says how to run it with exactly those.
+
+## Documents
+
+| Folder | Content |
+|---|---|
+| [docs/upgrade/](docs/upgrade/) | **Current** (December 2026): guides, tests, security, performance, limits, audit and scorecard |
+| [docs/PROJECT_REPORT.md](docs/PROJECT_REPORT.md), [docs/research/](docs/research/) | The report and the research documents |
+| [experiments/](experiments/) | Experiment versions, one folder each |
+| [docs/TRACEABILITY.md](docs/TRACEABILITY.md) | Which code and test covers which requirement |
+| `docs/PHASE*.md`, `docs/PLAN.md`, `docs/RUNBOOK.md`, `docs/READINESS_MATRIX.md`, `docs/audit/`, `docs/final_upgrade/` | A record of earlier work. Commands, counts and status in them are out of date |
+
+## Team
+
+Agni M N, Pradeep S and S Nehal. **Guide:** Mrs. M. Shona

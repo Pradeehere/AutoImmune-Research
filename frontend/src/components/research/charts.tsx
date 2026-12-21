@@ -40,9 +40,17 @@ const labelWidth = (text: string) => text.length * 6.4;
 export interface LabelAnchor { x: number; y: number; r: number; text: string }
 export interface PlacedLabel { left: number; top: number; width: number; height: number; /** Not beside its point: a line leads to it. */ away: boolean }
 
-/** A place for the label of every point: inside the area, and on no point and no other label as long as there is room. */
-export function placeLabels(points: LabelAnchor[], area: { left: number; top: number; right: number; bottom: number }): PlacedLabel[] {
-  const taken = points.map((p) => ({ left: p.x - p.r, top: p.y - p.r, width: p.r * 2, height: p.r * 2 }));
+type Curve = Array<{ x: number; y: number }>;
+/** The space a curve takes, as small boxes along its segments. */
+const alongCurve = (curve: Curve) => curve.slice(1).flatMap((to, i) => {
+  const from = curve[i];
+  const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 6));
+  return Array.from({ length: steps + 1 }, (_, n) => ({ left: from.x + ((to.x - from.x) * n) / steps - 3, top: from.y + ((to.y - from.y) * n) / steps - 2, width: 6, height: 4 }));
+});
+
+/** A place for the label of every point: inside the area, and on no point, curve or other label as long as there is room. */
+export function placeLabels(points: LabelAnchor[], area: { left: number; top: number; right: number; bottom: number }, curves: Curve[] = []): PlacedLabel[] {
+  const taken = [...points.map((p) => ({ left: p.x - p.r, top: p.y - p.r, width: p.r * 2, height: p.r * 2 })), ...curves.flatMap(alongCurve)];
   return points.map((p) => {
     const size = { width: labelWidth(p.text), height: LINE_H };
     let best: PlacedLabel | undefined;
@@ -63,9 +71,9 @@ export function placeLabels(points: LabelAnchor[], area: { left: number; top: nu
   });
 }
 
-const PointLabels: React.FC<{ points: LabelAnchor[]; area: Parameters<typeof placeLabels>[1] }> = ({ points, area }) => (
+const PointLabels: React.FC<{ points: LabelAnchor[]; area: Parameters<typeof placeLabels>[1]; curves?: Curve[] }> = ({ points, area, curves }) => (
   <>
-    {placeLabels(points, area).map((at, i) => (
+    {placeLabels(points, area, curves).map((at, i) => (
       <g key={i}>
         {at.away && <line x1={points[i].x} y1={points[i].y} x2={at.left + at.width / 2} y2={at.top + LINE_H / 2} stroke={TEXT3} />}
         <text x={at.left} y={at.top + LINE_H - 3} fontSize={11} fill={TEXT2} stroke="var(--page)" strokeWidth={3} paintOrder="stroke">{points[i].text}</text>
@@ -219,7 +227,7 @@ export const GroupedBars: React.FC<{
                     <g key={s.name}>
                       {v != null && <rect x={x(0)} y={y} width={Math.max(1, x(v) - x(0))} height={bar} fill={s.color} />}
                       {mk != null && <line x1={x(mk)} x2={x(mk)} y1={y - 2} y2={y + bar + 2} stroke="var(--text)" strokeWidth={2} />}
-                      <text x={above ? x(0) : Math.max(x(v ?? 0), x(mk ?? 0)) + 6} y={above ? y - 4 : y + bar - 3} fontSize={11} fill={TEXT2}>
+                      <text x={above ? x(0) + 4 : Math.max(x(v ?? 0), x(mk ?? 0)) + 6} y={above ? y - 4 : y + bar - 3} fontSize={11} fill={TEXT2}>
                         {textOf(s, ci)}
                       </text>
                     </g>
@@ -298,6 +306,7 @@ export const CumulativeChart: React.FC<{
             );
           })}
           <PointLabels area={{ left: m.l, top: 0, right: w, bottom: y(0) }}
+            curves={series.map((s) => [{ x: 0, y: 0 }, ...s.points].map((p) => ({ x: x(p.x), y: y(p.y) })))}
             points={series.flatMap((s) => s.points.map((p) => ({ x: x(p.x), y: y(p.y), r: 4, text: p.label })))} />
         </svg>
       )}

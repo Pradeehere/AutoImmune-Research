@@ -187,6 +187,14 @@ describe('13: chart labels', () => {
   });
 });
 
+describe('13: labels of a curve', () => {
+  it('do not lie on the curve', () => {
+    const curve = [{ x: 20, y: 100 }, { x: 120, y: 100 }, { x: 220, y: 100 }];
+    const placed = placeLabels(curve.map((p) => ({ ...p, r: 4, text: 'V1 4/7' })), { left: 0, top: 0, right: 300, bottom: 200 }, [curve]);
+    for (const l of placed) assert.ok(l.top + l.height <= 100 || l.top >= 100 || l.left >= 220, JSON.stringify(l));     // 220: the end of the curve
+  });
+});
+
 describe('15: every Operations view has its own title', () => {
   it('and a record is named by its id', () => {
     const id = '00000000-0000-4000-8000-000000000001';

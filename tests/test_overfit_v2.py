@@ -1,5 +1,4 @@
 """overfit-v2 finds the same special case however it is written, and nothing that v1 rightly lets pass."""
-import json
 from pathlib import Path
 
 import pytest
@@ -70,9 +69,8 @@ def test_scripted_candidates_v2_flags_what_v1_flags_and_never_a_correct_patch(pa
     fault = path.parts[-3]
     text, tests = path.read_text(encoding="utf-8"), overfit.load_target_tests(fault)
     v1, v2 = overfit.check(text, tests)["status"], overfit_v2.check(text, tests)["status"]
-    label = json.loads((path.parent / "labels.json").read_text(encoding="utf-8"))["candidates"][path.name]["label"]
     assert v2 != "error"
     if v1 == "flag":
         assert v2 == "flag"
-    if label == "correct":
+    if path.stem == "correct":                                 # the file name: the labels are private and not in Git
         assert v2 in ("pass", "not_applicable")

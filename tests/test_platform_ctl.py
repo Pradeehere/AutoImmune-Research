@@ -465,13 +465,13 @@ def restorable(home, monkeypatch, answers):
 
 
 def test_a_restore_does_not_bring_back_revoked_tokens_or_old_sessions(home, tmp_path, monkeypatch, capsys):
-    token = "0b7e2f5e-8a0e-4b0f-9d1b-3f6d5a4c2b1a"
-    done = restorable(home, monkeypatch, {"revoked_at IS NOT NULL": f"{token}|2026-12-20 10:00:00+00", "UPDATE credential": "1",
+    revoked = "0b7e2f5e-8a0e-4b0f-9d1b-3f6d5a4c2b1a"
+    done = restorable(home, monkeypatch, {"revoked_at IS NOT NULL": f"{revoked}|2026-12-20 10:00:00+00", "UPDATE credential": "1",
                                           "UPDATE api_session": "3"})
     assert platform_ctl.restore(home, SimpleNamespace(file=archive(tmp_path), yes=True)) == 0
     steps = [(where, sql) for where, sql in done if sql == "LOAD" or "migrate" in sql or "revoked_at" in sql]
     assert [where for where, _ in steps] == ["autoimmune", "compose", "autoimmune_before", "autoimmune", "autoimmune"]
-    assert f"('{token}'::uuid,'2026-12-20 10:00:00+00'::timestamptz)" in steps[3][1] and "UPDATE credential" in steps[3][1]
+    assert f"('{revoked}'::uuid,'2026-12-20 10:00:00+00'::timestamptz)" in steps[3][1] and "UPDATE credential" in steps[3][1]
     assert "UPDATE api_session SET revoked_at=now()" in steps[4][1]
     out = capsys.readouterr().out
     assert "1 token(s)" in out and "3 open session(s) ended" in out
