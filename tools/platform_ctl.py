@@ -3,6 +3,7 @@
     check          what this computer still needs; changes nothing
     setup          build the services, create the database and a workspace; --demo adds a project to try
     start | stop   the services and the worker; stopping keeps all data
+    autostart on   start the platform whenever you sign in to Windows; `autostart off` undoes it
     status         what runs, and the result of every installation check
     logs           the last lines of every service and the worker
     watch          repeat the checks and tell somebody when something stops working; --restart-worker brings it back
@@ -11,7 +12,7 @@
     restore FILE   bring a backup back; the database it replaces is kept under another name
 
 Everything it writes is under .autoimmune/ (git-ignored; --home names another place): generated passwords, the operator
-registry, artifacts, logs and backups. It never touches the research files, the lab container autoimmune-app, or any
+registry, artifacts, logs and backups; `autostart on` adds one file to your Startup folder. It never touches the research files, the lab container autoimmune-app, or any
 container or volume it did not create.
 """
 
@@ -81,12 +82,15 @@ class Home:
         lines = (line.partition("=") for line in self.env.read_text(encoding="utf-8").splitlines() if "=" in line)
         return {name.strip(): value.strip() for name, _, value in lines if not name.startswith("#")}
 
+    @property
+    def project(self) -> str:
+        return "autoimmune-" + hashlib.sha256(str(self.path).lower().encode()).hexdigest()[:8]
+
     def compose(self, *args: str, timeout: float = 120, **options):
-        project = "autoimmune-" + hashlib.sha256(str(self.path).lower().encode()).hexdigest()[:8]
         files = ["-f", str(REPO / "compose.yaml")]
         if self.settings.get("AUTOIMMUNE_TLS_CERTIFICATE"):
             files += ["-f", str(REPO / "deploy" / "compose.tls.yaml")]
-        return run(["docker", "compose", "--project-name", project, "--project-directory", str(REPO), "--env-file",
+        return run(["docker", "compose", "--project-name", self.project, "--project-directory", str(REPO), "--env-file",
                     str(self.env), *files, *args], timeout=timeout, **options)
 
     def runtime_url(self) -> str:
@@ -353,7 +357,23 @@ def answers(url: str) -> int:
         return 0
 
 
+def wait_for_docker(seconds: float) -> None:
+    """After a sign-in Docker Desktop needs a few minutes; until then every call fails."""
+    until = time.monotonic() + seconds
+    while True:
+        try:
+            run(["docker", "info", "--format", "{{.ServerVersion}}"], timeout=30)
+            return
+        except Stop as exc:
+            if time.monotonic() >= until:
+                raise Stop(f"Docker did not answer within {seconds:.0f} s; start Docker Desktop, then run .\\platform.ps1 start "
+                           f"({str(exc)[-160:]})") from None
+        time.sleep(5)
+
+
 def start(home: Home, args) -> int:
+    if args.wait_docker:
+        wait_for_docker(args.wait_docker)
     home.compose("up", "-d", "--wait", timeout=600)
     workspace = tenant(home, args.workspace)
     pid = None if args.no_worker else start_worker(home, workspace)
@@ -361,6 +381,29 @@ def start(home: Home, args) -> int:
         raise Stop("the services started but the console does not reach the API; see: .\\platform.ps1 logs")
     say(f"running: {address(home)}/operations for workspace {workspace['slug']}"
         + (f" (worker process {pid})" if pid else " (no worker: queued work waits)"))
+    return 0
+
+
+def autostart(home: Home, args) -> int:
+    """One file in this Windows user's Startup folder: they can see it, read it and delete it. No service, no administrator."""
+    if os.name != "nt":
+        raise Stop("autostart works on Windows only. Elsewhere let your service manager call: "
+                   "python -m tools.platform_ctl start --wait-docker 900")
+    file = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup" / f"{home.project}.cmd"
+    if args.state == "on":
+        assert home.settings                                           # says so when the platform is not set up yet
+        tool = f'"{sys.executable}" -m tools.platform_ctl --home "{home.path}"'.replace("%", "%%")
+        text = ["@echo off", "rem Written by AutoImmune: platform.ps1 autostart off removes this file.", "chcp 65001 >nul",
+                'if not "%1"=="run" (start "AutoImmune platform" /min "%~f0" run & exit /b)',
+                f'cd /d "{REPO}"'.replace("%", "%%"),
+                f"{tool} start --wait-docker 900 && {tool} watch --restart-worker", "if errorlevel 1 pause", "exit"]
+        file.write_bytes(("\r\n".join(text) + "\r\n").encode("utf-8"))
+    elif args.state == "off":
+        file.unlink(missing_ok=True)
+    say(f"the platform starts when you sign in to Windows, in a minimised window ({file})" if file.exists() else
+        "the platform does not start by itself")
+    if file.exists():
+        say("Docker Desktop must do the same: Settings, General, \"Start Docker Desktop when you sign in\"")
     return 0
 
 
@@ -767,6 +810,8 @@ def parser() -> argparse.ArgumentParser:
     begin = commands.add_parser("start")
     begin.add_argument("--no-worker", action="store_true")
     begin.add_argument("--workspace", help=named)
+    begin.add_argument("--wait-docker", type=float, default=0, metavar="SECONDS", help="wait until Docker answers")
+    commands.add_parser("autostart").add_argument("state", nargs="?", choices=("on", "off"), help="without it: say which")
     end = commands.add_parser("stop")
     end.add_argument("--wait", type=float, default=30, help="seconds to wait for the worker's current job")
     commands.add_parser("status").add_argument("--no-worker", action="store_true", help="do not ask for a running worker")
@@ -797,7 +842,7 @@ def main(argv: list[str] | None = None) -> int:
             problems = check(home)
             say("\n".join(f"- {p}" for p in problems) or "this computer has what the platform needs")
             return 1 if problems else 0
-        return {"setup": setup, "start": start, "stop": stop, "status": status, "logs": logs, "token": token,
+        return {"setup": setup, "start": start, "autostart": autostart, "stop": stop, "status": status, "logs": logs, "token": token,
                 "watch": watch,
                 "backup": backup, "restore": restore}[args.command](home, args)
     except KeyboardInterrupt:

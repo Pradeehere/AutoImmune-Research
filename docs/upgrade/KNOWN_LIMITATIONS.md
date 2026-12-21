@@ -1,6 +1,6 @@
 # Known limitations
 
-State on 21 December 2026, after the final round of work. For everyone who runs, presents or continues the project.
+State on 22 December 2026, after the final round of work. For everyone who runs, presents or continues the project.
 
 ## Not tested
 
@@ -20,7 +20,7 @@ State on 21 December 2026, after the final round of work. For everyone who runs,
 | The new signals were designed knowing the 12 faults | Finding all of them doesn't show how many unknown faults would be found |
 | Releases go to one local container | This isn't a deployment to a live service |
 | One release or pipeline run at a time | A second one waits or is refused |
-| The worker doesn't start by itself after a restart of the computer | `.\platform.ps1 start` starts it. `.\platform.ps1 watch --restart-worker` restarts one that ended, but only while that window is open |
+| The platform is off after a restart of the computer | `.\platform.ps1 autostart on` makes it start when you sign in to Windows; without a sign-in nothing runs. `watch --restart-worker` restarts a worker that ended, but only while its window is open |
 | Alerts come from the same computer | If it is off, nobody is told |
 | Uploaded patches have no diagnosis | They always need a person's approval, even when every check passes |
 | The database container starts as root and then drops its rights | This is how the official PostgreSQL image works |

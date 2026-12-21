@@ -1,0 +1,133 @@
+{
+  "run_id": "f04-v3-20261221t184002z",
+  "fault_id": "F04",
+  "candidate_id": "F04-scripted-97c9621a",
+  "provider_mode": "scripted",
+  "gates_version": "gates-v6",
+  "started_at": "2026-12-21T18:44:33+00:00",
+  "sandbox": {
+    "maven_image": "maven:3.9-eclipse-temurin-17",
+    "semgrep_image": "semgrep/semgrep:1.100.0",
+    "network": "none",
+    "memory": "2g",
+    "cpus": "2",
+    "user": "1000:1000",
+    "m2_volume": "autoimmune-m2 (read-only)",
+    "timeouts_s": {
+      "V0": 300,
+      "V1": 300,
+      "V2": 600,
+      "V3": 300
+    },
+    "allowed_patch_roots": [
+      "app/src/main/"
+    ]
+  },
+  "target_test": "F04TargetTest",
+  "test_dir": "app/src/test/java/com/autoimmune/orders",
+  "gates": {
+    "V0": {
+      "status": "pass",
+      "seconds": 15.3,
+      "exit_code": 0,
+      "log_tail": "",
+      "step": "mvn compile",
+      "host_seconds": 0.7,
+      "container_seconds": 14.7
+    },
+    "V1": {
+      "status": "fail",
+      "seconds": 50.0,
+      "exit_code": 1,
+      "log_tail": "[INFO] \n[ERROR] Failures: \n[ERROR]   F04TargetTest.healthEndpointIsUp:24 Status expected:<200> but was:<503>\n[INFO] \n[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD FAILURE\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  44.682 s\n[INFO] Finished at: 2026-12-21T18:45:38Z\n[INFO] ------------------------------------------------------------------------\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project order-service: There are test failures.\n[ERROR] \n[ERROR] See /work/target/surefire-reports for the individual test results.\n[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.\n[ERROR] -> [Help 1]\n[ERROR] \n[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n[ERROR] \n[ERROR] For more information about the errors and possible solutions, please read the following articles:\n[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended",
+      "test_class": "F04TargetTest",
+      "test_evidence": null,
+      "test_reports": {
+        "suites": [
+          {
+            "suite": "com.autoimmune.orders.F04TargetTest",
+            "tests": 1,
+            "failures": 1,
+            "errors": 0,
+            "skipped": 0
+          }
+        ],
+        "totals": {
+          "tests": 1,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 0
+        },
+        "target": {
+          "suite": "com.autoimmune.orders.F04TargetTest",
+          "tests": 1,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 0
+        }
+      }
+    },
+    "V2": {
+      "status": "not_run",
+      "seconds": 0.0,
+      "exit_code": null,
+      "log_tail": ""
+    },
+    "V3": {
+      "status": "not_run",
+      "seconds": 0.0,
+      "exit_code": null,
+      "log_tail": ""
+    }
+  },
+  "experiment": {
+    "name": "faults-v3",
+    "sha256": "0d724df1c5509c773cf74c387b5aebcf1a209822a24b6cf668990cfd775fb764",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+  },
+  "reproduction": {
+    "status": "confirmed",
+    "evidence": "1 of 1 target test(s) fail on the faulty code",
+    "seconds": 48.0,
+    "test_reports": {
+      "suites": [
+        {
+          "suite": "com.autoimmune.orders.F04TargetTest",
+          "tests": 1,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "totals": {
+        "tests": 1,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0
+      },
+      "target": {
+        "suite": "com.autoimmune.orders.F04TargetTest",
+        "tests": 1,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "target_test_files": {
+      "F04TargetTest.java": "6ac36eb570ed125038effc6a03bd2f2590b4a737860c241f52604a0bd3016767"
+    },
+    "log_tail": "[INFO] \n[ERROR] Failures: \n[ERROR]   F04TargetTest.healthEndpointIsUp:24 Status expected:<200> but was:<503>\n[INFO] \n[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD FAILURE\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  43.402 s\n[INFO] Finished at: 2026-12-21T18:41:57Z\n[INFO] ------------------------------------------------------------------------\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project order-service: There are test failures.\n[ERROR] \n[ERROR] See /work/target/surefire-reports for the individual test results.\n[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.\n[ERROR] -> [Help 1]\n[ERROR] \n[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n[ERROR] \n[ERROR] For more information about the errors and possible solutions, please read the following articles:\n[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended"
+  },
+  "passed_all": false,
+  "overfit": {
+    "status": "not_run",
+    "seconds": 0.0,
+    "exit_code": null,
+    "log_tail": ""
+  },
+  "finished_at": "2026-12-21T18:45:39+00:00"
+}

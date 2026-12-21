@@ -370,6 +370,48 @@ def test_start_and_token_use_and_name_the_workspace(home, monkeypatch, capsys):
     assert issued == ["id-of-acme"] and out.splitlines()[0] == "the-token" and "for workspace acme" in out
 
 
+def test_start_can_wait_for_docker_and_says_when_it_never_came(home, monkeypatch, capsys):
+    asked, clock = [], [0.0]
+    monkeypatch.setattr(platform_ctl.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(platform_ctl.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+
+    def docker(command, **_):
+        asked.append(command)
+        if len(asked) < 3:
+            raise platform_ctl.Stop("cannot connect")
+    monkeypatch.setattr(platform_ctl, "run", docker)
+    platform_ctl.wait_for_docker(60)
+    assert len(asked) == 3 and clock[0] == 10
+    monkeypatch.setattr(platform_ctl, "run", lambda *a, **k: (_ for _ in ()).throw(platform_ctl.Stop("cannot connect")))
+    assert platform_ctl.main(["--home", str(home.path), "start", "--wait-docker", "20"]) == 2
+    assert "Docker did not answer within 20 s" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the Startup folder of Windows")
+def test_autostart_is_one_file_of_this_user_and_can_be_undone(tmp_path, monkeypatch, capsys):
+    home = platform_ctl.Home(tmp_path / "100% ours \u00e9")               # a percent sign and a letter outside ASCII
+    folder = tmp_path / "Microsoft/Windows/Start Menu/Programs/Startup"
+    folder.mkdir(parents=True)
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    run = lambda *args: platform_ctl.main(["--home", str(home.path), "autostart", *args])  # noqa: E731
+    assert run("on") == 2 and "not set up yet" in capsys.readouterr().err and not list(folder.iterdir())
+    home.path.mkdir()
+    home.env.write_text("AUTOIMMUNE_WEB_PORT=2\n")
+    repo = tmp_path / "project %TEMP%"                                 # what the file starts: a stand-in that writes down its call
+    (repo / "tools").mkdir(parents=True)
+    (repo / "tools/platform_ctl.py").write_text(
+        "import json, sys\nopen('called.txt', 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n")
+    monkeypatch.setattr(platform_ctl, "REPO", repo)
+    assert run("on") == 0 and "starts when you sign in" in capsys.readouterr().out
+    [file] = folder.iterdir()
+    assert file.name == home.project + ".cmd" and run() == 0 and "starts when you sign in" in capsys.readouterr().out
+    subprocess.run(["cmd", "/c", str(file), "run"], timeout=60, stdin=subprocess.DEVNULL, check=True, capture_output=True)
+    calls = [json.loads(line) for line in (repo / "called.txt").read_text().splitlines()]
+    assert calls == [["--home", str(home.path), "start", "--wait-docker", "900"], ["--home", str(home.path), "watch", "--restart-worker"]]
+    assert run("off") == 0 and "does not start by itself" in capsys.readouterr().out and not list(folder.iterdir())
+    assert run("off") == 0
+
+
 @pytest.mark.parametrize("other_problem", [False, True])
 def test_status_without_a_worker_skips_only_that_check(home, monkeypatch, capsys, other_problem):
     workspaces(monkeypatch, "local")

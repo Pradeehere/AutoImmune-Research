@@ -63,6 +63,7 @@ Open http://127.0.0.1:8080/operations and sign in with a token that `setup` prin
 |---|---|
 | `.\platform.ps1 status` | Shows what runs and checks the installation; exit code 1 means a problem |
 | `.\platform.ps1 watch --restart-worker` | Keeps checking, reports every change and restarts a worker that ended by itself |
+| `.\platform.ps1 autostart on` | Starts the platform and `watch` whenever you sign in to Windows. It writes one file into your Startup folder; `autostart off` deletes it |
 | `.\platform.ps1 logs` | Last lines of every service and the worker |
 | `.\platform.ps1 token --role reviewer --subject rita` | Issues a sign-in token |
 | `.\platform.ps1 backup` | Writes one backup file and proves that it restores. Until then its name ends in `.partial`; such a file is not a backup |
