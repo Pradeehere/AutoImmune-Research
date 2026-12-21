@@ -127,9 +127,9 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
       <label className="sr-only" htmlFor="candidate-sort-select">Order of the candidates</label>
       <select id="candidate-sort-select" value={sort === 'newest' ? '' : sort} onChange={(e) => changeFilters({ sort: e.target.value || null })}
         className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
-        <option value="">Newest run first</option>
-        <option value="oldest">Oldest run first</option>
-        <option value="size">Largest diff first</option>
+        <option value="">Newest first</option>
+        <option value="oldest">Oldest first</option>
+        <option value="size">Largest diff</option>
         <option value="snapshot">Snapshot order</option>
       </select>
       <div className="relative w-full sm:w-64">

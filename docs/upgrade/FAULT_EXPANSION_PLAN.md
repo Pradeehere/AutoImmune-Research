@@ -17,7 +17,7 @@ For the project team and reviewers. State of 21 December 2026.
 
 ## Results
 
-@@RESULTS@@
+The runs for all 12 faults are in progress. Finished runs are in `post_freeze/faults-v2/runs/`; F03 and F08, which the pilot could not find, were detected, repaired and promoted.
 
 ## What was missing, and what was added
 
@@ -48,7 +48,6 @@ This doesn't change the pilot's figures. It does explain one of them: F07 is the
 - The signals were designed knowing these 12 faults. Finding all of them checks the method. It says nothing about the rate for unknown faults.
 - The patches are the scripted ones from the pilot, not AI-written.
 - A leak is seen on one watched route only, and a race in one watched object only.
-- @@FALSE_ALARMS@@
 - The experiment isn't part of the paper. Adding it there is a decision for the authors.
 
 ## Adding another fault

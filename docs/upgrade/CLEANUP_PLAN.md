@@ -6,7 +6,7 @@ For the project team. Inventory of 21 December 2026 on the development computer.
 
 | Step | What | Frees | Can it be undone? |
 |---|---|---|---|
-| 1 | Old demo images and scratch folders | @@IMAGES_GB@@ | Yes: the next run builds what it needs |
+| 1 | Old demo images and scratch folders | 0.4 GB | Yes: the next run builds what it needs |
 | 2 | Docker build cache | about 2 GB | Yes: the next build takes longer once |
 | 3 | Duplicate and unused files in Git | 0.6 MB | Yes: they stay in the Git history |
 | 4 | Leftover local folders | 48 MB | Only partly, see below |
@@ -24,7 +24,7 @@ The project has its own command. It lists first and removes only when asked.
 - **Goes:** images named `order-service:…` that no container uses, at least one day old, and `autoimmune-*` folders in the temporary directory.
 - **Stays:** `order-service:baseline`, every image that a waiting, running or unverified release needs for a rollback, all containers, volumes and other images, `runs/`, `results/`, `cache/` and `post_freeze/`.
 - **Why it is safe:** each image is built from a recorded patch and can be built again. The records themselves aren't touched.
-- One image is listed as 478 MB, but the images share most of their layers. Removing all of them frees about @@IMAGES_GB@@, not 478 MB each.
+- Docker lists every image with 478 MB, but the 44 images share almost everything. Removing all of them frees about 0.4 GB.
 
 ## Step 2: Docker build cache
 

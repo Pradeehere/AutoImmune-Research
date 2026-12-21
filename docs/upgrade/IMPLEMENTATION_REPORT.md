@@ -10,7 +10,7 @@ For the project team and reviewers. Work done on 21 December 2026 on branch `upg
 | 1 Reliability | Done | – |
 | 2 Backend workflows | Done | – |
 | 3 Interface | Done | Real phones, screen readers |
-| 4 Performance | Targets met | @@PERF_OPEN@@ |
+| 4 Performance | Targets met | Overview page on a slow phone: 2.6 s |
 | 5 Security | Done, Java update included | – |
 | 6 Missing features | Done; all 12 faults with `faults-v2` | – |
 | 7 Code quality | Done | – |
@@ -69,7 +69,7 @@ The state before any change is in [BASELINE_AUDIT.md](BASELINE_AUDIT.md): invent
 | Files | `frontend/build/split-snapshot.mjs`, `lib/data.ts`, `lib/pages.tsx`, `App.tsx`, `vite.config.ts`, `deploy/nginx/` |
 | Tests | Before and after under the same conditions, [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) |
 | Result | Landing page 9.8 s → 2.3 s on the slow phone profile; first data 444 kB → 47.5 kB compressed |
-| Unresolved | @@PERF_UNRESOLVED@@ |
+| Unresolved | Overview 2.6 s. Operations sign-in 0.08 s slower on a fast connection |
 
 ## Phase 5: security
 
@@ -139,8 +139,5 @@ All used rule-based diagnosis and hand-built patches. The records of A to D are 
 
 ## Second round
 
-@@SECOND_ROUND@@
+In progress. It covers the Java libraries, the other 9 faults, a second review of the platform code and the interface, the GitHub checks, network access of deployed patches, alerts and Python type checks.
 
-## Waiting for your decision
-
-@@DECISIONS@@

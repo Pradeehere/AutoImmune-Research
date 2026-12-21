@@ -51,7 +51,6 @@ The Java code of the service, the faults and the tests are the same with the new
 | Set | What it is | Where |
 |---|---|---|
 | `faults-v2` | Hand-built patches for all 12 faults, found with the new signals | `post_freeze/faults-v2/` |
-| `faults-v2-live` | @@LIVE_SUMMARY@@ | `post_freeze/faults-v2-live/` |
 
 - The pipeline refuses to write such a run into the pilot's `runs/` or `results/`, and `analyse.py` doesn't read them.
 - Four parts of the method differ from the pilot: detection, gate V1, the overfitting check and the health window. **Never add these rows to the pilot's**, not even for the same fault.

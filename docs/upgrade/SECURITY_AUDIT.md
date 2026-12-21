@@ -59,11 +59,11 @@ No container gets the Docker socket. Only the worker, a normal program on the co
 
 | Scan | Result |
 |---|---|
-| Python packages (`pip-audit`) | @@PIP@@ |
-| npm packages (`npm audit`) | @@NPM@@ |
-| Secrets in @@COMMITS@@ commits (gitleaks 8.30.1) | @@LEAKS@@. The default rules flagged 195 values: 193 are SHA-256 cache keys, one is a made-up test value, one is a run ID. The exceptions are in `.gitleaks.toml` and `.gitleaksignore`. |
+| Python packages (`pip-audit`) | 0 known vulnerabilities |
+| npm packages (`npm audit`) | 0 |
+| Secrets in the whole Git history (gitleaks 8.30.1) | 0. The default rules flagged 195 values: 193 are SHA-256 cache keys, one is a made-up test value, one is a run ID. The exceptions are in `.gitleaks.toml` and `.gitleaksignore`. |
 | Secrets in the files of this upgrade | 0 |
-| CI workflows (actionlint) | @@ACTIONLINT@@ |
+| CI workflows (actionlint) | 0 |
 | Java libraries (OSV-Scanner 2.8.0) | 64 advisories before, **3** now. None applies; the reasons are in `config/osv-scanner.toml`, and CI fails on any other |
 
 ## Java advisories
