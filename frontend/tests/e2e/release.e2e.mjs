@@ -1,68 +1,63 @@
-// Browser walkthrough of an authenticated lab release against the real API and a running worker loop.
-// Needs a private fixture: AUTOIMMUNE_BROWSER_URL (the console), AUTOIMMUNE_BROWSER_OPERATOR and
-// AUTOIMMUNE_BROWSER_REVIEWER (two different identities), AUTOIMMUNE_BROWSER_PATCH (a staged patch digest of a
-// release-enabled, already registered project) and AUTOIMMUNE_BROWSER_EVIDENCE (a private screenshot directory).
+// One release through the console against the real API and a running worker: the operator validates and requests, another
+// person reviews and approves, the lab deploys. The fixture is described in platform.mjs.
+//   node release.e2e.mjs [promoted|rolled_back]      the final state that is expected (default promoted)
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { launch, inspectPage, menu, notice, operator, project, queueValidation, reviewer, shot, signIn, signOut, uploadPatch, watch } from './platform.mjs';
 
-const { AUTOIMMUNE_BROWSER_URL: url, AUTOIMMUNE_BROWSER_OPERATOR: operator, AUTOIMMUNE_BROWSER_REVIEWER: reviewer,
-  AUTOIMMUNE_BROWSER_PATCH: patch, AUTOIMMUNE_BROWSER_EVIDENCE: evidence } = process.env;
-assert(url && operator && reviewer && patch && evidence, 'Set the private release walkthrough fixture environment');
-await mkdir(evidence, { recursive: true });
-const minutes = n => n * 60_000;
-const browser = await chromium.launch(process.env.AUTOIMMUNE_BROWSER_CHANNEL
-  ? { channel: process.env.AUTOIMMUNE_BROWSER_CHANNEL } : {});
+const expected = process.argv[2] ?? 'promoted';
+const FINAL = { promoted: 'Promoted', rolled_back: 'Rolled back', aborted: 'Aborted', unverified: 'Unverified' };
+assert(expected in FINAL, `unknown final state ${expected}`);
+assert(reviewer, 'AUTOIMMUNE_BROWSER_REVIEWER is needed: the requester cannot approve');
+const minutes = (n) => n * 60_000;
+const browser = await launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('response', response => {
-    if (response.status() >= 500) errors.push(`HTTP ${response.status()} ${response.url()}`);
-  });
-  const signIn = async token => {
-    await page.goto(`${url}/operations`);
-    await page.getByLabel('Operator token').fill(token);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByRole('heading', { name: 'Releases' }).waitFor();
-  };
+  const errors = watch(page);
+  const problems = [];
+  const started = Date.now();
+  const at = (what) => console.log(`${((Date.now() - started) / 1000).toFixed(0).padStart(4)} s  ${what}`);
 
-  await signIn(operator);
-  await page.getByLabel('Staged patch SHA-256').fill(patch);
-  await page.getByRole('button', { name: 'Queue validation' }).click();
-  await page.getByRole('status').getByText('Validation queued').waitFor();
+  await signIn(page, operator);
+  await uploadPatch(page);
+  await queueValidation(page);
+  at('validation queued');
   await page.getByRole('button', { name: 'Request release' }).waitFor({ timeout: minutes(30) });
-  await page.screenshot({ path: join(evidence, 'release-1-validated.png') });
+  at('validation passed');
+  problems.push(...await inspectPage(page, 'release-1-validated'));
   await page.getByRole('button', { name: 'Request release' }).click();
-  await page.getByRole('status').getByText('Release requested').waitFor();
-  await page.getByText('awaiting_approval').first().waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: 'Request release' }).click();
+  await notice(page, 'Release requested');
+  await page.getByRole('heading', { level: 1, name: `Release of ${project}` }).waitFor();
+  const release = page.url();
   assert.equal(await page.getByRole('button', { name: 'Approve' }).count(), 0, 'an operator must not see Approve');
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signOut(page);
 
-  await signIn(reviewer);
-  await page.getByText('awaiting_approval').first().waitFor();
-  await page.getByRole('button', { name: 'Approve' }).first().click();
-  const confirm = page.getByRole('group', { name: 'Confirm release action' });
-  await confirm.getByText(/^Binding [0-9a-f]{64}$/).waitFor();
-  await page.screenshot({ path: join(evidence, 'release-2-confirm-approval.png') });
-  await page.getByRole('button', { name: 'Cancel' }).click();            // a cancelled confirmation changes nothing
-  await page.getByText('awaiting_approval').first().waitFor();
-  await page.getByRole('button', { name: 'Approve' }).first().click();
+  await signIn(page, reviewer);
+  await menu(page, 'Approvals');
+  await page.getByRole('list', { name: 'Releases waiting for approval' }).getByRole('link').first().waitFor();
+  await page.goto(release);
+  await page.getByRole('button', { name: 'Approve' }).waitFor();
+  problems.push(...await inspectPage(page, 'release-2-review'));
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await page.getByRole('dialog').getByText(/^Binding [0-9a-f]{64}$/).waitFor();
+  await page.keyboard.press('Escape');                                  // a dismissed confirmation changes nothing
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await page.getByLabel('Comment (optional)').fill('Reviewed the change and the gate results.');
+  await shot(page, 'release-3-confirm');
   await page.getByRole('button', { name: 'Confirm approve' }).click();
-  await page.getByRole('status').getByText('Release approved', { exact: true }).waitFor();
-  await page.keyboard.press('Tab');                                       // keyboard focus reaches the controls
-  await page.getByText(/^(promoted|rolled_back|aborted|unverified)$/).first().waitFor({ timeout: minutes(30) });
-  const state = await page.getByText(/^(promoted|rolled_back|aborted|unverified)$/).first().textContent();
-  await page.getByText('release.cutover_intent', { exact: true }).waitFor();
-  for (const [width, height] of [[1920, 1080], [1366, 768], [390, 844]]) {
-    await page.setViewportSize({ width, height });
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `overflow at ${width}`);
-    await page.screenshot({ path: join(evidence, `release-3-final-${width}x${height}.png`) });
-  }
+  await notice(page, 'Release approved');
+  at('approved');
+  const head = page.getByRole('heading', { level: 1 }).locator('xpath=..');
+  await head.getByText(new RegExp(`^(${Object.values(FINAL).join('|')})$`)).waitFor({ timeout: minutes(30) });
+  const state = await head.getByText(new RegExp(`^(${Object.values(FINAL).join('|')})$`)).textContent();
+  at(`final state: ${state}`);
+  await page.getByText('Reviewed the change and the gate results.').waitFor();
+  problems.push(...await inspectPage(page, `release-4-${expected}`));
+  assert.deepEqual(problems, []);
   assert.deepEqual(errors, []);
-  console.log(`Release walkthrough reached final state: ${state}`);
-  if (state !== 'promoted') process.exitCode = 1;
+  assert.equal(state, FINAL[expected]);
+  console.log(`Release walkthrough reached the expected final state: ${state}`);
 } finally {
   await browser.close();
 }

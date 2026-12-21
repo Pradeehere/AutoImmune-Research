@@ -10,7 +10,7 @@ from pipeline.artifacts import ArtifactError, ArtifactStore
 from pipeline.evidence_import import inspect_evidence
 from pipeline.jobs import Queue, QueueConflict, QueueFull, work_once
 from pipeline.persistence import Persistence
-from test_targets import checkout, manifest
+from test_targets import checkout, manifest  # noqa: F401 - checkout is a fixture
 
 
 def legacy_line():
@@ -111,7 +111,7 @@ def test_queue_fences_recovered_jobs_and_orders_events(database):
     assert db.events(left, after=events[2]["sequence"]) == events[3:]
 
 
-def test_private_api_tenant_checks_idempotency_and_sse(database, checkout, tmp_path):
+def test_private_api_tenant_checks_idempotency_and_sse(database, checkout, tmp_path):  # noqa: F811
     pytest.importorskip("fastapi")
     pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
@@ -149,4 +149,4 @@ def test_private_api_tenant_checks_idempotency_and_sse(database, checkout, tmp_p
     assert initial.status_code == 200 and "job.cancelled" in initial.text
     cursor = [line[4:] for line in initial.text.splitlines() if line.startswith("id: ")][-1]
     resumed = client.get("/v1/events?once=true", headers={**admin, "Last-Event-ID": cursor})
-    assert resumed.status_code == 200 and resumed.text == ""
+    assert resumed.status_code == 200 and resumed.text == ": open\n\n"      # connected, and no event twice

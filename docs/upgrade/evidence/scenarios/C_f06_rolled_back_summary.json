@@ -1,0 +1,91 @@
+{
+  "run_id": "f06-rule-scripted-20261221t065013z",
+  "fault_id": "F06",
+  "diag_mode": "rule",
+  "patch_mode": "scripted",
+  "incident_rule": "probe_mismatch",
+  "diagnosed_file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+  "oracle_localisation": true,
+  "choice": "--candidate F06-scripted-7509cb64 chosen by the operator (AUTO_APPLY)",
+  "seconds": 489,
+  "candidates": [
+    {
+      "candidate_id": "F06-scripted-fd6a948c",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "tier": "low",
+      "decision": "AUTO_APPLY",
+      "deployed": false,
+      "result": "not chosen"
+    },
+    {
+      "candidate_id": "F06-scripted-b16cfed7",
+      "gates": {
+        "V0": "pass",
+        "V1": "fail",
+        "V2": "not_run",
+        "V3": "not_run"
+      },
+      "tier": "high",
+      "decision": "REJECT",
+      "deployed": false,
+      "result": "not deployed (REJECT)"
+    },
+    {
+      "candidate_id": "F06-scripted-05420f6c",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "fail"
+      },
+      "tier": "high",
+      "decision": "REJECT",
+      "deployed": false,
+      "result": "not deployed (REJECT)"
+    },
+    {
+      "candidate_id": "F06-scripted-81484cbc",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "tier": "medium",
+      "decision": "ESCALATE",
+      "deployed": false,
+      "result": "awaiting review"
+    },
+    {
+      "candidate_id": "F06-scripted-0d38b9b9",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "fail",
+        "V3": "not_run"
+      },
+      "tier": "high",
+      "decision": "REJECT",
+      "deployed": false,
+      "result": "not deployed (REJECT)"
+    },
+    {
+      "candidate_id": "F06-scripted-7509cb64",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "tier": "low",
+      "decision": "AUTO_APPLY",
+      "deployed": true,
+      "result": "rolled back in 8.8s: probe order2-discount-at-threshold took 3015 ms, limit 2000 ms"
+    }
+  ]
+}

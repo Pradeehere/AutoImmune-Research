@@ -23,7 +23,72 @@ def _run_id(text: str) -> str:
         raise argparse.ArgumentTypeError(str(e)) from None
 
 
+def _operate(args) -> int:
+    """status, recover, preflight, baseline and cleanup: exit code 0 done/ready, 1 not ready, 2 refused."""
+    from pipeline import cleanup, docker_health, recovery
+    from pipeline.deploy import DeployError
+
+    try:
+        if args.cmd == "preflight":
+            report = docker_health.preflight(pull=args.pull, gates_only=args.gates_only,
+                                             log=lambda line: print(line, file=sys.stderr))
+            print(json.dumps(report, indent=2) if args.json else docker_health.format_report(report))
+            return 0 if report["ok"] else 1
+        if args.cmd == "baseline":
+            from pipeline import deploy
+            with deploy.LabLock("operator-baseline"):
+                result = deploy.start_baseline()
+            print(json.dumps(result, indent=2, default=str) if args.json else
+                  f"baseline {'already running' if result.get('already_running') else 'started'}: {result.get('image')}")
+            return 0
+        if args.cmd == "cleanup":
+            result = cleanup.cleanup(apply=args.apply, older_than_days=args.older_than_days)
+            print(cleanup.to_json(result) if args.json else cleanup.format_report(result))
+            return 1 if result["failed"] else 0
+        if args.cmd == "status":
+            lab = recovery.status(args.data_dir)
+            print(json.dumps(lab, indent=2, default=str) if args.json else recovery.format_status(lab))
+            return 0 if lab["docker"]["available"] and not (lab["recovery_needed"] or lab["refused_containers"]) else 1
+        result = recovery.recover(args.data_dir, apply=args.apply)
+        if args.json:
+            print(json.dumps(result, indent=2, default=str))
+        elif args.apply:
+            print("\n".join(result["actions"]) or "Nothing to recover.")
+        else:
+            print("\n".join(["Plan (nothing was changed):", *(f"  - {step}" for step in result["plan"]),
+                             "Add --apply to carry it out."]) if result["plan"] else "Nothing to recover.")
+        return 0
+    except (DeployError, ValueError) as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+
+
+def _ready_to_run(args) -> bool:
+    """Before a run creates anything: recover if asked to, refuse a blocked lab, and check the prerequisites."""
+    from pipeline import docker_health, recovery
+
+    if args.recover:
+        for action in recovery.recover(args.data_dir, apply=True)["actions"]:
+            print(f"  recovery: {action}")
+    blocked = recovery.blocking(args.data_dir)
+    if blocked is not None:
+        print(f"REFUSED: {blocked['name']}: {blocked['reason']}.", file=sys.stderr)
+        print("Start again with --recover, or see `python -m pipeline recover`." if blocked["state"] == "recoverable"
+              else "It is left untouched. `python -m pipeline status` shows the details.", file=sys.stderr)
+        return False
+    if args.skip_preflight:
+        return True
+    report = docker_health.preflight(pull=True, gates_only=args.gates_only)
+    if not report["ok"]:
+        print(docker_health.format_report(report), file=sys.stderr)
+    return report["ok"]
+
+
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["admin"]:                            # its own parser: these commands need the platform packages
+        from pipeline import admin
+        return admin.main(argv[1:])
     ap = argparse.ArgumentParser(prog="python -m pipeline", description="AutoImmune pipeline")
     sub = ap.add_subparsers(dest="cmd")
     evidence = sub.add_parser("evidence-import", help="inspect or archive historical JSONL")
@@ -59,6 +124,25 @@ def main(argv=None) -> int:
     r.add_argument("--approval-source", choices=["human_relayed", "scripted_test"], default=None,
                    help="where a piped (non-TTY) approve/reject answer comes from; without it, an answer read from "
                         "a non-interactive stdin is recorded as stdin_noninteractive and never deploys")
+    r.add_argument("--recover", action="store_true",
+                   help="if an earlier run of this checkout was cut off, restore the baseline first (see `recover`)")
+    r.add_argument("--skip-preflight", action="store_true",
+                   help="do not check Docker, images, ports and disk space before the run starts")
+    st = sub.add_parser("status", help="show the Docker lab, the lab lock and runs that never closed (changes nothing)")
+    rc = sub.add_parser("recover", help="plan the recovery of an interrupted run; --apply carries it out")
+    rc.add_argument("--apply", action="store_true", help="record the interruption and restore the healthy baseline")
+    pf = sub.add_parser("preflight", help="check Docker, required images, the Maven cache, ports and disk space")
+    pf.add_argument("--pull", action="store_true", help="fetch missing images, retrying transient network errors")
+    pf.add_argument("--gates-only", action="store_true", help="leave out what only a deployment needs")
+    cl = sub.add_parser("cleanup", help="list old release images and scratch folders; --apply removes them")
+    cl.add_argument("--apply", action="store_true", help="remove the listed items (default: dry run)")
+    cl.add_argument("--older-than-days", type=float, default=1.0)
+    base = sub.add_parser("baseline", help="start the healthy baseline application, which a release rolls back to")
+    sub.add_parser("admin", help="tenants, projects, API tokens and installation checks (`admin --help`)")
+    for command in (st, rc):
+        command.add_argument("--data-dir", default=None, help="the data directory the runs were written to")
+    for command in (st, rc, pf, cl, base):
+        command.add_argument("--json", action="store_true", help="print the full result as JSON")
     args = ap.parse_args(argv)
     if args.cmd is None:
         print("AutoImmune pipeline")
@@ -114,9 +198,19 @@ def main(argv=None) -> int:
         return 0 if args.cmd == "target-check" or all(
             gate["status"] == "pass" for gate in result["gates"].values()) else 1
 
-    from pipeline.deploy import LabBusy
+    if args.cmd in ("status", "recover", "preflight", "cleanup", "baseline"):
+        return _operate(args)
+
+    from pipeline.deploy import DeployError, LabBusy
     from pipeline.orchestrator import RunArgumentError, StepError, run
     from pipeline.terminal import style
+    try:
+        ready = _ready_to_run(args)
+    except (DeployError, ValueError) as e:
+        print(f"{style.BOLD_RED}REFUSED:{style.RESET} {e}", file=sys.stderr)
+        return 2
+    if not ready:
+        return 2
     try:
         run(args.fault, args.diag_mode, args.patch_mode, candidate=args.candidate, deploy_each=args.deploy_each,
             run_id=args.run_id, diag_samples=args.diag_samples, gates_only=args.gates_only,

@@ -15,7 +15,6 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const testDir = join(root, 'src', '__tests__');
 // Inside node_modules so that bare imports in the bundles resolve to frontend/node_modules.
 const outDir = join(root, 'node_modules', '.cache', 'autoimmune-ui-tests');
-const gsapStub = join(testDir, 'stubs', 'gsap.ts');
 
 const filters = process.argv.slice(2);
 const files = readdirSync(testDir)
@@ -43,9 +42,6 @@ for (const f of files) {
       jsx: 'automatic',
       target: 'node20',
       mainFields: ['module', 'main'],
-      // gsap probes a full DOM when it loads; the console only uses it inside effects, which static
-      // rendering never runs, so the tests use an inert stand-in.
-      alias: { gsap: gsapStub, 'gsap/ScrollTrigger': gsapStub },
       outfile,
       logLevel: 'silent',
       sourcemap: 'inline',

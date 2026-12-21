@@ -1,41 +1,71 @@
+# The platform services. The worker runs on the host, because it needs Docker: no container here gets the Docker socket.
+# platform.ps1 writes the values; docs/upgrade/DEPLOYMENT_GUIDE.md explains them.
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
 services:
   postgres:
     image: ${AUTOIMMUNE_POSTGRES_IMAGE:?Supply an approved immutable PostgreSQL image}
+    restart: unless-stopped
     environment:
+      POSTGRES_DB: autoimmune
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     secrets: [postgres_password]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 768m
     volumes:
       - database:/var/lib/postgresql/data
     ports:
       - "127.0.0.1:${AUTOIMMUNE_POSTGRES_PORT:-15432}:5432"
     healthcheck:
-      test: [CMD, pg_isready, -U, postgres]
+      test: [CMD, pg_isready, -U, postgres, -h, 127.0.0.1]
       interval: 3s
       timeout: 3s
-      retries: 20
+      retries: 40
     networks: [backend, worker]
 
+  # Runs once per start: migrates, creates or updates the restricted login, and grants it the tables.
   migrate:
     build: &platform_build
       context: .
       dockerfile: deploy/platform.Dockerfile
       args:
         PYTHON_IMAGE: ${AUTOIMMUNE_PYTHON_IMAGE:?Supply an approved immutable Python image}
-    command: [python, -m, alembic, upgrade, head]
+    image: autoimmune-platform:local
+    command: [python, -m, pipeline, admin, setup-db]
     environment:
-      AUTOIMMUNE_DATABASE_URL: ${AUTOIMMUNE_MIGRATION_URL:?Supply the migration database URL}
+      AUTOIMMUNE_MIGRATION_URL_FILE: /run/secrets/migration_url
+      AUTOIMMUNE_RUNTIME_PASSWORD_FILE: /run/secrets/runtime_password
+    secrets: [migration_url, runtime_password]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     depends_on:
       postgres:
         condition: service_healthy
     networks: [backend]
 
   api:
+    <<: *hardened
     build: *platform_build
+    image: autoimmune-platform:local
     environment:
-      AUTOIMMUNE_DATABASE_URL: ${AUTOIMMUNE_RUNTIME_URL:?Supply the restricted runtime database URL}
+      AUTOIMMUNE_DATABASE_URL_FILE: /run/secrets/runtime_url
       AUTOIMMUNE_REGISTRY: /installation/targets.json
-      AUTOIMMUNE_TOKEN_REGISTRY: /installation/tokens.json
       AUTOIMMUNE_ARTIFACT_ROOT: /artifacts
+      AUTOIMMUNE_TRUST_PROXY: "1"                              # only the web container can reach it
+      AUTOIMMUNE_API_DOCS: ${AUTOIMMUNE_API_DOCS:-0}
+    secrets: [runtime_url]
+    tmpfs: [/tmp]
+    mem_limit: 512m
+    pids_limit: 256
     volumes:
       - type: bind
         source: ${AUTOIMMUNE_INSTALLATION:?Supply an operator-managed installation directory}
@@ -51,24 +81,32 @@ services:
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
       interval: 5s
-      timeout: 3s
+      timeout: 5s
       retries: 12
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
     networks: [backend, console]
 
   web:
+    <<: *hardened
     build:
       context: .
       dockerfile: deploy/web.Dockerfile
       args:
         NODE_IMAGE: ${AUTOIMMUNE_NODE_IMAGE:?Supply an approved immutable Node image}
         WEB_IMAGE: ${AUTOIMMUNE_WEB_IMAGE:?Supply an approved immutable web image}
+    image: autoimmune-web:local
+    tmpfs: ["/tmp:uid=101,gid=101", "/run:uid=101,gid=101", "/var/cache/nginx:uid=101,gid=101"]
+    mem_limit: 128m
+    pids_limit: 64
     ports:
       - "127.0.0.1:${AUTOIMMUNE_WEB_PORT:-8080}:8080"
     depends_on:
       api:
         condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, -fs, "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
     networks: [console]
 
 networks:
@@ -82,4 +120,10 @@ volumes:
 
 secrets:
   postgres_password:
-    file: ${AUTOIMMUNE_POSTGRES_PASSWORD_FILE:?Supply a private PostgreSQL password file}
+    file: ${AUTOIMMUNE_SECRETS:?Supply the private directory with the generated passwords}/postgres_password
+  migration_url:
+    file: ${AUTOIMMUNE_SECRETS}/migration_url
+  runtime_password:
+    file: ${AUTOIMMUNE_SECRETS}/runtime_password
+  runtime_url:
+    file: ${AUTOIMMUNE_SECRETS}/runtime_url

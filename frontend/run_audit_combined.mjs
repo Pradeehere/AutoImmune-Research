@@ -3,9 +3,9 @@
  * writes JSON output, then kills the server.
  * Usage: node run_audit_combined.mjs
  */
-import { spawn, execSync } from 'child_process';
+import { execSync } from 'child_process';
 import { createServer } from 'http';
-import { readFileSync, existsSync } from 'fs';
+import { existsSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 

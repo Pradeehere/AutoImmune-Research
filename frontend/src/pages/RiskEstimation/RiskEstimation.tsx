@@ -55,10 +55,10 @@ const RiskBody: React.FC<{ data: RiskEstimationData; source: string; sha?: strin
 
   return (
     <div className="flex-1 flex flex-col bg-page text-text">
-      <div className="w-full max-w-[1440px] mx-auto px-8 pt-8 pb-20 flex flex-col gap-12">
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 pt-8 pb-20 flex flex-col gap-12">
         {/* Header */}
         <header className="flex flex-col gap-2">
-          <h1 className="text-[28px] font-bold tracking-tight leading-tight">Risk Estimation</h1>
+          <h1 className="text-[24px] sm:text-[28px] font-bold tracking-tight leading-tight">Risk Estimation</h1>
           <p className="text-base text-text-2 max-w-[75ch]">
             RQ2: can the probability that a patch is unsafe be estimated from the validation evidence the pipeline
             actually records?
@@ -161,7 +161,7 @@ const GroupPicker: React.FC<{
           role="radio"
           aria-checked={on}
           onClick={() => onChange(g.id)}
-          className={`h-9 px-3 rounded text-sm transition-colors duration-150 focus-visible:outline-offset-2 ${
+          className={`min-h-11 px-3 rounded lg:min-h-9 text-sm transition-colors duration-150 focus-visible:outline-offset-2 ${
             on ? 'bg-page text-text font-semibold shadow-1' : 'text-text-2 hover:text-text hover:bg-control-hover'
           }`}
         >
@@ -244,7 +244,7 @@ const EvidenceSection: React.FC<{ data: RiskEstimationData; group: string; group
         The group rate above uses the gate outcomes only. The logistic model uses all five inputs below. Values are
         counted over the labelled distinct patches in “{groupLabel}”.
       </p>
-      <div className="border border-line rounded overflow-x-auto">
+      <div role="region" tabIndex={0} aria-label="Evidence table" className="border border-line rounded overflow-x-auto">
         <table className="w-full min-w-[860px] text-sm border-collapse">
           <thead className="bg-surface-2 border-b border-line">
             <tr>
@@ -309,7 +309,7 @@ const CalculationSection: React.FC<{
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
         <div className="flex flex-col gap-3">
           <h3 className="text-base font-semibold">Group rate (the figure at the top)</h3>
-          <pre className="text-[13px] leading-relaxed bg-surface-2 border border-line rounded p-4 overflow-x-auto">
+          <pre role="region" tabIndex={0} aria-label="Group rate formula" className="text-[13px] leading-relaxed bg-surface-2 border border-line rounded p-4 overflow-x-auto">
 {`${data.empirical.formula}
 
 E = "${groupLabel}"
@@ -320,7 +320,7 @@ ${line('scripted')}`}
             An observed frequency: the share of labelled patches with this evidence that the oracle found unsafe.
             The interval is a {data.empirical.interval}:
           </p>
-          <pre className="text-[13px] leading-relaxed bg-surface-2 border border-line rounded p-4 overflow-x-auto">
+          <pre role="region" tabIndex={0} aria-label="Interval formula" className="text-[13px] leading-relaxed bg-surface-2 border border-line rounded p-4 overflow-x-auto">
 {`centre = (p + z²/2n) / (1 + z²/n)
 half   = z / (1 + z²/n) · √( p(1 − p)/n + z²/4n² )
 p = k/n, z = 1.96`}
@@ -329,7 +329,7 @@ p = k/n, z = 1.96`}
         </div>
         <div className="flex flex-col gap-3">
           <h3 className="text-base font-semibold">Logistic model ({data.model.model_version})</h3>
-          <pre className="text-[13px] leading-relaxed bg-surface-2 border border-line rounded p-4 overflow-x-auto">
+          <pre role="region" tabIndex={0} aria-label="Logistic model formula" className="text-[13px] leading-relaxed bg-surface-2 border border-line rounded p-4 overflow-x-auto">
 {`p = 1 / (1 + exp(−(β₀ + Σⱼ βⱼ · zⱼ)))
 
 zⱼ = (xⱼ − mean_train) / sd_train
@@ -382,7 +382,7 @@ const ReliabilitySection: React.FC<{ data: RiskEstimationData }> = ({ data }) =>
       </dl>
 
       <h3 className="text-base font-semibold mt-2">Out-of-sample accuracy</h3>
-      <div className="border border-line rounded overflow-x-auto">
+      <div role="region" tabIndex={0} aria-label="Out-of-sample accuracy" className="border border-line rounded overflow-x-auto">
         <table className="w-full min-w-[860px] text-sm border-collapse">
           <thead className="bg-surface-2 border-b border-line">
             <tr>
@@ -426,7 +426,7 @@ const ReliabilitySection: React.FC<{ data: RiskEstimationData }> = ({ data }) =>
         The case the decision depends on: the gates let these through, so any useful risk estimate has to separate
         them. {reliabilityText}
       </p>
-      <div className="border border-line rounded overflow-x-auto max-w-[760px]">
+      <div role="region" tabIndex={0} aria-label="Accuracy among patches that passed all gates" className="border border-line rounded overflow-x-auto max-w-[760px]">
         <table className="w-full text-sm border-collapse">
           <thead className="bg-surface-2 border-b border-line">
             <tr>
@@ -470,7 +470,7 @@ const ReliabilitySection: React.FC<{ data: RiskEstimationData }> = ({ data }) =>
             }))}
           />
         </div>
-        <div className="border border-line rounded overflow-x-auto">
+        <div role="region" tabIndex={0} aria-label="Calibration bins" className="border border-line rounded overflow-x-auto">
           <table className="w-full text-sm border-collapse">
             <thead className="bg-surface-2 border-b border-line">
               <tr>

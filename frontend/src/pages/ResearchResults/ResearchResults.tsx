@@ -108,8 +108,8 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
   return (
     <div className="flex-1 flex flex-col overflow-y-auto bg-page text-text">
       {/* Top Page Title Header */}
-      <div className="px-8 pt-8 pb-3">
-        <h1 className="text-[28px] font-bold text-text tracking-tight leading-tight">
+      <div className="px-4 sm:px-8 pt-8 pb-3">
+        <h1 className="text-[24px] sm:text-[28px] font-bold text-text tracking-tight leading-tight">
           Empirical Research Results &amp; Gate Evaluation
         </h1>
         <p className="text-sm text-text-3 mt-1.5 leading-relaxed">
@@ -140,7 +140,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
       <FirstStopNotice problems={fs.problems} className="mx-8 my-2" />
 
       {/* Key Figures Strip: per cohort, ruled by 1px hairlines */}
-      <section className="px-8 my-4" aria-label="First stops per cohort">
+      <section className="px-4 sm:px-8 my-4" aria-label="First stops per cohort">
         <div className="border-y border-line py-4 bg-surface/50 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 divide-y md:divide-y-0 md:divide-x divide-line">
           {(['V0', 'V1', 'V2', 'V3', 'not stopped'] as const).map((stop, i) => (
             <div key={stop} className={`px-4 py-2 flex flex-col gap-1 ${i === 0 ? 'first:pl-0' : ''}`}>
@@ -165,7 +165,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
       </section>
 
       {/* Main Research Content: RQ1, RQ2, RQ3 & Case Studies */}
-      <div className="px-8 py-4 grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+      <div className="px-4 sm:px-8 py-4 grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
         {/* Left Section (Cols 1-7): RQ1 Gate Effectiveness & Attrition */}
         <div className="xl:col-span-7 flex flex-col gap-8">
           {/* RQ1 Section */}
@@ -207,7 +207,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
                         <div key={c} className="flex items-center gap-3 text-sm">
                           <div className="flex-1 bg-surface-2 h-3 rounded overflow-hidden">
                             {p != null && (
-                              <div className="h-full rounded" style={{ width: `${Math.max(p * 100, 1)}%`, background: COHORT_SERIES[c] }} aria-hidden="true" />
+                              <div className="h-full rounded" style={{ width: p > 0 ? `${Math.max(p * 100, 1)}%` : 0, background: COHORT_SERIES[c] }} aria-hidden="true" />
                             )}
                           </div>
                           <span className="w-[240px] text-right text-text-2 tabular-nums">
@@ -222,7 +222,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
             </div>
 
             {/* Accessible Table Alternative */}
-            <div className="border border-line rounded overflow-x-auto">
+            <div role="region" tabIndex={0} aria-label="First stop per research unit" className="border border-line rounded overflow-x-auto">
               <table className="w-full min-w-[640px] text-left text-sm border-collapse" aria-label="Gate attrition table">
                 <caption className="sr-only">First stop per research unit, per cohort</caption>
                 <thead className="bg-surface-2 text-text-3 border-b border-line">
@@ -290,7 +290,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
             )}
 
             {unsafe && unsafe.length > 0 && (
-              <div className="border border-line rounded overflow-x-auto mb-4">
+              <div role="region" tabIndex={0} aria-label="Units per oracle label" className="border border-line rounded overflow-x-auto mb-4">
                 <table className="w-full min-w-[560px] text-left text-sm border-collapse">
                   <thead className="bg-surface-2 text-text-3 border-b border-line">
                     <tr>
@@ -446,7 +446,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
                   {onNavigateToExplorer && (
                     <button
                       onClick={() => onNavigateToExplorer(currentCase.run_id)}
-                      className="h-9 px-3 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-1.5 text-sm font-medium"
+                      className="min-h-11 px-3 rounded lg:min-h-9 border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-1.5 text-sm font-medium"
                     >
                       <span>Open run in Pipeline Explorer</span>
                       <ArrowRight size={14} aria-hidden="true" />
@@ -455,7 +455,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
                   {onNavigateToInspector && (
                     <button
                       onClick={() => onNavigateToInspector({ run_id: currentCase.run_id, candidate_id: currentCase.candidate_id })}
-                      className="h-9 px-3 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-1.5 text-sm font-medium"
+                      className="min-h-11 px-3 rounded lg:min-h-9 border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-1.5 text-sm font-medium"
                     >
                       <span>Open candidate in Patch Inspector</span>
                       <ArrowRight size={14} aria-hidden="true" />
@@ -475,7 +475,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
               <h2 className="text-[20px] font-semibold text-text mt-0.5">Recovery Latency: Promotion vs Health-Window Rollback</h2>
             </div>
 
-            <div className="border border-line rounded overflow-x-auto">
+            <div role="region" tabIndex={0} aria-label="Recovery latency" className="border border-line rounded overflow-x-auto">
               <table className="w-full min-w-[480px] text-left text-sm border-collapse">
                 <thead className="bg-surface-2 text-text-3 border-b border-line">
                   <tr>

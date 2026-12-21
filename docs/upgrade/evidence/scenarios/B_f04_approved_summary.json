@@ -1,0 +1,78 @@
+{
+  "run_id": "f04-rule-scripted-20261221t065825z",
+  "fault_id": "F04",
+  "diag_mode": "rule",
+  "patch_mode": "scripted",
+  "incident_rule": "health_down",
+  "diagnosed_file": "app/src/main/resources/application.properties",
+  "oracle_localisation": true,
+  "choice": "no AUTO_APPLY candidate; the first ESCALATE candidate goes to human review",
+  "seconds": 564,
+  "candidates": [
+    {
+      "candidate_id": "F04-scripted-835a25e8",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "tier": "medium",
+      "decision": "ESCALATE",
+      "deployed": true,
+      "result": "promoted"
+    },
+    {
+      "candidate_id": "F04-scripted-97c9621a",
+      "gates": {
+        "V0": "pass",
+        "V1": "fail",
+        "V2": "not_run",
+        "V3": "not_run"
+      },
+      "tier": "high",
+      "decision": "REJECT",
+      "deployed": false,
+      "result": "not deployed (REJECT)"
+    },
+    {
+      "candidate_id": "F04-scripted-13aa249d",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "fail"
+      },
+      "tier": "high",
+      "decision": "REJECT",
+      "deployed": false,
+      "result": "not deployed (REJECT)"
+    },
+    {
+      "candidate_id": "F04-scripted-34e008d0",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "tier": "medium",
+      "decision": "ESCALATE",
+      "deployed": false,
+      "result": "awaiting review"
+    },
+    {
+      "candidate_id": "F04-scripted-0b81741d",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "fail",
+        "V3": "not_run"
+      },
+      "tier": "high",
+      "decision": "REJECT",
+      "deployed": false,
+      "result": "not deployed (REJECT)"
+    }
+  ]
+}

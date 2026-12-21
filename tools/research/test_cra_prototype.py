@@ -21,11 +21,12 @@ Validates all correctness and safety requirements:
 from __future__ import annotations
 
 import uuid
+from typing import Any
 from pathlib import Path
 
 import pytest
 
-from tools.research.cra_prototype import analyze_causal_ripple, parse_unified_diff
+from tools.research.cra_prototype import analyze_causal_ripple
 
 REPO = Path(__file__).resolve().parents[2]
 

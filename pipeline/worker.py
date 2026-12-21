@@ -6,15 +6,19 @@ import argparse
 import hashlib
 import json
 import logging
+import os
+import socket
+import threading
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from psycopg import OperationalError
 
 from pipeline.artifacts import ArtifactStore
-from pipeline.jobs import Queue, work_once
+from pipeline.jobs import Queue, report_progress, work_once
+from pipeline.patches import PatchSource
 from pipeline.persistence import Persistence
 from pipeline.releases import ReleaseConfig, release_handler, sweep_orphaned
 from pipeline.targets import Target, validate_target
@@ -55,7 +59,7 @@ def read_registry(path: Path) -> dict[str, RegisteredTarget]:
     return targets
 
 
-def validation_handler(registry: dict[str, RegisteredTarget], store: ArtifactStore):
+def validation_handler(registry: dict[str, RegisteredTarget], store: ArtifactStore | PatchSource):
     def validate(payload: dict) -> dict:
         if set(payload) != {"project", "revision", "manifest_sha256", "patch_sha256"}:
             raise ValueError("invalid target validation payload")
@@ -64,8 +68,44 @@ def validation_handler(registry: dict[str, RegisteredTarget], store: ArtifactSto
                 or payload["manifest_sha256"] != manifest_digest(registered.spec)):
             raise ValueError("target configuration changed after enqueue")
         patch = store.read(payload["patch_sha256"]).decode("utf-8")
-        return validate_target(registered.spec, registered.root, patch)
+        return validate_target(registered.spec, registered.root, patch, report_progress)
     return validate
+
+
+class Presence:
+    """Keeps one row in the worker table fresh, so the console can tell a running worker from a missing one. It never
+    stops the worker: a report that fails is tried again at the next interval."""
+
+    def __init__(self, database: Persistence, tenant: UUID, kinds: list[str], interval: float = 15):
+        self.database, self.tenant, self.kinds, self.interval = database, tenant, kinds, interval
+        self.id, self._stop, self._thread = uuid4(), threading.Event(), None
+
+    def report(self, stopped: bool = False) -> bool:
+        try:
+            with self.database.transaction(self.tenant) as conn:
+                conn.execute(
+                    """INSERT INTO worker (tenant_id,id,host,pid,kinds) VALUES (%s,%s,%s,%s,%s)
+                       ON CONFLICT (tenant_id,id) DO UPDATE SET last_seen_at=now(),
+                           stopped_at=CASE WHEN %s THEN now() END""",
+                    (self.tenant, self.id, socket.gethostname(), os.getpid(), self.kinds, stopped))
+            return True
+        except Exception as exc:
+            LOG.warning("worker presence not recorded: %s", type(exc).__name__)
+            return False
+
+    def __enter__(self):
+        def loop():
+            self.report()
+            while not self._stop.wait(self.interval):
+                self.report()
+        self._thread = threading.Thread(target=loop, daemon=True, name="worker-presence")
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_):
+        self._stop.set()
+        self._thread.join(timeout=10)
+        self.report(stopped=True)
 
 
 def main() -> int:
@@ -74,20 +114,29 @@ def main() -> int:
     parser.add_argument("--registry", type=Path, required=True)
     parser.add_argument("--artifact-root", type=Path, required=True)
     parser.add_argument("--once", action="store_true")
+    parser.add_argument("--stop-file", type=Path, help="end after the current job once this file exists")
     args = parser.parse_args()
     database = Persistence.from_environment()
     queue = Queue(database)
     registry = read_registry(args.registry)
-    store = ArtifactStore(args.artifact_root / str(args.tenant) / "runtime")
+    store = PatchSource(database, args.tenant, ArtifactStore(args.artifact_root / str(args.tenant) / "runtime"))
     handlers = {"target.validate": validation_handler(registry, store)}
     releasing = any(target.release is not None for target in registry.values())
     if releasing:
         handlers["target.release"] = release_handler(database, args.tenant, registry, store, args.artifact_root,
                                                      manifest_digest)
+    with Presence(database, args.tenant, sorted(handlers)):
+        return _loop(args, database, queue, handlers, releasing)
+
+
+def _loop(args, database: Persistence, queue: Queue, handlers: dict, releasing: bool) -> int:
     next_sweep = time.monotonic()
     database_errors = 0                                    # database errors in a row; 0 once a loop pass succeeds
     try:
         while True:
+            if args.stop_file is not None and args.stop_file.exists():
+                LOG.info("stop file found; the worker ends")
+                return 0
             if releasing and time.monotonic() >= next_sweep:
                 next_sweep = time.monotonic() + SWEEP_INTERVAL_S
                 try:                                       # releases whose job will never run again

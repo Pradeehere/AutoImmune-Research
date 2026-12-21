@@ -1,0 +1,5 @@
+approval_source,run_id,fault,candidate_id,deployed,approval_answer
+human_cli,f04-rule-scripted-20261107t104820z,F04,F04-scripted-835a25e8,False,unknown
+human_cli,f04-rule-scripted-20261108t175754z,F04,F04-scripted-835a25e8,True,unknown
+human_cli,f04-rule-scripted-20261108t205508z,F04,F04-scripted-835a25e8,True,unknown
+human_cli,f04-rule-scripted-20261110t132914z,F04,F04-scripted-835a25e8,True,unknown

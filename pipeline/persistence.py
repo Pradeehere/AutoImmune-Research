@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import UUID
@@ -11,13 +12,23 @@ from pipeline.artifacts import ArtifactStore
 from pipeline.evidence_import import EvidenceArchive
 
 
+def setting(name: str) -> str:
+    """A required setting: the variable itself or, when <name>_FILE is set, the content of that file (a mounted secret)."""
+    path = os.environ.get(f"{name}_FILE")
+    return Path(path).read_text(encoding="utf-8").strip() if path else os.environ[name]
+
+
 class Persistence:
-    def __init__(self, dsn: str):
-        self.dsn = dsn
+    """Every transaction is bound to one tenant. With pool_size > 0 connections are reused; the tenant is a
+    transaction-local setting, so a reused connection never carries it over."""
+
+    def __init__(self, dsn: str, pool_size: int = 0):
+        self.dsn, self.pool_size = dsn.replace("postgresql+psycopg://", "postgresql://", 1), pool_size
+        self._pool, self._pool_lock = None, threading.Lock()
 
     @classmethod
     def from_environment(cls) -> Persistence:
-        database = cls(os.environ["AUTOIMMUNE_DATABASE_URL"])
+        database = cls(setting("AUTOIMMUNE_DATABASE_URL"), int(os.environ.get("AUTOIMMUNE_DATABASE_POOL", "10")))
         with database.transaction(UUID(int=0)) as connection:
             role = connection.execute(
                 "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user"
@@ -26,13 +37,27 @@ class Persistence:
                 raise ValueError("runtime role must be unable to bypass row-level security")
         return database
 
-    @contextmanager
-    def transaction(self, tenant_id: UUID):
+    def _connection(self):
         import psycopg
         from psycopg.rows import dict_row
 
-        with psycopg.connect(self.dsn.replace("postgresql+psycopg://", "postgresql://", 1),
-                             connect_timeout=5, row_factory=dict_row) as connection:
+        options = {"connect_timeout": 5, "row_factory": dict_row}
+        if not self.pool_size:
+            return psycopg.connect(self.dsn, **options)
+        with self._pool_lock:
+            if self._pool is None:
+                from psycopg_pool import ConnectionPool
+                self._pool = ConnectionPool(self.dsn, kwargs=options, min_size=1, max_size=self.pool_size, timeout=5,
+                                            max_idle=120, check=ConnectionPool.check_connection, open=True)
+        return self._pool.connection()
+
+    def close(self) -> None:
+        if self._pool is not None:
+            self._pool.close()
+
+    @contextmanager
+    def transaction(self, tenant_id: UUID):
+        with self._connection() as connection:
             with connection.transaction():
                 connection.execute("SET LOCAL statement_timeout = '10s'")
                 connection.execute("SELECT set_config('autoimmune.tenant_id', %s, true)", (str(tenant_id),))
@@ -67,15 +92,22 @@ class Persistence:
                          {"sha256": digest, "valid_rows": len(archive.rows), "rejected_rows": len(archive.rejected_lines)})
             return True
 
-    def events(self, tenant_id: UUID, after: int = 0, limit: int = 100) -> list[dict]:
+    def events(self, tenant_id: UUID, after: int = 0, limit: int = 100, subject: UUID | None = None) -> list[dict]:
+        """Events after a cursor, oldest first: what a live stream sends next."""
         if after < 0 or not 1 <= limit <= 200:
             raise ValueError("invalid event cursor or page size")
         with self.transaction(tenant_id) as conn:
             return conn.execute(
                 """SELECT sequence, kind, subject_id, recorded_at, body FROM event
-                   WHERE tenant_id = %s AND sequence > %s ORDER BY sequence LIMIT %s""",
-                (tenant_id, after, limit),
+                   WHERE tenant_id = %s AND sequence > %s AND (%s::uuid IS NULL OR subject_id = %s)
+                   ORDER BY sequence LIMIT %s""",
+                (tenant_id, after, subject, subject, limit),
             ).fetchall()
+
+    def last_event(self, tenant_id: UUID) -> int:
+        with self.transaction(tenant_id) as conn:
+            return conn.execute("SELECT COALESCE(max(sequence), 0) AS n FROM event WHERE tenant_id=%s",
+                                (tenant_id,)).fetchone()["n"]
 
 
 def append_event(conn, tenant_id: UUID, kind: str, subject_id: UUID | None, body: dict) -> None:

@@ -191,8 +191,15 @@ function makeState() {
 }
 
 function initGL(canvas: HTMLCanvasElement) {
-  const gl = canvas.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false }) as WebGLRenderingContext | null
+  const gl = canvas.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false,
+    failIfMajorPerformanceCaveat: true }) as WebGLRenderingContext | null // no fast graphics: keep the CSS pill
   if (!gl) return null
+  // Drawn by the processor, every frame would block the page. The flag above does not catch every such case.
+  const info = gl.getExtension("WEBGL_debug_renderer_info")
+  if (info && /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)))) {
+    gl.getExtension("WEBGL_lose_context")?.loseContext()
+    return null
+  }
   const sh = (type: number, src: string) => {
     const s = gl.createShader(type)!
     gl.shaderSource(s, src)
@@ -245,7 +252,7 @@ export function LiquidNavbar({
   const iconRefs = React.useRef<(HTMLSpanElement | null)[]>([])
   const audio = React.useRef<AudioContext | null>(null)
   const st = React.useRef(makeState())
-  const [gl, setGl] = React.useState<"on" | "off">("on")
+  const [gl, setGl] = React.useState<"on" | "off">("off") // the CSS pill first, the water once the page is idle
   const [refract, setRefract] = React.useState(false)
   const [fx, setFx] = React.useState({ i: -1, n: 0 })
   const dark = tone === "dark" ? 1 : 0
@@ -372,8 +379,8 @@ export function LiquidNavbar({
       step(dt, now)
       draw()
       const busy = s.moving || s.rips.length || s.sats.length || s.mouse.s > 0.01
-      // ambient water keeps moving while visible; reduced-motion only animates on change
-      if (s.visible && (!s.reduce || busy)) s.raf = requestAnimationFrame(tick)
+      // ambient water keeps moving while visible; without it, or with reduced motion, only changes are animated
+      if (s.visible && ((s.glc && !s.reduce) || busy)) s.raf = requestAnimationFrame(tick)
       else s.raf = 0
     }
     s.raf = requestAnimationFrame(tick)
@@ -422,8 +429,17 @@ export function LiquidNavbar({
     const s = st.current
     s.reduce = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
     const cv = canvasRef.current
-    s.glc = cv ? initGL(cv) : null
-    if (!s.glc) setGl("off")
+    const start = () => {
+      if (s.glc || !cv || !navRef.current?.offsetWidth) return           // hidden, as on phones: nothing to draw
+      s.glc = initGL(cv)
+      if (s.glc) { setGl("on"); loop() }
+    }
+    const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 1500))
+    const stopIdle = window.cancelIdleCallback ?? window.clearTimeout
+    let waiting = 0
+    const whenLoaded = () => { waiting = idle(start, { timeout: 4000 }) as number }
+    if (document.readyState === "complete") whenLoaded()
+    else window.addEventListener("load", whenLoaded, { once: true })
     const lost = (e: Event) => { e.preventDefault(); s.glc = null; setGl("off") }
     cv?.addEventListener("webglcontextlost", lost)
     const io = new IntersectionObserver(([e]) => { s.visible = e.isIntersecting; if (s.visible) loop() })
@@ -431,6 +447,8 @@ export function LiquidNavbar({
     const vis = () => { s.visible = document.visibilityState === "visible"; if (s.visible) loop() }
     document.addEventListener("visibilitychange", vis)
     return () => {
+      window.removeEventListener("load", whenLoaded)
+      stopIdle(waiting)
       cv?.removeEventListener("webglcontextlost", lost)
       io.disconnect()
       document.removeEventListener("visibilitychange", vis)

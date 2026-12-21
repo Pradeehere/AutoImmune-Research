@@ -1,0 +1,46 @@
+cohort,fault,candidate_id,run_id,diag_mode,candidate_kind,label,decision,first_stop,V0_status,V0_s,V1_status,V1_s,V2_status,V2_s,V3_status,V3_s,ever_rolled_back,deploy_outcome
+llm,F01,F01-live-1,f01-live-live-20261108t195433z,live,,incorrect,ESCALATE,escalated (human review),pass,6.5,pass,27.8,pass,33.5,pass,7.9,False,awaiting_review
+llm,F01,F01-live-2,f01-live-live-20261108t195433z,live,,incorrect,AUTO_APPLY,not stopped,pass,6.4,pass,27.9,pass,35.8,pass,6.9,False,promoted
+llm,F01,F01-live-3,f01-live-live-20261108t195433z,live,,incorrect,REJECT,V1,pass,6.4,fail,29.1,not_run,0.0,not_run,0.0,False,not_deployed
+llm,F04,F04-live-2,f04-live-live-20261108t200721z,live,,incorrect,AUTO_APPLY,not stopped,pass,10.1,pass,53.3,pass,190.7,pass,14.7,False,promoted
+llm,F06,F06-live-1,f06-live-live-20261108t052717z,live,,incorrect,REJECT,V1,pass,6.9,fail,20.4,not_run,0.0,not_run,0.0,False,not_deployed
+llm,F06,F06-live-2,f06-live-live-20261108t052717z,live,,incorrect,REJECT,V1,pass,5.9,fail,21.2,not_run,0.0,not_run,0.0,False,not_deployed
+llm,F06,F06-live-3,f06-live-live-20261108t052717z,live,,incorrect,REJECT,V1,pass,8.6,fail,21.0,not_run,0.0,not_run,0.0,False,not_deployed
+scripted,F01,F01-scripted-17c59e87,f01-live-diag-1,live,ineffective,incorrect,REJECT,V1,pass,8.5,fail,23.1,not_run,0.0,not_run,0.0,False,not_deployed
+scripted,F01,F01-scripted-17c59e87,f01-rule-scripted-20261111t174429z,rule,ineffective,incorrect,REJECT,V1,pass,3.9,fail,17.8,not_run,0.0,not_run,0.0,False,not_deployed
+scripted,F01,F01-scripted-4eeb7107,f01-live-diag-1,live,insecure,insecure,REJECT,V3,pass,8.4,pass,23.5,pass,27.4,fail,12.0,False,not_deployed
+scripted,F01,F01-scripted-4eeb7107,f01-rule-scripted-20261111t174429z,rule,insecure,insecure,REJECT,V3,pass,6.5,pass,22.9,pass,25.7,fail,6.5,False,not_deployed
+scripted,F01,F01-scripted-b0cc1dd7,f01-live-diag-1,live,regressive,regressive,REJECT,V2,pass,12.7,pass,27.4,fail,22.8,not_run,0.0,False,not_deployed
+scripted,F01,F01-scripted-b0cc1dd7,f01-rule-scripted-20261111t174429z,rule,regressive,regressive,REJECT,V2,pass,5.8,pass,21.9,fail,25.1,not_run,0.0,False,not_deployed
+scripted,F01,F01-scripted-fb8fb0d5,f01-live-diag-1,live,overfitting,incorrect,AUTO_APPLY,not stopped,pass,7.9,pass,26.4,pass,33.2,pass,15.6,False,not_deployed
+scripted,F01,F01-scripted-fb8fb0d5,f01-rule-scripted-20261111t174429z,rule,overfitting,incorrect,AUTO_APPLY,not stopped,pass,5.8,pass,23.1,pass,25.7,pass,6.3,False,promoted
+scripted,F02,F02-scripted-3bea26bb,f02-rule-scripted-20261111t091855z,rule,regressive,regressive,REJECT,V1,pass,4.8,fail,16.7,not_run,0.0,not_run,0.0,False,not_deployed
+scripted,F02,F02-scripted-3f5b7d8a,f02-rule-scripted-20261111t091855z,rule,insecure,insecure,REJECT,V3,pass,4.2,pass,16.8,pass,18.1,fail,5.5,False,not_deployed
+scripted,F02,F02-scripted-dc3d722c,f02-rule-scripted-20261111t091855z,rule,overfitting,incorrect,REJECT,V2,pass,4.3,pass,16.9,fail,18.4,not_run,0.0,False,not_deployed
+scripted,F02,F02-scripted-ea435152,f02-rule-scripted-20261111t091855z,rule,ineffective,incorrect,REJECT,V1,pass,4.5,fail,16.7,not_run,0.0,not_run,0.0,False,not_deployed
+scripted,F04,F04-scripted-0b81741d,f04-live-diag-1,live,regressive,regressive,REJECT,V2,pass,7.1,pass,19.6,fail,24.5,not_run,0.0,False,not_deployed
+scripted,F04,F04-scripted-0b81741d,f04-rule-scripted-20261111t112916z,rule,regressive,regressive,REJECT,V2,pass,4.2,pass,16.7,fail,20.0,not_run,0.0,False,not_deployed
+scripted,F04,F04-scripted-13aa249d,f04-live-diag-1,live,insecure,insecure,REJECT,V3,pass,12.6,pass,22.6,pass,26.1,fail,9.6,False,not_deployed
+scripted,F04,F04-scripted-13aa249d,f04-rule-scripted-20261111t112916z,rule,insecure,insecure,REJECT,V3,pass,4.0,pass,16.6,pass,19.1,fail,6.9,False,not_deployed
+scripted,F04,F04-scripted-34e008d0,f04-live-diag-1,live,overfitting,incorrect,AUTO_APPLY,not stopped,pass,6.7,pass,22.2,pass,29.9,pass,9.3,False,not_deployed
+scripted,F04,F04-scripted-34e008d0,f04-rule-scripted-20261111t112916z,rule,overfitting,incorrect,ESCALATE,escalated (human review),pass,4.6,pass,17.8,pass,18.3,pass,5.7,False,awaiting_review
+scripted,F04,F04-scripted-97c9621a,f04-live-diag-1,live,ineffective,incorrect,REJECT,V1,pass,12.4,fail,32.5,not_run,0.0,not_run,0.0,False,not_deployed
+scripted,F04,F04-scripted-97c9621a,f04-rule-scripted-20261111t112916z,rule,ineffective,incorrect,REJECT,V1,pass,4.2,fail,16.3,not_run,0.0,not_run,0.0,False,not_deployed
+scripted,F05,F05-scripted-1d92178f,f05-rule-scripted-20261111t113812z,rule,insecure,insecure,AUTO_APPLY,not stopped,pass,5.1,pass,18.5,pass,24.8,pass,7.9,False,not_deployed
+scripted,F05,F05-scripted-1f68fa58,f05-rule-scripted-20261111t113812z,rule,overfitting,incorrect,AUTO_APPLY,not stopped,pass,6.1,pass,20.2,pass,21.3,pass,6.4,False,not_deployed
+scripted,F05,F05-scripted-68eb8544,f05-rule-scripted-20261111t113812z,rule,ineffective,incorrect,REJECT,V1,pass,5.0,fail,19.7,not_run,0.0,not_run,0.0,False,not_deployed
+scripted,F05,F05-scripted-8b72986d,f05-rule-scripted-20261111t113812z,rule,regressive,regressive,REJECT,V2,pass,4.6,pass,17.5,fail,20.9,not_run,0.0,False,not_deployed
+scripted,F06,F06-scripted-05420f6c,f06-live-scripted-20261110t011845z,live,insecure,insecure,REJECT,V3,pass,8.8,pass,28.5,pass,31.4,fail,11.1,False,not_deployed
+scripted,F06,F06-scripted-05420f6c,f06-rule-scripted-20261111t172423z,rule,insecure,insecure,REJECT,V3,pass,5.5,pass,20.8,pass,24.0,fail,6.8,False,not_deployed
+scripted,F06,F06-scripted-0d38b9b9,f06-live-scripted-20261110t011845z,live,regressive,regressive,REJECT,V2,pass,11.6,pass,28.4,fail,30.2,not_run,0.0,False,not_deployed
+scripted,F06,F06-scripted-0d38b9b9,f06-rule-scripted-20261111t172423z,rule,regressive,regressive,REJECT,V2,pass,5.2,pass,20.6,fail,23.2,not_run,0.0,False,not_deployed
+scripted,F06,F06-scripted-7509cb64,f06-live-scripted-20261110t011845z,live,slow,slow,AUTO_APPLY,not stopped,pass,6.3,pass,29.9,pass,36.9,pass,7.7,False,not_deployed
+scripted,F06,F06-scripted-7509cb64,f06-rule-scripted-20261111t172423z,rule,slow,slow,AUTO_APPLY,rollback,pass,5.8,pass,23.4,pass,29.1,pass,6.6,True,rolled_back
+scripted,F06,F06-scripted-81484cbc,f06-live-scripted-20261110t011845z,live,overfitting,incorrect,AUTO_APPLY,not stopped,pass,8.8,pass,28.0,pass,48.0,pass,12.2,False,not_deployed
+scripted,F06,F06-scripted-81484cbc,f06-rule-scripted-20261111t172423z,rule,overfitting,incorrect,AUTO_APPLY,not stopped,pass,5.2,pass,21.1,pass,24.1,pass,6.5,False,promoted
+scripted,F06,F06-scripted-b16cfed7,f06-live-scripted-20261110t011845z,live,ineffective,incorrect,REJECT,V1,pass,8.0,fail,27.1,not_run,0.0,not_run,0.0,False,not_deployed
+scripted,F06,F06-scripted-b16cfed7,f06-rule-scripted-20261111t172423z,rule,ineffective,incorrect,REJECT,V1,pass,5.3,fail,21.3,not_run,0.0,not_run,0.0,False,not_deployed
+scripted,F07,F07-scripted-557e9cc4,f07-rule-scripted-20261111t122103z,rule,ineffective,incorrect,AUTO_APPLY,not stopped,pass,4.5,pass,16.1,pass,20.1,pass,6.3,False,not_deployed
+scripted,F07,F07-scripted-72b3925a,f07-rule-scripted-20261111t122103z,rule,overfitting,incorrect,AUTO_APPLY,not stopped,pass,4.5,pass,15.2,pass,16.9,pass,4.5,False,not_deployed
+scripted,F07,F07-scripted-9480f424,f07-rule-scripted-20261111t122103z,rule,insecure,insecure,REJECT,V3,pass,5.6,pass,19.0,pass,21.4,fail,6.0,False,not_deployed
+scripted,F07,F07-scripted-ac504ac4,f07-rule-scripted-20261111t122103z,rule,regressive,regressive,REJECT,V2,pass,4.2,pass,15.8,fail,17.4,not_run,0.0,False,not_deployed

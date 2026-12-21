@@ -1,18 +1,20 @@
 // End-to-end regression checks for the interactive console defects (ledger batch ui-behaviour) and for
 // the review follow-ups that need a browser (R1, R4, R6, R8).
-// Drives a served build in headless Chrome; reads the snapshot the server serves to know the
-// expected values. Writes nothing.
+// Drives a served build in headless Chrome; reads the published snapshot (public/data) to know the
+// expected values: the build serves it split into a core file and one file per run. Writes nothing.
 //
 // Usage (from frontend/, with a build served, e.g. `npx vite preview --port 4174 --strictPort`):
 //   npm run test:e2e -- http://localhost:4174     (or: node tests/e2e/regressions.e2e.mjs http://localhost:4174)
 // Exit code 1 if any check fails.
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 const base = (process.argv[2] || 'http://localhost:4174').replace(/\/$/, '');
+const published = readFileSync(new URL('../../public/data/evidence_snapshot.json', import.meta.url), 'utf-8');
 const results = [];
 
 async function check(name, fn) {
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const browser = await chromium.launch({ channel: process.env.AUTOIMMUNE_BROWSER_CHANNEL ?? 'chrome', headless: true });
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const page = await ctx.newPage();
   const pageErrors = [];
@@ -35,13 +37,20 @@ function assert(cond, msg) {
   if (!cond) throw new Error(msg);
 }
 
-async function snapshot(page) {
-  return page.evaluate(async () => (await fetch('/data/evidence_snapshot.json')).json());
+const snapshot = async () => JSON.parse(published);
+
+/** Open a page and wait until it has drawn: a quiet network can come before a page that is loaded on demand. */
+async function open(page, path) {
+  await page.goto(base + path, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => document.querySelector('h1, h2, [role="heading"], [role="alert"]')
+    && ![...document.querySelectorAll('[role="status"]')].some((e) => /^Loading|^Checking/.test(e.textContent)));
 }
 
-/** Serves the real snapshot after `mutate(json)` changed it, for checks that need a malformed or unusual snapshot. */
-async function serveModifiedSnapshot(page, mutate) {
-  await page.route('**/data/evidence_snapshot.json', async (route) => {
+const CORE = /\/data\/core[^/]*\.json$/;
+const RUN = /\/data\/run-[^/]*\.json$/;
+/** Serves the real data after `mutate(json)` changed it, for checks that need a malformed or unusual record. */
+async function serveModified(page, files, mutate) {
+  await page.route(files, async (route) => {
     const response = await route.fetch();
     const json = await response.json();
     mutate(json);
@@ -61,7 +70,7 @@ function hasDeploymentRecord(r) {
 
 /** The run list rows as {id, outcome}: the outcome is the text after the fault name on the first line. */
 async function runRows(page) {
-  const rows = await page.locator('aside [role="list"] > button').evaluateAll((els) =>
+  const rows = await page.locator('aside [role="list"] button').evaluateAll((els) =>
     els.map((e) => ({ id: e.querySelector('code[title]')?.getAttribute('title') ?? null, text: e.innerText })),
   );
   return rows.map((r) => {
@@ -76,7 +85,7 @@ async function headerText(page) {
 
 // B1: the model shown for the default candidate is the candidate's recorded model.
 await check('B1 inspector shows the recorded model', async (page) => {
-  await page.goto(base + '/console/inspector', { waitUntil: 'networkidle' });
+  await open(page, '/console/inspector');
   const s = await snapshot(page);
   const head = await headerText(page);
   const cid = head.match(/Candidate ID: (\S+)/)?.[1];
@@ -92,7 +101,7 @@ await check('B1 inspector shows the recorded model', async (page) => {
 
 // B3: a run without an incident record shows no invented detection telemetry.
 await check('B3 explorer shows no invented incident fields', async (page) => {
-  await page.goto(base + '/console/explorer', { waitUntil: 'networkidle' });
+  await open(page, '/console/explorer');
   const s = await snapshot(page);
   const run = s.runs.find((r) => !r.incident && (r.candidates?.length ?? 0) > 0) ?? s.runs.find((r) => !r.incident);
   assert(run, 'a run without incident exists');
@@ -104,7 +113,7 @@ await check('B3 explorer shows no invented incident fields', async (page) => {
 
 // B4: clicking the second record of a repeated candidate id shows that record.
 await check('B4 inspector selects by (run_id, candidate_id)', async (page) => {
-  await page.goto(base + '/console/inspector', { waitUntil: 'networkidle' });
+  await open(page, '/console/inspector');
   const s = await snapshot(page);
   const counts = new Map();
   for (const c of s.candidates) counts.set(c.candidate_id, (counts.get(c.candidate_id) ?? 0) + 1);
@@ -115,13 +124,13 @@ await check('B4 inspector selects by (run_id, candidate_id)', async (page) => {
   assert(id, 'a repeated candidate id exists');
   const records = s.candidates.filter((c) => c.candidate_id === id);
   await page.getByLabel('Search candidate ID, oracle label, file').fill(id);
-  const rows = page.locator('aside [role="list"] > button');
+  const rows = page.locator('aside [role="list"] button');
   const shown = await rows.count();
   assert(shown === records.length, `list shows ${shown} rows for ${id}; the snapshot has ${records.length} records`);
   await rows.nth(1).click();
   const head = await headerText(page);
   assert(head.includes(`Run ID: ${records[1].run_id}`), `header shows run ${records[1].run_id}: ${head.slice(0, 200)}`);
-  const selected = await page.locator('aside [role="list"] > button[aria-selected="true"]').count();
+  const selected = await page.locator('aside [role="list"] button[aria-current="true"]').count();
   assert(selected === 1, `exactly one selected row, got ${selected}`);
   return `${id} second record ${records[1].run_id}`;
 });
@@ -130,7 +139,7 @@ await check('B4 inspector selects by (run_id, candidate_id)', async (page) => {
 // Schema 2: the runs whose exporter-derived plain_outcome is "Rolled back". Schema 1 (review R1): the runs
 // whose candidate rows record a rollback and no promotion; its plain_outcome is not what the console shows.
 await check('B5 explorer outcome filter matches recorded outcomes', async (page) => {
-  await page.goto(base + '/console/explorer', { waitUntil: 'networkidle' });
+  await open(page, '/console/explorer');
   const s = await snapshot(page);
   const select = page.locator('#outcome-select');
   const options = await select.locator('option').allInnerTexts();
@@ -161,12 +170,12 @@ await check('B5 explorer outcome filter matches recorded outcomes', async (page)
 
 // B6: a case study links to its run in the Pipeline Explorer.
 await check('B6 results page links to the explorer', async (page) => {
-  await page.goto(base + '/console/results', { waitUntil: 'networkidle' });
+  await open(page, '/console/results');
   const s = await snapshot(page);
   const cs = s.case_studies?.[0];
   assert(cs, 'a case study exists');
   await page.getByRole('button', { name: 'Open run in Pipeline Explorer' }).first().click();
-  await page.waitForTimeout(300);
+  await page.locator('main h1').first().locator('xpath=..').getByText(cs.run_id).first().waitFor({ timeout: 10_000 });
   assert(new URL(page.url()).pathname === '/console/explorer', `navigated to explorer, at ${page.url()}`);
   const head = await headerText(page);
   assert(head.includes(cs.run_id), `explorer shows ${cs.run_id}`);
@@ -175,8 +184,8 @@ await check('B6 results page links to the explorer', async (page) => {
 
 // B7: a snapshot of the wrong shape never leaves a blank page.
 await check('B7 empty snapshot renders an error, not a blank page', async (page, { pageErrors }) => {
-  await page.route('**/data/evidence_snapshot.json', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
-  await page.goto(base + '/console/results', { waitUntil: 'networkidle' });
+  await page.route(CORE, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+  await open(page, '/console/results');
   await page.waitForTimeout(500);
   const t = await page.evaluate(() => document.body.innerText);
   assert(pageErrors.length === 0, `uncaught page errors: ${pageErrors.join(' | ')}`);
@@ -186,7 +195,7 @@ await check('B7 empty snapshot renders an error, not a blank page', async (page,
 
 // B7: the favicon is served (no 404).
 await check('B7 favicon is served', async (page, { badResponses }) => {
-  await page.goto(base + '/', { waitUntil: 'networkidle' });
+  await open(page, '/');
   await page.waitForTimeout(1500);
   const bad = badResponses.filter((x) => /favicon/i.test(x));
   assert(bad.length === 0, `favicon requests failed: ${bad.join(', ')}`);
@@ -195,7 +204,7 @@ await check('B7 favicon is served', async (page, { badResponses }) => {
 
 // R1: a run without any recorded deployment never reads as applied, deployed, promoted or rolled back.
 await check('R1 no run without a deployment record reads as applied or deployed', async (page) => {
-  await page.goto(base + '/console/explorer', { waitUntil: 'networkidle' });
+  await open(page, '/console/explorer');
   const s = await snapshot(page);
   const rows = await runRows(page);
   assert(rows.length === s.runs.length, `the list shows ${rows.length} of ${s.runs.length} runs`);
@@ -218,11 +227,11 @@ await check('R1 no run without a deployment record reads as applied or deployed'
 // R4: a malformed runs entry costs the page that reads it, not the navigation.
 await check('R4 a malformed runs entry leaves the navigation usable', async (page, { pageErrors }) => {
   // Without case studies the run the explorer opens first is searched for in the runs themselves, null entry included.
-  await serveModifiedSnapshot(page, (json) => {
+  await serveModified(page, CORE, (json) => {
     json.runs.unshift(null);
     delete json.case_studies;
   });
-  await page.goto(base + '/console/explorer', { waitUntil: 'networkidle' });
+  await open(page, '/console/explorer');
   await page.waitForTimeout(500);
   const body = await page.evaluate(() => document.body.innerText);
   assert(!/research console could not be displayed/i.test(body), 'the whole console was replaced by the root error boundary');
@@ -240,7 +249,7 @@ await check('R4 a malformed runs entry leaves the navigation usable', async (pag
 
 // R6: the regenerate instructions are two separate commands (no && for Windows PowerShell 5.1).
 await check('R6 regenerate instructions are shell-neutral', async (page) => {
-  await page.goto(base + '/console', { waitUntil: 'networkidle' });
+  await open(page, '/console');
   await page.locator('header').first().getByRole('button', { name: /ANALYSE:/ }).click();
   const dialog = page.getByRole('dialog');
   const t = (await dialog.innerText()).replace(/\s+/g, ' ');
@@ -253,24 +262,20 @@ await check('R6 regenerate instructions are shell-neutral', async (page) => {
 
 // R8: an unrecognised timeline stage status reads "Unknown" with its raw value, without the pass icon.
 await check('R8 unrecognised stage status is unknown, not a pass', async (page) => {
-  let runId = null;
-  await serveModifiedSnapshot(page, (json) => {
-    const run = json.runs.find((r) => (r.candidates?.length ?? 0) > 0 && (r.timeline_stages?.length ?? 0) > 1);
-    runId = run.run_id;
-    run.timeline_stages[0].status = 'weird_status';
+  const recorded = (await snapshot()).runs.find((r) => (r.candidates?.length ?? 0) > 0 && (r.timeline_stages?.length ?? 0) > 1);
+  const runId = recorded.run_id;
+  await serveModified(page, RUN, (run) => {
+    if (run.run_id === runId) run.timeline_stages[0].status = 'weird_status';
   });
-  await page.goto(base + '/console/explorer', { waitUntil: 'networkidle' });
+  await open(page, '/console/explorer');
   await page.locator(`aside button:has(code[title="${runId}"])`).first().click();
-  const stages = page.locator('nav[aria-label="Vertical Pipeline Stages"] button');
+  const stages = page.locator('nav[aria-label="Pipeline stages"] button');
   const first = stages.first();
   const t = (await first.innerText()).replace(/\s+/g, ' ');
   assert(/unknown/i.test(t) && t.includes('weird_status'), `stage reads unknown with its raw value: "${t}"`);
   assert((await first.locator('svg.lucide-check').count()) === 0, 'the unrecognised status has the pass icon');
   const passes = await stages.evaluateAll((els) => els.filter((e) => e.querySelector('svg.lucide-check')).length);
-  const recordedPasses = await page.evaluate(
-    async (id) => (await (await fetch('/data/evidence_snapshot.json')).json()).runs.find((r) => r && r.run_id === id).timeline_stages.filter((x) => x.status === 'pass').length,
-    runId,
-  );
+  const recordedPasses = recorded.timeline_stages.slice(1).filter((x) => x.status === 'pass').length;
   assert(passes === recordedPasses, `${passes} pass icons for ${recordedPasses} stages recorded as pass`);
   return `${runId}: "${t}"`;
 });

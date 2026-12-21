@@ -1,0 +1,48 @@
+# Interface: before and after
+
+For the project team and examiners. Checked on 21 December 2026 in Chromium.
+
+## What was wrong and what changed
+
+| Problem before | Now | Checked by |
+|---|---|---|
+| Opening a run far down the list showed an empty page | List and detail scroll separately; the detail opens at its top | `console.e2e.mjs` |
+| On a phone the detail was 0 px wide and there was no menu | One column with a back button, and a menu button | same, seven widths |
+| A reviewer approved without seeing the patch | Patch, gate results, log ends, risk reasons and digests on one page, with a confirmation step | `release.e2e.mjs` |
+| A reload lost the session, the job and the selected run | Sign-in survives a reload; every record, filter and page has its own address | `operations.e2e.mjs`, `console.e2e.mjs` |
+| No list of jobs, patches or releases; patches needed the command line | Nine operations pages with search, filters and pages; upload in the browser | `operations.e2e.mjs` |
+| "ANALYSE: PASS" was shown while the check failed | "PASS at export", or "OUTDATED" when the code changed since | component tests |
+| The landing page began with a long scroll animation and pale text | Purpose, a recorded result and two buttons on the first screen | screenshots |
+| Unknown addresses showed the landing page | A "no page at this address" page | `console.e2e.mjs` |
+| 5.7 MB of data before anything appeared | 48 kB first, then each run when it is opened | [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) |
+
+The identity stayed: name, colours, font, light and dark theme, and the glass navigation bar.
+
+**Found while choosing the screenshots for this report:** on phones the analysis badge covered the product name, and the filter boxes cut off their text ("All Fau"). My checks had missed both, because they only looked for sideways scrolling. Both are fixed, and a new check in `layout.mjs` failed on the old build and passes on the new one.
+
+## Screenshots
+
+| Screen | Before | After |
+|---|---|---|
+| Landing, desktop | [before](evidence/screenshots/before-landing-1440.png) | [after](evidence/screenshots/after-landing-1440.png) |
+| Explorer, phone | [before](evidence/screenshots/before-explorer-390.png) | [after](evidence/screenshots/after-explorer-390.png) |
+| Inspector, phone | [before](evidence/screenshots/before-inspector-390.png) | [after](evidence/screenshots/after-inspector-390.png) |
+| Operations, desktop | [before](evidence/screenshots/before-operations-1440.png) | [after](evidence/screenshots/after-operations-1440.png) |
+
+New screens: [review before approval](evidence/screenshots/after-review-1440.png), [the same on a phone](evidence/screenshots/after-review-390.png), [rolled-back release](evidence/screenshots/after-rolled-back-1440.png), [phone menu](evidence/screenshots/after-phone-menu-390.png), [tablet](evidence/screenshots/after-explorer-768.png), [dark theme](evidence/screenshots/after-results-dark-1366.png), [connection lost](evidence/screenshots/after-reconnecting-1366.png).
+
+## Sizes and accessibility
+
+| Check | Result |
+|---|---|
+| Widths 320, 375, 390, 768, 1024, 1440 and 1920 px | No sideways scrolling, no overlapping header parts, no cut-off filter text |
+| Automatic accessibility check (axe, WCAG 2.2 A and AA) | No violation on the 9 public pages in both themes, and none on the signed-in pages |
+| Keyboard | Skip link, visible focus, dialogs keep the focus and close with Escape |
+| Reduced motion | Animations stop; the pages work the same |
+| States | Loading, empty, error with retry, no result, signed out, connection lost and "no worker" each have a text |
+
+## Not checked
+
+- Real phones, Safari and Firefox.
+- A screen reader. Automatic checks find only a part of accessibility problems.
+- Users who don't know the project. No usability test was made.

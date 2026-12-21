@@ -668,7 +668,6 @@ def build_snapshot(evidence: Path, runs_dir: Path, faults_dir: Path, results_dir
     fault_metadata = load_fault_meta(faults_dir, root)
     oracle_live = analyse.load_oracle_live(oracle_path)
     inputs = snapshot_inputs(evidence, oracle_path, exclusions_path, faults_dir)
-    ev_sha = inputs["evidence_sha256_12"]
 
     # every table from analyse.py, in memory, on these inputs (audit A5: no stale derived CSVs)
     if evidence.is_file():

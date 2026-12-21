@@ -1,7 +1,10 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useMemo } from 'react';
 import { RunRecord, CandidateRecord, TimelineStage } from '../../types/evidence';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { DiffViewer } from '../../components/common/DiffViewer';
+import { DetailState, ListRow, MasterDetail } from '../../components/common/MasterDetail';
+import { useRunDetail } from '../../lib/data';
+import { useQuery } from '../../lib/router';
 import { Search, Filter, RotateCcw, Check, X, AlertTriangle, Minus, FileCode, HelpCircle, ArrowRight } from 'lucide-react';
 import {
   GATES,
@@ -114,33 +117,21 @@ function deploymentOf(run: RunRecord, c: CandidateRecord | undefined): { deploy:
 }
 
 export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initialRunId, initialStageId, onSelectCandidate }) => {
-  const allRuns = Array.isArray(runs) ? runs : [];
+  const allRuns = useMemo(() => (Array.isArray(runs) ? runs : []), [runs]);
 
-  // Filters
-  const [faultFilter, setFaultFilter] = useState<string>('ALL');
-  const [modeFilter, setModeFilter] = useState<string>('ALL');
-  const [outcomeFilter, setOutcomeFilter] = useState<string>('ALL');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-
-  const [selectedRunId, setSelectedRunId] = useState<string>(() => {
-    if (initialRunId && allRuns.some((r) => r.run_id === initialRunId)) return initialRunId;
-    const runWithCands = allRuns.find((r) => (r.candidates?.length ?? 0) > 0);
-    return runWithCands?.run_id || allRuns[0]?.run_id || '';
-  });
-
-  // Keep selectedRunId synchronized when parent passes an initialRunId
-  useEffect(() => {
-    if (initialRunId && allRuns.some((r) => r.run_id === initialRunId)) {
-      setSelectedRunId(initialRunId);
-    }
-  }, [initialRunId, allRuns]);
-
-  const [selectedCandIdx, setSelectedCandIdx] = useState<number>(0);
+  // Filters, order, selection and stage are the page's address: a link or a reload shows the same view.
+  const [query, setQuery] = useQuery();
+  const faultFilter = query.get('fault') ?? 'ALL';
+  const modeFilter = query.get('mode') ?? 'ALL';
+  const outcomeFilter = query.get('outcome') ?? 'ALL';
+  const searchQuery = query.get('q') ?? '';
+  const sort = query.get('sort') ?? '';
+  const requestedRunId = query.get('run') ?? initialRunId ?? null;
 
   const outcomeOptions = useMemo(() => runOutcomeOptions(allRuns), [allRuns]);
 
   const filteredRuns = useMemo(() => {
-    return allRuns.filter((r) => {
+    const found = allRuns.filter((r) => {
       if (faultFilter !== 'ALL' && r.fault_id !== faultFilter) return false;
       if (modeFilter !== 'ALL' && runMode(r) !== modeFilter) return false;
       if (outcomeFilter !== 'ALL' && runOutcome(r) !== outcomeFilter) return false;
@@ -153,22 +144,28 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
       }
       return true;
     });
-  }, [allRuns, faultFilter, modeFilter, outcomeFilter, searchQuery]);
+    const startedAt = (r: RunRecord) => Date.parse(r.started_at ?? '') || 0;       // a run without a time sorts as oldest
+    if (sort === 'newest') found.sort((x, y) => startedAt(y) - startedAt(x));
+    if (sort === 'oldest') found.sort((x, y) => startedAt(x) - startedAt(y));
+    if (sort === 'fault') found.sort((x, y) => (x.fault_id ?? '~').localeCompare(y.fault_id ?? '~') || startedAt(y) - startedAt(x));
+    return found;
+  }, [allRuns, faultFilter, modeFilter, outcomeFilter, searchQuery, sort]);
 
-  const currentRun = useMemo(() => {
-    return allRuns.find((r) => r.run_id === selectedRunId) || filteredRuns[0] || allRuns[0];
-  }, [allRuns, selectedRunId, filteredRuns]);
+  const requested = requestedRunId ? allRuns.find((r) => r.run_id === requestedRunId) : undefined;
+  const summaryRun = requested ?? allRuns.find((r) => (r.candidates?.length ?? 0) > 0) ?? allRuns[0];
+  const detail = useRunDetail(summaryRun);
+  const currentRun = detail.run;
+  const ready = detail.state === 'ready';
 
   const candidates = Array.isArray(currentRun?.candidates) ? currentRun!.candidates : [];
-  const currentCandidate: CandidateRecord | undefined = candidates[selectedCandIdx] || candidates[0];
+  const selectedCandIdx = Math.max(0, candidates.findIndex((c) => c.candidate_id === query.get('candidate')));
+  const currentCandidate: CandidateRecord | undefined = candidates[selectedCandIdx];
+  const selectCandidate = (index: number) => setQuery({ run: currentRun?.run_id, candidate: candidates[index]?.candidate_id });
 
   const stages: TimelineStage[] =
     Array.isArray(currentRun?.timeline_stages) && currentRun!.timeline_stages.length > 0 ? currentRun!.timeline_stages : UNRECORDED_STAGES;
-
-  const [activeStageIdx, setActiveStageIdx] = useState<number>(() => {
-    const i = initialStageId ? stages.findIndex((s) => stageKind(s.id) === stageKind(initialStageId)) : -1;
-    return i >= 0 ? i : 0;
-  });
+  const requestedStage = query.get('stage') ?? initialStageId;
+  const activeStageIdx = Math.max(0, requestedStage ? stages.findIndex((x) => stageKind(x.id) === stageKind(requestedStage)) : 0);
 
   // Distinct faults for filter dropdown
   const distinctFaults = useMemo(() => {
@@ -179,7 +176,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
     return Array.from(set).sort();
   }, [allRuns]);
 
-  if (!currentRun) {
+  if (!currentRun || !summaryRun) {
     return <div className="flex-1 px-8 py-12 text-sm text-text-3">No runs in this snapshot.</div>;
   }
 
@@ -201,7 +198,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
     if (!currentCandidate) return 'No candidate';
     const sec = toNum(currentCandidate.recovery_s) ?? toNum(dep.rollback?.seconds_breach_to_healthy);
     if (sec != null) return fmtSecs(sec);
-    if (currentCandidate.rolled_back === true) return NR;
+    if (currentCandidate.rolled_back === true) return ready ? NR : 'loading';
     if (currentCandidate.rolled_back === false) return 'no rollback';
     return UNKNOWN;
   })();
@@ -212,148 +209,92 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
   const incident = currentRun.incident && typeof currentRun.incident === 'object' ? currentRun.incident : null;
   const diagnosis = currentRun.diagnosis && typeof currentRun.diagnosis === 'object' ? currentRun.diagnosis : null;
 
-  return (
-    <div className="flex flex-col flex-1 h-[calc(100dvh-56px)] overflow-hidden bg-page text-text">
-      {/* Top Filter and Execution Toolbar */}
-      <div className="px-6 py-2 border-b border-line bg-surface flex flex-wrap items-center justify-between gap-3 text-sm">
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-1.5 font-medium text-text-2">
-            <Filter size={15} strokeWidth={1.75} aria-hidden="true" />
-            <span>Filter runs:</span>
-          </div>
-
-          <label className="sr-only" htmlFor="fault-select">Filter by Fault</label>
-          <select
-            id="fault-select"
-            value={faultFilter}
-            onChange={(e) => setFaultFilter(e.target.value)}
-            className="h-9 bg-page border border-line-strong rounded px-3 py-1 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus"
-          >
-            <option value="ALL">All Faults</option>
-            {distinctFaults.map((f) => (
-              <option key={f} value={f}>{f}</option>
-            ))}
-          </select>
-
-          <label className="sr-only" htmlFor="mode-select">Filter by who wrote the patches</label>
-          <select
-            id="mode-select"
-            value={modeFilter}
-            onChange={(e) => setModeFilter(e.target.value)}
-            className="h-9 bg-page border border-line-strong rounded px-3 py-1 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus"
-          >
-            <option value="ALL">All Modes</option>
-            {(['llm_patch', 'llm_diag_scripted_patch', 'rule', 'unknown'] as RunMode[]).map((m) => (
-              <option key={m} value={m}>{RUN_MODE_LABEL[m]}</option>
-            ))}
-          </select>
-
-          <label className="sr-only" htmlFor="outcome-select">Filter by recorded outcome</label>
-          <select
-            id="outcome-select"
-            value={outcomeFilter}
-            onChange={(e) => setOutcomeFilter(e.target.value)}
-            className="h-9 max-w-[260px] bg-page border border-line-strong rounded px-3 py-1 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus"
-          >
-            <option value="ALL">All Outcomes</option>
-            {outcomeOptions.map((o) => (
-              <option key={o.value} value={o.value}>{`${o.value} (${o.count})`}</option>
-            ))}
-          </select>
-
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-2.5 text-text-3" aria-hidden="true" />
-            <input
-              type="text"
-              aria-label="Search run ID or model"
-              placeholder="Search run ID or model"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-9 bg-page border border-line-strong rounded pl-8 pr-3 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus w-56"
-            />
-          </div>
-
-          <span className="text-text-3 tabular-nums text-sm">
-            {filteredRuns.length} of {allRuns.length} runs
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setActiveStageIdx(0)}
-            className="h-9 px-3 rounded text-sm border border-line bg-page text-text-2 hover:text-text hover:bg-surface-2 transition-colors flex items-center gap-1.5"
-            title="Reset stage view to stage 1"
-          >
-            <RotateCcw size={14} strokeWidth={1.75} />
-            <span>Reset Stage</span>
-          </button>
-        </div>
+  const toolbar = (
+    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+      <div className="hidden items-center gap-1.5 font-medium text-text-2 sm:flex">
+        <Filter size={15} strokeWidth={1.75} aria-hidden="true" />
+        <span>Filter runs:</span>
       </div>
+          <label className="sr-only" htmlFor="fault-select">Filter by Fault</label>
+          <select id="fault-select" value={faultFilter} onChange={(e) => setQuery({ fault: e.target.value === 'ALL' ? null : e.target.value })}
+            className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
+            <option value="ALL">All Faults</option>
+            {distinctFaults.map((f) => <option key={f} value={f}>{f}</option>)}
+          </select>
+          <label className="sr-only" htmlFor="mode-select">Filter by who wrote the patches</label>
+          <select id="mode-select" value={modeFilter} onChange={(e) => setQuery({ mode: e.target.value === 'ALL' ? null : e.target.value })}
+            className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
+            <option value="ALL">All Modes</option>
+            {(['llm_patch', 'llm_diag_scripted_patch', 'rule', 'unknown'] as RunMode[]).map((m) => <option key={m} value={m}>{RUN_MODE_LABEL[m]}</option>)}
+          </select>
+          <label className="sr-only" htmlFor="outcome-select">Filter by recorded outcome</label>
+          <select id="outcome-select" value={outcomeFilter} onChange={(e) => setQuery({ outcome: e.target.value === 'ALL' ? null : e.target.value })}
+            className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto lg:max-w-[260px]">
+            <option value="ALL">All Outcomes</option>
+            {outcomeOptions.map((o) => <option key={o.value} value={o.value}>{`${o.value} (${o.count})`}</option>)}
+          </select>
+          <label className="sr-only" htmlFor="sort-select">Order of the runs</label>
+          <select id="sort-select" value={sort} onChange={(e) => setQuery({ sort: e.target.value || null })}
+            className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
+            <option value="">Snapshot order</option>
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="fault">By fault</option>
+          </select>
+      <div className="relative w-full sm:w-56">
+        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-3" aria-hidden="true" />
+        <input type="search" aria-label="Search run ID or model" placeholder="Search run ID or model" value={searchQuery}
+          onChange={(e) => setQuery({ q: e.target.value || null })}
+          className="h-11 w-full rounded border border-line-strong bg-page pl-8 pr-3 text-sm text-text lg:h-9" />
+      </div>
+      <span className="text-text-3 tabular-nums" role="status">{filteredRuns.length} of {allRuns.length} runs</span>
+      {(faultFilter !== 'ALL' || modeFilter !== 'ALL' || outcomeFilter !== 'ALL' || searchQuery || sort) && (
+        <button type="button" onClick={() => setQuery({ fault: null, mode: null, outcome: null, q: null, sort: null })}
+          className="flex h-11 items-center gap-1.5 rounded border border-line bg-page px-3 text-text-2 hover:bg-surface-2 hover:text-text lg:h-9">
+          <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" /> Clear filters
+        </button>
+      )}
+    </div>
+  );
 
-      {/* Main Master-Detail Layout */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left Aside: Run List */}
-        <aside className="w-[360px] border-r border-line bg-surface flex flex-col flex-shrink-0 overflow-hidden" aria-label="Runs list">
-          <div className="px-4 py-2.5 border-b border-line bg-surface-2 text-sm font-medium text-text-2 flex items-center justify-between">
-            <span>Historical Runs</span>
-            <span className="text-text-3 tabular-nums font-normal text-sm">snapshot order</span>
-          </div>
+  const list = filteredRuns.length === 0 ? (
+    <p className="p-6 text-center text-sm text-text-3">No runs match the selected filters.</p>
+  ) : (
+    <ul role="list" className="divide-y divide-line">
+      {filteredRuns.map((r) => {
+        const faultDisplay = runFaultName(r) ?? (r.fault_id ? faultName(allRuns, r.fault_id) : 'No fault recorded');
+        return (
+          <ListRow key={r.run_id} selected={r.run_id === currentRun.run_id}
+            onOpen={() => setQuery({ run: r.run_id, candidate: null, stage: null }, r.run_id !== query.get('run'))}>
+            <span className="break-words font-semibold text-text">{faultDisplay} · {runOutcome(r)}</span>
+            <span className="flex flex-wrap items-center gap-2 text-text-3">
+              <span>{formatRunDate(r.started_at)} · {RUN_MODE_LABEL[runMode(r)]}</span>
+              {r.is_excluded && <span className="text-xs font-semibold text-warning-ink">Excluded run</span>}
+            </span>
+            <code className="text-text-3" title={r.run_id}>{truncateMiddle(r.run_id, 24)}</code>
+          </ListRow>
+        );
+      })}
+    </ul>
+  );
 
-          <div className="flex-1 overflow-y-auto divide-y divide-line" role="list">
-            {filteredRuns.length === 0 ? (
-              <div className="p-6 text-sm text-text-3 text-center">No runs match the selected filters.</div>
-            ) : (
-              filteredRuns.map((r) => {
-                const isSelected = r.run_id === currentRun.run_id;
-                const faultDisplay = runFaultName(r) ?? (r.fault_id ? faultName(allRuns, r.fault_id) : 'No fault recorded');
-                return (
-                  <button
-                    key={r.run_id}
-                    role="listitem"
-                    onClick={() => {
-                      setSelectedRunId(r.run_id);
-                      setSelectedCandIdx(0);
-                      setActiveStageIdx(0);
-                    }}
-                    className={`w-full text-left px-4 py-3 text-sm transition-colors flex flex-col justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset ${
-                      isSelected ? 'bg-selected text-text font-medium' : 'hover:bg-surface-2 text-text-2'
-                    }`}
-                    aria-selected={isSelected}
-                  >
-                    <div className="text-sm font-semibold text-text break-words">
-                      {faultDisplay} · {runOutcome(r)}
-                    </div>
-                    <div className="text-sm text-text-3 flex items-center gap-2 flex-wrap">
-                      <span>
-                        {formatRunDate(r.started_at)} · {RUN_MODE_LABEL[runMode(r)]}
-                      </span>
-                      {r.is_excluded && <span className="text-xs font-semibold text-warning-ink">Excluded run</span>}
-                    </div>
-                    <div className="text-sm text-text-3">
-                      <code className="text-sm text-text-3" title={r.run_id}>
-                        {truncateMiddle(r.run_id, 24)}
-                      </code>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </aside>
-
-        {/* Right Main Area */}
-        <main className="flex-1 flex flex-col overflow-y-auto bg-page">
-          <div className="px-8 pt-6 pb-2">
-            <h1 className="text-[28px] font-bold text-text tracking-tight leading-tight">
+  return (
+    <MasterDetail title="Pipeline Explorer" toolbar={toolbar} listLabel="Runs list" detailOpen={query.has('run')} onBack={() => setQuery({ run: null, candidate: null, stage: null })}
+      backLabel="All runs" detailKey={currentRun.run_id} list={list}
+      listHeading={<><span>Historical Runs</span><span className="font-normal text-text-3">recorded evidence</span></>}
+      detail={(
+        <div className="flex flex-col">
+          <div className="px-4 pb-2 pt-4 sm:px-8 sm:pt-6">
+            <h1 className="text-[22px] font-bold leading-tight tracking-tight text-text sm:text-[28px]">
               {faultLabel}, {outcomeText}
             </h1>
             <div className="flex items-center gap-3 text-sm text-text-3 mt-1.5 flex-wrap">
-              <span>Run ID: <code className="text-text text-sm">{currentRun.run_id}</code></span>
-              <span>•</span>
+              <span>Run ID: <code className="break-all text-sm text-text">{currentRun.run_id}</code></span>
+              <span aria-hidden="true" className="hidden sm:inline">•</span>
               <span>Mode: <strong className="text-text-2 font-medium">{RUN_MODE_LABEL[mode]}</strong></span>
-              <span>•</span>
+              <span aria-hidden="true" className="hidden sm:inline">•</span>
               <span>Model: <code className="text-text-2 text-sm">{modelText}</code></span>
-              <span>•</span>
+              <span aria-hidden="true" className="hidden sm:inline">•</span>
               <span>Started: <span className="text-text-2 tabular-nums">{formatTimestamp(currentRun.started_at)}</span></span>
             </div>
             {runOutcomeIsDerived(currentRun) && (
@@ -375,52 +316,53 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
 
           {/* Key Figures Strip */}
           <section className="px-4 sm:px-8 my-4" aria-label="Key Run Metrics">
-            <div className="border-y border-line py-2 sm:py-4 bg-surface/50 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
-              <div className="p-3 sm:px-4 sm:py-2 border-b sm:border-b-0 sm:border-r border-line flex flex-col gap-1">
+            <div className="border-y border-line py-2 sm:py-4 bg-surface/50 grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6">
+              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
                 <span className="text-sm text-text-3 font-medium">Candidate Deployment</span>
-                <span className={`text-2xl font-bold tracking-tight ${deployText === 'rolled back' ? 'text-danger-ink' : 'text-text'}`}>
+                <span className={`break-words text-lg font-bold tracking-tight sm:text-xl ${deployText === 'rolled back' ? 'text-danger-ink' : 'text-text'}`}>
                   {deployText}
                 </span>
               </div>
 
-              <div className="p-3 sm:px-4 sm:py-2 border-b sm:border-b-0 sm:border-r border-line flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
                 <span className="text-sm text-text-3 font-medium">Fault Injected</span>
-                <span className="text-2xl font-bold tracking-tight text-text">{currentRun.fault_id || 'None recorded'}</span>
+                <span className="break-words text-lg font-bold tracking-tight sm:text-xl text-text">{currentRun.fault_id || 'None recorded'}</span>
               </div>
 
-              <div className="p-3 sm:px-4 sm:py-2 border-b sm:border-b-0 sm:border-r border-line flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
                 <span className="text-sm text-text-3 font-medium">Risk Tier</span>
-                <span className={`text-2xl font-bold tracking-tight ${
+                <span className={`break-words text-lg font-bold tracking-tight sm:text-xl ${
                   riskTierText === 'HIGH' ? 'text-danger-ink' : riskTierText === 'MEDIUM' ? 'text-warning-ink' : 'text-text'
                 }`}>
                   {riskTierText}
                 </span>
               </div>
 
-              <div className="p-3 sm:px-4 sm:py-2 border-b md:border-b-0 sm:border-r border-line flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
                 <span className="text-sm text-text-3 font-medium">Gates Passed</span>
-                <span className="text-2xl font-bold tracking-tight text-text tabular-nums">{gatesPassedCount}</span>
+                <span className="break-words text-lg font-bold tracking-tight sm:text-xl text-text tabular-nums">{gatesPassedCount}</span>
               </div>
 
-              <div className="p-3 sm:px-4 sm:py-2 border-b sm:border-b-0 sm:border-r border-line flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
                 <span className="text-sm text-text-3 font-medium">Engine Decision</span>
-                <span className={`text-2xl font-bold tracking-tight ${
+                <span className={`break-words text-lg font-bold tracking-tight sm:text-xl ${
                   decision === 'REJECT' ? 'text-danger-ink' : decision === 'ESCALATE' ? 'text-warning-ink' : 'text-text'
                 }`}>
                   {decisionText}
                 </span>
               </div>
 
-              <div className="p-3 sm:px-4 sm:py-2 last:border-b-0 lg:border-r-0 flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
                 <span className="text-sm text-text-3 font-medium">Rollback Recovery</span>
-                <span className="text-2xl font-bold tracking-tight text-text tabular-nums">{recoveryTimeText}</span>
+                <span className="break-words text-lg font-bold tracking-tight sm:text-xl text-text tabular-nums">{recoveryTimeText}</span>
               </div>
             </div>
           </section>
 
-          <div className="px-8 py-4 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {!ready && detail.state !== 'ready' ? <DetailState state={detail.state} error={detail.error} retry={detail.retry} /> : (
+          <div className="grid grid-cols-1 items-start gap-6 px-4 py-4 sm:px-8 xl:grid-cols-12">
             {/* Stage navigation */}
-            <div className="xl:col-span-3 flex flex-col gap-3">
+            <div className="flex min-w-0 flex-col gap-3 xl:col-span-3">
               <div className="pb-2 border-b border-line flex items-center justify-between">
                 <span className="text-sm font-semibold text-text">Pipeline Stages ({stages.length})</span>
                 <span className="text-sm text-text-3 tabular-nums">
@@ -428,7 +370,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                 </span>
               </div>
 
-              <nav className="flex flex-col gap-1" aria-label="Vertical Pipeline Stages">
+              <nav className="flex gap-1 overflow-x-auto pb-2 xl:flex-col xl:overflow-visible xl:pb-0" aria-label="Pipeline stages">
                 {stages.map((stage, idx) => {
                   const isActive = activeStageIdx === idx;
                   // Only the recorded value "pass" gets the pass icon. A missing, "unknown" or unrecognised
@@ -465,8 +407,9 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                   return (
                     <button
                       key={`${stage.id}-${idx}`}
-                      onClick={() => setActiveStageIdx(idx)}
-                      className={`min-h-10 py-1.5 px-3 w-full rounded text-sm text-left flex flex-col justify-center gap-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${itemClasses}`}
+                      type="button"
+                      onClick={() => setQuery({ run: currentRun.run_id, stage: stage.id })}
+                      className={`min-h-11 w-56 flex-shrink-0 px-3 py-1.5 xl:w-full xl:flex-shrink rounded text-sm text-left flex flex-col justify-center gap-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${itemClasses}`}
                       aria-current={isActive ? 'step' : undefined}
                       data-stage-status={kind}
                     >
@@ -492,8 +435,9 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
               </nav>
             </div>
 
+            <div className="flex min-w-0 flex-col gap-10 xl:col-span-9">
             {/* Stage evidence */}
-            <div className="xl:col-span-5 flex flex-col gap-6">
+            <div className="flex min-w-0 flex-col gap-6">
               <div className="flex items-center justify-between pb-3 border-b border-line">
                 <div>
                   <span className="text-sm text-text-3 font-medium">
@@ -578,7 +522,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                 <div className="flex flex-col gap-4">
                   <h3 className="text-base font-semibold text-text">Probe Measurement History</h3>
                   {Array.isArray(incident?.failing_check?.probes) ? (
-                    <div className="border border-line rounded overflow-x-auto">
+                    <div role="region" tabIndex={0} aria-label="Probe measurements" className="border border-line rounded overflow-x-auto">
                       <table className="w-full min-w-[480px] text-left text-sm border-collapse">
                         <thead className="bg-surface-2 text-text-3 border-b border-line">
                           <tr>
@@ -653,7 +597,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                   {candidates.length === 0 ? (
                     <p className="text-text-3">No candidate is recorded for this run.</p>
                   ) : (
-                    <div className="border border-line rounded overflow-x-auto">
+                    <div role="region" tabIndex={0} aria-label="Candidate patches of this run" className="border border-line rounded overflow-x-auto">
                       <table className="w-full min-w-[480px] text-left text-sm border-collapse">
                         <thead className="bg-surface-2 text-text-3 border-b border-line">
                           <tr>
@@ -667,11 +611,12 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                           {candidates.map((c, i) => (
                             <tr
                               key={`${c.candidate_id}-${i}`}
-                              onClick={() => setSelectedCandIdx(i)}
-                              className={`cursor-pointer transition-colors ${selectedCandIdx === i ? 'bg-selected font-medium' : 'hover:bg-surface-2/60'}`}
+                              className={`transition-colors ${selectedCandIdx === i ? 'bg-selected font-medium' : 'hover:bg-surface-2/60'}`}
                             >
                               <td className="p-3 text-sm text-text">
-                                <code title={c.candidate_id}>Candidate #{i + 1}</code>
+                                <button type="button" onClick={() => selectCandidate(i)} title={c.candidate_id} className="min-h-9 text-lead-ink underline underline-offset-2">
+                                  <code>Candidate #{i + 1}</code>
+                                </button>
                               </td>
                               <td className="p-3 text-text-2">
                                 {c.cohort === 'llm'
@@ -708,7 +653,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                   <p className="text-text-2">
                     All gates execute inside an isolated Docker sandbox with <code>--network none</code>. A timeout or tool error is not a pass.
                   </p>
-                  <div className="border border-line rounded overflow-x-auto">
+                  <div role="region" tabIndex={0} aria-label="Validation matrix" className="border border-line rounded overflow-x-auto">
                     <table className="w-full min-w-[560px] text-left text-sm border-collapse">
                       <thead className="bg-surface-2 text-text-3 border-b border-line">
                         <tr>
@@ -927,20 +872,21 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
             </div>
 
             {/* Candidate diff */}
-            <div className="xl:col-span-4 flex flex-col gap-4">
+            <div className="flex min-w-0 flex-col gap-4">
               <div className="flex items-center justify-between pb-3 border-b border-line">
                 <div className="flex items-center gap-2">
                   <FileCode size={18} className="text-lead-ink" aria-hidden="true" />
-                  <h3 className="text-base font-semibold text-text">Candidate Diff</h3>
+                  <h2 className="text-base font-semibold text-text">Candidate Diff</h2>
                 </div>
-                <div className="flex items-center gap-1.5" role="tablist" aria-label="Candidate patch selector">
+                <div className="flex items-center gap-1.5" role="group" aria-label="Candidate patch selector">
                   {candidates.map((c, i) => (
                     <button
                       key={`${c.candidate_id}-${i}`}
-                      role="tab"
-                      aria-selected={selectedCandIdx === i}
-                      onClick={() => setSelectedCandIdx(i)}
-                      className={`h-8 px-2.5 rounded text-sm transition-colors ${
+                      type="button"
+                      aria-pressed={selectedCandIdx === i}
+                      aria-label={`Candidate #${i + 1}`}
+                      onClick={() => selectCandidate(i)}
+                      className={`h-9 min-w-9 rounded px-2.5 text-sm transition-colors ${
                         selectedCandIdx === i
                           ? 'bg-selected text-text font-bold border border-line-strong'
                           : 'bg-surface hover:bg-surface-2 text-text-3 border border-line'
@@ -965,7 +911,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                   {onSelectCandidate && (
                     <button
                       onClick={() => onSelectCandidate({ run_id: currentCandidate.run_id, candidate_id: currentCandidate.candidate_id })}
-                      className="self-start h-8 px-2.5 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-1.5 text-sm font-medium"
+                      className="self-start min-h-9 px-2.5 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-1.5 text-sm font-medium"
                     >
                       <span>Open in Patch Inspector</span>
                       <ArrowRight size={14} aria-hidden="true" />
@@ -979,9 +925,11 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                 </div>
               )}
             </div>
+            </div>
           </div>
-        </main>
-      </div>
-    </div>
+          )}
+        </div>
+      )}
+    />
   );
 };

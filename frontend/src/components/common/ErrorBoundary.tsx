@@ -41,6 +41,8 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     const { error } = this.state;
     if (!error) return this.props.children;
     if (this.props.fallback) return this.props.fallback(error);
+    // A page's code is a separate download; after a failed one only a reload fetches it again.
+    const download = /dynamically imported module|importing a module script|unable to preload/i.test(String(error?.message));
     return (
       <div role="alert" className="min-h-[50dvh] flex-1 bg-page flex flex-col items-center justify-center p-6 text-sm">
         <div className="max-w-lg p-6 bg-surface border border-danger-line/40 rounded flex flex-col gap-4">
@@ -49,13 +51,15 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <span>{this.props.label ?? 'This page'} could not be displayed</span>
           </div>
           <p className="text-text-2 leading-relaxed">
-            Rendering failed, most likely because the evidence snapshot has a field of an unexpected shape. No value was
-            substituted. Other pages may still work.
+            {download
+              ? 'The code of this page could not be downloaded. The connection may be down, or the site was updated since you opened it.'
+              : 'Rendering failed, most likely because the data has a field of an unexpected shape. No value was substituted. Other pages may still work.'}
           </p>
           <code className="text-sm text-text-3 font-mono bg-surface-2 p-2.5 rounded break-all">{String(error.message || error)}</code>
           <button
-            onClick={() => this.setState({ error: null })}
-            className="self-start h-9 px-4 bg-action text-on-action rounded text-sm font-medium hover:bg-action-hover transition-colors flex items-center gap-2"
+            type="button"
+            onClick={() => (download ? window.location.reload() : this.setState({ error: null }))}
+            className="self-start min-h-11 px-4 bg-action text-on-action rounded text-sm font-medium hover:bg-action-hover transition-colors flex items-center gap-2"
           >
             <RotateCcw size={14} aria-hidden="true" />
             <span>Try again</span>

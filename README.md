@@ -2,6 +2,18 @@
 
 AutoImmune is a B.Tech research prototype: a hybrid self-healing pipeline for a Java Spring Boot service (order-service). It observes the service, detects a fault with rule-based checks, and localises it. In live mode a model diagnoses it. In rule mode the pipeline uses the top application stack frame; incidents with no stack trace (F04 health DOWN, F06 probe mismatch) instead take the file named in `faults/<id>/fault.json` (oracle localisation, flagged `oracle_localisation=true` in diagnosis.json and excluded from localisation hit rates). Candidate patches come next: in live mode the model is asked for three (one early run returned two); scripted runs read every hand-built candidate for the fault (5 for F01 and F04, 6 for F06). Each candidate goes through up to four gates, in order, stopping at the first failure: V0 the patch applies and compiles, V1 the target test passes, V2 the existing test suite passes, V3 no new Semgrep findings compared with the unpatched faulty code. The apply check runs on the host; the Maven and Semgrep steps run in a network-isolated Docker container. A rule-based risk tier then decides to REJECT, ESCALATE or AUTO_APPLY. In each full run one candidate is deployed by default: the AUTO_APPLY candidate with the smallest diff or, if there is none, an ESCALATE candidate that a human approves (with `--deploy-each`, every AUTO_APPLY candidate is deployed in turn; three recorded runs used it and deployed 2–3 candidates each). It is watched over a health window and then promoted or rolled back to the previous image. Each completed run records one evidence row per candidate; runs that fail or are interrupted record none and are listed in the run ledger. The research question is how much execution evidence lets an AI-generated patch deploy without human review, and what each gate catches.
 
+## Start here
+
+| You want to | Command (PowerShell, project folder) |
+|---|---|
+| Look at the recorded research | `cd frontend; npm.cmd ci; npm.cmd run build; npx.cmd vite preview --port 4174 --strictPort` |
+| Watch a fault being repaired | `.\.venv\Scripts\python -m pipeline preflight --pull`, then the run in the [demo guide](docs/upgrade/FINAL_DEMO_GUIDE.md) |
+| Use the platform with sign-in, approvals and releases | `.\platform.ps1 setup --demo`, then `.\platform.ps1 start` |
+
+The [deployment guide](docs/upgrade/DEPLOYMENT_GUIDE.md) explains all three. If a run was cut off, see the
+[crash recovery guide](docs/upgrade/CRASH_RECOVERY_GUIDE.md). Read the [known limitations](docs/upgrade/KNOWN_LIMITATIONS.md)
+before you present results. This is a research prototype and not ready for public production use.
+
 ## Team
 
 - Agni M N
@@ -11,6 +23,9 @@ AutoImmune is a B.Tech research prototype: a hybrid self-healing pipeline for a 
 **Guide:** Mrs. M. Shona
 
 ## Documentation & Runbook
+
+The current documents are in [docs/upgrade/](docs/upgrade/) (December 2026): what changed, tests, security, performance,
+research integrity and the scorecard. The documents listed below are older and kept as a record.
 
 The Runbook is the Phase 5 (rule/scripted) guide, last updated 2026-10-23. Its requirements file, `.env`/LLM settings,
 test counts, unit counts and F04 approve-demo candidate id are out of date (the real id is `F04-scripted-835a25e8`).
@@ -108,7 +123,20 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python -m pytest -m "not docker"  # fast suite, no Docker
 ```
 
+The frontend has its own checks, and `ruff` checks the Python style:
+
+```
+cd frontend; npm.cmd ci; npm.cmd run typecheck; npm.cmd run lint; npm.cmd test; npm.cmd run build; cd ..
+.\.venv\Scripts\pip install -r requirements-dev.txt
+.\.venv\Scripts\ruff check .
+```
+
 ## Regenerating results
+
+> **Update, 2026-12-21:** a run interrupted on 2026-12-19 had made `pilot_report.md` and `runs.csv` out of date. Both were
+> replaced with the owner's approval, no rate changed, and `python analyse.py --check` prints "OK" again. The previous
+> tables are in `results/archive/02b636ff13b6/`; see
+> [RESEARCH_INTEGRITY_REPORT.md](docs/upgrade/RESEARCH_INTEGRITY_REPORT.md).
 
 > **Phase 1 notice (2026-11-19).** `analyse.py --check` currently reports STALE on purpose: the analysis code is
 > now `analyse-v2` and the published `results/` were built by v1 from older evidence. Regenerating replaces

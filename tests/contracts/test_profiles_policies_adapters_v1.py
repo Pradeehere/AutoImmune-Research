@@ -12,7 +12,6 @@ Nothing here reads faults/*/hidden_tests, labels.json, results/ or runs/.
 """
 from __future__ import annotations
 
-import copy
 import json
 import re
 from pathlib import Path

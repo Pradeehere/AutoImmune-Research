@@ -1,5 +1,4 @@
 """Unit tests for terminal presentation and ANSI formatting."""
-import io
 from pipeline.terminal import (
     Style,
     format_status,

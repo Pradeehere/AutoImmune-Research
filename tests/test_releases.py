@@ -934,7 +934,8 @@ def test_database_outage_is_reported_as_503_not_500(tmp_path, caplog):
     assert client.get("/ready").status_code == 503
     for path in ("/v1/releases", f"/v1/releases/{uuid4()}"):
         response = client.get(path, headers=headers)
-        assert response.status_code == 503 and response.json() == {"detail": "database unavailable"}
+        body = response.json()
+        assert response.status_code == 503 and (body["detail"], body["code"]) == ("database unavailable", "unavailable")
     # The cause is logged, never only swallowed into the 503.
     assert any(r.name == "pipeline.api" and "database unavailable on GET /v1/releases" in r.getMessage()
                for r in caplog.records)

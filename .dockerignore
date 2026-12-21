@@ -4,6 +4,7 @@
 !migrations/
 !migrations/**
 !config/
+!config/decision.yaml
 !config/semgrep.yml
 !config/semgrep-python.yml
 !requirements.lock
@@ -13,6 +14,8 @@
 !frontend/**
 !deploy/
 !deploy/web.conf
+!deploy/nginx/
+!deploy/nginx/**
 frontend/node_modules
 frontend/dist
 frontend/.env*

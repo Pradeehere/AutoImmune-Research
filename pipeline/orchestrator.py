@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from pipeline import deploy, detector, observe, provenance, record, sandbox, terminal
+from pipeline import deploy, detector, observe, provenance, record, recovery, sandbox, terminal
 from pipeline.decide import decide, patch_meta
 from pipeline.providers import get_provider
 
@@ -326,7 +326,8 @@ def _run(fault, diag_mode, patch_mode, *, candidate, deploy_each, run_id, input_
     run_meta = {"run_id": run_id, "fault_id": fault, "diag_mode": diag_mode,
                 "patch_mode": patch_mode, "candidate": candidate, "deploy_each": deploy_each,
                 "diag_samples": n_samples, "gates_only": gates_only,
-                "started_at": stamp, "ended_at": None, "outcome": "running", "config": cfg,
+                "started_at": stamp, "ended_at": None, "outcome": "running",
+                "owner": recovery.owner_record(), "config": cfg,
                 "data_dir": str(data_root), "evidence_file": str(evidence_file),
                 "approval_source_option": approval_source,
                 "detection_probes": detection_names, "detection_probes_selected_by_fault": True,

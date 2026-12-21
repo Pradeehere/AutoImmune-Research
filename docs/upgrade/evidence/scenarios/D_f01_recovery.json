@@ -1,0 +1,68 @@
+{
+  "version": "recovery-v1",
+  "run_id": "f01-rule-scripted-20261221t070752z",
+  "events": [
+    {
+      "action": "marked_interrupted",
+      "at": "2026-12-21T07:16:30+00:00",
+      "by": "recovery-20261221t071629z",
+      "reason": "run.json was never closed and no process holds the lab lock",
+      "last_artifact": "choice.json",
+      "last_artifact_at": "2026-12-21T07:16:01+00:00",
+      "containers": [
+        {
+          "name": "audit-app",
+          "image": "audit-order-service:f01-rule-scripted-20261221t070752z-f01-scripted-575d5aad",
+          "image_id": "sha256:982b245a23fb3c44a9105b7c926f1593396adefa376fb77f3edde2900170a71c",
+          "running": true,
+          "run_id": "f01-rule-scripted-20261221t070752z",
+          "role": "candidate",
+          "state": "recoverable",
+          "reason": "left behind by run f01-rule-scripted-20261221t070752z: run.json was never closed and no process holds the lab lock"
+        },
+        {
+          "name": "audit-app-previous",
+          "state": "absent",
+          "reason": "no such container"
+        },
+        {
+          "name": "audit-candidate",
+          "state": "absent",
+          "reason": "no such container"
+        }
+      ],
+      "docker": {
+        "available": true,
+        "detail": "29.10.1"
+      }
+    },
+    {
+      "action": "container_replaced",
+      "at": "2026-12-21T07:16:42+00:00",
+      "by": "recovery-20261221t071629z",
+      "container": {
+        "name": "audit-app",
+        "image": "audit-order-service:f01-rule-scripted-20261221t070752z-f01-scripted-575d5aad",
+        "image_id": "sha256:982b245a23fb3c44a9105b7c926f1593396adefa376fb77f3edde2900170a71c",
+        "running": true,
+        "run_id": "f01-rule-scripted-20261221t070752z",
+        "role": "candidate",
+        "state": "recoverable",
+        "reason": "left behind by run f01-rule-scripted-20261221t070752z: run.json was never closed and no process holds the lab lock"
+      },
+      "baseline": {
+        "status": "restored",
+        "image": "audit-order-service:baseline",
+        "seconds": 7.5,
+        "health": {
+          "http": 200,
+          "status": "UP",
+          "ms": 16,
+          "ok": true
+        },
+        "message": "audit-order-service:baseline restored, health check UP after 7.5s",
+        "image_id": "sha256:3d2dee93e100f8f3fb75fb7bc5267fe7995fcbbba3ce7e287cd16696a54e9cef"
+      }
+    }
+  ]
+}

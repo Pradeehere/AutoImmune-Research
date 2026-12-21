@@ -31,6 +31,7 @@ _PYTHON_TEST = re.compile(r"tests/(?:[\w-]+/)*test_[\w-]+\.py(?:::[A-Za-z_]\w*){
 _EXCLUDED = {"faults", "oracle", "results", "runs", "cache", *FORBIDDEN_PARTS}
 _MAX_BLOB = 1024 * 1024
 _MAX_SOURCE = 32 * _MAX_BLOB
+LOG_TAIL = 4000
 
 
 def source_path(name: str) -> PurePosixPath:
@@ -281,6 +282,13 @@ def _execute(target: Target, workspace: Path, command: tuple[str, ...]) -> sandb
     return sandbox.run_container(name, args, timeout=180)
 
 
+def _log_tail(result: sandbox.Exec) -> dict:
+    """The end of the container's output, for the person who reads the record. Control characters are dropped:
+    the text comes from untrusted code, and jsonb cannot store NUL."""
+    text = "".join(ch for ch in result.output.strip()[-LOG_TAIL:] if ch in "\n\t" or ch >= " ")
+    return {"log_tail": text} if text else {}
+
+
 def _tests(workspace: Path, pattern: str, result: sandbox.Exec) -> dict:
     suites, error = sandbox.parse_surefire_reports(workspace, report_glob=pattern)
     totals = None if suites is None else {
@@ -293,11 +301,12 @@ def _tests(workspace: Path, pattern: str, result: sandbox.Exec) -> dict:
         elif totals["errors"] or totals["failures"] or totals["skipped"]:
             status = "fail"
     return {"status": status, "exit_code": result.exit_code, "seconds": result.seconds,
-            "tests": totals, "error": error}
+            "tests": totals, "error": error, **_log_tail(result)}
 
 
-def validate_target(target: Target, approved_root: Path, diff: str) -> dict:
-    """Validate a scoped repair on a pinned target with deployment disabled."""
+def validate_target(target: Target, approved_root: Path, diff: str, progress=lambda step, status: None) -> dict:
+    """Validate a scoped repair on a pinned target with deployment disabled. progress(step, status) is told when a
+    step starts and how it ended; it has no influence on the result."""
     adapter = ADAPTERS[target.adapter]
     if len(diff.encode("utf-8")) > _MAX_BLOB:
         raise TargetError("candidate diff exceeds 1 MiB")
@@ -325,9 +334,11 @@ def validate_target(target: Target, approved_root: Path, diff: str) -> dict:
                 sandbox._apply_verified(path, diff, "candidate")
             return path
 
+        progress("baseline", "running")
         baseline = workspace("baseline-test")
         original = _tests(baseline, adapter.report_glob, _execute(target, baseline, target_command))
         result["baseline_target"] = original
+        progress("baseline", original["status"])
         original_counts = original["tests"] or {}
         if original["status"] != "fail" or not original_counts.get("failures") or original_counts.get("errors"):
             # V0-V3 stay not_run (never a pass). Say why: an erroring test (for example an uncaught exception)
@@ -338,16 +349,21 @@ def validate_target(target: Target, approved_root: Path, diff: str) -> dict:
                 f"errors {original_counts.get('errors', 0)})")
             return result
 
+        progress("V0", "running")
         compile_result = _execute(target, workspace("compile", patched=True), compile_command)
         gates["V0"] = {"status": sandbox.classify(compile_result), "exit_code": compile_result.exit_code,
-                       "seconds": compile_result.seconds}
+                       "seconds": compile_result.seconds, **_log_tail(compile_result)}
+        progress("V0", gates["V0"]["status"])
         if gates["V0"]["status"] != "pass":
             return result
         for name, command in (("V1", target_command), ("V2", suite_command)):
+            progress(name, "running")
             path = workspace(name, patched=True)
             gates[name] = _tests(path, adapter.report_glob, _execute(target, path, command))
+            progress(name, gates[name]["status"])
             if gates[name]["status"] != "pass":
                 return result
+        progress("V3", "running")
         options = {"scan_roots": tuple(prefix.rstrip("/") for prefix in target.production_roots),
                    "extension": adapter.extension, "file_prefix": "",
                    "rules_file": "semgrep-python.yml" if target.adapter == "python-pytest" else "semgrep.yml"}
@@ -355,12 +371,15 @@ def validate_target(target: Target, approved_root: Path, diff: str) -> dict:
             workspace("baseline-scan"), sandbox.REPO, 180, **options)
         if baseline_error is not None or before is None:
             gates["V3"] = {"status": "timeout" if baseline_scan.timed_out else "error", "error": baseline_error}
+            progress("V3", gates["V3"]["status"])
             return result
         scan, after, error, _ = sandbox._semgrep(workspace("scan", patched=True), sandbox.REPO, 180, **options)
         if error is not None or after is None:
             gates["V3"] = {"status": "timeout" if scan.timed_out else "error", "error": error}
+            progress("V3", gates["V3"]["status"])
             return result
         findings = sandbox.new_findings(before, after)
         gates["V3"] = {"status": "fail" if any(is_high_severity(f["severity"]) for f in findings) else "pass",
                        "new_findings": findings, "seconds": baseline_scan.seconds + scan.seconds}
+        progress("V3", gates["V3"]["status"])
         return result

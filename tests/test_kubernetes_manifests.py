@@ -2,7 +2,6 @@
 
 from pathlib import Path
 import yaml
-import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 K8S_DIR = REPO_ROOT / "deploy" / "kubernetes"

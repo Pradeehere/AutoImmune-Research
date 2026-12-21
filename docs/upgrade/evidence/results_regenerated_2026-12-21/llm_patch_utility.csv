@@ -1,0 +1,11 @@
+model,fault,attempts,applied_cleanly,v0_pass,v1_pass,all_gates_pass,auto_apply,runs
+openai/gpt-oss-120b,F01,6,3,3,2,2,1,2
+openai/gpt-oss-120b,F04,3,2,2,2,2,1,1
+openai/gpt-oss-120b,F06,6,3,3,3,3,3,2
+qwen2.5-coder:1.5b,F06,8,3,3,0,0,0,3
+qwen2.5-coder:7b,F01,3,0,0,0,0,0,1
+qwen2.5-coder:7b,F04,3,0,0,0,0,0,1
+qwen2.5-coder:7b,F06,23,11,11,0,0,0,9
+openai/gpt-oss-120b,all,15,8,8,7,7,5,5
+qwen2.5-coder:1.5b,all,8,3,3,0,0,0,3
+qwen2.5-coder:7b,all,29,11,11,0,0,0,11

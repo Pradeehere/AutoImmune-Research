@@ -81,7 +81,7 @@ def rule_index_markdown() -> str:
         doc = json.loads(text(path))
         entries = []
 
-        def walk(node, ptr):
+        def walk(node, ptr, entries=entries):
             if isinstance(node, dict):
                 rules, invs = node.get("x-schema-rules", []), node.get("x-invariants", [])
                 if rules or invs:

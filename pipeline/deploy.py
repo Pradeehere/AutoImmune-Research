@@ -60,7 +60,7 @@ from pathlib import Path
 import requests
 import yaml
 
-from pipeline import detector, observe
+from pipeline import detector, docker_health, observe
 from pipeline.observe import HEALTH_TIMEOUT_S, request_timeout_s, same_value, suspension
 from pipeline.record import data_paths, lock_file, patch_sha256 as _patch_sha256, unlock_file
 
@@ -70,13 +70,14 @@ PREVIOUS_CONTAINER = "autoimmune-app-previous"
 CANDIDATE_CONTAINER = "autoimmune-candidate"
 BASELINE_TAG = "order-service:baseline"
 STARTUP_TIMEOUT_S = 120
-BUILD_TIMEOUT_S = 900
 BIND_HOST = "127.0.0.1"
 # Every lab container (live app and smoke candidate) runs a patched, still untrusted build. Swap equal to memory makes
 # the 1 GiB limit hold (Docker otherwise allows as much swap again, the defect gates-v3 fixed for V0-V3), and the
 # app needs no capability, privilege escalation or more than a few hundred threads. Added 2026-12-15.
+# 2026-12-21: a normal user and a read-only filesystem. The service writes only to its temporary directory.
+# deploy.json records the flags each release ran under (lab_limits), so earlier releases stay distinguishable.
 LAB_LIMITS = ("--memory", "1g", "--memory-swap", "1g", "--pids-limit", "512", "--cap-drop", "ALL",
-              "--security-opt", "no-new-privileges")
+              "--security-opt", "no-new-privileges", "--user", "10001:10001", "--read-only", "--tmpfs", "/tmp:size=64m")
 # v2 (P01): health endpoint latency judged against latency_limit_ms; every request has a TOTAL deadline
 # (observe.bounded_get), so a slow service is a latency breach, never an observer suspension; swap_started_at is
 # stamped before docker run; probes validated before cutover; rollback by image ID to the pre-cutover health level,
@@ -376,12 +377,21 @@ def smoke_test(tag: str, cfg: dict, timeout: float = STARTUP_TIMEOUT_S) -> dict:
 
 
 def build_image(source_dir: Path, tag: str) -> float:
+    """docker build with a time limit. A transient registry error is retried a bounded number of times (see
+    pipeline.docker_health); a compile error, a refused login or a full disk is reported at once with its cause."""
     _require_lab_lock(f"docker build {tag}")
     start = time.monotonic()
-    r = _docker(["build", "-t", tag, str(source_dir)], timeout=BUILD_TIMEOUT_S)
-    if r.returncode != 0:
+    limit = docker_health.build_timeout_s()
+    try:
+        r, cause, used = docker_health.with_retries(
+            lambda: _docker(["build", "-t", tag, str(source_dir)], timeout=limit))
+    except subprocess.TimeoutExpired:
+        raise DeployError(f"docker build of {tag} failed (timeout): no result within {limit:.0f}s. "
+                          f"{docker_health.ADVICE['timeout']}") from None
+    if cause is not None:
         tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-15:])
-        raise DeployError(f"docker build of {tag} failed:\n{tail}")
+        raise DeployError(f"docker build of {tag} failed ({cause}, {used} attempt(s)):\n{tail}\n"
+                          f"{docker_health.ADVICE[cause]}")
     return time.monotonic() - start
 
 

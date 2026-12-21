@@ -136,6 +136,26 @@ export function analyseCheck(m: Obj | null | undefined): AnalyseCheck {
   return { status, staleFiles, message };
 }
 
+export interface Currency { state: 'current' | 'outdated' | 'unverified'; detail: string }
+
+/**
+ * Whether the recorded check still speaks for the evidence of the checkout this console was built from. The check ran at
+ * export; a later run or a changed evidence file makes the snapshot outdated, and without those files nothing is known.
+ */
+export function snapshotCurrency(m: Obj | null | undefined): Currency {
+  const build = isObj(m?.build_check) ? (m!.build_check as Obj) : null;
+  const missing = arr<string>(build?.unexported_runs);
+  const matches = build?.evidence_matches;
+  if (matches === false || (missing && missing.length > 0)) {
+    const parts = [];
+    if (missing && missing.length > 0) parts.push(`${missing.length} recorded ${missing.length === 1 ? 'run is' : 'runs are'} not in this snapshot (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ', …' : ''})`);
+    if (matches === false) parts.push('the evidence file has changed since the export');
+    return { state: 'outdated', detail: parts.join('; ') };
+  }
+  if (missing && matches === true) return { state: 'current', detail: 'no later run was recorded and the evidence file was unchanged when this console was built' };
+  return { state: 'unverified', detail: 'this console was built without the run records, so later changes are not known' };
+}
+
 export function gitInfo(m: Obj): { head: string; short: string; branch: string } {
   const g = isObj(m.git) ? (m.git as Obj) : {};
   const head = str(g.head) ?? UNKNOWN;

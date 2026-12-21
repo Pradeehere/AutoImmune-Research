@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Callable
 from uuid import UUID, uuid4
@@ -37,11 +38,13 @@ class Queue:
         self.pending_limit = pending_limit
         self.lease_seconds = lease_seconds
 
-    def enqueue(self, tenant: UUID, kind: str, key: str, payload: dict, attempts: int = 3) -> UUID:
+    def enqueue(self, tenant: UUID, kind: str, key: str, payload: dict, attempts: int = 3,
+                requested_by: str | None = None) -> UUID:
         with self.database.transaction(tenant) as conn:
-            return self.enqueue_in(conn, tenant, kind, key, payload, attempts)
+            return self.enqueue_in(conn, tenant, kind, key, payload, attempts, requested_by)
 
-    def enqueue_in(self, conn, tenant: UUID, kind: str, key: str, payload: dict, attempts: int = 3) -> UUID:
+    def enqueue_in(self, conn, tenant: UUID, kind: str, key: str, payload: dict, attempts: int = 3,
+                   requested_by: str | None = None) -> UUID:
         """enqueue() inside the caller's transaction, so a job commits together with the change that requires it."""
         from psycopg.types.json import Jsonb
 
@@ -61,8 +64,9 @@ class Queue:
         if pending >= self.pending_limit:
             raise QueueFull("tenant queue limit reached")
         job = uuid4()
-        conn.execute("""INSERT INTO job (tenant_id,id,kind,idempotency_key,payload,max_attempts)
-                        VALUES (%s,%s,%s,%s,%s,%s)""", (tenant, job, kind, key, Jsonb(payload), attempts))
+        conn.execute("""INSERT INTO job (tenant_id,id,kind,idempotency_key,payload,max_attempts,requested_by)
+                        VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                     (tenant, job, kind, key, Jsonb(payload), attempts, requested_by))
         append_event(conn, tenant, "job.queued", job, {"kind": kind})
         return job
 
@@ -75,7 +79,8 @@ class Queue:
                        ORDER BY lease_until, id LIMIT 50 FOR UPDATE SKIP LOCKED
                    )
                    UPDATE job SET state=CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'dead' END,
-                       available_at=now(), fence=NULL, lease_until=NULL, failure='lease_expired'
+                       available_at=now(), fence=NULL, lease_until=NULL, failure='lease_expired',
+                       finished_at=CASE WHEN attempts < max_attempts THEN NULL ELSE now() END
                    WHERE tenant_id=%s AND id IN (SELECT id FROM expired) RETURNING id,state""", (tenant, tenant),
             ).fetchall()
             row = conn.execute(
@@ -83,7 +88,7 @@ class Queue:
                        SELECT id FROM job WHERE tenant_id=%s AND state='queued' AND available_at <= now()
                        ORDER BY available_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
                    )
-                   UPDATE job SET state='running', attempts=attempts+1,
+                   UPDATE job SET state='running', attempts=attempts+1, started_at=COALESCE(started_at, now()),
                        fence=%s, lease_until=now() + (%s * interval '1 second')
                    WHERE tenant_id=%s AND id IN (SELECT id FROM ready)
                    RETURNING id,kind,payload,attempts""", (tenant, fence, self.lease_seconds, tenant),
@@ -111,10 +116,11 @@ class Queue:
                 """UPDATE job SET state=CASE WHEN %s THEN 'succeeded'
                        WHEN attempts < max_attempts THEN 'queued' ELSE 'dead' END,
                        available_at=now() + (LEAST(60, attempts * attempts) * interval '1 second'),
-                       fence=NULL, lease_until=NULL, report=%s, failure=%s
+                       fence=NULL, lease_until=NULL, report=%s, failure=%s,
+                       finished_at=CASE WHEN %s OR attempts >= max_attempts THEN now() END
                    WHERE tenant_id=%s AND id=%s AND fence=%s AND state='running' AND lease_until>now()
                    RETURNING state""",
-                (failure is None, Jsonb(report) if report is not None else None, failure,
+                (failure is None, Jsonb(report) if report is not None else None, failure, failure is None,
                  tenant, claim.id, claim.fence),
             ).fetchone()
             if row is None:
@@ -122,10 +128,19 @@ class Queue:
             append_event(conn, tenant, f"job.{row['state']}", claim.id, {"reason": failure})
             return True
 
+    def progress(self, tenant: UUID, claim: Claim, step: str, status: str) -> bool:
+        """Record what a running job is doing. Ignored once the claim lost its lease."""
+        with self.database.transaction(tenant) as conn:
+            held = conn.execute("SELECT 1 FROM job WHERE tenant_id=%s AND id=%s AND fence=%s AND state='running' FOR SHARE",
+                                (tenant, claim.id, claim.fence)).fetchone() is not None
+            if held:
+                append_event(conn, tenant, "job.progress", claim.id, {"step": step, "status": status})
+            return held
+
     def cancel(self, tenant: UUID, job: UUID) -> bool:
         with self.database.transaction(tenant) as conn:
-            changed = conn.execute("UPDATE job SET state='cancelled' WHERE tenant_id=%s AND id=%s AND state='queued'",
-                                   (tenant, job)).rowcount == 1
+            changed = conn.execute("UPDATE job SET state='cancelled', finished_at=now() "
+                                   "WHERE tenant_id=%s AND id=%s AND state='queued'", (tenant, job)).rowcount == 1
             if changed:
                 append_event(conn, tenant, "job.cancelled", job, {})
             return changed
@@ -135,6 +150,19 @@ class Queue:
             return conn.execute(
                 "SELECT id,kind,state,attempts,report,failure FROM job WHERE tenant_id=%s AND id=%s", (tenant, job),
             ).fetchone()
+
+
+_REPORTER: ContextVar[Callable[[str, str], None] | None] = ContextVar("job_progress", default=None)
+
+
+def report_progress(step: str, status: str) -> None:
+    """Called by a job handler. A progress report that cannot be stored never fails the job."""
+    reporter = _REPORTER.get()
+    if reporter is not None:
+        try:
+            reporter(step, status)
+        except Exception:
+            LOG.warning("job progress not recorded: %s %s", step, status, exc_info=True)
 
 
 def work_once(queue: Queue, tenant: UUID, handlers: dict[str, Callable[[dict], dict]]) -> bool:
@@ -156,6 +184,7 @@ def work_once(queue: Queue, tenant: UUID, handlers: dict[str, Callable[[dict], d
 
     heartbeat = threading.Thread(target=renew, daemon=True)
     heartbeat.start()
+    reporter = _REPORTER.set(lambda step, status: queue.progress(tenant, claim, step, status))
     try:
         report = handlers[claim.kind](claim.payload)
     except Exception as exc:
@@ -163,6 +192,7 @@ def work_once(queue: Queue, tenant: UUID, handlers: dict[str, Callable[[dict], d
     else:
         recorded = queue.finish(tenant, claim, report)
     finally:
+        _REPORTER.reset(reporter)
         finished.set()
         heartbeat.join()
     if not recorded:                                       # fenced out: the lease expired before the result was saved

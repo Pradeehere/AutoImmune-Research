@@ -36,6 +36,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from pipeline import decide, deploy, sandbox
+from pipeline.artifacts import ArtifactError
 from pipeline.jobs import QueueFull
 from pipeline.persistence import Persistence, append_event
 from pipeline.targets import materialize, source_entries
@@ -132,6 +133,47 @@ def get_release(database: Persistence, tenant: UUID, release: UUID) -> dict | No
     return public_view(row, approval)
 
 
+def implications(row: dict) -> list[str]:
+    """What approving this release would do, in the words the reviewer sees."""
+    notes = [f"Approving queues one deployment to {row['environment']}; it replaces the running application.",
+             "The new image is smoke-tested first, then watched over the health window. A breach restores the "
+             "previous image automatically.",
+             f"The approval expires {APPROVAL_TTL_S // 60} minutes after it is given and can be used once."]
+    if (row["decision"] or {}).get("decision") == "ESCALATE":
+        notes.insert(0, "The policy did not clear this patch for automatic release, so a person must decide.")
+    return notes
+
+
+def release_evidence(database: Persistence, tenant: UUID, release: UUID, store) -> dict | None:
+    """Everything a reviewer decides on, read from the exact records the binding names."""
+    from pipeline.history import event_view
+    from pipeline.patches import summary
+
+    with database.transaction(tenant) as conn:
+        row = _load(conn, tenant, release)
+        if row is None:
+            return None
+        approval = conn.execute("SELECT * FROM release_approval WHERE tenant_id=%s AND release_id=%s",
+                                (tenant, release)).fetchone()
+        job = conn.execute("SELECT id, state, report, requested_by, created_at, started_at, finished_at FROM job "
+                           "WHERE tenant_id=%s AND id=%s", (tenant, row["validation_job_id"])).fetchone()
+        timeline = conn.execute("""SELECT sequence, kind, recorded_at, body FROM event WHERE tenant_id=%s
+                                   AND subject_id=%s ORDER BY sequence LIMIT 200""", (tenant, release)).fetchall()
+    binding, problems, diff, changed = row["binding"], [], None, None
+    try:
+        diff = store.read(binding["patch_sha256"]).decode("utf-8")
+        changed = summary(diff)
+    except Exception:
+        problems.append("The patch could not be read or does not match its digest.")
+    if job is None or canonical_sha256(job["report"]) != binding.get("report_sha256"):
+        problems.append("The validation evidence is not the evidence this release was requested with. Request it again.")
+    if canonical_sha256(binding) != row["binding_sha256"]:
+        problems.append("The stored binding does not match its digest.")
+    return {"release": public_view(row, approval), "validation": job, "diff": diff, "changes": changed,
+            "integrity_problems": problems, "implications": implications(row),
+            "timeline": [event_view(event) for event in timeline]}
+
+
 def list_releases(database: Persistence, tenant: UUID, limit: int = 50) -> list[dict]:
     with database.transaction(tenant) as conn:
         rows = conn.execute(
@@ -150,7 +192,18 @@ def request_release(database: Persistence, queue, tenant: UUID, subject: str, pr
     from psycopg import errors
 
     spec = registered.spec
+    # The patch is read first: it may be stored in the database too, and a request that waits for a second connection
+    # while it holds one and the lock below can leave every other request without any.
     with database.transaction(tenant) as conn:
+        named = conn.execute("SELECT payload->>'patch_sha256' AS sha256 FROM job WHERE tenant_id=%s AND id=%s",
+                             (tenant, validation_job)).fetchone()
+    try:
+        patch = store.read(named["sha256"]) if named and named["sha256"] else None
+    except (ArtifactError, OSError):
+        patch = None                                                # refused below, after the checks that explain more
+    with database.transaction(tenant) as conn:
+        # Requests of one tenant are handled one at a time, so a concurrent repeat finds the release it repeats.
+        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 2))", (str(tenant),))
         prior = conn.execute("SELECT * FROM release_request WHERE tenant_id=%s AND idempotency_key=%s",
                              (tenant, key)).fetchone()
         if prior is not None:
@@ -167,10 +220,8 @@ def request_release(database: Persistence, queue, tenant: UUID, subject: str, pr
         if (payload.get("revision") != spec.revision or payload.get("manifest_sha256") != manifest_sha256
                 or report.get("revision") != spec.revision or report.get("deployed") is not False):
             raise ReleaseError(409, "validation_stale", "validation evidence does not match the registered revision")
-        try:
-            patch = store.read(payload.get("patch_sha256"))
-        except Exception as exc:
-            raise ReleaseError(409, "patch_mismatch", "staged patch could not be verified") from exc
+        if patch is None:
+            raise ReleaseError(409, "patch_mismatch", "staged patch could not be verified")
         if hashlib.sha256(patch).hexdigest() != payload.get("patch_sha256"):
             raise ReleaseError(409, "patch_mismatch", "staged patch does not match the validated patch")
         decision = release_decision(report, patch.decode("utf-8"), config)
@@ -180,6 +231,7 @@ def request_release(database: Persistence, queue, tenant: UUID, subject: str, pr
         binding = {"tenant_id": str(tenant), "project_id": str(project["id"]), "project": spec.slug,
                    "revision": spec.revision, "manifest_sha256": manifest_sha256,
                    "validation_job_id": str(validation_job), "patch_sha256": payload["patch_sha256"],
+                   "report_sha256": canonical_sha256(report),
                    "policy_version": decision["policy_version"], "decision": decision["decision"],
                    "environment": registered.release.environment}
         auto = decision["decision"] == "AUTO_APPLY" and registered.release.auto_apply
@@ -199,19 +251,21 @@ def request_release(database: Persistence, queue, tenant: UUID, subject: str, pr
         _event(conn, tenant, "release.requested", release,
                {"decision": decision["decision"], "binding_sha256": canonical_sha256(binding)})
         if auto:
-            _queue_release(conn, queue, tenant, release, binding, "auto_apply")
+            _queue_release(conn, queue, tenant, release, binding, "auto_apply", subject)
             return {"id": release, "state": "queued", "created": True}
         _event(conn, tenant, "approval.requested", release, {"reasons": decision["reasons"]})
         return {"id": release, "state": "awaiting_approval", "created": True}
 
 
-def _queue_release(conn, queue, tenant: UUID, release: UUID, binding: dict, basis: str) -> None:
+def _queue_release(conn, queue, tenant: UUID, release: UUID, binding: dict, basis: str,
+                   requested_by: str | None = None) -> None:
     from psycopg import errors
 
     payload = {"release_id": str(release), "binding_sha256": canonical_sha256(binding)}
     try:
         with conn.transaction():
-            job = queue.enqueue_in(conn, tenant, "target.release", f"release:{release}", payload, attempts=3)
+            job = queue.enqueue_in(conn, tenant, "target.release", f"release:{release}", payload, attempts=3,
+                                   requested_by=requested_by)
             if not _set_state(conn, tenant, release, "awaiting_approval", "queued", release_job_id=job):
                 raise ReleaseError(409, "illegal_transition", "release is no longer awaiting approval")
     except errors.UniqueViolation as exc:
@@ -241,6 +295,9 @@ def decide_approval(database: Persistence, queue, tenant: UUID, subject: str | N
             raise ReleaseError(409, "illegal_transition", f"release is {row['state']}, not awaiting approval")
         if seen != row["binding_sha256"]:
             mismatch = row["binding_sha256"]
+        elif verdict == "approve" and not _evidence_unchanged(conn, tenant, row):
+            raise ReleaseError(409, "evidence_changed", "the validation evidence is not the evidence this release was "
+                                                        "requested with; request the release again")
         else:
             conn.execute(
                 """INSERT INTO release_approval (tenant_id,release_id,id,reviewer,verdict,binding_sha256_seen,comment,
@@ -252,12 +309,18 @@ def decide_approval(database: Persistence, queue, tenant: UUID, subject: str | N
                 _set_state(conn, tenant, release, "awaiting_approval", "rejected",
                            outcome={"outcome": "human_rejected", "reason": f"rejected by {subject}"})
             else:
-                _queue_release(conn, queue, tenant, release, row["binding"], "approved")
+                _queue_release(conn, queue, tenant, release, row["binding"], "approved", row["requested_by"])
     if mismatch is not None:
         with database.transaction(tenant) as conn:               # audit the refused verdict separately
             _event(conn, tenant, "approval.binding_mismatch", release, {"reviewer": subject, "seen": seen})
         raise ReleaseError(409, "binding_mismatch", "approval does not echo the current release binding")
     return get_release(database, tenant, release)
+
+
+def _evidence_unchanged(conn, tenant: UUID, row: dict) -> bool:
+    job = conn.execute("SELECT report FROM job WHERE tenant_id=%s AND id=%s",
+                       (tenant, row["validation_job_id"])).fetchone()
+    return job is not None and canonical_sha256(job["report"]) == row["binding"].get("report_sha256")
 
 
 def request_abort(database: Persistence, queue, tenant: UUID, subject: str | None, release: UUID) -> dict:
@@ -272,8 +335,8 @@ def request_abort(database: Persistence, queue, tenant: UUID, subject: str | Non
         _event(conn, tenant, "release.abort_requested", release, {"by": subject})
         if row["state"] in ("awaiting_approval", "queued"):
             if row["release_job_id"] is not None:
-                conn.execute("UPDATE job SET state='cancelled' WHERE tenant_id=%s AND id=%s AND state='queued'",
-                             (tenant, row["release_job_id"]))
+                conn.execute("UPDATE job SET state='cancelled', finished_at=now() "
+                             "WHERE tenant_id=%s AND id=%s AND state='queued'", (tenant, row["release_job_id"]))
             _set_state(conn, tenant, release, row["state"], "aborted",
                        outcome={"outcome": "aborted", "reason": f"abort requested by {subject} before the release "
                                                                  "started"})
@@ -313,6 +376,8 @@ def _preflight(conn, tenant: UUID, row: dict, registered, manifest_sha256: str, 
         problems.append("validation evidence is missing or not succeeded")
     elif job["payload"].get("patch_sha256") != binding.get("patch_sha256"):
         problems.append("validation job is bound to a different patch")
+    elif canonical_sha256(job["report"]) != binding.get("report_sha256"):
+        problems.append("validation evidence is not the evidence this release was approved for")
     if patch is None or hashlib.sha256(patch).hexdigest() != binding.get("patch_sha256"):
         problems.append("staged patch bytes do not match the bound patch digest")
     elif job is not None and isinstance(job.get("report"), dict):

@@ -102,7 +102,7 @@ def run(traffic, tmp_path, timeout_s=60, logs=LOGS):
 
 def test_snapshot_parses_counts_and_buckets_and_drops_actuator():
     svc = FakeService(Clock(), lambda p: [("/api/orders", "200", 0.004, 7), ("/api/orders/search", "500", 0.02, 3)])
-    snap = observe.request_snapshot(svc(f"http://localhost:18080/actuator/prometheus").text)
+    snap = observe.request_snapshot(svc("http://localhost:18080/actuator/prometheus").text)
     assert snap["counts"] == {("/api/orders", "200"): 7.0, ("/api/orders/search", "500"): 3.0}
     assert snap["buckets"][0.005] == 7.0 and snap["buckets"][0.05] == 10.0 and snap["buckets"][math.inf] == 10.0
 

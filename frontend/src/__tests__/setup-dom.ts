@@ -46,7 +46,7 @@ if (typeof g.window === 'undefined') {
     readyState: 'complete',
   };
   g.getComputedStyle = () => ({ getPropertyValue: () => '' });
-  // framer-motion checks node types with instanceof.
+  // React and some components check node types with instanceof.
   g.SVGElement = class SVGElement {};
   g.HTMLElement = class HTMLElement {};
   g.Element = class Element {};

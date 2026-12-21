@@ -7,7 +7,6 @@ Requires:
     LLM_BASE_URL, LLM_MODEL, and LLM_API_KEY environment variables (in live mode).
 """
 import argparse
-import json
 import os
 import sys
 from datetime import datetime, timezone
@@ -16,7 +15,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from pipeline.providers import get_provider, ProviderError
+from pipeline.providers import get_provider, ProviderError  # noqa: E402
 
 
 def load_order_sources() -> dict[str, str]:
@@ -74,7 +73,7 @@ def main():
         if args.mode in ("live", "replay"):
             kwargs["n_samples"] = args.samples
         provider = get_provider(args.mode, **kwargs)
-        print(f"Calling provider.diagnose()...")
+        print("Calling provider.diagnose()...")
         diag = provider.diagnose(incident, sources)
     except ProviderError as err:
         print(f"FAILED: ProviderError: {err}", file=sys.stderr)

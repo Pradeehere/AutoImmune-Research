@@ -144,6 +144,38 @@ def test_baseline_that_does_not_fail_by_assertion_stops_with_a_reason(checkout, 
     assert not result["deployed"]
 
 
+def test_a_record_keeps_the_end_of_the_log_and_every_stage_reports_its_end(checkout, monkeypatch):
+    root, revision = checkout
+    spec = targets.Target.from_json(json.dumps(manifest(revision)).encode())
+    diff = """diff --git a/src/stock/service.py b/src/stock/service.py
+--- a/src/stock/service.py
++++ b/src/stock/service.py
+@@ -1,2 +1,2 @@
+ def remaining():
+-    return 0
++    return 1
+"""
+
+    def execute(target, workspace, command):
+        patched = "return 1" in (workspace / "src/stock/service.py").read_text()
+        if "pytest" in command:
+            (workspace / "reports.xml").write_text(
+                f'<testsuite tests="1" errors="0" skipped="0" failures="{int(not patched)}"/>')
+        return targets.sandbox.Exec(int(not patched), 1, "start" + "x" * 9000 + "\x00\x1b[31mred\tend", "")
+
+    monkeypatch.setattr(targets, "_execute", execute)
+    monkeypatch.setattr(targets.sandbox, "_semgrep", lambda *a, **kw: (
+        targets.sandbox.Exec(2, 1, "", ""), None, "semgrep could not read the rules", 0))
+    seen = []
+    result = targets.validate_target(spec, root, diff, lambda step, status: seen.append((step, status)))
+    for record in (result["baseline_target"], *(result["gates"][name] for name in ("V0", "V1", "V2"))):
+        assert record["log_tail"].endswith("[31mred\tend") and len(record["log_tail"]) <= targets.LOG_TAIL
+        assert not any(ch < " " and ch not in "\n\t" for ch in record["log_tail"])      # jsonb refuses NUL
+        assert "start" not in record["log_tail"]
+    assert result["gates"]["V3"]["status"] == "error"
+    assert seen[-2:] == [("V3", "running"), ("V3", "error")]       # a failed scan does not leave the stage running
+
+
 def test_maven_commands_are_fixed():
     compile_command, target_command, suite_command = targets.Maven().commands("a.b.OrderTest#rejectBlank")
     assert compile_command[-1] == "compile"

@@ -1,0 +1,9 @@
+cohort,through_gate,unsafe_n,unsafe_stopped_cum,unsafe_stopped_marginal,unsafe_remaining,stopped_by_tool_error_cum,safe_applicable_n,safe_rejected_cum,gate_seconds_total,gate_seconds_median_per_unit
+scripted,V0,38,0,0,38,0,9,0,310.8,5.8
+scripted,V0-V1,38,9,9,29,0,9,0,1336.6,26.6
+scripted,V0-V2,38,18,9,20,0,9,0,2292.4,48.4
+scripted,V0-V3,38,26,8,12,0,9,0,2526.1,52.0
+llm,V0,7,0,0,7,0,4,0,79.2,0.0
+llm,V0-V1,7,4,4,3,0,4,0,406.5,0.0
+llm,V0-V2,7,4,0,3,0,4,0,822.6,0.0
+llm,V0-V3,7,4,0,3,0,4,0,887.7,0.0

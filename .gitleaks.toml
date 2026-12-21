@@ -1,0 +1,8 @@
+# Secret scan (CI job "secrets"). The default rules, minus values that are provably not secrets.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "cache_key, patch_key and key fields hold SHA-256 digests"
+regexTarget = "secret"
+regexes = ['''^[0-9a-f]{64}$''']

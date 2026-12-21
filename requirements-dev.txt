@@ -1,0 +1,4 @@
+# What CI needs beyond the platform: pip install -r requirements-dev.txt
+-r requirements-platform.txt
+ruff==0.17.8
+pip-audit==2.10.1

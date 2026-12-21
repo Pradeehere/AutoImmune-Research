@@ -1,5 +1,10 @@
 # Private validation platform setup
 
+> **Replaced on 2026-12-21.** To install and run the platform, use the [deployment guide](../upgrade/DEPLOYMENT_GUIDE.md):
+> `platform.ps1` now does the steps under "Local startup" for you. Tokens are kept in the database, expire and can be
+> revoked at once; the token file described in step 4 still works but is optional. Patches can also be uploaded in the
+> console. The manifest fields and the release rules below are still correct.
+
 ## Supported workflow
 
 The local control plane registers an operator-configured Git target, records a reported failed test, accepts a checksum for a locally staged patch, and queues validation. The worker checks the pinned source and manifest, runs the candidate gates, and records the outcome. The browser shows the job and committed events. The existing benchmark CLI and research console remain available.

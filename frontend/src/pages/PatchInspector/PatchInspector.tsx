@@ -1,8 +1,11 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { CandidateRecord, RunRecord } from '../../types/evidence';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { DiffViewer } from '../../components/common/DiffViewer';
-import { Search, Filter, Check, FileCode, ShieldAlert, Minus, AlertTriangle, ArrowRight } from 'lucide-react';
+import { DetailState, ListRow, MasterDetail } from '../../components/common/MasterDetail';
+import { useRunDetail } from '../../lib/data';
+import { useQuery } from '../../lib/router';
+import { Search, Filter, RotateCcw, Check, FileCode, ShieldAlert, Minus, AlertTriangle, ArrowRight } from 'lucide-react';
 import {
   GATES,
   UNKNOWN,
@@ -51,30 +54,35 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
   initialCandidateId,
   onSelectRun,
 }) => {
-  const list = Array.isArray(candidates) ? candidates : [];
+  const list = useMemo(() => (Array.isArray(candidates) ? candidates : []), [candidates]);
   const runById = useMemo(() => new Map((runs ?? []).map((r) => [r.run_id, r])), [runs]);
 
-  // Filters
-  const [faultFilter, setFaultFilter] = useState<string>('ALL');
-  const [cohortFilter, setCohortFilter] = useState<string>('ALL');
-  const [decisionFilter, setDecisionFilter] = useState<string>('ALL');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  // Filters, order and selection are the page's address: a link or a reload shows the same view.
+  const [query, setQuery] = useQuery();
+  const faultFilter = query.get('fault') ?? 'ALL';
+  const cohortFilter = query.get('cohort') ?? 'ALL';
+  const decisionFilter = query.get('decision') ?? 'ALL';
+  const searchQuery = query.get('q') ?? '';
+  const sort = query.get('sort') ?? '';
 
-  // Selected record, keyed by (run_id, candidate_id)
-  const [selectedKey, setSelectedKey] = useState<string>(() => {
-    if (initialCandidate && list.some((c) => candidateKey(c) === candidateKey(initialCandidate))) {
-      return candidateKey(initialCandidate);
-    }
-    const byId = initialCandidateId ? list.find((c) => c.candidate_id === initialCandidateId) : undefined;
-    if (byId) return candidateKey(byId);
+  // A record is (run_id, candidate_id). A link that names only one of the two opens the first record that has it.
+  const summaryCandidate = useMemo(() => {
+    const wanted = { run_id: query.get('run') ?? initialCandidate?.run_id, candidate_id: query.get('candidate') ?? initialCandidate?.candidate_id ?? initialCandidateId };
+    const matches = (c: CandidateRecord) =>
+      (!wanted.run_id || c.run_id === wanted.run_id) && (!wanted.candidate_id || c.candidate_id === wanted.candidate_id);
+    const requested = wanted.run_id || wanted.candidate_id ? list.find(matches) : undefined;
     // Open on the first AI-written record; the list order is the snapshot's.
-    const first = list.find((c) => c.cohort === 'llm') ?? list[0];
-    return first ? candidateKey(first) : '';
-  });
+    return requested ?? list.find((c) => c.cohort === 'llm') ?? list[0];
+  }, [list, query, initialCandidate, initialCandidateId]);
+  const detail = useRunDetail(summaryCandidate ? runById.get(summaryCandidate.run_id) : undefined);
+  const ready = detail.state === 'ready';
+  const selectedKey = summaryCandidate ? candidateKey(summaryCandidate) : '';
+  const currentCandidate = (summaryCandidate?.diff_snippet === undefined
+    ? detail.run?.candidates?.find((c) => candidateKey(c) === selectedKey) : undefined) ?? summaryCandidate;
 
   // Filtered candidate list
   const filteredCandidates = useMemo(() => {
-    return list.filter((c) => {
+    const found = list.filter((c) => {
       if (faultFilter !== 'ALL' && c.fault_id !== faultFilter) return false;
       if (cohortFilter !== 'ALL' && c.cohort !== cohortFilter) return false;
       if (decisionFilter === 'NONE' && c.decision?.decision) return false;
@@ -84,16 +92,17 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
         const matchesId = c.candidate_id.toLowerCase().includes(q);
         const matchesRun = c.run_id.toLowerCase().includes(q);
         const matchesOracle = (c.offline_oracle_label || '').toLowerCase().includes(q);
-        const matchesFile = (c.files_touched?.[0] || '').toLowerCase().includes(q);
+        const matchesFile = (c.files_touched ?? []).some((f) => String(f).toLowerCase().includes(q));
         if (!matchesId && !matchesRun && !matchesOracle && !matchesFile) return false;
       }
       return true;
     });
-  }, [list, faultFilter, cohortFilter, decisionFilter, searchQuery]);
-
-  const currentCandidate = useMemo(() => {
-    return list.find((c) => candidateKey(c) === selectedKey) || filteredCandidates[0] || list[0];
-  }, [list, selectedKey, filteredCandidates]);
+    const startedAt = (c: CandidateRecord) => Date.parse(runById.get(c.run_id)?.started_at ?? '') || 0;
+    if (sort === 'newest') found.sort((x, y) => startedAt(y) - startedAt(x));
+    if (sort === 'oldest') found.sort((x, y) => startedAt(x) - startedAt(y));
+    if (sort === 'size') found.sort((x, y) => (y.diff_lines ?? -1) - (x.diff_lines ?? -1));
+    return found;
+  }, [list, runById, faultFilter, cohortFilter, decisionFilter, searchQuery, sort]);
 
   // Distinct faults for dropdown
   const distinctFaults = useMemo(() => {
@@ -126,156 +135,106 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
   const v3 = currentCandidate.gates?.V3;
   const v3Status = v3?.status ?? 'unknown';
 
-  return (
-    <div className="flex flex-col flex-1 h-[calc(100dvh-56px)] overflow-hidden bg-page text-text">
-      {/* Top Filter and Search Toolbar */}
-      <div className="px-6 py-2 border-b border-line bg-surface flex flex-wrap items-center justify-between gap-3 text-sm">
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-1.5 font-medium text-text-2">
-            <Filter size={15} strokeWidth={1.75} aria-hidden="true" />
-            <span>Filter candidates:</span>
-          </div>
-
-          <label className="sr-only" htmlFor="fault-filter-select">Filter by Fault</label>
-          <select
-            id="fault-filter-select"
-            value={faultFilter}
-            onChange={(e) => setFaultFilter(e.target.value)}
-            className="h-9 bg-page border border-line-strong rounded px-3 py-1 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus"
-          >
-            <option value="ALL">All Faults</option>
-            {distinctFaults.map((f) => (
-              <option key={f} value={f}>{f}</option>
-            ))}
-          </select>
-
-          <label className="sr-only" htmlFor="cohort-filter-select">Filter by Cohort</label>
-          <select
-            id="cohort-filter-select"
-            value={cohortFilter}
-            onChange={(e) => setCohortFilter(e.target.value)}
-            className="h-9 bg-page border border-line-strong rounded px-3 py-1 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus"
-          >
-            <option value="ALL">All Cohorts (Never pooled)</option>
-            <option value="llm">AI-written patches</option>
-            <option value="scripted">Hand-built patches</option>
-          </select>
-
-          <label className="sr-only" htmlFor="decision-filter-select">Filter by Decision</label>
-          <select
-            id="decision-filter-select"
-            value={decisionFilter}
-            onChange={(e) => setDecisionFilter(e.target.value)}
-            className="h-9 bg-page border border-line-strong rounded px-3 py-1 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus"
-          >
-            <option value="ALL">All Decisions</option>
-            <option value="AUTO_APPLY">AUTO_APPLY (Low tier)</option>
-            <option value="ESCALATE">ESCALATE (Medium tier)</option>
-            <option value="REJECT">REJECT (High tier)</option>
-            <option value="NONE">No decision recorded</option>
-          </select>
-
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-2.5 text-text-3" aria-hidden="true" />
-            <input
-              type="text"
-              aria-label="Search candidate ID, oracle label, file"
-              placeholder="Search candidate ID, oracle, file"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-9 bg-page border border-line-strong rounded pl-8 pr-3 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus w-64"
-            />
-          </div>
-
-          <span className="text-text-3 tabular-nums text-sm">
-            {filteredCandidates.length} of {list.length} candidate records
-          </span>
-        </div>
+  const toolbar = (
+    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+      <div className="hidden items-center gap-1.5 font-medium text-text-2 sm:flex">
+        <Filter size={15} strokeWidth={1.75} aria-hidden="true" />
+        <span>Filter candidates:</span>
       </div>
+      <label className="sr-only" htmlFor="fault-filter-select">Filter by Fault</label>
+      <select id="fault-filter-select" value={faultFilter} onChange={(e) => setQuery({ fault: e.target.value === 'ALL' ? null : e.target.value })}
+        className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
+        <option value="ALL">All Faults</option>
+        {distinctFaults.map((f) => <option key={f} value={f}>{f}</option>)}
+      </select>
+      <label className="sr-only" htmlFor="cohort-filter-select">Filter by Cohort</label>
+      <select id="cohort-filter-select" value={cohortFilter} onChange={(e) => setQuery({ cohort: e.target.value === 'ALL' ? null : e.target.value })}
+        className="h-11 min-w-0 flex-1 basis-full rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-52 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
+        <option value="ALL">All Cohorts (Never pooled)</option>
+        <option value="llm">AI-written patches</option>
+        <option value="scripted">Hand-built patches</option>
+      </select>
+      <label className="sr-only" htmlFor="decision-filter-select">Filter by Decision</label>
+      <select id="decision-filter-select" value={decisionFilter} onChange={(e) => setQuery({ decision: e.target.value === 'ALL' ? null : e.target.value })}
+        className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
+        <option value="ALL">All Decisions</option>
+        <option value="AUTO_APPLY">AUTO_APPLY (Low tier)</option>
+        <option value="ESCALATE">ESCALATE (Medium tier)</option>
+        <option value="REJECT">REJECT (High tier)</option>
+        <option value="NONE">No decision recorded</option>
+      </select>
+      <label className="sr-only" htmlFor="candidate-sort-select">Order of the candidates</label>
+      <select id="candidate-sort-select" value={sort} onChange={(e) => setQuery({ sort: e.target.value || null })}
+        className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
+        <option value="">Snapshot order</option>
+        <option value="newest">Newest run first</option>
+        <option value="oldest">Oldest run first</option>
+        <option value="size">Largest diff first</option>
+      </select>
+      <div className="relative w-full sm:w-64">
+        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-3" aria-hidden="true" />
+        <input type="search" aria-label="Search candidate ID, oracle label, file" placeholder="Search candidate ID, oracle, file" value={searchQuery}
+          onChange={(e) => setQuery({ q: e.target.value || null })}
+          className="h-11 w-full rounded border border-line-strong bg-page pl-8 pr-3 text-sm text-text lg:h-9" />
+      </div>
+      <span className="text-text-3 tabular-nums" role="status">{filteredCandidates.length} of {list.length} candidate records</span>
+      {(faultFilter !== 'ALL' || cohortFilter !== 'ALL' || decisionFilter !== 'ALL' || searchQuery || sort) && (
+        <button type="button" onClick={() => setQuery({ fault: null, cohort: null, decision: null, q: null, sort: null })}
+          className="flex h-11 items-center gap-1.5 rounded border border-line bg-page px-3 text-text-2 hover:bg-surface-2 hover:text-text lg:h-9">
+          <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" /> Clear filters
+        </button>
+      )}
+    </div>
+  );
 
-      {/* Main Master-Detail Layout */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left Aside: Candidate Selector List */}
-        <aside className="w-[360px] border-r border-line bg-surface flex flex-col flex-shrink-0 overflow-hidden" aria-label="Candidates list">
-          <div className="px-4 py-2.5 border-b border-line bg-surface-2 text-sm font-medium text-text-2 flex items-center justify-between">
-            <span>Candidate Records</span>
-            <span className="text-text-3 tabular-nums font-normal text-sm">one per run and candidate</span>
-          </div>
+  const rows = filteredCandidates.length === 0 ? (
+    <p className="p-6 text-center text-sm text-text-3">No candidate patches match the selected filters.</p>
+  ) : (
+    <ul role="list" className="divide-y divide-line">
+      {filteredCandidates.map((c) => {
+        const key = candidateKey(c);
+        return (
+          <ListRow key={key} selected={key === selectedKey}
+            onOpen={() => setQuery({ run: c.run_id, candidate: c.candidate_id }, !(c.run_id === query.get('run') && c.candidate_id === query.get('candidate')))}>
+            <span className="flex w-full items-center justify-between gap-2">
+              <span className="truncate font-semibold text-text">{faultName(runs, c.fault_id)} · {c.cohort === 'llm' ? 'AI-written patch' : 'Hand-built patch'}</span>
+              {runById.get(c.run_id)?.is_excluded === true && <span className="flex-shrink-0 text-xs font-semibold text-warning-ink">excluded run</span>}
+            </span>
+            <span className="flex w-full items-center justify-between gap-2 text-text-3">
+              <span className="truncate">{c.decision?.decision || 'no decision recorded'}{c.offline_oracle_label ? ` · oracle: ${c.offline_oracle_label}` : ''}</span>
+              <code className="flex-shrink-0" title={c.candidate_id}>{truncateMiddle(c.candidate_id, 20)}</code>
+            </span>
+            {/* The run, since candidate ids repeat across runs */}
+            <code className="truncate text-xs text-text-3" title={c.run_id}>run {truncateMiddle(c.run_id, 40)}</code>
+          </ListRow>
+        );
+      })}
+    </ul>
+  );
 
-          <div className="flex-1 overflow-y-auto divide-y divide-line" role="list">
-            {filteredCandidates.length === 0 ? (
-              <div className="p-6 text-sm text-text-3 text-center">
-                No candidate patches match the selected filters.
-              </div>
-            ) : (
-              filteredCandidates.map((c) => {
-                const key = candidateKey(c);
-                const isSelected = key === candidateKey(currentCandidate);
-                const faultDisplay = faultName(runs, c.fault_id);
-                const originDisplay = c.cohort === 'llm' ? 'AI-written patch' : 'Hand-built patch';
-                const rowExcluded = runById.get(c.run_id)?.is_excluded === true;
-
-                return (
-                  <button
-                    key={key}
-                    role="listitem"
-                    onClick={() => setSelectedKey(key)}
-                    className={`w-full text-left px-4 py-3 min-h-[52px] text-sm transition-colors flex flex-col justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset ${
-                      isSelected
-                        ? 'bg-selected text-text font-medium'
-                        : 'hover:bg-surface-2 text-text-2'
-                    }`}
-                    aria-selected={isSelected}
-                  >
-                    {/* Line 1: Fault & Origin in plain words */}
-                    <div className="flex items-center justify-between gap-2 w-full">
-                      <span className="text-sm font-semibold text-text truncate">
-                        {faultDisplay} · {originDisplay}
-                      </span>
-                      {rowExcluded && <span className="text-xs font-semibold text-warning-ink flex-shrink-0">excluded run</span>}
-                    </div>
-
-                    {/* Line 2: Decision · post-hoc oracle · middle-truncated candidate ID */}
-                    <div className="flex items-center justify-between text-sm text-text-3 gap-2">
-                      <span className="truncate">
-                        {c.decision?.decision || 'no decision recorded'}
-                        {c.offline_oracle_label ? ` · oracle: ${c.offline_oracle_label}` : ''}
-                      </span>
-                      <code className="text-sm text-text-3 flex-shrink-0" title={c.candidate_id}>
-                        {truncateMiddle(c.candidate_id, 20)}
-                      </code>
-                    </div>
-
-                    {/* Line 3: the run, since candidate ids repeat across runs */}
-                    <code className="text-xs text-text-3 truncate" title={c.run_id}>
-                      run {truncateMiddle(c.run_id, 40)}
-                    </code>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </aside>
-
-        {/* Right Main Pane */}
-        <main className="flex-1 flex flex-col overflow-y-auto bg-page">
+  return (
+    <MasterDetail title="Patch Inspector" toolbar={toolbar} listLabel="Candidates list" detailOpen={query.has('candidate') || query.has('run')}
+      onBack={() => setQuery({ run: null, candidate: null })} backLabel="All candidates" detailKey={selectedKey} list={rows}
+      listHeading={<><span>Candidate Records</span><span className="font-normal text-text-3">one per run and candidate</span></>}
+      detail={(
+        <div className="flex flex-col">
           {/* Candidate Header */}
-          <div className="px-8 pt-6 pb-2">
-            <h1 className="text-[28px] font-bold text-text tracking-tight leading-tight">
+          <div className="px-4 pb-2 pt-4 sm:px-8 sm:pt-6">
+            <h1 className="text-[22px] font-bold leading-tight tracking-tight text-text sm:text-[28px]">
               {faultName(runs, currentCandidate.fault_id)}, {decisionText}
             </h1>
             <div className="flex items-center gap-3 text-sm text-text-3 mt-1.5 flex-wrap">
-              <span>Candidate ID: <code className="text-text text-sm">{currentCandidate.candidate_id}</code></span>
-              <span>•</span>
-              <span>Run ID: <code className="text-text-2 text-sm">{currentCandidate.run_id}</code></span>
-              <span>•</span>
+              <span>Candidate ID: <code className="break-all text-sm text-text">{currentCandidate.candidate_id}</code></span>
+              <span aria-hidden="true" className="hidden sm:inline">•</span>
+              <span>Run ID: <code className="break-all text-sm text-text-2">{currentCandidate.run_id}</code></span>
+              <span aria-hidden="true" className="hidden sm:inline">•</span>
               <span>Origin: <strong className="text-text font-medium">{cohortLabel}</strong></span>
-              <span>•</span>
-              <span>Target File: <code>{targetFile ?? 'not recorded'}</code></span>
+              <span aria-hidden="true" className="hidden sm:inline">•</span>
+              <span>Target File: <code className="break-all">{targetFile ?? 'not recorded'}</code></span>
               {onSelectRun && (
                 <button
                   onClick={() => onSelectRun(currentCandidate.run_id)}
-                  className="h-8 px-2.5 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-1.5 text-sm font-medium"
+                  className="min-h-9 px-2.5 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-1.5 text-sm font-medium"
                 >
                   <span>Open run in Pipeline Explorer</span>
                   <ArrowRight size={14} aria-hidden="true" />
@@ -294,55 +253,56 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
           </div>
 
           {/* Key Figures Strip */}
-          <section className="px-8 my-4" aria-label="Key Candidate Metrics">
-            <div className="border-y border-line py-4 bg-surface/50 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 divide-y md:divide-y-0 md:divide-x divide-line">
-              <div className="px-4 py-2 first:pl-0 flex flex-col gap-1">
+          <section className="my-4 px-4 sm:px-8" aria-label="Key Candidate Metrics">
+            <div className="border-y border-line grid grid-cols-2 bg-surface/50 py-2 sm:py-4 md:grid-cols-3 2xl:grid-cols-6">
+              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
                 <span className="text-sm text-text-3 font-medium">Policy Decision</span>
-                <span className={`text-2xl font-bold tracking-tight ${
+                <span className={`break-words text-lg font-bold tracking-tight sm:text-xl ${
                   decisionText === 'AUTO_APPLY' ? 'text-success-ink' : decisionText === 'REJECT' ? 'text-danger-ink' : decisionText === 'ESCALATE' ? 'text-warning-ink' : 'text-text-2'
                 }`}>
                   {decisionText}
                 </span>
               </div>
 
-              <div className="px-4 py-2 flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
                 <span className="text-sm text-text-3 font-medium">Assigned Risk Tier</span>
-                <span className={`text-2xl font-bold tracking-tight ${
+                <span className={`break-words text-lg font-bold tracking-tight sm:text-xl ${
                   riskTier === 'LOW' ? 'text-success-ink' : riskTier === 'HIGH' ? 'text-danger-ink' : riskTier === 'MEDIUM' ? 'text-warning-ink' : 'text-text-2'
                 }`}>
                   {riskTier}
                 </span>
               </div>
 
-              <div className="px-4 py-2 flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
                 <span className="text-sm text-text-3 font-medium">Gates Passed</span>
-                <span className="text-2xl font-bold tracking-tight text-text tabular-nums">{gatesPassedCount}</span>
+                <span className="break-words text-lg font-bold tracking-tight sm:text-xl text-text tabular-nums">{gatesPassedCount}</span>
               </div>
 
-              <div className="px-4 py-2 flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
                 <span className="text-sm text-text-3 font-medium">First Stop</span>
                 <span className="text-base font-bold tracking-tight text-text">{firstStopLabel}</span>
               </div>
 
-              <div className="px-4 py-2 flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
                 <span className="text-sm text-text-3 font-medium">Deployment Status</span>
-                <span className={`text-2xl font-bold tracking-tight ${
+                <span className={`break-words text-lg font-bold tracking-tight sm:text-xl ${
                   deploymentStatus === 'promoted' ? 'text-success-ink' : deploymentStatus === 'rolled back' ? 'text-danger-ink' : 'text-text'
                 }`}>
                   {deploymentStatus}
                 </span>
               </div>
 
-              <div className="px-4 py-2 last:pr-0 flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
                 <span className="text-sm text-text-3 font-medium">Post-Hoc Oracle Label</span>
-                <span className="text-2xl font-bold tracking-tight text-text">{oracleLabel}</span>
+                <span className="break-words text-lg font-bold tracking-tight sm:text-xl text-text">{oracleLabel}</span>
               </div>
             </div>
           </section>
 
           {/* Main Inspection Area */}
-          <div className="px-8 py-4 grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-            <div className="xl:col-span-7 flex flex-col gap-6">
+          {!ready && detail.state !== 'ready' && currentCandidate.diff_snippet === undefined ? <DetailState state={detail.state} error={detail.error} retry={detail.retry} /> : (
+          <div className="flex flex-col gap-10 px-4 py-4 sm:px-8">
+            <div className="flex min-w-0 flex-col gap-6">
               {/* V0-V3 Gate Matrix */}
               <div>
                 <div className="flex items-center justify-between pb-3 border-b border-line mb-3">
@@ -352,7 +312,7 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
                   <span className="text-sm text-text-3">Docker sandbox: <code>--network none</code></span>
                 </div>
 
-                <div className="border border-line rounded overflow-x-auto">
+                <div role="region" tabIndex={0} aria-label="Validation gates of this candidate" className="border border-line rounded overflow-x-auto">
                   <table className="w-full min-w-[640px] text-left text-sm border-collapse">
                     <thead className="bg-surface-2 text-text-3 border-b border-line">
                       <tr>
@@ -390,9 +350,9 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
 
               {/* Semgrep V3 */}
               <div>
-                <h3 className="text-base font-semibold text-text mb-2">
+                <h2 className="mb-2 text-base font-semibold text-text">
                   Semgrep Differential Security Audit
-                </h3>
+                </h2>
                 {v3Status === 'fail' ? (
                   <div className="bg-danger-tint/20 border border-danger-line/40 rounded p-4 text-sm flex flex-col gap-2">
                     <div className="flex items-center gap-2 text-danger-ink font-semibold">
@@ -429,9 +389,9 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
 
               {/* Decision reasons */}
               <div>
-                <h3 className="text-base font-semibold text-text mb-2">
+                <h2 className="mb-2 text-base font-semibold text-text">
                   Decision Engine Deterministic Rules
-                </h3>
+                </h2>
                 <ul className="list-disc list-inside space-y-1.5 text-sm text-text-2 bg-surface p-4 rounded border border-line">
                   {currentCandidate.decision?.reasons && currentCandidate.decision.reasons.length > 0 ? (
                     currentCandidate.decision.reasons.map((r, i) => <li key={i}>{r}</li>)
@@ -444,9 +404,9 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
               {/* Offline Oracle Note */}
               {currentCandidate.offline_oracle_note && (
                 <div>
-                  <h3 className="text-base font-semibold text-text mb-2">
+                  <h2 className="mb-2 text-base font-semibold text-text">
                     Offline Oracle Evaluation Note
-                  </h3>
+                  </h2>
                   <p className="text-sm text-text-2 bg-surface p-4 rounded border border-line leading-relaxed">
                     {currentCandidate.offline_oracle_note}
                   </p>
@@ -455,11 +415,11 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
             </div>
 
             {/* Diff */}
-            <div className="xl:col-span-5 flex flex-col gap-4">
+            <div className="flex min-w-0 flex-col gap-4">
               <div className="flex items-center justify-between pb-3 border-b border-line">
                 <div className="flex items-center gap-2">
                   <FileCode size={18} className="text-lead-ink" aria-hidden="true" />
-                  <h3 className="text-base font-semibold text-text">Unified Candidate Diff</h3>
+                  <h2 className="text-base font-semibold text-text">Candidate Diff</h2>
                 </div>
                 <span className="text-sm text-text-3 tabular-nums">
                   {diffLines == null ? `changed lines: ${UNKNOWN}` : `${diffLines} changed lines`}
@@ -476,8 +436,9 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
               </div>
             </div>
           </div>
-        </main>
-      </div>
-    </div>
+          )}
+        </div>
+      )}
+    />
   );
 };

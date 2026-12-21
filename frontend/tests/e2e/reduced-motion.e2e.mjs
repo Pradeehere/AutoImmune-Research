@@ -1,9 +1,7 @@
 // Reduced-motion check of the operations view (P17 acceptance: "reduced-motion"), against a live API.
 //
-// Environment: AUTOIMMUNE_BROWSER_URL (the served console), AUTOIMMUNE_BROWSER_OPERATOR (an operator token),
-// AUTOIMMUNE_BROWSER_PATCH (a staged patch digest of an already registered project), AUTOIMMUNE_BROWSER_EVIDENCE
-// (a private screenshot directory) and optionally AUTOIMMUNE_BROWSER_CHANNEL. Run with no worker attached: the
-// validation it queues is cancelled before anything picks it up.
+// The fixture is described in platform.mjs. Run with no worker attached: the validation it queues is cancelled before
+// anything picks it up.
 //
 // In a context that asks for reduced motion it walks the view's states (signed out, sign-in error, signed in, validation
 // queued, validation cancelled with its event, signed out again) and, in each, after hovering and focusing every
@@ -18,14 +16,7 @@
 // The same states without reduced motion are measured first and printed, so the report shows how much motion the view
 // has at all and a pass is not mistaken for proof that motion was removed. Exit code 1 if any check fails.
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
-import { chromium } from 'playwright';
-
-const { AUTOIMMUNE_BROWSER_URL: url, AUTOIMMUNE_BROWSER_OPERATOR: operator,
-  AUTOIMMUNE_BROWSER_PATCH: patch, AUTOIMMUNE_BROWSER_EVIDENCE: evidence } = process.env;
-assert(url && operator && patch && evidence, 'Set the private operations test fixture environment');
-await mkdir(evidence, { recursive: true });
+import { launch, notice, operator, queueValidation, shot, signOut, uploadPatch, url, watch } from './platform.mjs';
 
 /** Motion now on the page: animations and transitions per element (ms), running Web Animations, media query. */
 function measure() {
@@ -73,21 +64,19 @@ async function exercise(page) {
   const n = await controls.count();
   for (let i = 0; i < n; i += 1) {
     const c = controls.nth(i);
-    await c.hover({ trial: false }).catch(() => {});
-    await c.focus().catch(() => {});
+    await c.hover({ timeout: 1000 }).catch(() => {});             // the skip link, for one, is off the page until focused
+    await c.focus({ timeout: 1000 }).catch(() => {});
   }
   return page.evaluate(measure);
 }
 
 async function walk(reducedMotion, states) {
-  const browser = await chromium.launch(process.env.AUTOIMMUNE_BROWSER_CHANNEL
-    ? { channel: process.env.AUTOIMMUNE_BROWSER_CHANNEL } : {});
+  const browser = await launch();
   const results = [];
   try {
     const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion });
     const page = await context.newPage();
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
+    const errors = watch(page);
     for (const [name, step] of states) {
       await step(page);
       const m = await exercise(page);
@@ -96,7 +85,7 @@ async function walk(reducedMotion, states) {
       if (reducedMotion === 'reduce') {
         for (const [width, height] of [[1366, 768], [390, 844]]) {
           await page.setViewportSize({ width, height });
-          await page.screenshot({ path: join(evidence, `reduced-motion-${name}-${width}x${height}.png`) });
+          await shot(page, `reduced-motion-${name}-${width}x${height}`);
         }
         await page.setViewportSize({ width: 1366, height: 768 });
       }
@@ -115,26 +104,23 @@ const signedOut = ['signed-out', async (page) => {
 const signInError = ['sign-in-error', async (page) => {
   await page.getByLabel('Operator token').fill('x'.repeat(32));
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('alert').getByText('valid bearer credentials required').waitFor();
+  await page.getByRole('alert').waitFor();
 }];
 const signedIn = ['signed-in', async (page) => {
   await page.getByLabel('Operator token').fill(operator);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('heading', { name: 'Releases' }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Overview' }).waitFor();
 }];
 const queued = ['validation-queued', async (page) => {
-  await page.getByLabel('Staged patch SHA-256').fill(patch);
-  await page.getByRole('button', { name: 'Queue validation' }).click();
-  await page.getByRole('status').getByText('Validation queued').waitFor();
+  await uploadPatch(page);
+  await queueValidation(page);
 }];
 const cancelled = ['validation-cancelled', async (page) => {
   await page.getByRole('button', { name: 'Cancel validation' }).click();
-  await page.getByText('job.cancelled', { exact: true }).waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel validation' }).click();
+  await notice(page, 'Validation cancelled');
 }];
-const signedOutAgain = ['signed-out-again', async (page) => {
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.getByLabel('Operator token').waitFor();
-}];
+const signedOutAgain = ['signed-out-again', signOut];
 
 // Without reduced motion: the read-only states, to show what motion the view has at all.
 const normal = await walk('no-preference', [signedOut, signInError, signedIn]);

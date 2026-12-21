@@ -1,7 +1,6 @@
 """Unit test verifying that PDF generation tools produce valid PDF documents."""
 
 from pathlib import Path
-import pytest
 from tools.generate_pdf import render_markdown_to_pdf
 
 REPO_ROOT = Path(__file__).resolve().parent.parent

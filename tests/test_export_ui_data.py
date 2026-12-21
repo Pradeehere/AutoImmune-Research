@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-import pytest
 
 from tools import export_ui_data
 from test_export_ui_data_p01 import root  # noqa: F401  (synthetic data-root fixture)

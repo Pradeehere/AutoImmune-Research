@@ -1,0 +1,15 @@
+# Python lint: ruff check .   (CI runs it; the version is pinned in requirements-dev.txt)
+# Errors only: undefined and unused names, syntax problems, comparisons and defaults that do not do what they look like.
+# Layout is not enforced: the frozen research scripts keep the form their published results were made with.
+target-version = "py312"
+line-length = 120
+extend-exclude = ["runs", "cache", "results", "oxfords", "docs", "faults", "post_freeze", ".autoimmune"]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "B", "PLE"]
+ignore = [
+    "E701", "E702",   # one-line compound statements are used on purpose in tables of cases
+    "B008",           # FastAPI's Depends() in argument defaults
+    "B905",           # zip() over lists built side by side
+    "B007", "E741",   # names of loop variables
+]

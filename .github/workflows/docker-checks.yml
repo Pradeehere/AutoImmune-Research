@@ -1,0 +1,106 @@
+name: AutoImmune Docker checks
+
+# The slow checks that need Docker: the sandbox gates, the lab release, and the installed platform with its console.
+# Everything runs on the throwaway runner. Nothing is published or deployed anywhere.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '20 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  platform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      AUTOIMMUNE_HOME: ${{ github.workspace }}/.autoimmune
+      AUTOIMMUNE_BROWSER_CHANNEL: ''
+      AUTOIMMUNE_BROWSER_URL: http://127.0.0.1:8080
+      AUTOIMMUNE_BROWSER_EVIDENCE: ${{ github.workspace }}/.autoimmune/browser
+      AUTOIMMUNE_BROWSER_PATCH: ${{ github.workspace }}/.autoimmune/demo-patches/correct.diff
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m pip install -r requirements-platform.txt
+      - run: docker pull -q maven:3.9-eclipse-temurin-17
+      - name: Install the platform and start it without a worker
+        run: |
+          python -m tools.platform_ctl setup --demo > setup.txt
+          sed '/^Sign-in tokens/,$d' setup.txt                     # the log must not show the tokens
+          python -m tools.platform_ctl start --no-worker
+          python -m tools.platform_ctl status
+      - name: Console against the running platform
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          token() { python -m tools.platform_ctl token --role "$1" --subject "$2" | head -1; }
+          AUTOIMMUNE_BROWSER_OPERATOR="$(cd .. && token operator omar)"
+          AUTOIMMUNE_BROWSER_REVIEWER="$(cd .. && token reviewer rita)"
+          export AUTOIMMUNE_BROWSER_OPERATOR AUTOIMMUNE_BROWSER_REVIEWER
+          echo "::add-mask::$AUTOIMMUNE_BROWSER_OPERATOR"
+          echo "::add-mask::$AUTOIMMUNE_BROWSER_REVIEWER"
+          node tests/e2e/operations.e2e.mjs
+          node tests/e2e/reduced-motion.e2e.mjs
+      - name: Backup, restore, stop
+        run: |
+          python -m tools.platform_ctl backup
+          python -m tools.platform_ctl restore .autoimmune/backups/*.tar --yes
+          python -m tools.platform_ctl start --no-worker
+          python -m tools.platform_ctl status
+          python -m tools.platform_ctl stop
+      - if: failure()
+        run: python -m tools.platform_ctl logs --lines 80
+
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-only-disposable
+          POSTGRES_DB: autoimmune_test
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      AUTOIMMUNE_TEST_DATABASE_URL: postgresql+psycopg://autoimmune_runtime:ci-only-runtime-password@127.0.0.1:5432/autoimmune_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-platform.txt
+      - name: Images, the Maven cache (README) and the database
+        env:
+          AUTOIMMUNE_MIGRATION_URL: postgresql+psycopg://postgres:ci-only-disposable@127.0.0.1:5432/autoimmune_test
+          AUTOIMMUNE_RUNTIME_PASSWORD: ci-only-runtime-password
+        run: |
+          python -m pipeline admin setup-db
+          docker pull -q maven:3.9-eclipse-temurin-17
+          docker pull -q semgrep/semgrep:1.100.0
+          docker run --rm -v autoimmune-m2:/m2 -v "$PWD/app:/src:ro" maven:3.9-eclipse-temurin-17 \
+            sh -c "cp -r /src /tmp/app && cd /tmp/app && mvn -B -q -Dmaven.repo.local=/m2/repository clean test"
+          python -m pipeline preflight --pull
+      - name: Sandbox gates, lab release and hostile-container probes
+        run: python -m pytest -m docker -q -rs
+
+  java-dependencies:
+    # A report, not a gate: app/pom.xml is part of the published experiment, so its old versions stay until a new
+    # experiment version replaces them (docs/upgrade/SECURITY_AUDIT.md lists every advisory).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/src:ro" ghcr.io/google/osv-scanner:v2.8.0 scan source --lockfile /src/app/pom.xml

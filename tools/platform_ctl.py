@@ -1,0 +1,527 @@
+"""Run the whole platform on this computer. platform.ps1 wraps it: .\\platform.ps1 <command>
+
+    check          what this computer still needs; changes nothing
+    setup          build the services, create the database and a workspace; --demo adds a project to try
+    start | stop   the services and the worker; stopping keeps all data
+    status         what runs, and the result of every installation check
+    logs           the last lines of every service and the worker
+    token          issue a sign-in token; it is shown once
+    backup         write the database and the patch store into one file and prove that it restores
+    restore FILE   bring a backup back; the database it replaces is kept under another name
+
+Everything it writes is under .autoimmune/ (git-ignored; --home names another place): generated passwords, the operator
+registry, artifacts, logs and backups. It never touches the research files, the lab container autoimmune-app, or any
+container or volume it did not create.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+IMAGES = {"AUTOIMMUNE_POSTGRES_IMAGE": "postgres:17", "AUTOIMMUNE_PYTHON_IMAGE": "python:3.12-bookworm",
+          "AUTOIMMUNE_NODE_IMAGE": "node:24-bookworm-slim",
+          "AUTOIMMUNE_WEB_IMAGE": "nginxinc/nginx-unprivileged:stable-alpine"}
+TLS = ("AUTOIMMUNE_TLS_CERTIFICATE", "AUTOIMMUNE_TLS_KEY", "AUTOIMMUNE_HTTPS_PORT", "AUTOIMMUNE_WEB_ADDRESS")
+DATABASE, LOGIN = "autoimmune", "autoimmune_runtime"
+DEMO = "orders-demo"
+
+
+class Stop(RuntimeError):
+    """A reason to stop, in words for the person at the keyboard."""
+
+
+def say(text: str) -> None:
+    print(text, flush=True)
+
+
+def run(command: list[str], *, timeout: float = 120, check: bool = True, cwd: Path = REPO, **options):
+    try:
+        done = subprocess.run(command, cwd=cwd, timeout=timeout, text=True, encoding="utf-8", errors="replace",
+                              capture_output=True, **options)
+    except FileNotFoundError:
+        raise Stop(f"{command[0]} is not installed or not on the PATH") from None
+    except subprocess.TimeoutExpired:
+        raise Stop(f"{' '.join(command[:4])} did not finish in {timeout:.0f} s") from None
+    if check and done.returncode:
+        raise Stop(f"{' '.join(command[:4])} failed:\n" + "\n".join((done.stderr or done.stdout).strip().splitlines()[-12:]))
+    return done
+
+
+class Home:
+    def __init__(self, path: Path):
+        self.path = path.resolve()
+        self.secrets, self.installation = self.path / "secrets", self.path / "installation"
+        self.artifacts, self.logs, self.backups = self.path / "artifacts", self.path / "logs", self.path / "backups"
+        self.env, self.worker, self.stop_file = self.path / "platform.env", self.path / "worker.json", self.path / "worker.stop"
+        self.registry = self.installation / "targets.json"
+
+    @property
+    def settings(self) -> dict[str, str]:
+        if not self.env.exists():
+            raise Stop("the platform is not set up yet; run: .\\platform.ps1 setup")
+        lines = (line.partition("=") for line in self.env.read_text(encoding="utf-8").splitlines() if "=" in line)
+        return {name.strip(): value.strip() for name, _, value in lines if not name.startswith("#")}
+
+    def compose(self, *args: str, timeout: float = 120, **options):
+        project = "autoimmune-" + hashlib.sha256(str(self.path).lower().encode()).hexdigest()[:8]
+        files = ["-f", str(REPO / "compose.yaml")]
+        if self.settings.get("AUTOIMMUNE_TLS_CERTIFICATE"):
+            files += ["-f", str(REPO / "deploy" / "compose.tls.yaml")]
+        return run(["docker", "compose", "--project-name", project, "--project-directory", str(REPO), "--env-file",
+                    str(self.env), *files, *args], timeout=timeout, **options)
+
+    def runtime_url(self) -> str:
+        password = (self.secrets / "runtime_password").read_text().strip()
+        return f"postgresql+psycopg://{LOGIN}:{password}@127.0.0.1:{self.settings['AUTOIMMUNE_POSTGRES_PORT']}/{DATABASE}"
+
+    def database(self):
+        from pipeline.persistence import Persistence
+        return Persistence(self.runtime_url(), 2)
+
+    def environment(self) -> dict[str, str]:
+        return {**os.environ, "AUTOIMMUNE_DATABASE_URL": self.runtime_url()}
+
+
+# --------------------------------------------------------------------------- check and setup
+
+def check(home: Home) -> list[str]:
+    """Problems that keep the platform from working on this computer; empty when there are none."""
+    problems = []
+    if sys.version_info[:2] != (3, 12):
+        problems.append(f"Python 3.12 is needed, this is {sys.version_info.major}.{sys.version_info.minor}")
+    for module, package in (("fastapi", "fastapi"), ("psycopg", "psycopg"), ("psycopg_pool", "psycopg-pool")):
+        try:
+            __import__(module)
+        except ImportError:
+            problems.append(f"the Python package {package} is missing: pip install -r requirements-platform.txt")
+    if shutil.which("git") is None:
+        problems.append("git is not on the PATH")
+    try:
+        run(["docker", "info", "--format", "{{.ServerVersion}}"], timeout=30)
+        run(["docker", "compose", "version", "--short"], timeout=30)
+    except Stop as exc:
+        problems.append(f"Docker is not usable; start Docker Desktop and wait until it says it is running ({str(exc)[:160]})")
+    return problems
+
+
+def _digest(image: str) -> str:
+    """The immutable name of an image, downloaded first when it is not here."""
+    from pipeline.docker_health import pull_timeout_s, with_retries
+
+    inspect = ["docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", image]
+    found = run(inspect, check=False)
+    if found.returncode:
+        say(f"downloading {image}")
+        pulled = with_retries(lambda: run(["docker", "pull", "-q", image], timeout=pull_timeout_s(), check=False), log=say)
+        if pulled.returncode:
+            raise Stop(f"{image} could not be downloaded: {pulled.stderr.strip()[-300:]}")
+        found = run(inspect)
+    return found.stdout.strip()
+
+
+def write_settings(home: Home, args) -> None:
+    for directory in (home.secrets, home.installation, home.artifacts, home.logs, home.backups):
+        directory.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix":
+        home.path.chmod(0o711)
+        home.secrets.chmod(0o711)
+    for name in ("postgres_password", "runtime_password"):             # an existing database keeps its passwords
+        if not (home.secrets / name).exists():
+            (home.secrets / name).write_text(secrets.token_urlsafe(32))
+    admin, runtime = ((home.secrets / name).read_text().strip() for name in ("postgres_password", "runtime_password"))
+    (home.secrets / "migration_url").write_text(f"postgresql+psycopg://postgres:{admin}@postgres:5432/{DATABASE}")
+    (home.secrets / "runtime_url").write_text(f"postgresql+psycopg://{LOGIN}:{runtime}@postgres:5432/{DATABASE}")
+    if not home.registry.exists():
+        home.registry.write_text("[]\n")
+    before = home.settings if home.env.exists() else {}                # running setup again keeps what was chosen
+    values = {"AUTOIMMUNE_WEB_PORT": args.web_port or before.get("AUTOIMMUNE_WEB_PORT", 8080),
+              "AUTOIMMUNE_POSTGRES_PORT": args.postgres_port or before.get("AUTOIMMUNE_POSTGRES_PORT", 15432),
+              "AUTOIMMUNE_INSTALLATION": home.installation.as_posix(), "AUTOIMMUNE_ARTIFACTS": home.artifacts.as_posix(),
+              "AUTOIMMUNE_SECRETS": home.secrets.as_posix(), **{name: _digest(image) for name, image in IMAGES.items()}}
+    if args.tls_certificate or args.tls_key:
+        if not (args.tls_certificate and args.tls_key):
+            raise Stop("TLS needs both --tls-certificate and --tls-key")
+        values |= {"AUTOIMMUNE_TLS_CERTIFICATE": args.tls_certificate.resolve(strict=True).as_posix(),
+                   "AUTOIMMUNE_TLS_KEY": args.tls_key.resolve(strict=True).as_posix(),
+                   "AUTOIMMUNE_HTTPS_PORT": args.https_port, "AUTOIMMUNE_WEB_ADDRESS": args.address}
+    elif "AUTOIMMUNE_TLS_CERTIFICATE" in before and not args.no_tls:
+        values |= {name: before[name] for name in TLS if name in before}
+    home.env.write_text("# Written by tools/platform_ctl.py setup. Image names are digests: setup resolves them again.\n"
+                        + "".join(f"{name}={value}\n" for name, value in values.items()), encoding="utf-8")
+
+
+def demo_project(home: Home) -> None:
+    """order-service with fault F06 injected and its visible target test, as a target that can be released to the lab."""
+    from pipeline import deploy, sandbox
+
+    source = home.installation / "orders"
+    if not (source / ".git").exists():
+        source.mkdir(parents=True, exist_ok=True)
+        run(["git", "init", "-q"], cwd=source)
+        run(["git", "config", "core.autocrlf", "false"], cwd=source)
+        for name in run(["git", "ls-files", "app"]).stdout.splitlines():
+            (source / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPO / name, source / name)
+        run(["git", "apply", str(REPO / "faults" / "F06" / "inject.diff")], cwd=source)
+        test = "src/test/java/com/autoimmune/orders/F06TargetTest.java"
+        shutil.copyfile(REPO / "faults" / "F06" / "target_test" / "F06TargetTest.java", source / "app" / test)
+        run(["git", "add", "."], cwd=source)
+        run(["git", "-c", "user.name=AutoImmune demo", "-c", "user.email=demo@example.invalid", "commit", "-qm",
+             "order-service with fault F06"], cwd=source)
+    runner = deploy.image_id(sandbox.MAVEN_IMAGE)
+    if runner is None:
+        raise Stop(f"{sandbox.MAVEN_IMAGE} is not on this computer; run: python -m pipeline preflight --pull")
+    (home.installation / "orders-demo.json").write_text(json.dumps({
+        "schema_version": 1, "slug": DEMO, "adapter": "java-maven", "revision": run(["git", "rev-parse", "HEAD"], cwd=source).stdout.strip(),
+        "runner": runner, "license": "project-internal", "consent_ref": "local demonstration", "source_dir": "app",
+        "production_roots": ["src/main/java/com/autoimmune/orders/"], "test": "com.autoimmune.orders.F06TargetTest"}, indent=2))
+    entries = [e for e in json.loads(home.registry.read_text()) if e["manifest"] != "orders-demo.json"]
+    entries.append({"manifest": "orders-demo.json", "approved_root": "orders", "release": {"environment": "order-service-lab"}})
+    home.registry.write_text(json.dumps(entries, indent=2))
+    patches = home.path / "demo-patches"                               # the paths a pinned app/ source sees
+    patches.mkdir(exist_ok=True)
+    for candidate in (REPO / "faults" / "F06" / "candidates").glob("*.diff"):
+        text = candidate.read_text(encoding="utf-8").replace("a/app/", "a/").replace("b/app/", "b/")
+        (patches / candidate.name).write_text(text, encoding="utf-8", newline="\n")
+
+
+def tenant(home: Home) -> dict:
+    from pipeline.admin import list_tenants
+
+    found = list_tenants(home.database())
+    if not found:
+        raise Stop("there is no workspace; run: .\\platform.ps1 setup")
+    return found[0]
+
+
+def setup(home: Home, args) -> int:
+    from pipeline import admin
+    from pipeline.credentials import create_credential
+    from pipeline.projects import register_project
+    from pipeline.worker import read_registry
+
+    problems = check(home)
+    if problems:
+        raise Stop("this computer is not ready:\n- " + "\n- ".join(problems))
+    write_settings(home, args)
+    say("building the services (a few minutes the first time)")
+    home.compose("build", timeout=1800)
+    say("starting the database and preparing its tables")
+    home.compose("up", "-d", "--wait", "postgres", timeout=300)
+    home.compose("run", "--rm", "migrate", timeout=300)
+    database = home.database()
+    workspace = (admin.list_tenants(database) or [admin.create_tenant(database, args.workspace)])[0]
+    issued = {}
+    if args.demo:
+        demo_project(home)
+        register_project(database, workspace["id"], read_registry(home.registry)[DEMO])
+        issued = {role: create_credential(database, workspace["id"], role=role, subject=name, label="demonstration", days=args.days)
+                  for role, name in (("admin", "ada"), ("operator", "omar"), ("reviewer", "rita"))}
+    say(f"ready. Workspace: {workspace['slug']}. Start it with: .\\platform.ps1 start")
+    if issued:
+        say("\nSign-in tokens, shown only now (issue others with: .\\platform.ps1 token --role ... --subject ...):")
+        for role, credential in issued.items():
+            say(f"  {role:9} {credential['token']}")
+        say(f"\nPatches to try are in {home.path / 'demo-patches'}")
+    return 0
+
+
+# --------------------------------------------------------------------------- start, stop, status
+
+def worker_alive(home: Home) -> int | None:
+    """The process id of this installation's worker, checked against its command line: a number can be reused."""
+    if not home.worker.exists():
+        return None
+    pid = json.loads(home.worker.read_text())["pid"]
+    if os.name == "nt":
+        shown = run(["powershell", "-NoProfile", "-Command",
+                     f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"], check=False).stdout
+    else:
+        shown = run(["ps", "-o", "args=", "-p", str(int(pid))], check=False).stdout
+    return pid if "pipeline.worker" in shown and str(home.artifacts) in shown else None
+
+
+def start_worker(home: Home) -> int:
+    alive = worker_alive(home)
+    if alive:
+        return alive
+    home.stop_file.unlink(missing_ok=True)
+    detached = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW} if os.name == "nt" \
+        else {"start_new_session": True}
+    with (home.logs / "worker.log").open("a", encoding="utf-8") as log:
+        process = subprocess.Popen(
+            [sys.executable, "-m", "pipeline.worker", "--tenant", str(tenant(home)["id"]), "--registry", str(home.registry),
+             "--artifact-root", str(home.artifacts), "--stop-file", str(home.stop_file)],
+            cwd=REPO, env=home.environment(), stdin=subprocess.DEVNULL, stdout=log, stderr=log, **detached)
+    home.worker.write_text(json.dumps({"pid": process.pid, "started_at": datetime.now(timezone.utc).isoformat()}))
+    time.sleep(2)
+    if process.poll() is not None:
+        raise Stop(f"the worker ended at once; see {home.logs / 'worker.log'}")
+    return process.pid
+
+
+def address(home: Home) -> str:
+    settings = home.settings
+    if settings.get("AUTOIMMUNE_TLS_CERTIFICATE"):
+        return f"https://127.0.0.1:{settings['AUTOIMMUNE_HTTPS_PORT']}"
+    return f"http://127.0.0.1:{settings['AUTOIMMUNE_WEB_PORT']}"
+
+
+def answers(url: str) -> int:
+    import ssl
+
+    try:
+        with urllib.request.urlopen(url, timeout=5, context=ssl._create_unverified_context() if url.startswith("https") else None) as reply:
+            return reply.status                                        # loopback only: this asks who answers, it sends nothing
+    except urllib.error.HTTPError as exc:
+        return exc.code
+    except OSError:
+        return 0
+
+
+def start(home: Home, args) -> int:
+    home.compose("up", "-d", "--wait", timeout=600)
+    pid = None if args.no_worker else start_worker(home)
+    if answers(f"{address(home)}/v1/session") != 401:                  # the API answered, and refused a request without a session
+        raise Stop("the services started but the console does not reach the API; see: .\\platform.ps1 logs")
+    say(f"running: {address(home)}/operations" + (f" (worker process {pid})" if pid else " (no worker: queued work waits)"))
+    return 0
+
+
+def stop_worker(home: Home, wait_s: float) -> bool:
+    if worker_alive(home) is None:
+        home.worker.unlink(missing_ok=True)
+        return True
+    home.stop_file.touch()
+    deadline = time.monotonic() + wait_s
+    while time.monotonic() < deadline:
+        time.sleep(1)
+        if worker_alive(home) is None:
+            home.worker.unlink(missing_ok=True)
+            return True
+    return False
+
+
+def stop(home: Home, args) -> int:
+    if not stop_worker(home, args.wait):
+        say(f"the worker is still finishing a job and ends afterwards. The services stay up; run stop again, or wait longer with --wait {int(args.wait * 4)}")
+        return 1
+    home.compose("stop", timeout=180)
+    say("stopped. All data is kept; start again with: .\\platform.ps1 start")
+    return 0
+
+
+def status(home: Home, args) -> int:
+    from pipeline.admin import verify
+
+    rows = [json.loads(line) for line in home.compose("ps", "-a", "--format", "json").stdout.splitlines() if line.strip()]
+    for row in rows:
+        say(f"  {row['Service']:9} {row['State']:8} {row.get('Health') or ''}")
+    pid = worker_alive(home)
+    say(f"  {'worker':9} {'running  process ' + str(pid) if pid else 'not running'}")
+    if not any(row["Service"] == "postgres" and row["State"] == "running" for row in rows):
+        say("  PROBLEM   the platform is stopped, so nothing was checked. Start it with: .\\platform.ps1 start")
+        return 1
+    say(f"  {'console':9} {address(home)} answers {answers(address(home) + '/v1/session') or 'nothing'} (401 is right: nobody is signed in)")
+    try:
+        result = verify(home.database(), home.registry if json.loads(home.registry.read_text()) else None, home.artifacts)
+    except Exception as exc:
+        raise Stop(f"the database cannot be reached: {type(exc).__name__}") from None
+    for item in result["checks"]:
+        say(f"  {'ok' if item['ok'] else 'PROBLEM':9} {item['name']}: {item['detail']}")
+    return 0 if result["ok"] else 1
+
+
+def logs(home: Home, args) -> int:
+    say(home.compose("logs", "--no-color", "--tail", str(args.lines)).stdout)
+    file = home.logs / "worker.log"
+    if file.exists():
+        say("worker:\n" + "\n".join(file.read_text(encoding="utf-8", errors="replace").splitlines()[-args.lines:]))
+    return 0
+
+
+def token(home: Home, args) -> int:
+    from pipeline.credentials import create_credential
+
+    made = create_credential(home.database(), tenant(home)["id"], role=args.role, subject=args.subject, label="platform_ctl", days=args.days)
+    say(f"{made['token']}\n(shown only now; it ends {made['expires_at'][:10]}; revoke it with: python -m pipeline admin token-revoke)")
+    return 0
+
+
+# --------------------------------------------------------------------------- backup and restore
+
+def psql(home: Home, sql: str, database: str = DATABASE) -> str:
+    return home.compose("exec", "-T", "postgres", "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-Atc", sql).stdout.strip()
+
+
+def counts(home: Home, database: str) -> dict[str, int]:
+    tables = psql(home, "SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY 1", database).splitlines()
+    query = " UNION ALL ".join(f"SELECT '{t}', count(*) FROM \"{t}\"" for t in tables)
+    return {name: int(n) for name, n in (line.split("|") for line in psql(home, query, database).splitlines())} if tables else {}
+
+
+def _load(home: Home, dump: Path, database: str) -> None:
+    inside = f"/tmp/{secrets.token_hex(8)}.dump"
+    home.compose("cp", str(dump), f"postgres:{inside}", timeout=600)
+    try:
+        psql(home, f'CREATE DATABASE "{database}"', "postgres")
+        home.compose("exec", "-T", "postgres", "pg_restore", "-U", "postgres", "--exit-on-error", "-d", database, inside, timeout=1800)
+    finally:
+        home.compose("exec", "-T", "-u", "root", "postgres", "rm", "-f", inside, check=False)
+
+
+def _extract(archive: Path, into: Path) -> dict:
+    """Unpack a backup and check every file against the digests recorded in it."""
+    with tarfile.open(archive) as tar:
+        tar.extractall(into, filter="data")
+    manifest = json.loads((into / "manifest.json").read_text())
+    for name, digest in manifest["sha256"].items():
+        if hashlib.sha256((into / name).read_bytes()).hexdigest() != digest:
+            raise Stop(f"the backup is damaged: {name} does not match its digest")
+    return manifest
+
+
+def _prove(home: Home, archive: Path) -> dict:
+    """Restore a backup into a database made for this check, compare every table, and remove that database again."""
+    trial = f"restore_check_{secrets.token_hex(4)}"
+    with tempfile.TemporaryDirectory(prefix="autoimmune-restore-") as tmp:
+        manifest = _extract(archive, Path(tmp))
+        try:
+            _load(home, Path(tmp) / "database.dump", trial)
+            found = counts(home, trial)
+        finally:
+            psql(home, f'DROP DATABASE IF EXISTS "{trial}"', "postgres")
+    if found != manifest["rows"]:
+        raise Stop("the restored database differs from the backed-up one: "
+                   + json.dumps({k: (manifest["rows"].get(k), found.get(k)) for k in {*manifest["rows"], *found}
+                                 if manifest["rows"].get(k) != found.get(k)}))
+    return manifest
+
+
+def backup(home: Home, args) -> int:
+    name = f"autoimmune-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
+    target = home.backups / f"{name}.tar"
+    inside = f"/tmp/{secrets.token_hex(8)}.dump"
+    with tempfile.TemporaryDirectory(prefix="autoimmune-backup-") as tmp:
+        root = Path(tmp)
+        try:
+            # One snapshot for the dump and the counts, so that rows written meanwhile cannot make them differ.
+            script = (f"psql -U postgres -d {DATABASE} -v ON_ERROR_STOP=1 -At <<'SQL'\nBEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\n"
+                      "SELECT pg_export_snapshot() AS s \\gset\n"
+                      f"\\setenv SNAP :s\n\\! pg_dump -U postgres -Fc --snapshot=$SNAP -f {inside} {DATABASE} || touch {inside}.failed\n"
+                      "SELECT format('SELECT %L, count(*) FROM %I', tablename, tablename) FROM pg_tables WHERE schemaname='public' ORDER BY 1 \\gexec\n"
+                      "COMMIT;\nSQL\ntest ! -e " + inside + ".failed")
+            rows = home.compose("exec", "-T", "postgres", "sh", "-c", script, timeout=1800).stdout.splitlines()
+            home.compose("cp", f"postgres:{inside}", str(root / "database.dump"), timeout=600)
+        finally:
+            home.compose("exec", "-T", "-u", "root", "postgres", "rm", "-f", inside, f"{inside}.failed", check=False)
+        if any(home.artifacts.iterdir()):
+            shutil.copytree(home.artifacts, root / "artifacts")
+        shutil.copytree(home.installation, root / "installation")
+        files = [p for p in sorted(root.rglob("*")) if p.is_file()]
+        manifest = {"created_at": datetime.now(timezone.utc).isoformat(), "migration": psql(home, "SELECT version_num FROM alembic_version"),
+                    "rows": {n: int(c) for n, c in (line.split("|") for line in rows if "|" in line)},
+                    "sha256": {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}}
+        (root / "manifest.json").write_text(json.dumps(manifest, indent=2))
+        with tarfile.open(target, "w") as tar:
+            for path in sorted(root.iterdir()):
+                tar.add(path, path.name)
+    _prove(home, target)
+    say(f"{target}\n{sum(manifest['rows'].values())} rows in {len(manifest['rows'])} tables; restored once into a temporary "
+        "database and every table matched.\nIt holds patches, records and token digests, no passwords. Keep it private, and copy it to another disk.")
+    return 0
+
+
+def restore(home: Home, args) -> int:
+    archive = args.file.resolve(strict=True)
+    manifest = _prove(home, archive)
+    say(f"the backup of {manifest['created_at'][:19]} is complete and restores")
+    if not args.yes:
+        say("nothing was changed. To put it in place, run the same command with --yes; the current database is kept under another name.")
+        return 0
+    if not stop_worker(home, 60):
+        raise Stop("the worker is still working; run stop first")
+    home.compose("stop", "web", "api", timeout=120)
+    kept = f"{DATABASE}_before_{datetime.now(timezone.utc):%Y%m%d%H%M%S}"
+    psql(home, f"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='{DATABASE}'", "postgres")
+    psql(home, f'ALTER DATABASE "{DATABASE}" RENAME TO "{kept}"', "postgres")
+    with tempfile.TemporaryDirectory(prefix="autoimmune-restore-") as tmp:
+        _extract(archive, Path(tmp))
+        try:
+            _load(home, Path(tmp) / "database.dump", DATABASE)
+        except Stop:
+            psql(home, f'DROP DATABASE IF EXISTS "{DATABASE}"', "postgres")
+            psql(home, f'ALTER DATABASE "{kept}" RENAME TO "{DATABASE}"', "postgres")
+            raise
+        if (Path(tmp) / "artifacts").exists():                          # content-addressed: existing files stay as they are
+            shutil.copytree(Path(tmp) / "artifacts", home.artifacts, dirs_exist_ok=True)
+    home.compose("run", "--rm", "migrate", timeout=300)                 # an older backup is brought to today's tables
+    say(f"restored. The replaced database is kept as {kept}. Start again with: .\\platform.ps1 start")
+    return 0
+
+
+def parser() -> argparse.ArgumentParser:
+    top = argparse.ArgumentParser(prog="platform.ps1", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    top.add_argument("--home", type=Path, default=Path(os.environ.get("AUTOIMMUNE_HOME", REPO / ".autoimmune")))
+    commands = top.add_subparsers(dest="command", required=True)
+    commands.add_parser("check")
+    new = commands.add_parser("setup")
+    new.add_argument("--demo", action="store_true", help="add order-service with fault F06 and issue three tokens")
+    new.add_argument("--workspace", default="local")
+    new.add_argument("--web-port", type=int, help="default 8080, or what setup used before")
+    new.add_argument("--postgres-port", type=int, help="default 15432, or what setup used before")
+    new.add_argument("--days", type=int, default=30, help="lifetime of the demonstration tokens")
+    new.add_argument("--tls-certificate", type=Path, help="PEM chain; the console is then served over HTTPS only")
+    new.add_argument("--tls-key", type=Path)
+    new.add_argument("--no-tls", action="store_true", help="go back to plain HTTP on this computer")
+    new.add_argument("--https-port", type=int, default=8443)
+    new.add_argument("--address", default="127.0.0.1", help="with TLS: the address to listen on (0.0.0.0 for the network)")
+    begin = commands.add_parser("start")
+    begin.add_argument("--no-worker", action="store_true")
+    end = commands.add_parser("stop")
+    end.add_argument("--wait", type=float, default=30, help="seconds to wait for the worker's current job")
+    commands.add_parser("status")
+    commands.add_parser("logs").add_argument("--lines", type=int, default=40)
+    issue = commands.add_parser("token")
+    issue.add_argument("--role", required=True, choices=("admin", "operator", "reviewer", "reader"))
+    issue.add_argument("--subject", required=True, help="the person; needed to request and approve")
+    issue.add_argument("--days", type=int, default=30)
+    commands.add_parser("backup")
+    back = commands.add_parser("restore")
+    back.add_argument("file", type=Path)
+    back.add_argument("--yes", action="store_true")
+    return top
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    home = Home(args.home)
+    try:
+        if args.command == "check":
+            problems = check(home)
+            say("\n".join(f"- {p}" for p in problems) or "this computer has what the platform needs")
+            return 1 if problems else 0
+        return {"setup": setup, "start": start, "stop": stop, "status": status, "logs": logs, "token": token,
+                "backup": backup, "restore": restore}[args.command](home, args)
+    except (Stop, ValueError, OSError) as exc:
+        print(f"STOPPED: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

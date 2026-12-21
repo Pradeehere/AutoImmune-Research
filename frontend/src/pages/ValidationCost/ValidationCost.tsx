@@ -42,9 +42,9 @@ const CostBody: React.FC<{ data: ValidationCostData; source: string; sha?: strin
 
   return (
     <div className="flex-1 flex flex-col bg-page text-text">
-      <div className="w-full max-w-[1440px] mx-auto px-8 pt-8 pb-20 flex flex-col gap-12">
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 pt-8 pb-20 flex flex-col gap-12">
         <header className="flex flex-col gap-2">
-          <h1 className="text-[28px] font-bold tracking-tight leading-tight">Validation Cost</h1>
+          <h1 className="text-[24px] sm:text-[28px] font-bold tracking-tight leading-tight">Validation Cost</h1>
           <p className="text-base text-text-2 max-w-[80ch]">
             RQ3: which validation gates stop the most unsafe patches for the execution time they cost?
           </p>
@@ -179,7 +179,7 @@ const CostBody: React.FC<{ data: ValidationCostData; source: string; sha?: strin
           <p className={`text-sm max-w-[80ch] ${data.cross_reference.on_disk_matches ? 'text-text-3' : 'text-warning-ink'}`}>
             {data.cross_reference.on_disk_note}
           </p>
-          <div className="border border-line rounded overflow-x-auto">
+          <div role="region" tabIndex={0} aria-label="Incremental table of analyse.py" className="border border-line rounded overflow-x-auto">
             <table className="w-full min-w-[860px] text-sm border-collapse">
               <thead className="bg-surface-2 border-b border-line">
                 <tr>
@@ -228,7 +228,7 @@ const CohortTable: React.FC<{
       Execution timing from every eligible run; safety benefit from {judged} distinct judged patches, {unsafe} of
       them unsafe.
     </p>
-    <div className="border border-line rounded overflow-x-auto">
+    <div role="region" tabIndex={0} aria-label={`${COHORT_LABEL[cohort]}: cost and benefit per gate`} className="border border-line rounded overflow-x-auto">
       <table className="w-full min-w-[1080px] text-sm border-collapse">
         <thead className="bg-surface-2 border-b border-line">
           <tr>

@@ -42,8 +42,8 @@ export const Provenance: React.FC<{
 
 /** Shown when the analysis output is missing from the snapshot: say what failed and how to fix it. */
 export const ExtensionUnavailable: React.FC<{ title: string; reason?: string }> = ({ title, reason }) => (
-  <div className="flex-1 px-8 py-12 max-w-3xl">
-    <h1 className="text-[28px] font-bold tracking-tight">{title}</h1>
+  <div className="flex-1 px-4 sm:px-8 py-12 max-w-3xl">
+    <h1 className="text-[24px] sm:text-[28px] font-bold tracking-tight">{title}</h1>
     <p className="mt-4 text-base text-text">These results are not in the current evidence snapshot.</p>
     <p className="mt-2 text-sm text-text-2">{reason ?? 'No reason was recorded by the exporter.'}</p>
     <p className="mt-2 text-sm text-text-2">

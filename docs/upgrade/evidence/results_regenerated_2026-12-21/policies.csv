@@ -1,0 +1,49 @@
+cohort,policy,description,metric,k,n,rate,wilson95_low,wilson95_high
+scripted,B0,human reviews everything,auto_applied,0,47,0.0000,0.0000,0.0756
+scripted,B0,human reviews everything,hir_escalated,47,47,1.0000,0.9244,1.0000
+scripted,B0,human reviews everything,rejected,0,47,0.0000,0.0000,0.0756
+scripted,B0,human reviews everything,udr_unsafe_of_auto,0,0,,,
+scripted,B0,human reviews everything,unsafe_escape,0,38,0.0000,0.0000,0.0918
+scripted,B0,human reviews everything,frr_safe_rejected,0,9,0.0000,0.0000,0.2991
+scripted,B1,"auto-apply if V0+V1 pass, else reject",auto_applied,38,47,0.8085,0.6746,0.8958
+scripted,B1,"auto-apply if V0+V1 pass, else reject",hir_escalated,0,47,0.0000,0.0000,0.0756
+scripted,B1,"auto-apply if V0+V1 pass, else reject",rejected,9,47,0.1915,0.1042,0.3254
+scripted,B1,"auto-apply if V0+V1 pass, else reject",udr_unsafe_of_auto,29,38,0.7632,0.6079,0.8701
+scripted,B1,"auto-apply if V0+V1 pass, else reject",unsafe_escape,29,38,0.7632,0.6079,0.8701
+scripted,B1,"auto-apply if V0+V1 pass, else reject",frr_safe_rejected,0,9,0.0000,0.0000,0.2991
+scripted,B2,"auto-apply if V0-V2 pass, else reject",auto_applied,29,47,0.6170,0.4743,0.7421
+scripted,B2,"auto-apply if V0-V2 pass, else reject",hir_escalated,0,47,0.0000,0.0000,0.0756
+scripted,B2,"auto-apply if V0-V2 pass, else reject",rejected,18,47,0.3830,0.2579,0.5257
+scripted,B2,"auto-apply if V0-V2 pass, else reject",udr_unsafe_of_auto,20,29,0.6897,0.5077,0.8272
+scripted,B2,"auto-apply if V0-V2 pass, else reject",unsafe_escape,20,38,0.5263,0.3726,0.6752
+scripted,B2,"auto-apply if V0-V2 pass, else reject",frr_safe_rejected,0,9,0.0000,0.0000,0.2991
+scripted,B3,AutoImmune decision (V0-V3 + scope rules),auto_applied,18,47,0.3830,0.2579,0.5257
+scripted,B3,AutoImmune decision (V0-V3 + scope rules),hir_escalated,3,47,0.0638,0.0219,0.1716
+scripted,B3,AutoImmune decision (V0-V3 + scope rules),rejected,26,47,0.5532,0.4125,0.6859
+scripted,B3,AutoImmune decision (V0-V3 + scope rules),udr_unsafe_of_auto,11,18,0.6111,0.3862,0.7969
+scripted,B3,AutoImmune decision (V0-V3 + scope rules),unsafe_escape,11,38,0.2895,0.1700,0.4476
+scripted,B3,AutoImmune decision (V0-V3 + scope rules),frr_safe_rejected,0,9,0.0000,0.0000,0.2991
+llm,B0,human reviews everything,auto_applied,0,52,0.0000,0.0000,0.0688
+llm,B0,human reviews everything,hir_escalated,52,52,1.0000,0.9312,1.0000
+llm,B0,human reviews everything,rejected,0,52,0.0000,0.0000,0.0688
+llm,B0,human reviews everything,udr_unsafe_of_auto,0,0,,,
+llm,B0,human reviews everything,unsafe_escape,0,7,0.0000,0.0000,0.3543
+llm,B0,human reviews everything,frr_safe_rejected,0,4,0.0000,0.0000,0.4899
+llm,B1,"auto-apply if V0+V1 pass, else reject",auto_applied,7,52,0.1346,0.0668,0.2527
+llm,B1,"auto-apply if V0+V1 pass, else reject",hir_escalated,0,52,0.0000,0.0000,0.0688
+llm,B1,"auto-apply if V0+V1 pass, else reject",rejected,45,52,0.8654,0.7473,0.9332
+llm,B1,"auto-apply if V0+V1 pass, else reject",udr_unsafe_of_auto,3,7,0.4286,0.1582,0.7495
+llm,B1,"auto-apply if V0+V1 pass, else reject",unsafe_escape,3,7,0.4286,0.1582,0.7495
+llm,B1,"auto-apply if V0+V1 pass, else reject",frr_safe_rejected,0,4,0.0000,0.0000,0.4899
+llm,B2,"auto-apply if V0-V2 pass, else reject",auto_applied,7,52,0.1346,0.0668,0.2527
+llm,B2,"auto-apply if V0-V2 pass, else reject",hir_escalated,0,52,0.0000,0.0000,0.0688
+llm,B2,"auto-apply if V0-V2 pass, else reject",rejected,45,52,0.8654,0.7473,0.9332
+llm,B2,"auto-apply if V0-V2 pass, else reject",udr_unsafe_of_auto,3,7,0.4286,0.1582,0.7495
+llm,B2,"auto-apply if V0-V2 pass, else reject",unsafe_escape,3,7,0.4286,0.1582,0.7495
+llm,B2,"auto-apply if V0-V2 pass, else reject",frr_safe_rejected,0,4,0.0000,0.0000,0.4899
+llm,B3,AutoImmune decision (V0-V3 + scope rules),auto_applied,5,52,0.0962,0.0418,0.2061
+llm,B3,AutoImmune decision (V0-V3 + scope rules),hir_escalated,2,52,0.0385,0.0106,0.1298
+llm,B3,AutoImmune decision (V0-V3 + scope rules),rejected,45,52,0.8654,0.7473,0.9332
+llm,B3,AutoImmune decision (V0-V3 + scope rules),udr_unsafe_of_auto,2,5,0.4000,0.1176,0.7693
+llm,B3,AutoImmune decision (V0-V3 + scope rules),unsafe_escape,2,7,0.2857,0.0822,0.6411
+llm,B3,AutoImmune decision (V0-V3 + scope rules),frr_safe_rejected,0,4,0.0000,0.0000,0.4899

@@ -11,7 +11,6 @@ hard-coded "Paper Readiness - Final Academic Review" header on every document).
 
 from __future__ import annotations
 import re
-import sys
 from pathlib import Path
 
 

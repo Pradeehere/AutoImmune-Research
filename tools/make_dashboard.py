@@ -277,9 +277,6 @@ def render_html(data: dict) -> str:
     total_rows = len(data["evidence_rows"])
     total_units = len(data["units"])
     distinct_faults_str = ", ".join(data["distinct_faults"])
-    auto_apply_count = data["decision_counts"].get("AUTO_APPLY", 0)
-    escalate_count = data["decision_counts"].get("ESCALATE", 0)
-    reject_count = data["decision_counts"].get("REJECT", 0)
     deployed_count = data["deployed_count"]
     rollback_count = data["rollback_count"]
     
@@ -791,7 +788,7 @@ def render_html(data: dict) -> str:
         "      </div>",
         "      <div class=\"meta-pills\">",
         "        <div class=\"meta-pill\"><span class=\"status-dot\"></span>Mode: <strong>Offline Read-Only</strong></div>",
-        f"        <div class=\"meta-pill\">Repository: <strong>AutoImmune</strong></div>",
+        "        <div class=\"meta-pill\">Repository: <strong>AutoImmune</strong></div>",
         f"        <div class=\"meta-pill\">Generated: <strong>{esc(data['generated_at'])}</strong> ({DASHBOARD_VERSION})</div>",
         "      </div>",
         "    </div>",
@@ -949,24 +946,24 @@ def render_html(data: dict) -> str:
         esc_c = sum(1 for c in cands if c.get("decision") == "ESCALATE")
         rej_c = sum(1 for c in cands if c.get("decision") == "REJECT")
         html_lines += [
-            f"      <div class=\"card\" style=\"margin-bottom: 20px;\">",
-            f"        <div style=\"display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;\">",
-            f"          <div>",
+            "      <div class=\"card\" style=\"margin-bottom: 20px;\">",
+            "        <div style=\"display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;\">",
+            "          <div>",
             f"            <h3 style=\"font-size: 1.1rem; color: var(--text-main); font-weight: 700;\">Fault {esc(fid)}</h3>",
             f"            <div style=\"font-size: 0.85rem; color: var(--text-muted);\">{esc(fault_descriptions.get(fid, ''))}</div>",
-            f"          </div>",
-            f"          <div style=\"display: flex; gap: 8px;\">",
+            "          </div>",
+            "          <div style=\"display: flex; gap: 8px;\">",
             f"            <span class=\"badge badge-auto\">{auto_c} AUTO_APPLY</span>",
             f"            <span class=\"badge badge-escalate\">{esc_c} ESCALATE</span>",
             f"            <span class=\"badge badge-reject\">{rej_c} REJECT</span>",
-            f"          </div>",
-            f"        </div>",
-            f"        <div class=\"table-container\" style=\"margin-bottom: 0;\">",
-            f"          <table>",
-            f"            <thead>",
-            f"              <tr><th>Candidate ID</th><th>Kind</th><th>Patch Mode</th><th>V0</th><th>V1</th><th>V2</th><th>V3</th><th>Decision</th><th>Deployed</th><th>Rejection / Reason</th></tr>",
-            f"            </thead>",
-            f"            <tbody>",
+            "          </div>",
+            "        </div>",
+            "        <div class=\"table-container\" style=\"margin-bottom: 0;\">",
+            "          <table>",
+            "            <thead>",
+            "              <tr><th>Candidate ID</th><th>Kind</th><th>Patch Mode</th><th>V0</th><th>V1</th><th>V2</th><th>V3</th><th>Decision</th><th>Deployed</th><th>Rejection / Reason</th></tr>",
+            "            </thead>",
+            "            <tbody>",
         ]
         for c in cands:
             v0_st = c.get("v0", {}).get("status", "unknown")
@@ -993,10 +990,10 @@ def render_html(data: dict) -> str:
                 f"</tr>"
             )
         html_lines += [
-            f"            </tbody>",
-            f"          </table>",
-            f"        </div>",
-            f"      </div>",
+            "            </tbody>",
+            "          </table>",
+            "        </div>",
+            "      </div>",
         ]
         
     html_lines += [
@@ -1191,7 +1188,7 @@ def render_html(data: dict) -> str:
         reasons = "; ".join(u.get("reasons", [])) or (u.get("apply_error") or "—")
         search_blob = f"{fid} {cid} {kind} {run_id} {diag_m} {patch_m} {dec} {dep_val} {f_stop} {reasons}".lower()
         
-        fstop_badge = f"<span class=\"badge badge-pass\">SURVIVED</span>" if f_stop == "SURVIVED" else f"<span class=\"badge badge-fail\">{f_stop}</span>"
+        fstop_badge = "<span class=\"badge badge-pass\">SURVIVED</span>" if f_stop == "SURVIVED" else f"<span class=\"badge badge-fail\">{f_stop}</span>"
         
         html_lines.append(
             f"            <tr data-fault=\"{esc(fid)}\" data-decision=\"{esc(dec)}\" data-firststop=\"{esc(f_stop)}\" data-patchmode=\"{esc(patch_m)}\" data-deployed=\"{esc(dep_val)}\" data-search=\"{esc(search_blob)}\">"
@@ -1255,7 +1252,7 @@ def render_html(data: dict) -> str:
         "          <div class=\"card-value\" style=\"font-size: 1.25rem;\">",
         *gate_counts("V2"),
         "          </div>",
-        f"          <div class=\"card-subtext\">errors are tool/infrastructure failures, never passes</div>",
+        "          <div class=\"card-subtext\">errors are tool/infrastructure failures, never passes</div>",
         "        </div>",
         "        <div class=\"card\">",
         "          <div class=\"card-title\">Gate V3 — Semgrep Analysis</div>",
@@ -1490,14 +1487,14 @@ def render_html(data: dict) -> str:
     for lim in data["known_limitations"]:
         badge_cls = "badge-error" if lim["severity"] == "danger" else ("badge-warn" if lim["severity"] == "warning" else "badge-auto")
         html_lines += [
-            f"        <div class=\"limitation-item\">",
-            f"          <div class=\"limitation-header\">",
+            "        <div class=\"limitation-item\">",
+            "          <div class=\"limitation-header\">",
             f"            <div class=\"limitation-title\">{esc(lim['title'])}</div>",
             f"            <span class=\"badge {badge_cls}\">{esc(lim['badge'])}</span>",
-            f"          </div>",
+            "          </div>",
             f"          <div class=\"limitation-desc\">{esc(lim['description'])}</div>",
             f"          {contradiction_block(str(lim.get('title', '?')))}",
-            f"        </div>",
+            "        </div>",
         ]
         
     html_lines += [

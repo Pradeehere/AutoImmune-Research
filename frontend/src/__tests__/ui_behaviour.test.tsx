@@ -89,7 +89,9 @@ for (const v of SCHEMAS) {
       const el = inspector(s, RUN.rejected, 'F09-scripted-aaaa1111');
       const t = text(el);
       assert.ok(t.includes(`Run ID: ${RUN.rejected}`), 'the record of the requested run is shown');
-      assert.equal(count(markup(el), 'aria-selected="true"'), 1);
+      // The list is a list of links to records, not a listbox: the open record is the current one (axe: aria-allowed-attr).
+      assert.equal(count(markup(el), 'aria-current="true"'), 1);
+      assert.equal(count(markup(el), 'aria-selected'), 0);
     });
 
     it('B5: outcome filter options are the recorded run outcomes; mode labels do not call scripted patches LLM', () => {

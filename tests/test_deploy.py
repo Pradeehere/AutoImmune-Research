@@ -381,7 +381,7 @@ def _ask(answers):
         try:
             return next(it)
         except StopIteration:
-            raise EOFError
+            raise EOFError from None
 
     return input_fn
 
@@ -559,11 +559,13 @@ def test_smoke_test_uses_a_separate_container_and_port_and_always_cleans_up(monk
 
 
 def assert_lab_limits(run):
-    """2026-12-15: lab containers forbid swap beyond the memory limit and drop every capability."""
+    """2026-12-15: lab containers forbid swap beyond the memory limit and drop every capability. 2026-12-21: they run
+    as a normal user on a read-only filesystem."""
     value = {flag: run[run.index(flag) + 1] for flag in ("--memory", "--memory-swap", "--pids-limit", "--cap-drop",
-                                                         "--security-opt")}
+                                                         "--security-opt", "--user", "--tmpfs")}
     assert value == {"--memory": "1g", "--memory-swap": "1g", "--pids-limit": "512", "--cap-drop": "ALL",
-                     "--security-opt": "no-new-privileges"}
+                     "--security-opt": "no-new-privileges", "--user": "10001:10001", "--tmpfs": "/tmp:size=64m"}
+    assert "--read-only" in run
 
 
 def test_live_app_container_gets_the_lab_limits(monkeypatch, owned_lab):

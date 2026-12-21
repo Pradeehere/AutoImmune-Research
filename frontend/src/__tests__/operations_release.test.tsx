@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { text } from './render';
-import { Operations, TERMINAL_RELEASE_STATES, actionAllowed, currentNotice,
+import { SignIn, TERMINAL_RELEASE_STATES, actionAllowed, currentNotice,
   type Notice, type Release, type Session } from '../Operations';
 
 function release(state: string, extra: Partial<Release> = {}): Release {
@@ -92,7 +92,7 @@ describe('Operations page', () => {
   });
 
   it('still renders its sign-in form', () => {
-    const t = text(<Operations />);
+    const t = text(<SignIn onSignedIn={() => {}} />);
     assert.ok(t.includes('Operator token') && t.includes('Sign in'));
   });
 });
