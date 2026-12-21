@@ -10,7 +10,7 @@ import time
 import pytest
 
 from pipeline import __main__ as cli
-from pipeline import deploy, docker_health, recovery
+from pipeline import deploy, docker_health, record, recovery
 
 RUN = "f01-rule-scripted-20261219t061721z"
 BASE_ID = "sha256:" + "b" * 64
@@ -72,12 +72,13 @@ def lab(tmp_path, monkeypatch):
     monkeypatch.setattr(deploy, "LAB_LOCK_PATH", tmp_path / "lab.lock")
     monkeypatch.setattr(deploy, "_health", lambda cfg, *a, **k: {"ok": True, "http": 200, "status": "UP"})
     monkeypatch.setattr(deploy, "wait_until", lambda *a, **k: 1.0)
-    fake.data = tmp_path / "data"
+    fake.data, fake.checkout = tmp_path / "data", tmp_path / "checkout"
+    monkeypatch.setattr(deploy, "REPO", fake.checkout)                                               # never the real runs
     return fake
 
 
-def write_run(lab, run_id=RUN, outcome="running", owner="legacy"):
-    folder = lab.data / "runs" / run_id
+def write_run(lab, run_id=RUN, outcome="running", owner="legacy", under=None):
+    folder = (under or lab.data) / "runs" / run_id
     folder.mkdir(parents=True)
     meta = {"run_id": run_id, "fault_id": "F01", "outcome": outcome, "started_at": "20261219T061721Z"}
     if owner != "legacy":
@@ -108,6 +109,37 @@ def test_the_faulty_container_of_a_power_loss_is_replaced_and_the_legacy_run_rec
     record = json.loads((folder / "recovery.json").read_text())
     assert [e["action"] for e in record["events"]] == ["marked_interrupted", "container_replaced"]
     assert record["events"][0]["last_artifact"] in ("run.json", "incident.json")
+
+
+@pytest.mark.parametrize("where", ["post_freeze/faults-v2", "lab"])
+def test_a_run_in_another_folder_of_the_checkout_is_recovered_without_naming_the_folder(lab, where, capsys):
+    folder = write_run(lab, owner=dead_owner(), under=lab.checkout / where)
+    lab.add(deploy.APP_CONTAINER, RUN, "faulty", running=True)
+    assert recovery.blocking()["state"] == "recoverable"
+    assert cli.main(["status"]) == 1 and "recover --apply" in capsys.readouterr().out
+    assert cli.main(["recover", "--apply"]) == 0
+    assert deploy.is_baseline_running()
+    assert json.loads((folder / "run.json").read_text(encoding="utf-8"))["outcome"] == "interrupted"
+    events = json.loads((folder / "recovery.json").read_text(encoding="utf-8"))["events"]
+    assert [e["action"] for e in events] == ["marked_interrupted", "container_replaced"]
+
+
+def test_an_active_run_in_another_folder_is_never_touched(lab):
+    alive = dead_owner(pid=os.getpid(), process_started_at=recovery.process_started_at(os.getpid()), lab_lock="other.lock")
+    write_run(lab, owner=alive, under=lab.checkout / "post_freeze" / "faults-v2")
+    write_run(lab, outcome="completed")                                  # the same id, long finished, in the named folder
+    lab.add(deploy.APP_CONTAINER, RUN, "faulty", running=True)
+    with pytest.raises(deploy.ForeignContainer):
+        recovery.recover(lab.data, apply=True)
+    assert not lab.changes
+
+
+def test_a_run_record_names_neither_the_computer_nor_a_folder_of_its_user(lab):
+    owner = json.dumps(recovery.owner_record())
+    assert socket.gethostname() not in owner and str(deploy.LAB_LOCK_PATH.parent) not in owner
+    folder = write_run(lab, owner={**recovery.owner_record(), "pid": 4_000_000, "process_started_at": 1.0})
+    assert recovery.run_state(folder, lock_is_ours=False)["state"] == "abandoned"          # and is still recognised
+    assert recovery.run_state(folder, lock_is_ours=True)["state"] == "abandoned"
 
 
 def test_repeating_a_recovery_changes_nothing(lab):
@@ -175,7 +207,7 @@ def test_recovery_waits_for_nobody_while_a_run_or_another_recovery_holds_the_lab
     holder = subprocess.Popen(
         [sys.executable, "-c", "import sys,time; from pipeline import deploy; "
          "deploy.LabLock('other-run', sys.argv[1]).acquire(); print('held', flush=True); time.sleep(60)",
-         str(deploy.LAB_LOCK_PATH)], stdout=subprocess.PIPE, text=True, cwd=deploy.REPO)
+         str(deploy.LAB_LOCK_PATH)], stdout=subprocess.PIPE, text=True, cwd=record.REPO)
     try:
         assert holder.stdout.readline().strip() == "held"
         with pytest.raises(deploy.LabBusy):

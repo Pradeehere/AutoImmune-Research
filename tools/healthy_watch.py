@@ -4,13 +4,14 @@
 
 Starts tools/load.py (default mix: normal requests plus 10% customer-less searches that a healthy app answers 400) in the background, runs detector.watch() for --seconds,
 and writes <data dir>/runs/healthy-watch-<stamp>/healthy_watch.json (default data dir: $AUTOIMMUNE_DATA_DIR, else
-the repository):
+lab/; with --experiment NAME post_freeze/NAME/, never the published pilot's runs/):
   result "no_incident"  -> the detector stayed quiet for the whole window (what A2 requires)
   result "incident"     -> a false alarm; the incident is saved next to it
   result "invalid"      -> the baseline was not running/healthy, or the detector reported an invalid window
   result "invalid_no_load" -> the detector stayed quiet, but there is no proof that the load generator produced
                            traffic: it could not be started, it exited with an error before it was stopped, it
-                           printed no LOAD_SUMMARY line, or it got no 2xx response (P01 follow-up, FAIL-OPEN-7).
+                           printed no LOAD_SUMMARY line, it got no 2xx response (P01 follow-up, FAIL-OPEN-7), or
+                           its last line is much older than the end of the window (it stopped sending).
                            load_check.reason in healthy_watch.json says which; the exit code is 1.
 The baseline is recognised by IMAGE ID (deploy.is_baseline_running): a baseline restored by ID after a rollback
 counts, a container started from an older build of the tag does not.
@@ -28,6 +29,7 @@ import argparse
 import json
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,13 +38,14 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 from pipeline import deploy, detector, experiments, observe, provenance, record as evidence  # noqa: E402
 from pipeline.monitor import Monitor  # noqa: E402
-from tools.load import parse_summary  # noqa: E402
+from tools.load import REPORT_EVERY_S, parse_summary  # noqa: E402
 
 
-def load_check(output: str, exit_code: int | None, start_error: str | None = None) -> dict:
+def load_check(output: str, exit_code: int | None, start_error: str | None = None, watched_s: float = 0) -> dict:
     """Did the load generator demonstrably produce traffic? ok only when it started, did not exit with an error
     before it was stopped (exit_code: its return code at that moment, None = still running), and its last
-    LOAD_SUMMARY reports at least one request sent and at least one 2xx response."""
+    LOAD_SUMMARY reports at least one request sent and at least one 2xx response, and covers the watched time: it
+    prints one every REPORT_EVERY_S, so an older one means that it stopped sending."""
     s = parse_summary(output)
     out = {"ok": False, "reason": None, "exit_code_before_stop": exit_code, "summary": s}
     if start_error is not None:
@@ -60,6 +63,10 @@ def load_check(output: str, exit_code: int | None, start_error: str | None = Non
           or not s["success_2xx"] <= s["responses"] <= s["sent"]
           or s["errors"] != s["sent"] - s["responses"]):
         out["reason"] = "load generator reported inconsistent request counts"
+    elif watched_s > 0 and (not isinstance(s.get("elapsed_s"), (int, float))
+                            or s["elapsed_s"] < watched_s - 1.5 * REPORT_EVERY_S):
+        out["reason"] = (f"the last report of the load generator covers {s.get('elapsed_s')} s of the {watched_s:.0f} s "
+                         "watched: nothing is known about the traffic after it")
     else:
         out.update(ok=True, reason=f"{s['sent']} requests sent, {s['success_2xx']} 2xx responses "
                                    "(last LOAD_SUMMARY of the load generator)")
@@ -77,8 +84,15 @@ def verdict(incident: dict | None, baseline_ok: bool, load: dict | None = None) 
     return "no_incident"
 
 
-def _stop(load: subprocess.Popen) -> str:
-    """Stop the load generator and return its output; never leaves it running."""
+def _stop(load: subprocess.Popen, log) -> str:
+    """Stop the load generator and return what it wrote to log (a file: a pipe that nobody reads fills up after some
+    minutes, and then the generator hangs in print and sends nothing); never leaves it running."""
+    ended = _end(load)
+    log.seek(0)
+    return log.read() + ended
+
+
+def _end(load: subprocess.Popen) -> str:
     try:
         load.terminate()
     except OSError:
@@ -95,17 +109,24 @@ def main(argv: list[str] | None = None, *, popen=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--seconds", type=float, default=300)
     ap.add_argument("--rps", type=float, default=20)
-    ap.add_argument("--data-dir", default=None, help="where runs/ goes (default: $AUTOIMMUNE_DATA_DIR, else the repo)")
+    ap.add_argument("--data-dir", default=None, help="where runs/ goes (default: $AUTOIMMUNE_DATA_DIR, else lab/)")
     ap.add_argument("--experiment", default=None, metavar="NAME", help="watch with this version's monitor")
     a = ap.parse_args(argv)
     popen = popen or subprocess.Popen
-    exp = experiments.load(a.experiment, REPO) if a.experiment else None
     if a.rps <= 0 or a.seconds <= 0:
         ap.error("--seconds and --rps must be positive")
     cfg = deploy.load_config()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run_id = f"healthy-watch-{stamp.lower()}"
-    _, runs_root, _ = evidence.data_paths(a.data_dir, REPO)
+    try:
+        exp = experiments.load(a.experiment, REPO) if a.experiment else None
+        folder = experiments.data_dir(exp, a.data_dir, REPO) if exp else evidence.work_dir(a.data_dir, REPO)
+        if exp is None:
+            experiments.refuse_mix(folder / "runs", None)
+    except experiments.ExperimentError as e:
+        print(f"REFUSED: {e}", file=sys.stderr)
+        return 2
+    runs_root = folder / "runs"
     out = runs_root / run_id
     try:
         lock = deploy.LabLock(run_id).acquire()
@@ -131,9 +152,10 @@ def main(argv: list[str] | None = None, *, popen=None) -> int:
             how = {"probes": exp.probes, "exercise": lambda: monitor.exercise(running_id),
                    "observer_version": exp.spec["observer_version"]}
         if baseline_ok:
+            log = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
             try:
                 load = popen([sys.executable, str(REPO / "tools" / "load.py"), "--seconds", str(a.seconds + 20),
-                              "--rps", str(a.rps)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                              "--rps", str(a.rps)], stdout=log, stderr=subprocess.STDOUT, text=True)
             except OSError as e:                       # no traffic, so no window is watched (FAIL-OPEN-7)
                 load, checked = None, load_check("", None, start_error=f"{type(e).__name__}: {e}")
             if load is not None:
@@ -151,15 +173,17 @@ def main(argv: list[str] | None = None, *, popen=None) -> int:
                     record["watched_s"] = round(time.monotonic() - t0, 1)
                 finally:
                     exit_before_stop = load.poll()     # None = still running, as it should be (it runs 20 s longer)
-                    load_out = _stop(load)             # always, also on an exception or Ctrl+C (P00 finding C5)
-                checked = load_check(load_out, exit_before_stop)
+                    load_out = _stop(load, log)        # always, also on an exception or Ctrl+C (P00 finding C5)
+                checked = load_check(load_out, exit_before_stop, watched_s=record["watched_s"])
+            log.close()
         record |= {"checks": len(checks), "checks_fired": sum(1 for c in checks if c["fired"])}
         if exp:
             record["check_list"] = checks
         record.update(result=verdict(incident, baseline_ok, checked), incident=incident, load_check=checked,
                       load_summary=load_out.strip().splitlines()[-3:] if load_out else [],
                       ended_at=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
-        (out / "healthy_watch.json").write_text(json.dumps(record, indent=2, default=str), encoding="utf-8")
+        (out / "healthy_watch.json").write_text(json.dumps(evidence.without_private_paths(record), indent=2, default=str),
+                                                encoding="utf-8")
         print(f"\nRESULT: {record['result']}  ({record.get('watched_s', 0)} s watched, {len(checks)} checks, "
               f"{record['checks_fired']} fired)  -> {out / 'healthy_watch.json'}")
         if checked is not None and not checked["ok"]:

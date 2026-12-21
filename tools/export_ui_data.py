@@ -29,6 +29,7 @@ import csv
 import hashlib
 import io
 import json
+import statistics
 import subprocess
 import sys
 from collections import Counter
@@ -645,7 +646,7 @@ def _gate_stats(units: list[dict]) -> dict:
             "statuses": dict(sorted(statuses.items())),
             "min_seconds": round(durations[0], 2) if durations else None,
             "avg_seconds": round(sum(durations) / len(durations), 2) if durations else None,
-            "median_seconds": round(durations[len(durations) // 2], 2) if durations else None,
+            "median_seconds": round(statistics.median(durations), 2) if durations else None,
             "max_seconds": round(durations[-1], 2) if durations else None,
             "count": len(durations),
         }

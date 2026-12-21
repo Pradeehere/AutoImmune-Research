@@ -3,6 +3,7 @@
 requests' timeout bounds each socket read, not the whole response; observe.bounded_get adds the total deadline.
 The end-to-end test runs a tiny HTTP server on 127.0.0.1 (no network, no Docker) with small timeouts."""
 import http.server
+import json
 import threading
 import time
 from types import SimpleNamespace
@@ -125,3 +126,16 @@ def test_D8_slow_drip_response_is_a_latency_breach_not_an_observer_suspension(dr
     first = w["checks"][0]
     assert first["health"]["ok"] is True and first["health"]["status"] == "UP"     # a normal answer passes through
     assert first["probes"][0]["ms"] < 1100                                          # cut off at the total deadline
+
+
+def test_a_long_health_answer_is_read_whole_and_stored_short():
+    """The detector and the health window must agree: a body over BODY_LIMIT was cut before it was parsed, so the
+    detector saw no status (health_down) while the health window saw UP."""
+    body = json.dumps({"components": {f"part{i}": {"status": "UP", "details": "x" * 80} for i in range(8)}, "status": "UP"})
+    assert len(body) > observe.BODY_LIMIT
+
+    class Answer:
+        status_code, text = 200, body
+
+    health = observe.check({"host_port": 1, "latency_limit_ms": 2000}, [], http_get=lambda url, timeout=None: Answer())["health"]
+    assert health["status"] == "UP" and len(health["value"]) == observe.BODY_LIMIT

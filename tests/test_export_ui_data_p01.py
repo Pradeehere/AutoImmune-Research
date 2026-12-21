@@ -544,3 +544,8 @@ def test_p01_integration_EVIDENCE_CONTRACT_6_a_hand_built_patch_is_never_given_a
     assert "m-7b" not in json.dumps(rb)
     # the AI-written case keeps its model
     assert {c["id"]: c for c in snap["case_studies"]}["llm-auto-applied-correct"]["provider"] == "m-7b"
+
+
+def test_the_median_of_an_even_count_is_the_mean_of_the_two_middle_values():
+    units = [{"v0": {"status": "pass", "seconds": s}} for s in (1.0, 2.0, 4.0, 9.0)]
+    assert ex._gate_stats(units)["V0"]["median_seconds"] == 3.0

@@ -16,7 +16,8 @@ Every command holds the host-level lab lock (pipeline.deploy.LabLock) while it r
 demo or healthy watch fails fast. Containers it starts are labelled with its run id; autoimmune-app is replaced
 only when it is a baseline or, with --take-over, when it carries the labels of another (finished) AutoImmune run,
 e.g. the faulty build a previous `fault` command left running. --data-dir (or
-AUTOIMMUNE_DATA_DIR) redirects runs/ and results/evidence.jsonl; the default is the repository.
+AUTOIMMUNE_DATA_DIR) redirects runs/ and results/evidence.jsonl; the default is lab/, because the repository's own hold the
+published pilot (gates of a run made there can still be named).
 An approval typed at an interactive terminal is "human_cli"; a piped answer needs --approval-source, otherwise it
 is recorded as stdin_noninteractive and the candidate is not deployed.
 """
@@ -224,7 +225,7 @@ def inject_fault(fault: str, seconds: float, use_probes: bool = True, *, run_id:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-dir", default=None,
-                    help="write runs/ and results/evidence.jsonl here (default: $AUTOIMMUNE_DATA_DIR, else the repo)")
+                    help="write runs/ and results/evidence.jsonl here (default: $AUTOIMMUNE_DATA_DIR, else lab/)")
     ap.add_argument("--take-over", action="store_true",
                     help="may replace an autoimmune-app left behind by another (finished) AutoImmune run, e.g. the "
                          "faulty build of an earlier `fault` command; an unlabelled container is never replaced")
@@ -245,7 +246,8 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--watch", type=float, default=30)
     f.add_argument("--no-probes", action="store_true", help="health + metrics rules only")
     args = ap.parse_args(argv)
-    _, runs_root, _ = record.data_paths(args.data_dir, REPO)
+    args.data_dir = record.work_dir(args.data_dir, REPO)
+    runs_root = args.data_dir / "runs"
     stamp = _stamp()
     owner = {"candidate": lambda: f"demo-{args.fault}-{args.kind}-{stamp}",
              "fault": lambda: f"detect-{args.fault}-{stamp}",

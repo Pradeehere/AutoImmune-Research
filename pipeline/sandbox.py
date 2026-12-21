@@ -13,7 +13,7 @@ diff (the "patched" tree). Each gate gets a fresh copy of the tree it needs:
   V2  `mvn -o test`: the existing app/ suite only (no target test); pass needs exit 0 AND surefire reports
       showing >= 1 executed (not skipped) test, no failure or error, and >= 1 executed test in every test class
       of the unpatched app/src/test (surefire default includes)
-  V3  Semgrep (config/semgrep.yml, offline, nosemgrep comments ignored) on baseline and patched production code;
+  V3  Semgrep (config/semgrep.yml, or the rules an experiment names; offline, nosemgrep comments ignored) on baseline and patched production code;
       only NEW findings count. fail = a new finding whose severity is high (ERROR/HIGH/CRITICAL) or missing or
       unknown; new WARNING/INFO findings are recorded and leave the status pass (decide.py turns them into
       ESCALATE). Any Semgrep error about a production file, a skipped rule, or a production .java file missing
@@ -83,7 +83,7 @@ from pathlib import Path
 
 import yaml
 
-from pipeline import overfit, overfit_v2
+from pipeline import overfit, overfit_v3
 from pipeline.decide import allowed_roots, is_high_severity, normalise_path, parse_diff, strip_component
 
 GATES_VERSION = "gates-v4"
@@ -826,14 +826,14 @@ def _v0(patched: Path, tmp: Path, diff: str, roots: list[str], timeout: float, l
                    host_seconds=round(max(total - ex.seconds, 0.0), 1), container_seconds=round(ex.seconds, 1))
 
 
-def _overfit_check(diff: str, target_files: list[Path], logs: dict, v2: bool = False) -> dict:
+def _overfit_check(diff: str, target_files: list[Path], logs: dict, v3: bool = False) -> dict:
     """The overfitting check on the host: overfit.check over the diff and the visible target test files. Not a gate;
     no container, no candidate code. A crash of the check is a tool error ("error"), never a pass."""
     start = time.monotonic()
     try:
-        res = (overfit_v2 if v2 else overfit).check(diff, {f.name: f.read_text(encoding="utf-8") for f in target_files})
+        res = (overfit_v3 if v3 else overfit).check(diff, {f.name: f.read_text(encoding="utf-8") for f in target_files})
     except Exception as e:  # noqa: BLE001 - any failure of the check must be recorded, not mistaken for a pass
-        res = {"check": "overfit", "version": overfit_v2.VERSION if v2 else overfit.OVERFIT_VERSION, "status": "error", "hits": [],
+        res = {"check": "overfit", "version": overfit_v3.VERSION if v3 else overfit.OVERFIT_VERSION, "status": "error", "hits": [],
                "analysed_files": [], "skipped_files": [], "test_literals": None,
                "error": f"the overfitting check crashed: {type(e).__name__}: {e}"}
     status = {"flag": "fail", "pass": "pass", "not_applicable": "pass"}.get(res["status"], "error")
@@ -972,8 +972,9 @@ def run_gates(fault_id: str, patch, run_id: str | None = None, *, repo: Path = R
 
         # V3: new Semgrep findings, baseline (fault only) vs patched
         if gates.get("V2", {}).get("status") == "pass":
-            b_ex, b_find, b_err, b_warn = _semgrep(base / "app", repo, timeouts["V3"])
-            p_ex, p_find, p_err, p_warn = _semgrep(patched / "app", repo, timeouts["V3"])
+            rules = experiment.spec["security_rules"] if experiment else "semgrep.yml"
+            b_ex, b_find, b_err, b_warn = _semgrep(base / "app", repo, timeouts["V3"], rules_file=rules)
+            p_ex, p_find, p_err, p_warn = _semgrep(patched / "app", repo, timeouts["V3"], rules_file=rules)
             seconds = b_ex.seconds + p_ex.seconds
             logs["V3"] = f"--- baseline\n{b_ex.output}\n--- patched\n{p_ex.output}"
             err = b_err or p_err
@@ -994,8 +995,8 @@ def run_gates(fault_id: str, patch, run_id: str | None = None, *, repo: Path = R
     result["passed_all"] = all(gates[g]["status"] == "pass" for g in GATES)
     # Overfitting check on the host, beside the gates (not one of them): the diff and the visible target test only
     passed_v3 = gates["V3"]["status"] == "pass"
-    v2 = bool(experiment and experiment.spec["overfit_version"] == overfit_v2.VERSION)
-    result["overfit"] = _overfit_check(diff, target_files, logs, v2) if passed_v3 else dict(NOT_RUN)
+    v3 = bool(experiment and experiment.spec["overfit_version"] == overfit_v3.VERSION)
+    result["overfit"] = _overfit_check(diff, target_files, logs, v3) if passed_v3 else dict(NOT_RUN)
     result["finished_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for g, text in logs.items():
         (out_dir / f"{g.lower()}.log").write_text(text, encoding="utf-8")

@@ -1,8 +1,8 @@
-# Security rules for Java projects on the platform (pipeline/targets.py). Offline, like semgrep.yml.
+# Security rules for Java projects on the platform (pipeline/targets.py) and for experiment faults-v2. Offline, like semgrep.yml.
 # Severity: ERROR = high (REJECT), WARNING/INFO = low (ESCALATE).
 #
-# semgrep.yml stays as it is: the published pilot and faults-v2 were judged with it. It knows a call only in its shortest
-# form, so `java.lang.Runtime.getRuntime().exec(...)` passed gate V3 (faults-v2, insecure patch of F03, 21 December 2026).
+# semgrep.yml stays as it is: the published pilot was judged with it. It knows a call only in its shortest form, so
+# `java.lang.Runtime.getRuntime().exec(...)` passed gate V3 (a trial run of F03's insecure patch, 21 December 2026).
 # These rules find the same problems however the call is written. tests/test_security_rules.py has an example of each.
 rules:
   - id: runtime-exec

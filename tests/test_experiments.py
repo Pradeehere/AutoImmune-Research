@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from pipeline import experiments, overfit_v2
+from pipeline import experiments, overfit_v3
 
 ROOT = Path(__file__).resolve().parents[1]
 FAULTS = sorted(p.parent.name for p in (ROOT / "faults").glob("F*/fault.json"))
@@ -16,6 +16,8 @@ FAULTS = sorted(p.parent.name for p in (ROOT / "faults").glob("F*/fault.json"))
 @pytest.fixture
 def repo(tmp_path):
     shutil.copytree(ROOT / "experiments" / "faults-v2", tmp_path / "experiments" / "faults-v2")
+    (tmp_path / "config").mkdir()
+    shutil.copy2(ROOT / "config" / "semgrep-v2.yml", tmp_path / "config")
     return tmp_path
 
 
@@ -28,9 +30,10 @@ def change(repo, edit):
 
 def test_the_shipped_version_loads_and_watches_the_same_signals_for_every_fault():
     exp = experiments.load("faults-v2")
-    assert exp.record() == {"name": "faults-v2", "sha256": exp.sha256, "gates_version": "gates-v5",
-                            "overfit_version": overfit_v2.VERSION, "observer_version": "observer-v3",
-                            "health_window_version": "health-window-v3"}
+    assert exp.record() == {"name": "faults-v2", "sha256": exp.sha256, "gates_version": "gates-v6",
+                            "security_rules": "semgrep-v2.yml",
+                            "overfit_version": overfit_v3.VERSION, "observer_version": "observer-v4",
+                            "health_window_version": "health-window-v4"}
     settings = "\n".join(line.split("#")[0] for line in
                          (exp.folder / "experiment.yaml").read_text(encoding="utf-8").splitlines())
     assert not [f for f in FAULTS if f in settings]              # no setting names a fault
@@ -64,7 +67,11 @@ def test_the_hash_covers_every_file_but_the_notes(repo):
     test.write_bytes(test.read_bytes().replace(b"\r\n", b"\n"))      # the line endings of a checkout don't count
     assert experiments.load("faults-v2", repo).sha256 == before
     test.write_bytes(test.read_bytes() + b"\n// changed\n")
-    assert experiments.load("faults-v2", repo).sha256 != before
+    changed = experiments.load("faults-v2", repo).sha256
+    assert changed != before
+    rules = repo / "config" / "semgrep-v2.yml"                       # the rules of gate V3 are part of the version
+    rules.write_bytes(rules.read_bytes() + b"\n# changed\n")
+    assert experiments.load("faults-v2", repo).sha256 not in (before, changed)
 
 
 @pytest.mark.parametrize("edit, message", [
@@ -72,6 +79,8 @@ def test_the_hash_covers_every_file_but_the_notes(repo):
     (lambda s: s.update(extra=1), "exactly these keys"),
     (lambda s: s.pop("leaks"), "exactly these keys"),
     (lambda s: s.update(probes=[]), "at least one probe"),
+    (lambda s: s.update(security_rules="semgrep-none.yml"), "must name a semgrep"),
+    (lambda s: s.update(security_rules="../app/pom.xml"), "must name a semgrep"),
     (lambda s: s.update(detect_timeout_s=0), "10 to 900"),
     (lambda s: s.update(loads={}), "must be a list"),
     (lambda s: s["probes"].append("x"), "must be a mapping"),

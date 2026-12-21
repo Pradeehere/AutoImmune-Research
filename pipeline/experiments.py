@@ -3,7 +3,8 @@
     exp = load("faults-v2")        experiments/faults-v2/experiment.yaml, checked before anything is touched
     exp.probes, exp.loads, exp.leaks, exp.concurrency      what pipeline/monitor.py watches, for every fault alike
     exp.target_tests("F08")        the visible target test of this version; None = the published one in faults/
-    exp.record()                   {"name", "sha256", ...}: goes into run.json, gates.json and every evidence row
+    exp.record()                   {"name", "sha256", ...}: goes into run.json and gates.json (an evidence row has its run_id)
+    data_dir(exp, given)           where its results go; one folder never holds two methods
 
 Without an experiment a run behaves exactly as the published pilot did: config/probes.yaml, config/fault_probes.yaml and
 faults/ are never changed by a version. Results of a version go to post_freeze/<name>/, never into results/.
@@ -11,16 +12,20 @@ faults/ are never changed by a version. Results of a version go to post_freeze/<
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 
+from pipeline.record import DATA_DIR_ENV
+
 REPO = Path(__file__).resolve().parents[1]
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
 _JAVA_NAME = re.compile(r"[A-Za-z_][\w.]*")
-_TOP = {"version", "gates_version", "overfit_version", "observer_version", "health_window_version", "detect_timeout_s", "probes",
+_TOP = {"version", "gates_version", "security_rules", "overfit_version", "observer_version", "health_window_version", "detect_timeout_s", "probes",
         "loads", "leaks", "concurrency"}
 _NUMBER = (int, float)
 _FIELDS: dict[str, dict] = {     # list -> {field: accepted types}; a field in OPTIONAL may be missing, any other must be there
@@ -71,15 +76,52 @@ class Experiment:
 
     def record(self) -> dict:
         return {"name": self.name, "sha256": self.sha256,
-                **{k: self.spec[k] for k in ("gates_version", "overfit_version", "observer_version",
+                **{k: self.spec[k] for k in ("gates_version", "security_rules", "overfit_version", "observer_version",
                                              "health_window_version")}}
 
 
-def folder_sha256(folder: Path) -> str:
-    """One hash over the name and content (line endings as LF) of every file that shapes a run; notes don't count."""
+def method_of(run_dir: Path) -> dict | None:
+    """{"name", "sha256"} of the version a finished or running run used, {} for the pilot's method, None if unreadable."""
+    for name in ("run.json", "healthy_watch.json"):
+        try:
+            meta = json.loads((run_dir / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        used = meta.get("experiment") if isinstance(meta, dict) else None
+        return {k: used.get(k) for k in ("name", "sha256")} if isinstance(used, dict) else {}
+    return None
+
+
+def refuse_mix(runs_root: Path, exp: Experiment | None) -> None:
+    """One folder, one method: rows of different methods in one evidence file would be counted together."""
+    mine = {"name": exp.name, "sha256": exp.sha256} if exp else {}
+    for run_dir in sorted(p for p in Path(runs_root).glob("*") if p.is_dir()):
+        theirs = method_of(run_dir)
+        if theirs is not None and theirs != mine:
+            def called(m: dict) -> str:
+                return f"{m['name']} ({str(m['sha256'])[:8]})" if m else "the published pilot's method"
+            raise ExperimentError(f"{runs_root} already holds a run made with {called(theirs)}: {run_dir.name}. This run uses "
+                                  f"{called(mine)}; choose another --data-dir")
+
+
+def data_dir(exp: Experiment, given: Path | str | None = None, repo: Path = REPO) -> Path:
+    """Where this version's results go: --data-dir, else AUTOIMMUNE_DATA_DIR, else post_freeze/<name>/. The repository's
+    own runs/ and results/ hold the published pilot and are refused."""
+    folder = Path(given or os.environ.get(DATA_DIR_ENV, "").strip() or Path(repo) / "post_freeze" / exp.name)
+    if folder.resolve() == Path(repo).resolve():
+        raise ExperimentError(f"--experiment {exp.name}: choose another --data-dir; the repository's runs/ and results/ "
+                              "hold the published pilot")
+    refuse_mix(folder / "runs", exp)
+    return folder
+
+
+def folder_sha256(folder: Path, *more: Path) -> str:
+    """One hash over the name and content (line endings as LF) of every file that shapes a run, here the folder and the
+    security rules; notes don't count."""
     h = hashlib.sha256()
-    for p in sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix != ".md"):
-        h.update(p.relative_to(folder).as_posix().encode() + b"\0" + p.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    files = [(p.relative_to(folder).as_posix(), p) for p in sorted(folder.rglob("*")) if p.is_file() and p.suffix != ".md"]
+    for name, p in [*files, *((p.name, p) for p in more)]:
+        h.update(name.encode() + b"\0" + p.read_bytes().replace(b"\r\n", b"\n") + b"\0")
     return h.hexdigest()
 
 
@@ -130,6 +172,9 @@ def load(name: str, repo: Path = REPO) -> Experiment:
     limit = spec["detect_timeout_s"]
     if isinstance(limit, bool) or not isinstance(limit, int) or not 10 <= limit <= 900:
         raise ExperimentError("detect_timeout_s must be 10 to 900 seconds")
+    rules = Path(repo) / "config" / str(spec["security_rules"])
+    if not re.fullmatch(r"semgrep[a-z0-9-]*\.yml", str(spec["security_rules"])) or not rules.is_file():
+        raise ExperimentError(f"security_rules must name a semgrep*.yml in config/, not {spec['security_rules']!r}")
     names: set[str] = set()
     for kind in _FIELDS:
         if not isinstance(spec[kind], list):
@@ -138,4 +183,4 @@ def load(name: str, repo: Path = REPO) -> Experiment:
             _check(kind, entry, names)
     if not spec["probes"]:
         raise ExperimentError("an experiment needs at least one probe")
-    return Experiment(name, folder, spec, folder_sha256(folder))
+    return Experiment(name, folder, spec, folder_sha256(folder, rules))

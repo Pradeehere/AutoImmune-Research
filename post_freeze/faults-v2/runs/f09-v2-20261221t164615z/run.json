@@ -9,7 +9,7 @@
   "gates_only": false,
   "started_at": "20261221T164627Z",
   "ended_at": null,
-  "outcome": "running",
+  "outcome": "interrupted",
   "owner": {
     "version": "recovery-v1",
     "host": "DESKTOP-S1KFHM0",
@@ -151,5 +151,6 @@
         "error": null
       }
     }
-  }
+  },
+  "error": "interrupted: closed by recovery-20261221t172005z; the end time is unknown, see recovery.json"
 }

@@ -170,6 +170,12 @@ def wilson_ci(k: int, n: int, confidence: float = 0.95) -> RateCI:
     )
 
 
+def _all_alike(clusters: list[tuple[int, int]]) -> bool:
+    """Every cluster with units has the same rate (compared without rounding)."""
+    known = [(k, n) for k, n in clusters if n > 0]
+    return all(k * known[0][1] == known[0][0] * n for k, n in known)
+
+
 def cluster_robust_ci(
     cluster_counts: list[tuple[int, int]],
     confidence: float = 0.95,
@@ -177,8 +183,9 @@ def cluster_robust_ci(
     """Liang-Zeger cluster-robust variance estimator and a Student-t interval on K-1 degrees of freedom.
 
     cluster_counts: list of (k_cluster, n_cluster) for each fault cluster. Clusters without units carry no
-    information and are not counted in K. With K <= 1 the cluster variance is undefined and the Wilson interval
-    is returned (method "wilson"); with no units at all the rate is undefined (None).
+    information and are not counted in K. With K <= 1, or when every cluster has the same rate (0 of 15, say), the
+    clusters show no variance to estimate from: a width of zero would claim certainty, so the Wilson interval is returned
+    (method "wilson"). With no units at all the rate is undefined (None).
     """
     _two_sided(confidence)
     clusters = [(k, n) for k, n in cluster_counts if n > 0]
@@ -188,7 +195,7 @@ def cluster_robust_ci(
 
     if total_n <= 0:
         return RateCI(total_k, 0, None, None, None, "cluster_robust_t", confidence)
-    if k_clusters <= 1:
+    if k_clusters <= 1 or _all_alike(clusters):
         return wilson_ci(total_k, total_n, confidence)
     p_hat = total_k / total_n
 
@@ -222,7 +229,8 @@ def cluster_bootstrap_ci(
     """Non-parametric percentile cluster bootstrap (resampling entire fault clusters with replacement).
 
     A resample whose clusters hold no units has no rate: it is excluded (never counted as 0.0) and the number of
-    such resamples is reported in replications_excluded. No valid resample: interval undefined (None)."""
+    such resamples is reported in replications_excluded. No valid resample: interval undefined (None). When every cluster
+    has the same rate, every resample gives it too; the Wilson interval is returned then (method "wilson")."""
     total_k = sum(k for k, _ in cluster_counts)
     total_n = sum(n for _, n in cluster_counts)
     k_clusters = len(cluster_counts)
@@ -231,6 +239,8 @@ def cluster_bootstrap_ci(
         return RateCI(total_k, max(total_n, 0), None, None, None, "cluster_bootstrap", confidence,
                       replications_used=0, replications_excluded=0)
 
+    if _all_alike(cluster_counts):
+        return wilson_ci(total_k, total_n, confidence)
     rng = random.Random(seed)
     estimates: list[float] = []
     excluded = 0

@@ -1,0 +1,70 @@
+{
+  "version": "recovery-v1",
+  "run_id": "f09-v2-20261221t164615z",
+  "events": [
+    {
+      "action": "marked_interrupted",
+      "at": "2026-12-21T17:20:07+00:00",
+      "by": "recovery-20261221t172005z",
+      "reason": "run.json was never closed and no process holds the lab lock",
+      "last_artifact": "run.json",
+      "last_artifact_at": "2026-12-21T17:18:37+00:00",
+      "containers": [
+        {
+          "name": "autoimmune-app",
+          "image": "order-service:f09-v2-20261221t164615z-faulty",
+          "image_id": "sha256:960683819a6753138ea2ad39e3b792ffcc6d18c8ffb5330ad207c0323a7fb397",
+          "running": true,
+          "run_id": "f09-v2-20261221t164615z",
+          "role": "faulty",
+          "folder": ".\\post_freeze\\faults-v2\\runs\\f09-v2-20261221t164615z",
+          "state": "recoverable",
+          "reason": "left behind by run f09-v2-20261221t164615z: run.json was never closed and no process holds the lab lock"
+        },
+        {
+          "name": "autoimmune-app-previous",
+          "state": "absent",
+          "reason": "no such container"
+        },
+        {
+          "name": "autoimmune-candidate",
+          "state": "absent",
+          "reason": "no such container"
+        }
+      ],
+      "docker": {
+        "available": true,
+        "detail": "29.10.1"
+      }
+    },
+    {
+      "action": "container_replaced",
+      "at": "2026-12-21T17:20:32+00:00",
+      "by": "recovery-20261221t172005z",
+      "container": {
+        "name": "autoimmune-app",
+        "image": "order-service:f09-v2-20261221t164615z-faulty",
+        "image_id": "sha256:960683819a6753138ea2ad39e3b792ffcc6d18c8ffb5330ad207c0323a7fb397",
+        "running": true,
+        "run_id": "f09-v2-20261221t164615z",
+        "role": "faulty",
+        "folder": ".\\post_freeze\\faults-v2\\runs\\f09-v2-20261221t164615z",
+        "state": "recoverable",
+        "reason": "left behind by run f09-v2-20261221t164615z: run.json was never closed and no process holds the lab lock"
+      },
+      "baseline": {
+        "status": "restored",
+        "image": "order-service:baseline",
+        "seconds": 13.7,
+        "health": {
+          "http": 200,
+          "status": "UP",
+          "ms": 31,
+          "ok": true
+        },
+        "message": "order-service:baseline restored, health check UP after 13.7s",
+        "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355"
+      }
+    }
+  ]
+}

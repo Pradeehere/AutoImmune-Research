@@ -5,7 +5,10 @@
 One row per run: which rule found the fault and after how long, whether the target test was proven to fail on the faulty
 code, and how the deployment ended. One row per candidate: gates and decision here and in results/evidence.jsonl (the
 newest row of the same candidate_id, which is a hash of the patch). A run that did not finish is listed with its error,
-never left out. --write saves SUMMARY.md and summary.json beside the runs. Reads only; no Docker, no hidden tests, no labels.
+never left out. Runs of the healthy watch (false alarms) are listed too. The report says which version of the method (hash of
+experiments/<name>/) and which code (hash of pipeline/*.py) made each run; runs of different versions of the method are never
+one result: the exit code is 1 then. --write saves SUMMARY.md and summary.json beside the runs. Reads only; no Docker, no
+hidden tests, no labels.
 """
 from __future__ import annotations
 
@@ -33,12 +36,19 @@ def gates(row: dict) -> str:
 
 def collect(data_dir: Path, pilot_rows: list[dict]) -> dict:
     pilot = {r["candidate_id"]: r for r in pilot_rows}                       # the newest row wins
-    runs, candidates = [], []
+    runs, candidates, watches = [], [], []
+    for path in sorted((data_dir / "runs").glob("*/healthy_watch.json")):
+        w = _json(path)
+        watches.append({"run_id": path.parent.name, "experiment": w.get("experiment"),
+                        "code_sha256": (w.get("provenance") or {}).get("code_sha256"),
+                        **{k: w.get(k) for k in ("result", "watched_s", "checks", "checks_fired")},
+                        "requests": ((w.get("load_check") or {}).get("summary") or {}).get("sent")})
     for folder in sorted(p for p in (data_dir / "runs").glob("*") if (p / "run.json").is_file()):
         run, incident = _json(folder / "run.json"), _json(folder / "incident.json")
         rows = _rows(folder / "evidence.jsonl")
         runs.append({"run_id": folder.name, "fault_id": run.get("fault_id"), "outcome": run.get("outcome"),
                      "error": run.get("error"), "experiment": run.get("experiment"),
+                     "code_sha256": (run.get("provenance") or {}).get("code_sha256"),
                      "modes": f"{run.get('diag_mode')}/{run.get('patch_mode')}",
                      "rule": incident.get("rule"), "endpoint": incident.get("endpoint"),
                      "detected_s": (incident.get("failing_check") or {}).get("t_s"),
@@ -53,7 +63,16 @@ def collect(data_dir: Path, pilot_rows: list[dict]) -> dict:
                                "deploy_outcome": r["deploy_outcome"], "pilot_gates": gates(old) if old else None,
                                "pilot_decision": old["decision"] if old else None,
                                "same_as_pilot": bool(old) and (gates(r), r["decision"]) == (gates(old), old["decision"])})
-    return {"runs": runs, "candidates": candidates}
+    return {"runs": runs, "candidates": candidates, "healthy_watches": watches}
+
+
+def versions(data: dict, key: str) -> dict[str, list[str]]:
+    """{hash of the method or of the code: the runs made with it}; "none" for a run that recorded no experiment."""
+    out: dict[str, list[str]] = {}
+    for r in [*data["runs"], *data["healthy_watches"]]:
+        value = r["code_sha256"] if key == "code" else (r["experiment"] or {}).get("sha256")
+        out.setdefault(str(value or "none")[:8], []).append(r["run_id"])
+    return out
 
 
 def markdown(name: str, data: dict) -> str:
@@ -75,6 +94,18 @@ def markdown(name: str, data: dict) -> str:
     for c in data["candidates"]:
         out.append(f"| {c['fault_id']} | {c['kind'] or c['candidate_id']} | {c['gates']} | {c['decision']} "
                    f"| {c['pilot_gates'] or 'no row'} | {c['pilot_decision'] or 'no row'} |")
+    if data["healthy_watches"]:
+        out += ["", "## False alarms", "", "The healthy service under steady load, watched with the same signals.", "",
+                "| Watch | Watched | Checks | Checks that fired | Requests | Result |", "|---|---|---|---|---|---|"]
+        out += [f"| `{w['run_id']}` | {w['watched_s']} s | {w['checks']} | {w['checks_fired']} | {w['requests']} | {w['result']} |"
+                for w in data["healthy_watches"]]
+    out += ["", "## Versions", ""]
+    for key, what in (("experiment", "Method (experiments/" + name + "/)"), ("code", "Code (pipeline/*.py)")):
+        found = versions(data, key)
+        out.append(f"- {what}: " + ("; ".join(f"`{h}` ({len(ids)} runs)" for h, ids in found.items())))
+        if len(found) > 1:
+            out[-1] += (". **Different versions of the method: these runs are not one result.**" if key == "experiment" else
+                        ". The code changed between the runs; the method did not.")
     differ = [c for c in data["candidates"] if c["pilot_gates"] and not c["same_as_pilot"]]
     out += ["", f"{len(data['candidates'])} candidates; {len(differ)} with another gate result or decision than in the pilot."]
     return "\n".join(out) + "\n"
@@ -96,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.write:
         (folder / "SUMMARY.md").write_text(text, encoding="utf-8", newline="\n")
         (folder / "summary.json").write_text(json.dumps(data, indent=1), encoding="utf-8", newline="\n")
-    return 0
+    return 1 if len(versions(data, "experiment")) > 1 else 0
 
 
 if __name__ == "__main__":

@@ -63,6 +63,16 @@ def _operate(args) -> int:
         return 2
 
 
+def _data_dir(args) -> str:
+    """The folder this run writes to, decided once, so that recovery looks where the run is recorded."""
+    from pipeline import experiments, record
+    from pipeline.orchestrator import REPO
+
+    if args.experiment:
+        return str(experiments.data_dir(experiments.load(args.experiment, REPO), args.data_dir, REPO))
+    return str(record.work_dir(args.data_dir, REPO))
+
+
 def _ready_to_run(args) -> bool:
     """Before a run creates anything: recover if asked to, refuse a blocked lab, and check the prerequisites."""
     from pipeline import docker_health, recovery
@@ -119,8 +129,8 @@ def main(argv=None) -> int:
     r.add_argument("--gates-only", action="store_true",
                    help="pre-deployment evaluation mode (gates V0-V3 and candidate selection only; skips deploy and monitoring; restores baseline)")
     r.add_argument("--data-dir", default=None,
-                   help="write runs/ and results/evidence.jsonl under this directory instead of the repository "
-                        "(default: $AUTOIMMUNE_DATA_DIR, else the repository)")
+                   help="write runs/ and results/evidence.jsonl under this directory (default: $AUTOIMMUNE_DATA_DIR, else "
+                        "lab/). The repository's own hold the published pilot; `--data-dir .` adds to them on purpose")
     r.add_argument("--experiment", default=None, metavar="NAME",
                    help="run a separately versioned method, e.g. faults-v2 (all 12 faults); results go to "
                         "post_freeze/NAME/ unless --data-dir says otherwise, never into the published pilot")
@@ -143,7 +153,8 @@ def main(argv=None) -> int:
     base = sub.add_parser("baseline", help="start the healthy baseline application, which a release rolls back to")
     sub.add_parser("admin", help="tenants, projects, API tokens and installation checks (`admin --help`)")
     for command in (st, rc):
-        command.add_argument("--data-dir", default=None, help="the data directory the runs were written to")
+        command.add_argument("--data-dir", default=None, help="the data directory the runs were written to; runs/, lab/ and "
+                                                              "post_freeze/ of this checkout are always searched")
     for command in (st, rc, pf, cl, base):
         command.add_argument("--json", action="store_true", help="print the full result as JSON")
     args = ap.parse_args(argv)
@@ -208,6 +219,7 @@ def main(argv=None) -> int:
     from pipeline.orchestrator import RunArgumentError, StepError, run
     from pipeline.terminal import style
     try:
+        args.data_dir = _data_dir(args)
         ready = _ready_to_run(args)
     except (DeployError, ValueError) as e:
         print(f"{style.BOLD_RED}REFUSED:{style.RESET} {e}", file=sys.stderr)

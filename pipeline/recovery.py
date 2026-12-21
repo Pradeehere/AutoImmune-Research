@@ -10,7 +10,8 @@ that uses the same lock file can be active. A run recorded with another lock fil
 (pid plus process start time, so a reused pid is not mistaken for the run) and is left alone while in doubt.
 
 What recovery may touch: only autoimmune-app, autoimmune-app-previous and autoimmune-candidate, and only when the
-container is labelled by a run recorded in this checkout's runs/ directory that is no longer active, or is a baseline.
+container is labelled by a run recorded in this checkout that is no longer active, or is a baseline. The runs of a checkout
+are in runs/ (the pilot), lab/runs/ and post_freeze/*/runs/, plus the folder named with --data-dir.
 Everything else is refused and left untouched: unlabelled containers, unreadable labels, runs recorded elsewhere and
 platform releases (the worker reconciles those from the database). The ownership checks in deploy stay in force.
 
@@ -22,6 +23,7 @@ still in the lab. A run is never marked completed. Repeating a recovery is harml
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -32,7 +34,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from pipeline import deploy
-from pipeline.record import data_paths
+from pipeline.record import data_paths, run_folders, without_private_paths
 
 RECOVERY_VERSION = "recovery-v1"
 START_TOLERANCE_S = 5                       # process start times are read back with coarse precision on some systems
@@ -93,16 +95,25 @@ def _process(pid: int) -> tuple[bool | None, float | None]:
     return None, None
 
 
+def _mark(text: str) -> str:
+    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
 def owner_record() -> dict:
-    """Who is running this run: stored in run.json so a later process can judge whether it is still alive."""
-    return {"version": RECOVERY_VERSION, "host": socket.gethostname(), "pid": os.getpid(),
-            "process_started_at": process_started_at(os.getpid()), "lab_lock": str(deploy.LAB_LOCK_PATH)}
+    """Who is running this run: stored in run.json so a later process can judge whether it is still alive. Run records
+    are published, so the computer's name and the path of the lock file (which holds the login name) are only hashed."""
+    return {"version": RECOVERY_VERSION, "host": _mark(socket.gethostname()), "pid": os.getpid(),
+            "process_started_at": process_started_at(os.getpid()), "lab_lock": _mark(str(deploy.LAB_LOCK_PATH))}
+
+
+def _is(recorded, actual: str) -> bool:
+    return recorded in (actual, _mark(actual))                      # in the clear until 21 December 2026
 
 
 def _owner_alive(owner: dict) -> bool | None:
     """True or False when it can be decided, None when it cannot (another host, no recorded start time, a process that
     may not be inspected)."""
-    if owner.get("host") != socket.gethostname():
+    if not _is(owner.get("host"), socket.gethostname()):
         return None
     exists, started = _process(owner.get("pid"))
     if started is None:
@@ -134,7 +145,7 @@ def _write_atomic(path: Path, value: dict) -> None:
 def run_state(run_dir: Path, *, lock_is_ours: bool) -> dict:
     """{"run_id", "state": closed|active|abandoned|unknown, "reason", ...} of one run directory."""
     meta = _read_json(run_dir / "run.json")
-    out = {"run_id": run_dir.name, "fault_id": (meta or {}).get("fault_id"), "started_at": (meta or {}).get("started_at"),
+    out = {"run_id": run_dir.name, "folder": str(run_dir), "fault_id": (meta or {}).get("fault_id"), "started_at": (meta or {}).get("started_at"),
            "recovered": (run_dir / "recovery.json").is_file()}
     if meta is None:
         return {**out, "state": "unknown", "reason": "run.json is missing or unreadable"}
@@ -147,14 +158,15 @@ def run_state(run_dir: Path, *, lock_is_ours: bool) -> dict:
                     "reason": "run.json was never closed and no process holds the lab lock"}
         return {**out, "state": "unknown", "legacy": True,
                 "reason": "run.json is open and the lab lock is held by another process"}
-    if owner.get("host") == socket.gethostname() and owner.get("lab_lock") == str(deploy.LAB_LOCK_PATH) and lock_is_ours:
+    here = _is(owner.get("host"), socket.gethostname())
+    if here and _is(owner.get("lab_lock"), str(deploy.LAB_LOCK_PATH)) and lock_is_ours:
         return {**out, "state": "abandoned", "reason": "run.json was never closed and no process holds the lab lock"}
     alive = _owner_alive(owner)
     if alive is False:
         return {**out, "state": "abandoned", "reason": f"process {owner.get('pid')} no longer exists"}
     if alive:
         return {**out, "state": "active", "reason": f"process {owner.get('pid')} is running"}
-    if owner.get("host") == socket.gethostname():
+    if here:
         return {**out, "state": "unknown", "reason": f"process {owner.get('pid')} exists but cannot be identified; it may "
                                                      "be the run"}
     return {**out, "state": "unknown", "reason": f"recorded on host {owner.get('host')!r}; it cannot be judged here"}
@@ -170,8 +182,15 @@ def open_runs(runs_root: Path, *, lock_is_ours: bool) -> list[dict]:
 
 # --------------------------------------------------------------------------- containers
 
-def container_state(name: str, runs_root: Path, *, lock_is_ours: bool) -> dict:
+def runs_roots(data_dir=None) -> list[Path]:
+    """Where a run of this checkout can be recorded: the given or default folder first, then the others."""
+    first = data_paths(data_dir, deploy.REPO)[1]
+    return [first, *(p for p in run_folders(deploy.REPO) if p.is_dir() and p.resolve() != first.resolve())]
+
+
+def container_state(name: str, runs: Path | list[Path], *, lock_is_ours: bool) -> dict:
     """{"name", "state": absent|baseline|recoverable|active|foreign, "reason", ...}. foreign is never touched."""
+    roots = [runs] if isinstance(runs, Path) else runs
     info = deploy.container_info(name)
     if info is None:
         return {"name": name, "state": "absent", "reason": "no such container"}
@@ -188,10 +207,14 @@ def container_state(name: str, runs_root: Path, *, lock_is_ours: bool) -> dict:
     if run_id.startswith("release-"):
         return {**out, "state": "foreign",
                 "reason": "it belongs to a platform release; start `python -m pipeline.worker`, which reconciles it"}
-    run_dir = runs_root / run_id
-    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,120}", run_id) or not (run_dir / "run.json").is_file():
-        return {**out, "state": "foreign", "reason": f"run {run_id!r} is not recorded in {runs_root}"}
-    state = run_state(run_dir, lock_is_ours=lock_is_ours)
+    known = [root / run_id for root in roots if re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,120}", run_id)
+             and (root / run_id / "run.json").is_file()]
+    if not known:
+        return {**out, "state": "foreign", "reason": f"run {run_id!r} is not recorded in this checkout (looked in "
+                f"{', '.join(map(str, roots))}); if it was started with --data-dir, name the same folder here"}
+    states = [run_state(folder, lock_is_ours=lock_is_ours) for folder in known]
+    state = next((s for s in states if s["state"] not in ("abandoned", "closed")), states[0])       # any doubt counts
+    out["folder"] = state["folder"]
     if state["state"] in ("abandoned", "closed"):
         return {**out, "state": "recoverable", "reason": f"left behind by run {run_id}: {state['reason']}"}
     return {**out, "state": "active" if state["state"] == "active" else "foreign",
@@ -210,11 +233,11 @@ def _docker_available() -> tuple[bool, str]:
 
 
 def inspect_lab(data_dir=None, *, lock_is_ours: bool) -> dict:
-    runs_root = data_paths(data_dir, deploy.REPO)[1]
+    roots = runs_roots(data_dir)
     available, detail = _docker_available()
-    containers = [container_state(getattr(deploy, name), runs_root, lock_is_ours=lock_is_ours)
+    containers = [container_state(getattr(deploy, name), roots, lock_is_ours=lock_is_ours)
                   for name in CONTAINERS] if available else []
-    runs = open_runs(runs_root, lock_is_ours=lock_is_ours)
+    runs = [r for root in roots for r in open_runs(root, lock_is_ours=lock_is_ours)]
     leftover = [c for c in containers if c["state"] == "recoverable"]
     # A run from before recovery-v1 is a historical record: it is only written to when its container is still here.
     # Any other abandoned run is pending until its run.json is closed: recovery.json alone does not close it.
@@ -223,7 +246,7 @@ def inspect_lab(data_dir=None, *, lock_is_ours: bool) -> dict:
                and (not r.get("legacy") or (not r["recovered"] and r["run_id"] in owned))]
     blocked = [c for c in containers if c["state"] == "foreign"]
     down = _app_down(containers) if lock_is_ours else None          # an active run may be in the middle of a swap
-    return {"version": RECOVERY_VERSION, "checked_at": _now(), "runs_root": str(runs_root),
+    return {"version": RECOVERY_VERSION, "checked_at": _now(), "runs_root": str(roots[0]), "runs_roots": [str(r) for r in roots],
             "docker": {"available": available, "detail": detail}, "containers": containers, "open_runs": runs,
             "abandoned_runs": [r["run_id"] for r in pending],
             "leftover_containers": [c["name"] for c in leftover], "refused_containers": [c["name"] for c in blocked],
@@ -255,7 +278,6 @@ def status(data_dir=None) -> dict:
 def recover(data_dir=None, *, apply: bool = False, cfg: dict | None = None) -> dict:
     """Plan, or with apply=True carry out, the recovery. Raises deploy.LabBusy when a run or another recovery holds
     the lab, and deploy.ForeignContainer when a container that is not ours is in the way (nothing is changed then)."""
-    runs_root = data_paths(data_dir, deploy.REPO)[1]
     owner = f"recovery-{datetime.now(timezone.utc).strftime('%Y%m%dt%H%M%Sz')}"
     # take_over lets deploy replace a container labelled by another run. It is safe here because every container was
     # judged above under the same lock, and the lab is refused as a whole unless all of them are ours or absent.
@@ -274,9 +296,10 @@ def recover(data_dir=None, *, apply: bool = False, cfg: dict | None = None) -> d
         if foreign:
             raise deploy.ForeignContainer("recovery refused, nothing was changed: "
                                           + "; ".join(f"{c['name']}: {c['reason']}" for c in foreign))
-        for run_id in before["abandoned_runs"]:
+        for state in (r for r in before["open_runs"] if r["run_id"] in before["abandoned_runs"] and r["state"] == "abandoned"):
+            run_id = state["run_id"]
             try:
-                _close_run(runs_root / run_id, owner, before)
+                _close_run(Path(state["folder"]), owner, state, before)
                 result["actions"].append(f"recorded run {run_id} as interrupted")
             except OSError as exc:                     # a file somebody holds open must not keep the lab down
                 result["actions"].append(f"run {run_id} is NOT recorded as interrupted ({type(exc).__name__}); it stays "
@@ -289,7 +312,7 @@ def recover(data_dir=None, *, apply: bool = False, cfg: dict | None = None) -> d
             result["actions"].append(f"{restored['message']} ({restored.get('image_id')})")
             for item in before["containers"]:
                 if item["state"] == "recoverable":
-                    _append(runs_root / item["run_id"], {"action": "container_replaced", "at": _now(), "by": owner,
+                    _append(Path(item["folder"]), {"action": "container_replaced", "at": _now(), "by": owner,
                                                          "container": item, "baseline": restored})
         result["applied"] = True
         result["after"] = inspect_lab(data_dir, lock_is_ours=True)
@@ -318,12 +341,11 @@ def _restore(cfg: dict) -> dict:
 def _append(run_dir: Path, event: dict) -> None:
     path = run_dir / "recovery.json"
     record = _read_json(path) or {"version": RECOVERY_VERSION, "run_id": run_dir.name, "events": []}
-    record["events"].append(event)
+    record["events"].append(without_private_paths(event, deploy.REPO))
     _write_atomic(path, record)
 
 
-def _close_run(run_dir: Path, owner: str, seen: dict) -> None:
-    state = next(r for r in seen["open_runs"] if r["run_id"] == run_dir.name)
+def _close_run(run_dir: Path, owner: str, state: dict, seen: dict) -> None:
     last = max((p for p in run_dir.rglob("*") if p.is_file()), key=lambda p: p.stat().st_mtime, default=None)
     evidence = {"last_artifact": None if last is None else last.relative_to(run_dir).as_posix(),
                 "last_artifact_at": None if last is None else

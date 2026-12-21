@@ -89,21 +89,21 @@ def run_cmd(argv: list[str], cwd: Path | None = None, timeout: float = 20) -> di
 def git_info(repo: Path) -> dict:
     head = run_cmd(["git", "rev-parse", "HEAD"], cwd=repo)
     branch = run_cmd(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=repo)
-    try:
-        porcelain = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True,
-                                   text=True, timeout=20).stdout
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        porcelain = ""
-    changes = [{"xy": ln[:2], "path": ln[3:]} for ln in porcelain.splitlines() if ln.strip()]
-    try:
-        listed = subprocess.run(["git", "ls-files"], cwd=repo, capture_output=True, text=True, timeout=20).stdout
-        forbidden = sorted(p for p in listed.splitlines() if is_forbidden(Path(p)))
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        forbidden = None   # unknown, not "none tracked"
+    def answer(*args: str) -> str | None:
+        """What git said, or None when it failed: unknown, not "clean" or "none tracked"."""
+        try:
+            done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=20)
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            return None
+        return done.stdout if done.returncode == 0 else None
+
+    porcelain, listed = answer("status", "--porcelain"), answer("ls-files")
+    changes = None if porcelain is None else [{"xy": ln[:2], "path": ln[3:]} for ln in porcelain.splitlines() if ln.strip()]
+    forbidden = None if listed is None else sorted(p for p in listed.splitlines() if is_forbidden(Path(p)))
     return {
         "head": head["output"] if head["status"] == "ok" else None,
         "branch": branch["output"] if branch["status"] == "ok" else None,
-        "dirty": bool(changes),
+        "dirty": None if changes is None else bool(changes),
         "changes": changes,
         "tracked_hidden_or_label_files": forbidden,
     }

@@ -3,7 +3,12 @@
 # This is a labelling tool: it uses hidden_tests/, which the pipeline must never use.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File faults\verify.ps1 [F06 F01 F04 ...]
-param([string[]]$Faults = @('F06', 'F01', 'F04'))
+param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Faults = @('F06', 'F01', 'F04'), [switch]$ListOnly)
+$Faults = @($Faults | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$Unknown = @($Faults | Where-Object { $_ -notmatch '^F\d{2}$' -or -not (Test-Path (Join-Path $PSScriptRoot "$_\fault.json")) })
+if ($Unknown) { Write-Host "No such fault: $($Unknown -join ', ')"; exit 2 }
+Write-Host "Checking $($Faults.Count) fault(s): $($Faults -join ', ')"
+if ($ListOnly) { exit 0 }
 
 $ErrorActionPreference = 'Continue'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path

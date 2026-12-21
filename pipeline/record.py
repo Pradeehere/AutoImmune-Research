@@ -68,6 +68,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -77,6 +78,7 @@ import jsonschema
 REPO = Path(__file__).resolve().parents[1]
 EVIDENCE_PATH = REPO / "results" / "evidence.jsonl"
 DATA_DIR_ENV = "AUTOIMMUNE_DATA_DIR"
+LAB = "lab"
 SEVERITY_ORDER = ["INFO", "LOW", "WARNING", "MEDIUM", "ERROR", "HIGH", "CRITICAL"]
 SCHEMA_VERSION = 3
 LEGACY_SCHEMA_VERSIONS = (None, 2)        # rows without schema_version (pre-S0) and S0 rows
@@ -339,6 +341,37 @@ def data_paths(data_dir: Path | str | None = None, default_root: Path | None = N
         evidence = EVIDENCE_PATH if root.resolve() == REPO.resolve() else root / "results" / "evidence.jsonl"
         return root, root / "runs", Path(evidence)
     return root, root / "runs", root / "results" / "evidence.jsonl"
+
+
+def work_dir(given: Path | str | None = None, repo: Path = REPO) -> Path:
+    """Where a command that makes new results writes: --data-dir, else AUTOIMMUNE_DATA_DIR, else lab/ in the repository.
+    Never the repository itself unless it is named (`--data-dir .`): its runs/ and results/ hold the published pilot, they
+    are not in Git, and one more row changes the published tables."""
+    return Path(given or os.environ.get(DATA_DIR_ENV, "").strip() or Path(repo) / LAB)
+
+
+def run_folders(repo: Path = REPO) -> list[Path]:
+    """Every folder of this checkout that a run may have been written to: the pilot, lab/ and the later experiments."""
+    repo = Path(repo)
+    return [repo / "runs", repo / LAB / "runs", *sorted((repo / "post_freeze").glob("*/runs"))]
+
+
+def without_private_paths(value, repo: Path = REPO):
+    """The same JSON value with the checkout's folder written as "." and the home folder as "~". Run records are published;
+    the folder names of the computer that made them (which hold the login name) are not part of the result."""
+    if isinstance(value, dict):
+        return {k: without_private_paths(v, repo) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [without_private_paths(v, repo) for v in value]
+    if not isinstance(value, str):
+        return value
+    for folder, short in ((Path(repo), "."), (Path.home(), "~")):
+        parts = [re.escape(p) for p in folder.resolve().parts[1:]]
+        if parts:                                                      # C:\\a\\b, C:/a/b and /c/a/b alike
+            root = r"(?:[A-Za-z]:|/[A-Za-z](?=/))?" if os.name == "nt" else ""
+            value = re.sub(root + r"[\\/]+" + r"[\\/]+".join(parts) + r"(?![\w-])", lambda m: short, value,  # noqa: B023
+                           flags=re.IGNORECASE if os.name == "nt" else 0)
+    return value
 
 
 def evidence_path() -> Path:

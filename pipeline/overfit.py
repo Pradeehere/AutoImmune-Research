@@ -358,12 +358,14 @@ def _header_path(text: str) -> str | None:
     return p[2:] if p[:2] in ("a/", "b/") else p
 
 
-def parse_diff(diff: str) -> list[_FileDiff]:
+def parse_diff(diff: str, strict: bool = False) -> list[_FileDiff]:
+    """strict (overfit-v3): lines end at \\n only, as git reads them (v1 also breaks at form feed, U+2028, ...), and a
+    changed line outside a hunk is an error."""
     files: list[_FileDiff] = []
     cur: _FileDiff | None = None
     old_left = new_left = 0
     old_no = new_no = 0
-    for raw in diff.splitlines():
+    for raw in diff.removesuffix("\n").split("\n") if strict else diff.splitlines():
         if old_left > 0 or new_left > 0:
             if raw.startswith("\\"):
                 continue
@@ -407,6 +409,8 @@ def parse_diff(diff: str) -> list[_FileDiff]:
             cur.hunks += 1
             cur.new.append(None)
             cur.old.append(None)
+        elif strict and cur is not None and cur.hunks and raw[:1] in ("+", "-", " ") and raw.strip() not in ("", "--"):
+            raise DiffError(f"a changed line outside any hunk: {raw[:60]!r}")
     if old_left > 0 or new_left > 0:
         raise DiffError(f"the diff ends inside a hunk of {cur.name}")
     if not files:

@@ -7,11 +7,12 @@
   load         parallel requests with a known answer. A wrong answer is a finding (load_mismatch). The time is what the
                service itself measured (http.server.requests); it is compared, as a ratio to an unrelated control request
                of the same service, with the same ratio on the healthy baseline of the same run (load_slowdown). So the
-               speed of the computer, other programs and a cold JVM cancel out.
+               speed of the computer, other programs and a cold JVM cancel out. When the control request itself became
+               much slower than on the baseline, the ratio says nothing and the time counts as not measured.
   leak         a series of requests that must leave no more open files behind than there were before (resource_growth)
   concurrency  a method of a shared object called from many threads (concurrency_mismatch), in a copy of the running
                image with no network and the lab's limits: tests what the service would do, without touching the service.
-               It depends on the image only, so it runs once per image.
+               It depends on the image only, so a finished probe is not repeated for it; an unfinished one is.
 
 The detector and the health window call exercise() only while every plain check is good, and treat its findings like
 their own rules. A measurement that could not be made is listed under "unmeasured": the detector raises no incident on
@@ -32,6 +33,7 @@ from pipeline import observe, sandbox
 
 LAUNCHER = "org.springframework.boot.loader.launch.PropertiesLauncher"
 PROBE_CLASS = "ConcurrencyProbe"
+CONTROL_SLOWDOWN, CONTROL_EXTRA_MS = 10, 50     # both exceeded: the whole service is slower, not one route
 
 
 class MonitorError(RuntimeError):
@@ -48,7 +50,7 @@ class Monitor:
         self.exp, self.cfg, self.clock = exp, cfg, clock
         self.http_get, self.run = http_get or observe.bounded_get, run or sandbox.run_container
         self.reference: dict[str, dict] | None = None
-        self._by_image: dict[str, list[tuple[dict, list[dict]]]] = {}
+        self._by_image: dict[tuple[str, str], tuple[dict, list[dict]]] = {}      # (image, probe) -> result
 
     # ----------------------------------------------------------------- requests and the service's own numbers
 
@@ -127,6 +129,10 @@ class Monitor:
         ref = (self.reference or {}).get(spec["name"])
         if ref is None:
             got["note"] = "no reference from a healthy baseline: the time was not judged"
+        elif "ms" in got and got["control_ms"] >= CONTROL_SLOWDOWN * ref["control_ms"] \
+                and got["control_ms"] - ref["control_ms"] >= CONTROL_EXTRA_MS:
+            got["note"] = (f"the control request {spec['control_path']} needs {got['control_ms']:.1f} ms instead of "
+                           f"{ref['control_ms']:.1f} ms on the baseline: everything is slower, so one route cannot be judged")
         elif "ms" in got:
             usual = ref["ms"] / ref["control_ms"] * got["control_ms"]  # what the healthy version would need right now
             got |= {"usual_ms": round(usual, 3), "slowdown": round(got["ms"] / usual, 2)}
@@ -141,7 +147,10 @@ class Monitor:
 
     def _judge_leak(self, spec: dict) -> tuple[dict, list[dict]]:
         def level() -> float:
-            return sum(v for name, _, v in self._numbers() if name == spec["metric"])
+            values = [v for name, _, v in self._numbers() if name == spec["metric"]]
+            if not values:
+                raise requests.RequestException(f"the service does not report {spec['metric']}")
+            return sum(values)
 
         growth, answers = [], []
         for _ in range(2):                                             # a garbage collection can hide one series
@@ -216,10 +225,20 @@ class Monitor:
             if "note" in got:
                 out["unmeasured"].append(f"{spec['name']}: {got['note']}")
 
+        def probe(spec: dict, image: str) -> tuple[dict, list[dict]]:
+            """Once per image, but only a probe that finished is remembered; one that did not gets a second try."""
+            key = image, spec["name"]
+            if key in self._by_image:
+                return self._by_image[key]
+            result = self._judge_concurrency(spec, image)
+            if "note" in result[0]:
+                result = self._judge_concurrency(spec, image)
+            if "note" not in result[0]:
+                self._by_image[key] = result
+            return result
+
         for spec in self.exp.concurrency if image else ():
-            if image not in self._by_image or spec["name"] not in {g["name"] for g, _ in self._by_image[image]}:
-                self._by_image.setdefault(image, []).append(self._judge_concurrency(spec, image))
-            add("concurrency", spec, lambda: next(r for r in self._by_image[image] if r[0]["name"] == spec["name"]))  # noqa: B023
+            add("concurrency", spec, lambda: probe(spec, image))                                                      # noqa: B023
         for spec in self.exp.loads:
             add("loads", spec, lambda: self._judge_load(spec))                                                        # noqa: B023
         for spec in self.exp.leaks:

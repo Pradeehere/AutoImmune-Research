@@ -579,7 +579,7 @@ def health_window(cfg: dict | None = None, probes: list[dict] | None = None, *, 
     If the observer itself was frozen (observe.suspension), the window is invalid: neither passed nor breached.
     http_get=None: observe.bounded_get, whose total deadline keeps a slow service from looking like a frozen
     observer.
-    exercise() (an experiment's Monitor.exercise, health-window-v3) runs with the first and the last check; its
+    exercise() (an experiment's Monitor.exercise, health-window-v4) runs with the first and the last check; its
     findings are breaches, and its time is added to the window, so the plain checks stay as far apart as without it.
     v3 also retries a missing first metrics scrape; v2 records that p95 was not judged."""
     cfg = cfg or load_config()

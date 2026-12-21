@@ -1033,3 +1033,20 @@ def test_p01_integration_G6_check_patches_is_not_fooled_by_an_enclosing_git_repo
     providers.check_patches([good, bad], "F06")
     assert good.applies is True and good.apply_error is None
     assert bad.applies is False and bad.apply_error
+
+
+@pytest.mark.parametrize("reply, why", [
+    ('{"causes": [{"file": "\\ud800"}]}', "surrogate"), ('{"causes":' + "[" * 200_000, "nested too deeply"),
+], ids=["half a surrogate pair", "deep nesting"])
+def test_an_odd_reply_is_an_invalid_answer_not_the_end_of_the_run(tmp_path, monkeypatch, reply, why):
+    bodies = fake_llm(monkeypatch, [reply])
+    with pytest.raises(ProviderError, match=why):                          # before: UnicodeEncodeError, RecursionError
+        get_provider("live", cache_dir=tmp_path, env=ENV).diagnose({"kind": "exception", "stack_trace": NPE_TRACE}, sources())
+    assert len(bodies) == 3                                                # the bounded retries, like any invalid answer
+
+
+def test_a_reply_that_itself_holds_half_a_surrogate_pair_is_refused(tmp_path, monkeypatch):
+    bodies = fake_llm(monkeypatch, ['{"causes": "\ud800"}'])
+    with pytest.raises(ProviderError):
+        get_provider("live", cache_dir=tmp_path, env=ENV).diagnose({"kind": "exception", "stack_trace": NPE_TRACE}, sources())
+    assert len(bodies) == 3

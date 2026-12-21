@@ -1244,7 +1244,7 @@ def test_source_digest_ignores_build_output(tmp_path):
     assert deploy.source_sha256(tmp_path / "app") != before
 
 
-# ------------------------------------------------- the health window of an experiment (health-window-v3)
+# ------------------------------------------------- the health window of an experiment (health-window-v4)
 
 def _exercise(findings=(), unmeasured=(), calls=None):
     def run():

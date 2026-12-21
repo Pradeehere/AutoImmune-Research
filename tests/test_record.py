@@ -1,8 +1,11 @@
 import json
+import os
 import re
+from pathlib import Path
 
 import pytest
 
+from pipeline import record
 from pipeline.decide import Decision
 from pipeline.record import InvalidEvidenceRow, append_row, build_row, max_severity, validate_row
 
@@ -30,6 +33,23 @@ def _row(**overrides):
         model=None, llm_attempts=None, apply_error=None)
     row.update(overrides)
     return row
+
+
+def test_private_folders_are_not_written_into_a_run_record(tmp_path):
+    home, repo = str(Path.home()), str(record.REPO)
+    value = {"data_dir": repo + os.sep + "lab", "trace": [f'File "{home}{os.sep}x.py"', repo.replace("\\", "/") + "/a"],
+             "n": 1, "other": "sha256:abc /api/orders/1/total"}
+    clean = record.without_private_paths(value)
+    assert clean == {"data_dir": f".{os.sep}lab", "trace": [f'File "~{os.sep}x.py"', "./a"], "n": 1, "other": value["other"]}
+    assert record.without_private_paths(repo + "_backups") != "._backups"              # another folder with a longer name
+
+
+def test_new_results_go_to_the_lab_folder_unless_a_folder_is_named(tmp_path, monkeypatch):
+    monkeypatch.delenv(record.DATA_DIR_ENV, raising=False)
+    assert record.work_dir(None, tmp_path) == tmp_path / "lab"
+    assert record.work_dir(".", tmp_path) == Path(".")
+    monkeypatch.setenv(record.DATA_DIR_ENV, str(tmp_path / "x"))
+    assert record.work_dir(None, tmp_path) == tmp_path / "x" and record.work_dir("y", tmp_path) == Path("y")
 
 
 def test_valid_row_is_appended_as_one_json_line(tmp_path):
@@ -140,9 +160,7 @@ def test_extra_field_still_rejected():
 # ====================================================================== P01: schema_version 3 (P00 E2-E6, W2)
 
 import threading  # noqa: E402
-from pathlib import Path  # noqa: E402
 
-from pipeline import record  # noqa: E402
 from pipeline.providers import Cause, Diagnosis, Patch  # noqa: E402
 
 

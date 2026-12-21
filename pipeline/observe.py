@@ -126,7 +126,8 @@ def status_ok(probe: dict, http: int | None) -> bool:
     return http in want if isinstance(want, list) else http == want
 
 
-def _get(url: str, timeout: float, http_get, clock, record_body: bool = True) -> dict:
+def _get(url: str, timeout: float, http_get, clock, record_body: bool = True, whole: list | None = None) -> dict:
+    """whole: receives the uncut answer, for a caller that has to parse it; only the first BODY_LIMIT characters are kept."""
     start = clock()
     try:
         r = http_get(url, timeout=timeout)
@@ -134,6 +135,8 @@ def _get(url: str, timeout: float, http_get, clock, record_body: bool = True) ->
         return {"http": None, "value": None, "ms": round((clock() - start) * 1000),
                 "error": f"{type(e).__name__}: {e}"[:BODY_LIMIT]}
     out = {"http": r.status_code, "value": r.text[:BODY_LIMIT], "ms": round((clock() - start) * 1000)}
+    if whole is not None:
+        whole.append(r.text)
     if not record_body:                               # e.g. an endpoint that shows configuration values when it is open
         out["value"] = None
     elif r.status_code >= 400:
@@ -203,9 +206,10 @@ def check(cfg: dict | None = None, probes: list[dict] | None = None, *, http_get
     cfg = cfg or load_config()
     probes = load_probes() if probes is None else probes
     timeout = request_timeout_s(cfg)
-    health = _get(base_url(cfg) + "/actuator/health", HEALTH_TIMEOUT_S, http_get, clock)
+    answer: list[str] = []
+    health = _get(base_url(cfg) + "/actuator/health", HEALTH_TIMEOUT_S, http_get, clock, whole=answer)
     try:
-        health["status"] = json.loads(health["value"]).get("status") if health["value"] else None
+        health["status"] = json.loads(answer[0]).get("status") if answer and answer[0] else None
     except (ValueError, AttributeError):
         health["status"] = None
     results = []

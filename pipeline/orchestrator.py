@@ -13,8 +13,8 @@
 Before anything is touched the arguments are validated (fault package exists, run id is a safe new directory name,
 diag samples >= 1) and the fault's detection probes are resolved, so a bad request fails without a container change.
 The whole run holds the host-level lab lock (deploy.LabLock): a second run, demo or healthy watch fails fast.
-Every step writes into <data dir>/runs/<run_id>/ (default: the repository; --data-dir or AUTOIMMUNE_DATA_DIR
-redirect runs/ and results/evidence.jsonl). A failing step stops the run with the real error (error.json); an
+Every step writes into <data dir>/runs/<run_id>/ (default: lab/; --data-dir or AUTOIMMUNE_DATA_DIR choose another
+folder for runs/ and results/evidence.jsonl; the repository's own hold the published pilot). A failing step stops the run with the real error (error.json); an
 interrupt (Ctrl+C, SystemExit, SIGTERM on POSIX) is recorded as error.json type "interrupted" and run.json outcome
 "interrupted". In every case the baseline is restored, best effort, when the running container is ours (the deploy
 layer never replaces a container another run owns).
@@ -210,7 +210,7 @@ def sigterm_as_interrupt():
 
 def _write(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+    path.write_text(json.dumps(record.without_private_paths(data, REPO), indent=2, default=str), encoding="utf-8")
 
 
 def _source_files(app_dir: Path) -> dict[str, str]:
@@ -298,7 +298,8 @@ def run(fault: str, diag_mode: str, patch_mode: str, *, candidate: str | None = 
     pass "scripted_test" (a script) or "human_relayed" (a person's decision relayed by a tool).
     diag_samples: override config diag_samples (number of diagnosis samples for H1; None = use config).
     gates_only: stop after step 6 (gates + decisions + choice); do not deploy; rows carry gates_only=true.
-    data_dir: where runs/ and results/evidence.jsonl go (default: AUTOIMMUNE_DATA_DIR, else the repository).
+    data_dir: where runs/ and results/evidence.jsonl go (default: AUTOIMMUNE_DATA_DIR, else the repository; the command
+    line chooses lab/ instead, record.work_dir).
     experiment: name of a versioned method (experiments/<name>/); its results go to post_freeze/<name>/ by default and
     are refused in the repository's own runs/ and results/, which hold the published pilot."""
     validate_run_args(fault, diag_mode, patch_mode, run_id, diag_samples, REPO)
@@ -306,10 +307,9 @@ def run(fault: str, diag_mode: str, patch_mode: str, *, candidate: str | None = 
     if experiment is not None:
         try:
             exp = experiments.load(experiment, REPO)
+            data_dir = experiments.data_dir(exp, data_dir, REPO)
         except experiments.ExperimentError as exc:
             raise RunArgumentError(str(exc)) from None
-        if not data_dir and not os.environ.get(record.DATA_DIR_ENV, "").strip():
-            data_dir = REPO / "post_freeze" / exp.name
     detection = exp.probes if exp else detection_probes(fault, REPO)     # fail fast, before any container change (PR1)
     cfg = deploy.load_config()
     # Resolve n_samples: CLI flag > config value > default 1
@@ -319,9 +319,11 @@ def run(fault: str, diag_mode: str, patch_mode: str, *, candidate: str | None = 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run_id = validate_run_id((run_id or f"{fault}-{diag_mode}-{patch_mode}-{stamp}").lower())
     root, runs_root, evidence_file = record.data_paths(data_dir, REPO)
-    if exp and Path(root).resolve() == Path(REPO).resolve():
-        raise RunArgumentError(f"--experiment {exp.name}: choose another --data-dir; the repository's runs/ and results/ "
-                               "hold the published pilot")
+    if exp is None:
+        try:
+            experiments.refuse_mix(runs_root, None)
+        except experiments.ExperimentError as exc:
+            raise RunArgumentError(str(exc)) from None
     run_dir = runs_root / run_id
     if run_dir.exists():
         raise RunArgumentError(f"run directory {run_dir} already exists: choose another --run-id "
@@ -458,6 +460,9 @@ def _run(fault, diag_mode, patch_mode, *, candidate, deploy_each, run_id, input_
             # (never shown to model or decide(); stored in artifacts for analysis only)
             top1_hit, top3_hit = _hit_flags(diagnosis, fault, REPO)
             diag_dict = diagnosis.to_dict()
+            if incident.get("rule") == "concurrency_mismatch":         # its incident already names the class and method
+                top1_hit = top3_hit = None
+                diag_dict["hit_not_counted"] = "the monitor named the faulty method in the incident"
             diag_dict["top1_hit"] = top1_hit
             diag_dict["top3_hit"] = top3_hit
             _write(run_dir / "diagnosis.json", diag_dict)

@@ -2,10 +2,11 @@
 # the published pilot, which keeps config/probes.yaml, config/fault_probes.yaml and faults/ unchanged.
 # Every signal below is used for EVERY fault: nothing here is chosen by fault id.
 version: faults-v2
-gates_version: gates-v5
-overfit_version: overfit-v2
-observer_version: observer-v3
-health_window_version: health-window-v3
+gates_version: gates-v6
+security_rules: semgrep-v2.yml         # in config/; part of this version's hash. The pilot keeps config/semgrep.yml
+overfit_version: overfit-v3
+observer_version: observer-v4
+health_window_version: health-window-v4
 detect_timeout_s: 240                  # the pilot's 60 s hold for plain requests; one round of all signals takes longer
 
 # One request each, in every check. Values recorded from order-service:baseline.

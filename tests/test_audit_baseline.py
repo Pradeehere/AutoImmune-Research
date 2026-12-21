@@ -142,3 +142,9 @@ def test_collapsed_rows_use_the_analysis_unit(tmp_path):
     assert s["analysis_units"] == 3                       # r1, r2 (LLM) and one scripted unit
     assert s["rows_collapsed_into_analysis_units"] == 1   # s1 superseded by s2
     assert s["rows_in_excluded_runs"] == 1
+
+
+def test_a_git_that_fails_is_unknown_never_clean(tmp_path):
+    info = ab.git_info(tmp_path)                                           # not a repository
+    assert info["head"] is None and info["dirty"] is None and info["changes"] is None
+    assert info["tracked_hidden_or_label_files"] is None

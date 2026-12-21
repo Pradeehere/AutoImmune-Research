@@ -947,7 +947,7 @@ def test_a_crash_of_the_check_is_an_error_never_a_pass(tmp_path, monkeypatch, is
     assert d.decision == "ESCALATE" and d.reasons == ("overfitting check hit a tool error, which is not a pass",)
 
 
-# ----------------------------------------------- an experiment version (faults-v2): gates-v5 and its visible tests
+# ----------------------------------------------- an experiment version (faults-v2): gates-v6 and its visible tests
 
 def _exp():
     from pipeline import experiments
@@ -991,8 +991,17 @@ def test_a_confirmed_fault_runs_all_gates_with_the_versions_of_the_experiment(tm
     fake, proof = FakeDocker(), {"status": "confirmed", "evidence": "1 of 3 fail"}
     res = run_f06(tmp_path, monkeypatch, fake, experiment=_exp(), reproduction=proof)
     assert statuses(res) == ("pass",) * 4
-    assert res["gates_version"] == "gates-v5" and res["experiment"]["name"] == "faults-v2"
-    assert res["reproduction"] == proof and res["overfit"]["check_version"] == "overfit-v2"
+    assert res["gates_version"] == "gates-v6" and res["experiment"]["name"] == "faults-v2"
+    assert res["reproduction"] == proof and res["overfit"]["check_version"] == "overfit-v3"
+
+
+@pytest.mark.parametrize("experiment, rules", [(True, "semgrep-v2.yml"), (False, "semgrep.yml")])
+def test_gate_v3_scans_with_the_rules_of_the_method(tmp_path, monkeypatch, isolated_tmp, experiment, rules):
+    used, scan = [], sandbox._semgrep
+    monkeypatch.setattr(sandbox, "_semgrep", lambda *a, **k: used.append(k.get("rules_file")) or scan(*a, **k))
+    more = {"experiment": _exp(), "reproduction": {"status": "confirmed", "evidence": "1 of 3 fail"}} if experiment else {}
+    assert run_f06(tmp_path, monkeypatch, FakeDocker(), **more)["gates"]["V3"]["status"] == "pass"
+    assert used == [rules, rules]                                        # the unpatched and the patched code
 
 
 def test_a_published_run_keeps_its_versions_and_has_no_new_fields(tmp_path, monkeypatch, isolated_tmp):

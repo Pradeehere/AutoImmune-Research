@@ -2,6 +2,11 @@
 model and the sandbox are faked; every file goes to tmp_path."""
 import ast
 import json
+import os
+import shutil
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -11,6 +16,7 @@ from pipeline.providers import get_provider
 from tools import deploy_demo, healthy_watch
 
 ROOT = Path(__file__).resolve().parents[1]
+REAL_POPEN, REAL_SLEEP = subprocess.Popen, time.sleep
 
 
 @pytest.fixture
@@ -150,6 +156,65 @@ def _healthy_watch_env(monkeypatch, tmp, watch):
     monkeypatch.setattr(detector, "watch", watch)
 
 
+def test_an_experiment_watch_never_writes_into_the_published_runs(lab, monkeypatch, capsys):
+    from pipeline import monitor
+    _healthy_watch_env(monkeypatch, lab, lambda seconds, **k: None)
+    monkeypatch.setattr(monitor.Monitor, "measure_reference", lambda self: {})
+    monkeypatch.delenv("AUTOIMMUNE_DATA_DIR")
+    monkeypatch.setattr(healthy_watch, "REPO", lab)
+    (lab / "experiments").mkdir()
+    shutil.copytree(ROOT / "experiments" / "faults-v2", lab / "experiments" / "faults-v2")
+    (lab / "config").mkdir()
+    shutil.copy2(ROOT / "config" / "semgrep-v2.yml", lab / "config")
+    before = sorted((lab / "runs").glob("*"))
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1", "--experiment", "faults-v2"]) == 0
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1"]) == 0
+    assert sorted((lab / "runs").glob("*")) == before
+    assert len(list((lab / "post_freeze" / "faults-v2" / "runs").glob("*/healthy_watch.json"))) == 1
+    assert len(list((lab / "lab" / "runs").glob("*/healthy_watch.json"))) == 1
+    assert healthy_watch.main(["--seconds", "1", "--experiment", "faults-v2", "--data-dir", str(lab)]) == 2
+    assert healthy_watch.main(["--seconds", "1", "--data-dir", str(lab / "post_freeze" / "faults-v2")]) == 2      # two methods
+    err = capsys.readouterr().err
+    assert "hold the published pilot" in err and "already holds a run made with faults-v2" in err
+
+
+def test_a_load_generator_that_writes_much_never_blocks_and_a_stale_report_is_no_proof(lab, monkeypatch):
+    """Once the pipe was full (after about ten minutes) the generator hung in print, sent nothing more, and the watch
+    still said "no_incident"."""
+    _healthy_watch_env(monkeypatch, lab, None)
+    child = "import sys\nfor i in range(40000): print('load t=30s sent=600')\nprint(%r)\nsys.stdout.flush()\nimport time; time.sleep(60)"
+    line = NORMAL_LOAD_OUTPUT.splitlines()[1]
+    started = []
+
+    def popen(args, **k):
+        started.append(REAL_POPEN([sys.executable, "-c", child % line], **k))
+        return started[0]
+
+    def watch(seconds, **k):                                             # until the child has written everything
+        deadline = time.monotonic() + 30
+        log = started[0]
+        while time.monotonic() < deadline and log.poll() is None and not done():
+            REAL_SLEEP(0.1)
+
+    import tempfile
+    made = []
+    real_file = tempfile.TemporaryFile
+    monkeypatch.setattr(healthy_watch.tempfile, "TemporaryFile", lambda *a, **k: made.append(real_file(*a, **k)) or made[-1])
+
+    def done():
+        return os.fstat(made[0].fileno()).st_size > 40000 * 20
+
+    monkeypatch.setattr(detector, "watch", watch)
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1"], popen=popen) == 0
+    assert started[0].poll() is not None                                   # stopped, and it was never stuck before that
+    assert _watch_record(lab)["load_check"]["summary"]["sent"] == 600
+
+    stale = healthy_watch.load_check(NORMAL_LOAD_OUTPUT, None, watched_s=600)       # it covers 30 of 600 seconds
+    assert not stale["ok"] and "30.0 s of the 600 s" in stale["reason"]
+    assert healthy_watch.verdict(None, True, stale) == "invalid_no_load"
+    assert healthy_watch.load_check(NORMAL_LOAD_OUTPUT, None, watched_s=60)["ok"]
+
+
 def test_C5_load_generator_is_stopped_when_the_watch_fails(lab, monkeypatch):
     def crash(*a, **k):
         raise RuntimeError("detector crashed")
@@ -210,7 +275,7 @@ def test_healthy_watch_with_an_experiment_keeps_every_measurement_and_counts_sin
     assert rec["experiment"]["name"] == "faults-v2" and rec["reference"] == {"order-total": {"ms": 5.0}}
     assert (rec["result"], rec["checks"], rec["checks_fired"]) == ("no_incident", 2, 1)
     assert rec["check_list"][0]["exercise"]["image"] == "sha256:base" and len(seen["probes"]) == 8
-    assert rec["observer_version"] == seen["observer_version"] == "observer-v3"
+    assert rec["observer_version"] == seen["observer_version"] == "observer-v4"
 
 
 def test_R9_deploy_demo_records_whether_decide_received_the_source_files(lab, monkeypatch):

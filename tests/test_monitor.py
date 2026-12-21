@@ -107,6 +107,13 @@ def test_a_few_milliseconds_more_are_not_a_finding():
     assert quick.exercise("sha256:image")["findings"] == []
 
 
+def test_when_everything_is_much_slower_one_route_is_not_judged():
+    out = after_reference(Service(total_ms=1505, search_ms=1504))                    # the ratio alone would say 1.0
+    assert out["findings"] == [] and "slowdown" not in out["loads"][0]
+    [why] = out["unmeasured"]
+    assert "everything is slower" in why and "1504.0 ms instead of 4.0 ms" in why
+
+
 def test_wrong_answers_under_load_are_a_finding():
     [f] = after_reference(Service(wrong_every=30))["findings"]
     assert f["rule"] == "load_mismatch" and "949.00" in f["actual"]
@@ -115,6 +122,44 @@ def test_wrong_answers_under_load_are_a_finding():
 def test_files_that_stay_open_are_a_finding():
     [f] = after_reference(Service(leak=1.0))["findings"]
     assert f["rule"] == "resource_growth" and "40 more open files after 40 requests" in f["actual"]
+
+
+def test_a_missing_leak_metric_is_unmeasured_not_zero_growth():
+    class NoFiles(Service):
+        def get(self, url, timeout=None):
+            answer = super().get(url, timeout)
+            answer.text = answer.text.replace("process_files_open_files", "something_else")
+            return answer
+
+    out = after_reference(NoFiles(leak=1.0))
+    assert out["findings"] == [] and len(out["unmeasured"]) == 1
+    assert "does not report process_files_open_files" in out["unmeasured"][0]
+
+
+def test_an_unfinished_probe_is_tried_again_and_never_remembered():
+    race = {"calls": 60000, "wrong_answers": 9, "wrong_rounds": 9, "rounds": 20000, "example": "findById(1) -> order 2"}
+
+    class Late(Containers):
+        """The first `late` probes time out."""
+        def __init__(self, late):
+            super().__init__(race)
+            self.late = late
+
+        def __call__(self, name, args, timeout):
+            done = super().__call__(name, args, timeout)
+            if "javac" in args or not self.late:
+                return done
+            self.late -= 1
+            return Exec(137, 90.0, "", "", True)
+
+    [f] = after_reference(Service(), Late(1))["findings"]                            # the second try finds it
+    assert f["rule"] == "concurrency_mismatch"
+    m = monitor(containers=Late(2))
+    m.measure_reference()
+    first = m.exercise("sha256:a")
+    assert first["findings"] == [] and "timeout" in first["unmeasured"][0]
+    assert len(m.containers.calls) == 4                                              # two tries, not more
+    assert m.exercise("sha256:a")["findings"][0]["rule"] == "concurrency_mismatch"   # and the next check asks again
 
 
 def test_a_race_is_found_in_a_copy_without_a_network_and_judged_once_per_image():
@@ -196,7 +241,7 @@ def watch(tmp_path, exercise, timeout=60, probes=None, get=None):
     seen = []
     got = detector.watch(timeout, run_id="t", fault_id=None, cfg=CFG, probes=probes or [], http_get=get or ok, clock=clock,
                          sleep=clock.sleep, logs_fn=lambda *a, **k: "", runs_dir=Path(tmp_path),
-                         exercise=lambda: exercise(clock), observer_version="observer-v3",
+                         exercise=lambda: exercise(clock), observer_version="observer-v4",
                          on_check=lambda obs, fired: seen.append((obs, fired)))
     return got, seen
 
@@ -213,7 +258,7 @@ def test_an_active_finding_becomes_an_incident_after_two_bad_checks(tmp_path):
     assert incident["rule"] == "resource_growth" and incident["kind"] == "resource_leak" and len(seen) == 2
     assert (incident["endpoint"], incident["expected"], incident["actual"]) == (
         "/api/orders/1/receipt", "no more open files", "40 more open files")
-    assert incident["observer_version"] == "observer-v3" and "status" in incident
+    assert incident["observer_version"] == "observer-v4" and "status" in incident
 
 
 def test_no_finding_is_no_incident_and_a_long_exercise_is_not_a_frozen_observer(tmp_path):

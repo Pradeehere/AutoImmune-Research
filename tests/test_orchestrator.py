@@ -716,9 +716,9 @@ def test_an_experiment_run_is_label_free_versioned_and_kept_apart(faked_v2):
     assert rows and rows == own and evidence(tmp, "t_v2") == ([], [])                  # nothing in results/ or runs/
     meta = json.loads((root / "runs" / "t_v2" / "run.json").read_text(encoding="utf-8"))
     assert meta["experiment"]["name"] == "faults-v2" and meta["detection_probes_selected_by_fault"] is False
-    assert (meta["observer_version"], meta["health_window_version"]) == ("observer-v3", "health-window-v3")
+    assert (meta["observer_version"], meta["health_window_version"]) == ("observer-v4", "health-window-v4")
     [kw] = watch_kwargs
-    assert len(kw["probes"]) == 8 and kw["observer_version"] == "observer-v3"
+    assert len(kw["probes"]) == 8 and kw["observer_version"] == "observer-v4"
     assert kw["annotations"]["detection_probes_selected_by_fault"] is False
     kw["exercise"]()                                                                    # the faulty image, by ID
     assert seen["exercised"] == ["order-service:baseline", "order-service:faulty"]
@@ -761,3 +761,50 @@ def test_a_published_run_is_unchanged_by_experiments(faked):
     meta = json.loads((tmp / "runs" / "t_v1" / "run.json").read_text(encoding="utf-8"))
     assert "experiment" not in meta and meta["detection_probes_selected_by_fault"] is True
     assert watch_kwargs[0]["exercise"] is None and watch_kwargs[0]["observer_version"] == observe.OBSERVER_VERSION
+
+
+def test_one_folder_never_holds_the_runs_of_two_methods(faked_v2):
+    _, _, tmp, _ = faked_v2
+    orchestrator.run("F06", "rule", "scripted", run_id="t_one", experiment="faults-v2", gates_only=True)
+    shared = tmp / "post_freeze" / "faults-v2"
+    with pytest.raises(orchestrator.RunArgumentError, match="already holds a run made with faults-v2"):
+        orchestrator.run("F06", "rule", "scripted", run_id="t_pilot", data_dir=shared, gates_only=True)
+    spec = tmp / "experiments" / "faults-v2" / "experiment.yaml"
+    spec = spec if spec.is_file() else orchestrator.REPO / "experiments" / "faults-v2" / "experiment.yaml"
+    record_file = shared / "runs" / "t_one" / "run.json"
+    meta = json.loads(record_file.read_text(encoding="utf-8"))
+    meta["experiment"]["sha256"] = "0" * 64                                # as if the method had changed since
+    record_file.write_text(json.dumps(meta), encoding="utf-8")
+    with pytest.raises(orchestrator.RunArgumentError, match="00000000"):
+        orchestrator.run("F06", "rule", "scripted", run_id="t_two", experiment="faults-v2", gates_only=True)
+    assert sorted(p.name for p in (shared / "runs").iterdir()) == ["t_one"]
+
+
+def test_a_race_named_by_the_monitor_is_no_correct_diagnosis(faked_v2, monkeypatch):
+    from pipeline import detector
+    _, _, tmp, _ = faked_v2
+    watch = detector.watch
+    monkeypatch.setattr(detector, "watch", lambda *a, **k: {**watch(*a, **k), "rule": "concurrency_mismatch"})
+    orchestrator.run("F08", "rule", "scripted", run_id="t_race", experiment="faults-v2", gates_only=True)
+    diagnosis = json.loads((tmp / "post_freeze" / "faults-v2" / "runs" / "t_race" / "diagnosis.json").read_text(encoding="utf-8"))
+    assert diagnosis["top1_hit"] is None and diagnosis["top3_hit"] is None and "named the faulty method" in diagnosis["hit_not_counted"]
+
+
+def test_a_run_record_holds_no_folder_of_the_computer(faked):
+    _, _, tmp = faked
+    orchestrator.run("F06", "rule", "scripted", run_id="t_paths", gates_only=True)
+    text = (tmp / "runs" / "t_paths" / "run.json").read_text(encoding="utf-8")
+    assert str(Path.home()).replace("\\", "\\\\") not in text and str(tmp).replace("\\", "\\\\") not in text
+
+
+def test_the_command_line_never_adds_to_the_published_pilot_by_default(monkeypatch, tmp_path):
+    from argparse import Namespace
+
+    from pipeline import __main__ as cli
+    monkeypatch.delenv("AUTOIMMUNE_DATA_DIR", raising=False)
+    root = orchestrator.REPO
+    assert Path(cli._data_dir(Namespace(experiment=None, data_dir=None))) == root / "lab"
+    assert Path(cli._data_dir(Namespace(experiment=None, data_dir="."))) == Path(".")
+    assert Path(cli._data_dir(Namespace(experiment="faults-v2", data_dir=str(tmp_path)))) == tmp_path
+    with pytest.raises(ValueError, match="hold the published pilot"):
+        cli._data_dir(Namespace(experiment="faults-v2", data_dir=str(root)))

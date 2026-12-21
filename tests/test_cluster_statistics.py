@@ -143,9 +143,9 @@ def test_wilson_and_cluster_rates_are_undefined_without_units():
 
 def test_bootstrap_excludes_and_counts_empty_resamples():
     # one cluster has no units: resamples drawing only that cluster have no rate and must not count as 0.0
-    clusters = [(3, 3), (0, 0)]
+    clusters = [(3, 3), (0, 0), (2, 4)]
     ci = cs.cluster_bootstrap_ci(clusters, replications=400, seed=7)
-    assert ci.ci_lower == 1.0 and ci.ci_upper == 1.0          # every defined resample has rate 1.0
+    assert ci.ci_lower == 0.5 and ci.ci_upper == 1.0          # every defined resample has a rate from 0.5 to 1.0
     assert ci.replications_excluded > 0
     assert ci.replications_used + ci.replications_excluded == 400
 
@@ -167,3 +167,11 @@ def test_kappa_undefined_when_both_raters_use_one_category():
     assert res.kappa is None and res.ci_lower is None and res.ci_upper is None
     assert res.observed_agreement == 1.0 and "undefined" in str(res)
     assert cs.cohen_kappa([], []).kappa is None
+
+
+@pytest.mark.parametrize("counts, k, n", [([(0, 5), (0, 5), (0, 5)], 0, 15), ([(5, 5), (0, 0), (7, 7)], 12, 12),
+                                          ([(1, 2), (3, 6)], 4, 8)])
+def test_clusters_without_any_spread_never_give_an_interval_without_width(counts, k, n):
+    """0 of 15 is not proof of 0%: before, both functions returned [0.0%, 0.0%]."""
+    for ci in (cs.cluster_robust_ci(counts), cs.cluster_bootstrap_ci(counts, replications=200)):
+        assert ci == cs.wilson_ci(k, n) and ci.ci_upper > ci.ci_lower and ci.method == "wilson"

@@ -300,7 +300,7 @@ HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
 def _sha256(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 def _is_file_header(lines: list[str], i: int) -> bool:
@@ -700,10 +700,22 @@ def _sources_block(source_files: dict[str, str]) -> str:
 def _parse_json(text: str) -> tuple[object, list[str]]:
     """Parse a model reply as JSON. Returns (data, repairs). Deterministic repairs, each RECORDED in the attempt:
     code_fence_removed, leading_text_ignored (text before the first '{'), trailing_text_ignored:<what> (a complete
-    JSON value followed by anything else, e.g. a stray ']'). Anything else raises ValueError."""
-    repairs: list[str] = []
+    JSON value followed by anything else, e.g. a stray ']'). Anything else raises ValueError, also a reply that JSON
+    allows but nothing can store (half a surrogate pair) or read (nested too deeply)."""
     if not isinstance(text, str):
         raise ValueError(f"reply is not text ({type(text).__name__})")
+    try:
+        data, repairs = _parse_reply(text)
+        json.dumps(data, ensure_ascii=False).encode("utf-8")
+    except RecursionError:
+        raise ValueError("the reply is nested too deeply") from None
+    except UnicodeEncodeError:
+        raise ValueError("the reply holds half of a surrogate pair, which is no character") from None
+    return data, repairs
+
+
+def _parse_reply(text: str) -> tuple[object, list[str]]:
+    repairs: list[str] = []
     stripped = text.strip()
     fence = re.match(r"^```(?:json)?\s*(.*?)\s*```$", stripped, re.DOTALL)
     if fence:
