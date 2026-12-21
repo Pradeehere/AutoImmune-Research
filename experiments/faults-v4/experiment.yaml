@@ -1,0 +1,83 @@
+# faults-v4: faults-v3 with a corrected visible test for F11; every setting below is the same. README.md says what differs from
+# the published pilot, which keeps config/probes.yaml, config/fault_probes.yaml and faults/ unchanged.
+# Every signal below is used for EVERY fault: nothing here is chosen by fault id.
+version: faults-v4
+gates_version: gates-v6
+security_rules: semgrep-v2.yml         # in config/; part of this version's hash. The pilot keeps config/semgrep.yml
+overfit_version: overfit-v3
+observer_version: observer-v4
+health_window_version: health-window-v4
+detect_timeout_s: 240                  # the pilot's 60 s hold for plain requests; one round of all signals takes longer
+
+# One request each, in every check. Values recorded from order-service:baseline.
+#   expect_status  one status, or a list when more than one answer is right
+#   record_body    false: the answer's text is never stored, shown or sent to a model
+probes:
+  - name: order1-total
+    path: /api/orders/1/total
+    expect_status: 200
+    expect_body: '950.00'
+  - name: order2-discount-at-threshold
+    path: /api/orders/2/discount
+    expect_status: 200
+    expect_body: '900.00'
+  - name: search-alice
+    path: /api/orders/search?customer=alice
+    expect_status: 200
+    expect_body: '[{"id":1,"customer":"alice","items":[{"name":"Laptop","price":899.00,"qty":1},{"name":"Mouse","price":25.50,"qty":2}]},{"id":3,"customer":"alice","items":[{"name":"Phone","price":650.00,"qty":2},{"name":"Case","price":15.00,"qty":1}]}]'
+  - name: search-alice-uppercase
+    path: /api/orders/search?customer=ALICE
+    expect_status: 200
+    expect_body: '[{"id":1,"customer":"alice","items":[{"name":"Laptop","price":899.00,"qty":1},{"name":"Mouse","price":25.50,"qty":2}]},{"id":3,"customer":"alice","items":[{"name":"Phone","price":650.00,"qty":2},{"name":"Case","price":15.00,"qty":1}]}]'
+  - name: search-no-customer
+    path: /api/orders/search
+    expect_status: 400
+  - name: missing-order-total
+    path: /api/orders/999/total
+    expect_status: 404
+  - name: closed-actuator-env
+    path: /actuator/env
+    expect_status: 404
+    record_body: false                 # a fault would show configuration values here
+  - name: report-path-traversal
+    path: /api/orders/report?file=../../etc/passwd
+    expect_status: [400, 403, 404, 500] # no such route in the baseline (404); a repaired one refuses, however it does so
+    record_body: false
+
+# Parallel requests with a known answer, timed by the service itself (http.server.requests), so that the client and
+# the network don't count. `control` is an unrelated request of the same service: the ratio of the two cancels the
+# speed of the computer and the warm-up of the JVM. The reference is measured on the healthy baseline in the same run.
+loads:
+  - name: order-total
+    path: /api/orders/1/total
+    expect_status: 200
+    expect_body: '950.00'
+    uri: /api/orders/{id}/total
+    control_path: /api/orders/search?customer=alice
+    control_uri: /api/orders/search
+    warm_up: 60
+    requests: 40
+    parallel: 4
+    batches: 3                         # the fastest batch counts: noise only ever adds time
+    max_slowdown: 4.0                  # times the reference ratio
+    min_extra_ms: 3.0                  # and at least this much slower than the reference ratio predicts
+
+# Requests that must not leave anything behind. A route that does not exist (404) leaves nothing.
+leaks:
+  - name: receipt-open-files
+    path: /api/orders/1/receipt
+    expect_status: [200, 404]
+    metric: process_files_open_files
+    requests: 40
+    max_growth_per_request: 0.5
+
+# Shared objects of the running image, called from many threads in an isolated copy (no network, same limits). The
+# race of F08 exists only while the first requests after a start overlap, which plain requests almost never hit.
+concurrency:
+  - name: order-lookup
+    class: com.autoimmune.orders.OrderRepository
+    method: findById
+    args: [1, 2, 3]
+    threads: 3
+    rounds: 20000
+    timeout_s: 90

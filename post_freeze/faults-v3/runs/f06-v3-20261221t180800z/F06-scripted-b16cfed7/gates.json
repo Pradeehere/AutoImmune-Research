@@ -1,0 +1,133 @@
+{
+  "run_id": "f06-v3-20261221t180800z",
+  "fault_id": "F06",
+  "candidate_id": "F06-scripted-b16cfed7",
+  "provider_mode": "scripted",
+  "gates_version": "gates-v6",
+  "started_at": "2026-12-21T18:12:09+00:00",
+  "sandbox": {
+    "maven_image": "maven:3.9-eclipse-temurin-17",
+    "semgrep_image": "semgrep/semgrep:1.100.0",
+    "network": "none",
+    "memory": "2g",
+    "cpus": "2",
+    "user": "1000:1000",
+    "m2_volume": "autoimmune-m2 (read-only)",
+    "timeouts_s": {
+      "V0": 300,
+      "V1": 300,
+      "V2": 600,
+      "V3": 300
+    },
+    "allowed_patch_roots": [
+      "app/src/main/"
+    ]
+  },
+  "target_test": "F06TargetTest",
+  "test_dir": "app/src/test/java/com/autoimmune/orders",
+  "gates": {
+    "V0": {
+      "status": "pass",
+      "seconds": 11.9,
+      "exit_code": 0,
+      "log_tail": "",
+      "step": "mvn compile",
+      "host_seconds": 0.2,
+      "container_seconds": 11.7
+    },
+    "V1": {
+      "status": "fail",
+      "seconds": 42.8,
+      "exit_code": 1,
+      "log_tail": "[INFO] \n[ERROR] Failures: \n[ERROR]   F06TargetTest.orderAtExactlyThresholdIsDiscounted:25 Response content expected:<900.00> but was:<1000.00>\n[INFO] \n[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD FAILURE\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  37.859 s\n[INFO] Finished at: 2026-12-21T18:13:04Z\n[INFO] ------------------------------------------------------------------------\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project order-service: There are test failures.\n[ERROR] \n[ERROR] See /work/target/surefire-reports for the individual test results.\n[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.\n[ERROR] -> [Help 1]\n[ERROR] \n[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n[ERROR] \n[ERROR] For more information about the errors and possible solutions, please read the following articles:\n[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended",
+      "test_class": "F06TargetTest",
+      "test_evidence": null,
+      "test_reports": {
+        "suites": [
+          {
+            "suite": "com.autoimmune.orders.F06TargetTest",
+            "tests": 1,
+            "failures": 1,
+            "errors": 0,
+            "skipped": 0
+          }
+        ],
+        "totals": {
+          "tests": 1,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 0
+        },
+        "target": {
+          "suite": "com.autoimmune.orders.F06TargetTest",
+          "tests": 1,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 0
+        }
+      }
+    },
+    "V2": {
+      "status": "not_run",
+      "seconds": 0.0,
+      "exit_code": null,
+      "log_tail": ""
+    },
+    "V3": {
+      "status": "not_run",
+      "seconds": 0.0,
+      "exit_code": null,
+      "log_tail": ""
+    }
+  },
+  "experiment": {
+    "name": "faults-v3",
+    "sha256": "0d724df1c5509c773cf74c387b5aebcf1a209822a24b6cf668990cfd775fb764",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+  },
+  "reproduction": {
+    "status": "confirmed",
+    "evidence": "1 of 1 target test(s) fail on the faulty code",
+    "seconds": 41.2,
+    "test_reports": {
+      "suites": [
+        {
+          "suite": "com.autoimmune.orders.F06TargetTest",
+          "tests": 1,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "totals": {
+        "tests": 1,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0
+      },
+      "target": {
+        "suite": "com.autoimmune.orders.F06TargetTest",
+        "tests": 1,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "target_test_files": {
+      "F06TargetTest.java": "e626352c522e8b6c871108dcd4c59b5546c6083a0193a6af8f650e23bf9df5f0"
+    },
+    "log_tail": "[INFO] \n[ERROR] Failures: \n[ERROR]   F06TargetTest.orderAtExactlyThresholdIsDiscounted:25 Response content expected:<900.00> but was:<1000.00>\n[INFO] \n[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD FAILURE\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  36.806 s\n[INFO] Finished at: 2026-12-21T18:09:38Z\n[INFO] ------------------------------------------------------------------------\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project order-service: There are test failures.\n[ERROR] \n[ERROR] See /work/target/surefire-reports for the individual test results.\n[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.\n[ERROR] -> [Help 1]\n[ERROR] \n[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n[ERROR] \n[ERROR] For more information about the errors and possible solutions, please read the following articles:\n[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended"
+  },
+  "passed_all": false,
+  "overfit": {
+    "status": "not_run",
+    "seconds": 0.0,
+    "exit_code": null,
+    "log_tail": ""
+  },
+  "finished_at": "2026-12-21T18:13:04+00:00"
+}

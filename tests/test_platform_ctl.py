@@ -101,6 +101,14 @@ def test_the_web_server_sends_the_security_headers_and_allows_no_foreign_script(
     assert not re.search(r"<script(?![^>]*\bsrc=)", index), "the policy blocks inline scripts"
 
 
+def test_the_web_server_finds_the_api_again_after_it_moved():
+    """nginx looks a name up once, at its start, unless it stands in a variable: an API container made anew under another
+    address would be answered with 502, or by whatever container has the old address now."""
+    site = (REPO / "deploy/nginx/site.conf").read_text(encoding="utf-8")
+    assert re.search(r"^resolver 127\.0\.0\.11 valid=\d+s", site, re.M) and "set $api http://api:8000;" in site
+    assert set(re.findall(r"proxy_pass ([^;]+);", site)) == {"$api"}
+
+
 def test_tls_serves_nothing_in_the_clear():
     conf = (REPO / "deploy/web-tls.conf").read_text(encoding="utf-8")
     plain, secure = conf.split("server {")[1:]
@@ -335,6 +343,8 @@ def test_start_and_token_use_and_name_the_workspace(home, monkeypatch, capsys):
     workspaces(monkeypatch, "local", "acme")
     home.logs.mkdir(parents=True)
     home.workspace.write_text("id-of-local")
+    home.installation.mkdir()
+    home.registry.write_text("[]")
     home.secrets.mkdir()
     (home.secrets / "runtime_password").write_text("x")
     home.env.write_text("AUTOIMMUNE_POSTGRES_PORT=1\nAUTOIMMUNE_WEB_PORT=2\n")
@@ -352,6 +362,9 @@ def test_start_and_token_use_and_name_the_workspace(home, monkeypatch, capsys):
     monkeypatch.setattr(platform_ctl, "worker_alive", lambda h: 7)
     assert run("start") == 0 and len(started) == 1                  # it already runs for this workspace
     assert run("start", "--workspace", "acme") == 2 and "for workspace local" in capsys.readouterr().err
+    home.registry.write_text('[{"manifest": "new.json"}]')              # the worker and the API still have the old list
+    assert run("start") == 2 and "list of projects changed" in capsys.readouterr().err and len(started) == 1
+    home.registry.write_text("[]")
     assert run("token", "--role", "reader", "--subject", "ray", "--workspace", "acme") == 0
     out = capsys.readouterr().out
     assert issued == ["id-of-acme"] and out.splitlines()[0] == "the-token" and "for workspace acme" in out
@@ -369,11 +382,39 @@ def test_status_without_a_worker_skips_only_that_check(home, monkeypatch, capsys
                         lambda *a, **k: SimpleNamespace(stdout='{"Service": "postgres", "State": "running"}\n'))
     monkeypatch.setattr(platform_ctl, "answers", lambda url: 401)
     run = lambda *args: platform_ctl.main(["--home", str(home.path), *args])  # noqa: E731
-    assert run("status") == 1 and "PROBLEM   worker: 0 of 1" in capsys.readouterr().out
+    assert run("status") == 1 and "PROBLEM   worker: no worker runs" in capsys.readouterr().out
     assert run("status", "--no-worker") == int(other_problem)
     out = capsys.readouterr().out
     assert "skipped   worker" in out and "workspace local" in out
     assert ("PROBLEM   database" in out) is other_problem
+
+
+def test_with_two_workspaces_the_worker_is_judged_by_the_one_it_serves(home, monkeypatch, capsys):
+    """One worker serves one workspace, here not the one that setup recorded. That is no problem, and it is said."""
+    workspaces(monkeypatch, "local", "second")
+    for folder in (home.installation, home.logs, home.backups, home.artifacts):
+        folder.mkdir(parents=True)
+    home.registry.write_text("[]")
+    home.workspace.write_text("id-of-local")
+    home.env.write_text("AUTOIMMUNE_WEB_PORT=2\n")
+    home.worker.write_text('{"pid": 7, "workspace": "second"}')
+    (home.backups / "new.tar").touch()
+    alive = [7]
+    monkeypatch.setattr(platform_ctl, "worker_alive", lambda h: alive[0])
+    monkeypatch.setattr("pipeline.history.platform_status", lambda database, tenant: {"worker_alive": tenant == "id-of-second"})
+    monkeypatch.setattr("pipeline.admin.verify", lambda *a: {"checks": [
+        {"name": "database", "ok": True, "detail": "d"}, {"name": "worker", "ok": False, "detail": "1 of 2 tenant(s) have a live worker"}]})
+    rows = "\n".join(json.dumps({"Service": name, "State": "running"}) for name in ("postgres", "api", "web"))
+    monkeypatch.setattr(platform_ctl.Home, "compose", lambda *a, **k: SimpleNamespace(stdout=rows))
+    monkeypatch.setattr(platform_ctl, "answers", lambda url: 401)
+    assert platform_ctl.status(home, None) == 0
+    out = capsys.readouterr().out
+    assert "ok        worker: reports to the database for workspace second" in out and "work queued in local waits" in out
+    assert platform_ctl.problems(home) == {}
+    alive[0], started = None, []
+    monkeypatch.setattr(platform_ctl, "start_worker", lambda h, workspace: started.append(workspace["slug"]) or 8)
+    platform_ctl.bring_back(home, {"worker": "gone"}, [])
+    assert started == ["second"]
 
 
 def test_the_demonstration_target_names_the_workspaces_that_asked_for_it(home, monkeypatch):
@@ -441,6 +482,26 @@ def test_a_backup_counts_as_good_only_when_every_table_matches(home, tmp_path, m
         platform_ctl._prove(home, file)
 
 
+def test_only_a_backup_that_passed_its_check_gets_the_name_of_a_backup(home, monkeypatch, capsys):
+    for folder in (home.backups, home.artifacts, home.installation):
+        folder.mkdir(parents=True)
+
+    def compose(self, *args, **k):
+        if args[0] == "cp":
+            Path(args[2]).write_bytes(b"dump")
+        return SimpleNamespace(stdout="job|1\n")
+    monkeypatch.setattr(platform_ctl.Home, "compose", compose)
+    monkeypatch.setattr(platform_ctl, "psql", lambda *a: "0003")
+    monkeypatch.setattr(platform_ctl, "_prove", lambda h, a: (_ for _ in ()).throw(platform_ctl.Stop("the restored database differs")))
+    assert platform_ctl.main(["--home", str(home.path), "backup"]) == 2
+    assert [p.suffix for p in home.backups.iterdir()] == [".partial"]          # `watch` and people count *.tar
+    assert "do not rely on it" in capsys.readouterr().out
+    monkeypatch.setattr(platform_ctl, "_prove", lambda h, a: {})
+    (next(home.backups.iterdir())).unlink()
+    assert platform_ctl.main(["--home", str(home.path), "backup"]) == 0
+    assert [p.suffix for p in home.backups.iterdir()] == [".tar"]
+
+
 def test_restore_changes_nothing_without_yes(home, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(platform_ctl, "_prove", lambda h, a: {"created_at": "2026-12-21T00:00:00"})
     monkeypatch.setattr(platform_ctl.Home, "compose", lambda *a, **k: pytest.fail("restore touched the services"))
@@ -455,12 +516,12 @@ def restorable(home, monkeypatch, answers):
         directory.mkdir(parents=True)
 
     def psql(h, sql, database=platform_ctl.DATABASE):
-        done.append((database.partition("_before_")[0] + "_before" * ("_before_" in database), " ".join(sql.split())))
+        done.append((re.sub(r"\d{14}", "T", database), re.sub(r"\d{14}", "T", " ".join(sql.split()))))
         return next((answer for word, answer in answers.items() if word in sql), "")
     monkeypatch.setattr(platform_ctl, "psql", psql)
     monkeypatch.setattr(platform_ctl, "_prove", lambda h, a: {"created_at": "2026-12-21T00:00:00"})
-    monkeypatch.setattr(platform_ctl, "_load", lambda h, dump, database: done.append((database, "LOAD")))
-    monkeypatch.setattr(platform_ctl.Home, "compose", lambda self, *a, **k: done.append(("compose", " ".join(a))))
+    monkeypatch.setattr(platform_ctl, "_load", lambda h, dump, database: done.append((re.sub(r"\d{14}", "T", database), "LOAD")))
+    monkeypatch.setattr(platform_ctl.Home, "compose", lambda self, *a, **k: done.append(("compose", re.sub(r"\d{14}", "T", " ".join(a)))))
     return done
 
 
@@ -470,7 +531,10 @@ def test_a_restore_does_not_bring_back_revoked_tokens_or_old_sessions(home, tmp_
                                           "UPDATE api_session": "3"})
     assert platform_ctl.restore(home, SimpleNamespace(file=archive(tmp_path), yes=True)) == 0
     steps = [(where, sql) for where, sql in done if sql == "LOAD" or "migrate" in sql or "revoked_at" in sql]
-    assert [where for where, _ in steps] == ["autoimmune", "compose", "autoimmune_before", "autoimmune", "autoimmune"]
+    ready = "autoimmune_restored_T"
+    assert [where for where, _ in steps] == [ready, "compose", "autoimmune", ready, ready] and steps[1][1].endswith(f"--database {ready}")
+    assert done[-1] == ("postgres", f'BEGIN; ALTER DATABASE "autoimmune" RENAME TO "autoimmune_before_T"; ALTER DATABASE "{ready}" '
+                                    'RENAME TO "autoimmune"; COMMIT')          # nothing touched the current database before this
     assert f"('{revoked}'::uuid,'2026-12-20 10:00:00+00'::timestamptz)" in steps[3][1] and "UPDATE credential" in steps[3][1]
     assert "UPDATE api_session SET revoked_at=now()" in steps[4][1]
     out = capsys.readouterr().out
@@ -487,15 +551,38 @@ def test_a_restore_brings_missing_installation_files_back_and_overwrites_none(ho
     assert (home.installation / "orders" / "pom.xml").read_text() == "<project/>"
     lines = capsys.readouterr().out.splitlines()
     assert any(line.startswith("Brought back") and line.endswith("orders/pom.xml") for line in lines)
-    assert "Kept, although the backup has other content: targets.json" in lines
+    assert f"Kept in {home.installation}, although the backup has other content: targets.json" in lines
 
 
-def test_a_restore_that_cannot_close_access_puts_the_old_database_back(home, tmp_path, monkeypatch):
+def test_a_restore_never_overwrites_a_newer_record(home, tmp_path, monkeypatch):
+    """Release records are written again as a release goes on, so the file that is there is the newer one."""
+    restorable(home, monkeypatch, {"count(*)": "0"})
+    file = archive(tmp_path, installation={"x": "x"})
+    with tarfile.open(file, "a") as tar:
+        for name in ("release.json", "missing.json"):
+            (tmp_path / name).write_text("old")
+            tar.add(tmp_path / name, f"artifacts/{name}")
+    (home.artifacts / "release.json").write_text("new")
+    assert platform_ctl.restore(home, SimpleNamespace(file=file, yes=True)) == 0
+    assert [(home.artifacts / name).read_text() for name in ("release.json", "missing.json")] == ["new", "old"]
+
+
+@pytest.mark.parametrize("reason, code", [(platform_ctl.Stop("no answer"), 2), (KeyboardInterrupt(), 130), (OSError("disk full"), 2)])
+def test_an_interrupted_restore_leaves_the_current_database_in_place(home, tmp_path, monkeypatch, capsys, reason, code):
     done = restorable(home, monkeypatch, {})
-    monkeypatch.setattr(platform_ctl, "_close_access", lambda h, kept: (_ for _ in ()).throw(platform_ctl.Stop("no answer")))
-    with pytest.raises(platform_ctl.Stop, match="no answer"):
-        platform_ctl.restore(home, SimpleNamespace(file=archive(tmp_path), yes=True))
-    assert done[-2][1].startswith('DROP DATABASE IF EXISTS "autoimmune"') and done[-1][1].endswith('RENAME TO "autoimmune"')
+    monkeypatch.setattr(platform_ctl, "_close_access", lambda h, current, restored: (_ for _ in ()).throw(reason))
+    file = archive(tmp_path)
+    assert platform_ctl.main(["--home", str(home.path), "restore", str(file), "--yes"]) == code
+    assert not any("RENAME" in sql for _, sql in done)
+    assert done[-1] == ("postgres", 'DROP DATABASE IF EXISTS "autoimmune_restored_T" WITH (FORCE)')
+    assert "the database is as it was before" in capsys.readouterr().out
+
+
+def test_a_restore_interrupted_after_the_swap_says_that_the_backup_is_in_place(home, tmp_path, monkeypatch, capsys):
+    done = restorable(home, monkeypatch, {"SELECT 1 FROM pg_database": "1", "count(*)": "0"})
+    monkeypatch.setattr(platform_ctl, "_swap", lambda *a: (_ for _ in ()).throw(KeyboardInterrupt))
+    assert platform_ctl.main(["--home", str(home.path), "restore", str(archive(tmp_path)), "--yes"]) == 130
+    assert not any("DROP" in sql for _, sql in done) and "the backup is in place" in capsys.readouterr().out
 
 
 # --------------------------------------------------------------------------- watch
@@ -528,9 +615,27 @@ def test_watch_tells_each_change_once_and_ignores_a_single_bad_check(home, monke
                     "solved: api, web | everything works"]
 
 
-def test_watch_once_reports_at_once_by_exit_code(home, monkeypatch):
-    assert watching(home, monkeypatch, [{"disk": "full"}], once=True) == (1, ["PROBLEM  disk: full"])
-    assert watching(home, monkeypatch, [{}], once=True)[0] == 0
+def test_watch_once_reports_at_once_by_exit_code_and_tells_each_change_once(home, monkeypatch, capsys):
+    """A scheduled task runs it every few minutes: the same state must not be sent again each time."""
+    said = []
+    for found in ({}, {}, {"disk": "full"}, {"disk": "full"}, {}, {}):
+        code, said = watching(home, monkeypatch, [found], once=True)
+        assert code == bool(found)
+    assert said == ["everything works", "PROBLEM  disk: full", "solved: disk | everything works"]
+    out = capsys.readouterr().out
+    assert "no change: disk: full" in out and "no change: everything works" in out
+
+
+def test_watch_once_counts_restarts_across_runs(home, monkeypatch):
+    dead, started = {"worker": "gone"}, []
+    home.path.mkdir()
+    home.worker.write_text('{"pid": 1}')
+    monkeypatch.setattr(platform_ctl, "worker_alive", lambda home: None)
+    monkeypatch.setattr(platform_ctl, "tenant", lambda home, slug=None: {"slug": "local", "id": 1})
+    monkeypatch.setattr(platform_ctl, "start_worker", lambda home, workspace: started.append(1) or 77)
+    for _ in range(6):
+        watching(home, monkeypatch, [dead], once=True, restart_worker=True)
+    assert len(started) == platform_ctl.RESTARTS
 
 
 def test_an_alert_is_sent_to_the_address_and_again_when_it_did_not_arrive(home, monkeypatch, capsys):

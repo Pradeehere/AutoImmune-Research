@@ -1,5 +1,7 @@
 // Checks of the signed-in Operations pages against invented API answers: no platform is involved, so they show what the
 // pages say for a given answer, not that the platform gives it. operations.e2e.mjs and release.e2e.mjs use a real one.
+import { cramped, wideLetters } from './layout.mjs';
+
 const PATCH = 'a'.repeat(64);
 const NOW = '2026-12-21T10:00:00Z';
 const id = (n) => `00000000-0000-4000-8000-00000000000${n}`;
@@ -32,7 +34,7 @@ export async function platform(page, change = {}) {
   });
   await page.route('**/v1/**', (route) => {
     const request = route.request();
-    if (request.method() !== 'GET') sent.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() });
+    if (request.method() !== 'GET') sent.push({ path: new URL(request.url()).pathname, body: request.postDataJSON(), key: request.headers()['idempotency-key'] });
     const answer = answers[new URL(request.url()).pathname];
     const status = answer === FAILS ? 500 : answer === undefined ? 404 : 200;
     return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(status === 200 ? answer : { detail: 'Request failed' }) });
@@ -91,6 +93,38 @@ export function operationsChecks({ check, assert, settle, base }) {
     assert(await page.getByLabel('Comment (optional)').inputValue() === '', 'the comment is still there');
     assert(sent.length === 0, 'a cancelled dialog sent something');
   });
+  check('a validation sent again keeps its key, and one for another project gets its own (invented answers)', {}, async (page) => {
+    const projects = ['one', 'two'].map((slug) => ({ ...ANSWERS['/v1/projects'][0], id: slug, slug }));
+    const sent = await platform(page, { '/v1/projects': projects, '/v1/jobs': FAILS });          // the answer never arrives
+    await open(page, `/patches/${PATCH}`);
+    const queue = async (slug, times) => {
+      await page.getByRole('button', { name: `Queue validation for ${slug}` }).click();
+      const dialog = page.getByRole('dialog');
+      for (let i = 0; i < times; i += 1) {
+        const answer = page.waitForResponse((r) => r.request().method() === 'POST');
+        await dialog.getByRole('button', { name: 'Queue validation', exact: true }).click();
+        await answer;
+        await dialog.getByRole('alert').waitFor();
+      }
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    };
+    await queue('one', 2);
+    await queue('two', 1);
+    const [first, again, other] = sent.map((request) => request.key);
+    assert(first && first === again, 'the repeated request has another key, so it would become a second job');
+    assert(other && other !== first, 'the request for another project reuses the key, so it would be refused');
+  });
+  check('what a page asks for by itself does not count as use (invented answers)', {}, async (page) => {
+    const asked = [];
+    page.on('request', (request) => { if (request.url().endsWith('/v1/status')) asked.push(request.headers()['x-autoimmune-background'] ?? 'person'); });
+    await page.clock.install();
+    await platform(page);
+    await open(page, '');
+    await page.clock.runFor(60_000);
+    await page.waitForTimeout(300);
+    assert(asked[0] === 'person', 'opening the page does not count as use');
+    assert(asked.length > 1 && asked.slice(1).every((by) => by === '1'), `the repeated requests are marked ${asked.slice(1).join(', ') || 'not at all: there were none'}`);
+  });
   check('a release without recorded consequences shows no empty heading (invented answers)', {}, async (page) => {
     await platform(page);
     await open(page, `/releases/${id(1)}`);
@@ -132,10 +166,15 @@ export function operationsChecks({ check, assert, settle, base }) {
     await platform(page);
     for (const path of ['', '/releases', `/releases/${id(1)}`, `/patches/${PATCH}`, '/patches', '/events']) {
       await open(page, path);
-      for (const width of [320, 390, 768, 1440]) {
-        await page.setViewportSize({ width, height: 800 });
-        const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-        assert(over <= 0, `/operations${path} at ${width} scrolls sideways by ${over}`);
+      for (const font of ['own', 'wide']) {
+        if (font === 'wide') await wideLetters(page);
+        for (const width of [320, 390, 768, 1024, 1440]) {
+          await page.setViewportSize({ width, height: 800 });
+          const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          assert(over <= 0, `/operations${path} at ${width}, ${font} font, scrolls sideways by ${over}`);
+          const problems = await cramped(page);
+          assert(problems.length === 0, `/operations${path} at ${width}, ${font} font: ${problems.join(' | ')}`);
+        }
       }
     }
   });

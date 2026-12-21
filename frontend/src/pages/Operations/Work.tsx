@@ -214,25 +214,26 @@ const UploadForm: React.FC<{ projects: Project[]; onDone: () => void }> = ({ pro
   );
 };
 
-/** Queues one validation. Sending it again after a lost answer uses the same key, so it stays one job. */
+/** Queues one validation. Sending the same one again after a lost answer uses the same key, so it stays one job. */
 function useQueueValidation() {
   const { notify } = useOperations();
   const action = useAction();
-  const key = useRef('');
+  const sent = useRef({ what: '', key: '' });
   const queue = (project: string, digest: string) => action.run(async () => {
-    key.current ||= crypto.randomUUID();
+    const what = `${project} ${digest}`;
+    if (sent.current.what !== what) sent.current = { what, key: crypto.randomUUID() };
     const receipt = await api<{ id: string }>('/v1/jobs', {
-      method: 'POST', headers: { 'Idempotency-Key': key.current }, body: { project, patch_sha256: digest } });
-    key.current = '';
+      method: 'POST', headers: { 'Idempotency-Key': sent.current.key }, body: { project, patch_sha256: digest } });
+    sent.current = { what: '', key: '' };
     const page = operationsPath('jobs', receipt.id);
     notify({ text: 'Validation queued' }, page);
     navigate(page);
   });
-  return { ...action, queue, renew: () => { key.current = ''; action.clear(); } };
+  return { ...action, queue };
 }
 
 const StagedForm: React.FC<{ projects: Project[] }> = ({ projects }) => {
-  const { pending, error, queue, renew } = useQueueValidation();
+  const { pending, error, queue, clear } = useQueueValidation();
   const [project, setProject] = useState(projects[0].slug);
   const [digest, setDigest] = useState('');
   return (
@@ -240,13 +241,13 @@ const StagedForm: React.FC<{ projects: Project[] }> = ({ projects }) => {
       <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium">Validate a patch staged on the server</summary>
       <form className="flex max-w-xl flex-col gap-3 border-t border-line p-4" onSubmit={(event) => { event.preventDefault(); void queue(project, digest.trim()); }}>
         <label className="flex flex-col gap-1 text-sm font-medium">Project
-          <select className={field} value={project} onChange={(event) => { setProject(event.target.value); renew(); }}>
+          <select className={field} value={project} onChange={(event) => { setProject(event.target.value); clear(); }}>
             {projects.map((p) => <option key={p.id}>{p.slug}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">Staged patch SHA-256
           <input className={`${field} font-mono`} required pattern="\s*[a-f0-9]{64}\s*" title="64 lower-case hexadecimal characters" value={digest}
-            onChange={(event) => { setDigest(event.target.value); renew(); }} />
+            onChange={(event) => { setDigest(event.target.value); clear(); }} />
         </label>
         <ActionError error={error} />
         <button type="submit" className={`${button} self-start`} disabled={pending}>{pending ? 'Queueing' : 'Queue validation'}</button>

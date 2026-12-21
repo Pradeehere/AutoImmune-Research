@@ -11,7 +11,7 @@ For the project team and examiners. Checked on 21 December 2026 in Chromium, Chr
 | A reviewer approved without seeing the patch | Patch, gate results, log ends, risk reasons and digests on one page, with a confirmation step | `release.e2e.mjs` |
 | A reload lost the session, the job and the selected run | Sign-in survives a reload; every record, filter and page has its own address | `operations.e2e.mjs`, `console.e2e.mjs` |
 | No list of jobs, patches or releases; patches needed the command line | Nine operations pages with search, filters and pages; upload in the browser | `operations.e2e.mjs` |
-| "ANALYSE: PASS" was shown while the check failed | "PASS at export", or "OUTDATED" when the code changed since | component tests |
+| "ANALYSE: PASS" was shown while the check failed | "PASS at export", or "OUTDATED" when newer runs exist or the evidence file changed since | component tests |
 | The landing page began with a long scroll animation and pale text | Purpose, a recorded result and two buttons on the first screen | screenshots |
 | Unknown addresses showed the landing page | A "no page at this address" page | `console.e2e.mjs` |
 | 5.7 MB of data before anything appeared | 48 kB first, then each run when it is opened | [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) |
@@ -29,6 +29,9 @@ A second, separate review of the whole interface found 20 more problems. All are
 | An open record was cut off on a phone | It fits | review 16 |
 | The animated header made the page slow in WebKit | It becomes a still header when its frames are slow | `checks-research.mjs` |
 | The overview page had two large empty areas on a desktop screen | Rearranged | screenshot |
+| On a computer with wider letters, as on GitHub's Linux machines, the product name lay under the status badge on phones, and the navigation under the buttons on small laptops | The header measures whether its labels fit, and shows icons where they don't | `checks-research.mjs`, with narrow and wide letters |
+| On a phone, wide tables ended between two columns and looked complete | The policy table fits a phone; every other table that is cut off says so and fades at the edge | `checks-research.mjs` |
+| "Deployment not recorded (unknown)" was hard to understand | "Unknown whether it was deployed" | component tests |
 
 The identity stayed: name, colours, font, light and dark theme, and the glass navigation bar.
 

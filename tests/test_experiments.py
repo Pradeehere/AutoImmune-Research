@@ -1,6 +1,7 @@
 """Experiment versions (pipeline/experiments.py) and the shipped faults-v3: strict loading, and nothing that would
 tell the detector or a model which fault was planted."""
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -46,10 +47,11 @@ def test_open_configuration_and_files_are_never_recorded():
     assert probes["report-path-traversal"]["record_body"] is False
 
 
-def test_the_visible_tests_belong_to_the_fault_and_differ_from_the_hidden_ones():
-    exp = experiments.load("faults-v3")
+@pytest.mark.parametrize("name, faults", [("faults-v3", ["F07", "F08", "F09"]), ("faults-v4", ["F07", "F08", "F09", "F11"])])
+def test_the_visible_tests_belong_to_the_fault_and_differ_from_the_hidden_ones(name, faults):
+    exp = experiments.load(name)
     own = [f for f in FAULTS if exp.target_tests(f)]
-    assert own == ["F07", "F08", "F09"]
+    assert own == faults
     for fault in own:
         meta = json.loads((ROOT / "faults" / fault / "fault.json").read_text(encoding="utf-8"))
         names = [p.stem for p in exp.target_tests(fault).glob("*.java")]
@@ -57,6 +59,33 @@ def test_the_visible_tests_belong_to_the_fault_and_differ_from_the_hidden_ones()
         visible = (exp.target_tests(fault) / f"{names[0]}.java").read_text(encoding="utf-8")
         for hidden in (ROOT / "faults" / fault / "hidden_tests").rglob("*.java"):
             assert hidden.stem not in visible and hidden.read_text(encoding="utf-8") != visible
+
+
+def test_faults_v4_is_faults_v3_with_another_visible_test_for_f11():
+    """The runs of the other 11 faults with faults-v3 stay valid for faults-v4 only while this holds."""
+    def settings(name):
+        return {k: v for k, v in experiments.load(name).spec.items() if k != "version"}
+
+    def files(name):
+        folder = ROOT / "experiments" / name
+        return {p.relative_to(folder).as_posix(): p.read_bytes().replace(b"\r\n", b"\n") for p in folder.rglob("*")
+                if p.is_file() and p.name not in ("README.md", "experiment.yaml")}
+    assert settings("faults-v3") == settings("faults-v4")
+    old, new = files("faults-v3"), files("faults-v4")
+    assert set(new) - set(old) == {"target_test/F11/F11TargetTest.java"} and all(new[name] == old[name] for name in old)
+
+
+@pytest.mark.parametrize("fault", FAULTS)
+def test_a_visible_test_asks_only_for_addresses_that_exist(fault):
+    """F11's published test asks for one that neither the healthy nor the faulty service has, so no patch can pass it."""
+    java = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "app/src/main/java").rglob("*.java"))
+    added = re.findall(r"^\+(?!\+)(.*)", (ROOT / "faults" / fault / "inject.diff").read_text(encoding="utf-8"), re.M)
+    routes = re.findall(r'@GetMapping(?:\("([^"]*)"\))?', java + "\n".join(added))
+    known = [re.compile("/api/orders" + re.sub(r"\{\w+\}", "[^/]+", route)) for route in routes]
+    exp = experiments.load("faults-v4")
+    visible = "".join(p.read_text(encoding="utf-8") for p in (exp.target_tests(fault) or ROOT / "faults" / fault / "target_test").glob("*.java"))
+    asked = [path.split("?")[0] for path in re.findall(r'get\("(/api/[^"]*)"', visible)]
+    assert [path for path in asked if not any(route.fullmatch(path) for route in known)] == []
 
 
 def test_the_hash_covers_every_file_but_the_notes(repo):

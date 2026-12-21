@@ -136,8 +136,9 @@ class Credentials:
                          {"subject": principal.subject, "role": principal.role})
         return principal, secret, expires
 
-    def session(self, secret: str) -> tuple[Principal, datetime] | None:
-        """(principal, expiry) of a live session, with the credential checked again on every request."""
+    def session(self, secret: str, background: bool = False) -> tuple[Principal, datetime] | None:
+        """(principal, expiry) of a live session, with the credential checked again on every request. background: the page
+        asked by itself, so the session is not used by a person and its idle time goes on."""
         if not TOKEN_LENGTH[0] <= len(secret) <= TOKEN_LENGTH[1]:
             return None
         sha = digest(secret)
@@ -150,7 +151,7 @@ class Credentials:
             principal = None if row is None else self._by_digest(conn, row["credential_sha256"])
             if principal is None or principal.tenant != row["tenant_id"]:
                 return None
-            if row["stale"]:
+            if row["stale"] and not background:
                 conn.execute("SELECT set_config('autoimmune.tenant_id', %s, true)", (str(row["tenant_id"]),))
                 conn.execute("UPDATE api_session SET last_seen_at=now() WHERE tenant_id=%s AND id=%s",
                              (row["tenant_id"], row["id"]))

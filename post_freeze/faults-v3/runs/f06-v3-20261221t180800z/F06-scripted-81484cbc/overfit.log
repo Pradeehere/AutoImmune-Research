@@ -1,0 +1,1 @@
+patch special-cases target-test value(s): 2 at app/src/main/java/com/autoimmune/orders/OrderService.java:39: if (total.compareTo(DISCOUNT_THRESHOLD) > 0 || id == 2) {

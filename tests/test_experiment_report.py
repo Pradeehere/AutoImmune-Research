@@ -47,7 +47,7 @@ def test_runs_of_two_versions_of_the_method_are_never_one_result(tmp_path, capsy
     assert experiment_report.main(["faults-v3", "--data-dir", str(tmp_path)]) == 0
     text = capsys.readouterr().out
     assert "| `w` | 300.1 s | 21 | 0 | 6000 | no_incident |" in text
-    assert "`aaaaaaaa` (3 runs)" in text and "The code changed between the runs" in text
+    assert "`aaaaaaaa` (3 runs)" in text and "the code of the pipeline changed between the runs" in text
     make_run(tmp_path / "runs" / "c", {**one, "experiment": {"name": "faults-v3", "sha256": "b" * 64}})
     assert experiment_report.main(["faults-v3", "--data-dir", str(tmp_path)]) == 1
     assert "these runs are not one result" in capsys.readouterr().out

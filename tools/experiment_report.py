@@ -105,7 +105,7 @@ def markdown(name: str, data: dict) -> str:
         out.append(f"- {what}: " + ("; ".join(f"`{h}` ({len(ids)} runs)" for h, ids in found.items())))
         if len(found) > 1:
             out[-1] += (". **Different versions of the method: these runs are not one result.**" if key == "experiment" else
-                        ". The code changed between the runs; the method did not.")
+                        ". The experiment's own files are the same, but the code of the pipeline changed between the runs.")
     differ = [c for c in data["candidates"] if c["pilot_gates"] and not c["same_as_pilot"]]
     out += ["", f"{len(data['candidates'])} candidates; {len(differ)} with another gate result or decision than in the pilot."]
     return "\n".join(out) + "\n"

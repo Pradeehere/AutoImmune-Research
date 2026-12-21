@@ -12,10 +12,13 @@ let onSessionEnd: () => void = () => {};
 export const setCsrf = (token: string) => { csrf = token; };
 export const setSessionEnd = (handler: () => void) => { onSessionEnd = handler; };
 
-interface Options { method?: string; body?: unknown; signal?: AbortSignal; headers?: Record<string, string> }
+interface Options { method?: string; body?: unknown; signal?: AbortSignal; headers?: Record<string, string>; background?: boolean }
 
-/** One request with the session cookie. The credential itself is never kept in the page or in browser storage. */
-export async function api<T>(path: string, { method = 'GET', body, signal, headers }: Options = {}): Promise<T> {
+/**
+ * One request with the session cookie. The credential itself is never kept in the page or in browser storage.
+ * background: the page asks by itself, nobody clicked. The API then doesn't count it as use, so a forgotten tab signs out.
+ */
+export async function api<T>(path: string, { method = 'GET', body, signal, headers, background }: Options = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -23,7 +26,7 @@ export async function api<T>(path: string, { method = 'GET', body, signal, heade
       body: body === undefined ? undefined : JSON.stringify(body),
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        ...(method === 'GET' ? {} : { 'X-CSRF-Token': csrf }), ...headers,
+        ...(method === 'GET' ? {} : { 'X-CSRF-Token': csrf }), ...(background ? { 'X-AutoImmune-Background': '1' } : {}), ...headers,
       },
     });
   } catch (failure) {
@@ -67,27 +70,37 @@ export const isWriter = (session: Session) => session.role === 'admin' || sessio
 
 export interface Resource<T> { data?: T; error?: ApiError; loading: boolean; reload: () => void }
 
-/** GET with reload on request and whenever an event of one of the areas arrives. Old data stays visible while reloading. */
-export function useResource<T>(path: string | null, areas: string[] = []): Resource<T> {
+/**
+ * GET with reload on request, whenever an event of one of the areas arrives, and every `pollMs` while the page is visible.
+ * Old data stays visible while reloading.
+ */
+export function useResource<T>(path: string | null, areas: string[] = [], pollMs = 0): Resource<T> {
   const { latest } = useOperations();
   const [state, setState] = useState<{ path: string | null; data?: T; error?: ApiError; loading: boolean }>({ path: null, loading: true });
   const [attempt, setAttempt] = useState(0);
   const version = Math.max(0, ...areas.map((area) => latest[area] ?? 0));
-  const shown = useRef<string | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!pollMs) return;
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') setTick((n) => n + 1); }, pollMs);
+    return () => clearInterval(timer);
+  }, [pollMs]);
+  const shown = useRef<{ path: string | null; attempt: number }>({ path: null, attempt: 0 });
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
-    const fresh = shown.current !== path;
-    shown.current = path;
+    const fresh = shown.current.path !== path;
+    const background = !fresh && shown.current.attempt === attempt;    // an event or the clock, not a person
+    shown.current = { path, attempt };
     setState((old) => (old.path === path ? { ...old, loading: true } : { path, loading: true }));
     // Events come in bursts: a reload caused by one waits a moment and covers the rest.
     const timer = setTimeout(() => {
-      api<T>(path, { signal: controller.signal }).then(
+      api<T>(path, { signal: controller.signal, background }).then(
         (data) => { if (!controller.signal.aborted) setState({ path, data, loading: false }); },
         (failure) => { if (!controller.signal.aborted) setState((old) => ({ ...old, error: failure as ApiError, loading: false })); });
     }, fresh ? 0 : 300);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [path, attempt, version]);
+  }, [path, attempt, version, tick]);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   return state.path === path ? { data: state.data, error: state.error, loading: state.loading, reload } : { loading: true, reload };
 }
@@ -138,7 +151,7 @@ export function useEventStream(active: boolean): EventState {
     signal.addEventListener('abort', () => wake());
     async function follow() {
       if (cursor === null) {
-        const page = await api<EventPage>('/v1/events/history?limit=50', { signal });
+        const page = await api<EventPage>('/v1/events/history?limit=50', { signal, background: true });
         setState((old) => mergeEvents(old, page.items, false));
         cursor = page.head;
       }

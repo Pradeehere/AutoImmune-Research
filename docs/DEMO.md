@@ -26,11 +26,12 @@ docker version
 #    the audit treats gate timings taken with them running as not clean)
 docker stop observability-grafana observability-promtail observability-loki observability-prometheus observability-backend observability-frontend observability-postgres
 
-# 3. Python environment works and the fast tests pass (about 10 s)
+# 3. Python environment works and the tests without Docker pass (several minutes; do this the day before)
 .\.venv\Scripts\python -m pytest -m "not docker" -q
 
 # 4. Check the reports are current (must print "OK: results/ matches the current inputs";
-#    if it prints STALE, run `.\.venv\Scripts\python analyse.py` and check again), then rebuild the dashboard
+#    if it prints STALE, don't run analyse.py without an option: that replaces the published tables. Ask the team first),
+#    then rebuild the dashboard
 .\.venv\Scripts\python analyse.py --check
 .\.venv\Scripts\python tools\make_dashboard.py
 
@@ -84,7 +85,7 @@ candidates before deploying the slow one; do not start it live unless you have t
 
 ## C. If something fails live
 Stay calm and say: *"A failed run is recorded too: if a step raises an error, the pipeline writes error.json and
-marks the run as 'error'. An interrupted run is not closed by the pipeline, but the run ledger lists it."* Then show
+marks the run as 'error'. A run stopped with Ctrl+C is recorded as interrupted, and `python -m pipeline recover --apply` closes one whose process was killed."* Then show
 the recorded runs:
 
 | Show | Where |

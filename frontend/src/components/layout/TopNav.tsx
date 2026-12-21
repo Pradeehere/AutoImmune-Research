@@ -68,7 +68,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   // The recorded PASS is about the moment of the export. It is shown as a pass only while nothing has changed since.
   const attention = isAnalyseStale || (isPass && currency.state === 'outdated');
   const good = isPass && currency.state === 'current';
-  const badge = !isPass ? analyseStatus : currency.state === 'outdated' ? 'OUTDATED' : 'PASS at export';
+  const badge = !isPass ? analyseStatus : currency.state === 'outdated' ? 'OUTDATED' : 'PASS';
   const git = metadata ? gitInfo(metadata) : null;
   const asOf = str(metadata?.acceptance_as_of) ?? UNKNOWN;
   const exportedAt = str(metadata?.exported_at);
@@ -100,7 +100,7 @@ export const TopNav: React.FC<TopNavProps> = ({
             <button
               type="button"
               onClick={() => setShowAnalyseModal(true)}
-              className={`flex h-11 items-center gap-1.5 rounded border px-2.5 text-left text-sm font-medium leading-tight transition-colors sm:h-9 ${
+              className={`flex h-11 items-center gap-1.5 rounded border px-2.5 text-left text-sm font-medium leading-tight transition-colors max-[359px]:px-1.5 sm:h-9 ${
                 attention
                   ? 'border-warning-line/60 bg-warning-tint text-warning-ink'
                   : good
@@ -112,8 +112,8 @@ export const TopNav: React.FC<TopNavProps> = ({
               aria-expanded={showAnalyseModal}
             >
               <Terminal size={14} strokeWidth={1.75} aria-hidden="true" className="hidden sm:block" />
-              {/* A phone has room for the result and "at export", not for the word before it; it stays in the name read aloud. */}
-              <span className="max-[359px]:w-14"><span className="max-sm:sr-only">ANALYSE: </span>{badge}</span>
+              {/* A phone has room for the result with "at export" below it, not for the word before it; that stays in the name read aloud. */}
+              <span className="max-sm:w-min"><span className="max-sm:sr-only">ANALYSE: </span>{badge}{badge === 'PASS' && <>{' '}<span className="whitespace-nowrap">at export</span></>}</span>
             </button>
           </>
         )}

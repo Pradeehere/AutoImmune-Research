@@ -11,7 +11,7 @@
 | Tokens | Random 48 bytes, stored as SHA-256 only, end after 30 days with `platform.ps1`, 90 days with `admin token-create` (`--days` changes it) | `tests/test_platform_api.py` |
 | Revoking | `admin token-revoke` works at once and ends the browser sessions; no restart | same, and the running platform |
 | Failed sign-ins | From the 10th in a row a client gets 429 with a waiting time | running platform over HTTPS |
-| Browser session | Cookie `HttpOnly`, `Secure`, `SameSite=Strict`, 8 hours; nothing secret in browser storage | browser test reads cookies and storage |
+| Browser session | Cookie `HttpOnly`, `Secure`, `SameSite=Strict`; ends after 1 hour without use and after 8 hours at the latest; nothing secret in browser storage | browser test reads cookies and storage |
 | Request forgery | Changes need the session's `X-CSRF-Token`, else 403 | running platform |
 | Sign-out | The session ends on the server; the old cookie gets 401 | running platform |
 | Who may do what | Four roles; the requester can't approve; a reviewer can't upload | API and browser tests |
@@ -51,6 +51,20 @@ The 14 of the 20 that concern security or availability:
 | A patch could hide a special case for the tested value behind a constant, a list, a map or a difference | The overfitting check of `faults-v3` follows these forms, and a flagged patch goes to a person. On the platform every patch goes to a person anyway | `tests/test_overfit_v3.py` |
 | A measurement that wasn't there counted as "no leak" | It counts as not measured, never as passed | `tests/test_monitor.py` |
 | Run records contained the name of the computer and private folders | New runs store only a hash of the name, and private folders as `.` or `~`. **Three run records of 21 December (`post_freeze/faults-v2/`) still contain them** | `tests/test_record.py`, `tests/test_recovery.py` |
+
+### Found by the final review on 21 December
+
+A third review, made after those fixes, found ten more problems. These seven concern security or availability. All are fixed:
+
+| Problem | Now | Tested by |
+|---|---|---|
+| An open browser tab kept its session alive by itself, so "1 hour without use" never came | Only what a person does counts as use; the event stream and automatic reloads don't | `test_platform_api.py`, `checks-operations.mjs` |
+| A project that was taken away from a workspace stayed open for the running worker | `start` says that the list of projects changed and asks for a restart of the worker | `test_platform_ctl.py` |
+| A restore that was interrupted could leave the platform between two states | The backup is prepared beside the current database and put in place in one step | `test_platform_ctl.py` |
+| A backup file existed under its final name before it had been checked | It is called `.partial` until then | `test_platform_ctl.py` |
+| With two workspaces, `status` and `watch` could judge the wrong worker | They use the workspace that the worker serves | `test_platform_ctl.py` |
+| When the API container got another address, the web server kept using the old one | The address is looked up again every 5 seconds | `test_platform_ctl.py`, real containers |
+| Sending a validation again after a lost answer could queue it twice | It keeps its key, so it stays one job | `checks-operations.mjs` |
 
 ## Containers
 

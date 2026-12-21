@@ -1,0 +1,33 @@
+{
+  "status": "confirmed",
+  "evidence": "1 of 1 target test(s) fail on the faulty code",
+  "seconds": 50.7,
+  "test_reports": {
+    "suites": [
+      {
+        "suite": "com.autoimmune.orders.F01TargetTest",
+        "tests": 1,
+        "failures": 0,
+        "errors": 1,
+        "skipped": 0
+      }
+    ],
+    "totals": {
+      "tests": 1,
+      "failures": 0,
+      "errors": 1,
+      "skipped": 0
+    },
+    "target": {
+      "suite": "com.autoimmune.orders.F01TargetTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 1,
+      "skipped": 0
+    }
+  },
+  "target_test_files": {
+    "F01TargetTest.java": "a7a18fe44b9b81d366083a3e0037a106cd44100c2d104f0c6bc235448dc8ed88"
+  },
+  "log_tail": "[INFO] \n[ERROR] Errors: \n[ERROR]   F01TargetTest.searchWithoutCustomerIsBadRequest:22 \u00bb Servlet Request processing failed: java.lang.NullPointerException: Cannot invoke \"String.trim()\" because \"customer\" is null\n[INFO] \n[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD FAILURE\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  45.733 s\n[INFO] Finished at: 2026-12-21T18:28:53Z\n[INFO] ------------------------------------------------------------------------\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project order-service: \n[ERROR] \n[ERROR] See /work/target/surefire-reports for the individual test results.\n[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.\n[ERROR] -> [Help 1]\n[ERROR] \n[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n[ERROR] \n[ERROR] For more information about the errors and possible solutions, please read the following articles:\n[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended"
+}

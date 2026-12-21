@@ -1,0 +1,26 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+      "line": 46,
+      "reason": "top application frame: OrderService.searchByCustomer",
+      "evidence": "java.lang.NullPointerException: Cannot invoke \"String.trim()\" because \"customer\" is null | at com.autoimmune.orders.OrderService.searchByCustomer(OrderService.java:46)"
+    },
+    {
+      "rank": 2,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderController.java",
+      "line": 39,
+      "reason": "application frame #2 in the stack: OrderController.search",
+      "evidence": "java.lang.NullPointerException: Cannot invoke \"String.trim()\" because \"customer\" is null | at com.autoimmune.orders.OrderController.search(OrderController.java:39)"
+    }
+  ],
+  "provider_mode": "rule",
+  "model": null,
+  "attempts": [],
+  "oracle_localisation": false,
+  "samples": [],
+  "samples_disagree": null,
+  "top1_hit": true,
+  "top3_hit": true
+}

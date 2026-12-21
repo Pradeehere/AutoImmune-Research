@@ -139,7 +139,7 @@ All used rule-based diagnosis and hand-built patches. The records of A to D are 
 
 ## Second round
 
-It closed what the first round had left open, and what three separate reviews of the finished code found: one of the platform, one of the interface and one of the research pipeline.
+It closed what the first round had left open, and what four separate reviews of the finished code found: one each of the platform, the interface and the research pipeline, and a last one of everything.
 
 | Topic | Before | Now | Tests |
 |---|---|---|---|
@@ -154,8 +154,11 @@ It closed what the first round had left open, and what three separate reviews of
 | Network of a deployed patch | Could reach the internet | Its route is removed right after the start | `tests/test_deploy.py`, real containers |
 | Workspaces | Every workspace could use every project | Each project names its workspaces | `tests/test_platform_api.py`, `test_releases.py`, `test_worker_loop.py` |
 | Restore | Brought revoked tokens back to life | They are revoked again and all sessions end | `tests/test_platform_ctl.py` |
+| Restore and backup | An interruption could leave a half-restored platform or an unchecked backup file | The backup is prepared beside the current database and swapped in one step; a backup is called `.partial` until it is proven | `tests/test_platform_ctl.py` |
 | Alerts | None | `platform.ps1 watch`, on the screen, in a file and to a webhook | `tests/test_platform_ctl.py` |
-| Interface | 20 further problems | Fixed, see [UI_UX_AUDIT.md](UI_UX_AUDIT.md) | `checks-research.mjs`, `checks-operations.mjs` |
+| Forgotten browser tabs | Kept themselves signed in | Signed out after 1 hour without use | `tests/test_platform_api.py`, `checks-operations.mjs` |
+| Web server | Kept the old address of a replaced API container | Looks it up again every 5 seconds | `tests/test_platform_ctl.py`, real containers |
+| Interface | 20 further problems, and a header and tables that did not fit every screen and font | Fixed, see [UI_UX_AUDIT.md](UI_UX_AUDIT.md) | `checks-research.mjs`, `checks-operations.mjs` |
 | First load | A page asked for its data only after the app had arrived | Code and data load at the same time | `checks-research.mjs` |
 | Python types | Not checked | `mypy` in the GitHub checks, no finding in 37 files | – |
 

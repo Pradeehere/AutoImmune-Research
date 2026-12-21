@@ -22,6 +22,7 @@ import { IntervalScale, Legend, ReliabilityChart } from '../../components/resear
 import { ExtensionUnavailable, Provenance } from '../../components/research/Provenance';
 import { fmtGateSeconds, researchQuestion } from '../../lib/evidence';
 import { useQuery } from '../../lib/router';
+import { WideTable } from '../../components/common/WideTable';
 
 /**
  * Risk Estimation (RQ2). Displays results/risk/risk_estimation.json as exported into the evidence snapshot.
@@ -245,7 +246,7 @@ const EvidenceSection: React.FC<{ data: RiskEstimationData; group: string; group
         The group rate above uses the gate outcomes only. The logistic model uses all five inputs below. Values are
         counted over the labelled distinct patches in “{groupLabel}”.
       </p>
-      <div role="region" tabIndex={0} aria-label="Evidence table" className="border border-line rounded overflow-x-auto">
+      <WideTable label="Evidence table">
         <table className="w-full min-w-[860px] text-sm border-collapse">
           <thead className="bg-surface-2 border-b border-line">
             <tr>
@@ -270,7 +271,7 @@ const EvidenceSection: React.FC<{ data: RiskEstimationData; group: string; group
             ))}
           </tbody>
         </table>
-      </div>
+      </WideTable>
       <p className="text-sm text-text-3 max-w-[90ch]">
         Fitted weight: standardised logistic coefficient. {data.model.coefficients_note} A weight is the fit's own
         statement, not evidence that the factor raises risk: the out-of-sample checks in “Confidence and reliability”
@@ -383,7 +384,7 @@ const ReliabilitySection: React.FC<{ data: RiskEstimationData }> = ({ data }) =>
       </dl>
 
       <h3 className="text-base font-semibold mt-2">Out-of-sample accuracy</h3>
-      <div role="region" tabIndex={0} aria-label="Out-of-sample accuracy" className="border border-line rounded overflow-x-auto">
+      <WideTable label="Out-of-sample accuracy">
         <table className="w-full min-w-[860px] text-sm border-collapse">
           <thead className="bg-surface-2 border-b border-line">
             <tr>
@@ -416,7 +417,7 @@ const ReliabilitySection: React.FC<{ data: RiskEstimationData }> = ({ data }) =>
             ))}
           </tbody>
         </table>
-      </div>
+      </WideTable>
       <p className="text-sm text-text-3 max-w-[90ch]">
         Brier: mean squared error of the probability, lower is better. Brier skill: improvement over the base rate,
         above 0 means the evidence helps. AUC: chance an unsafe patch is ranked above a safe one, 0.5 is chance.
@@ -427,7 +428,7 @@ const ReliabilitySection: React.FC<{ data: RiskEstimationData }> = ({ data }) =>
         The case the decision depends on: the gates let these through, so any useful risk estimate has to separate
         them. {reliabilityText}
       </p>
-      <div role="region" tabIndex={0} aria-label="Accuracy among patches that passed all gates" className="border border-line rounded overflow-x-auto max-w-[760px]">
+      <WideTable label="Accuracy among patches that passed all gates" className="max-w-[760px]">
         <table className="w-full text-sm border-collapse">
           <thead className="bg-surface-2 border-b border-line">
             <tr>
@@ -450,7 +451,7 @@ const ReliabilitySection: React.FC<{ data: RiskEstimationData }> = ({ data }) =>
             ))}
           </tbody>
         </table>
-      </div>
+      </WideTable>
 
       <h3 className="text-base font-semibold mt-2">Calibration of the logistic model</h3>
       <p className={LEAD}>
@@ -471,7 +472,7 @@ const ReliabilitySection: React.FC<{ data: RiskEstimationData }> = ({ data }) =>
             }))}
           />
         </div>
-        <div role="region" tabIndex={0} aria-label="Calibration bins" className="border border-line rounded overflow-x-auto">
+        <WideTable label="Calibration bins">
           <table className="w-full text-sm border-collapse">
             <thead className="bg-surface-2 border-b border-line">
               <tr>
@@ -496,7 +497,7 @@ const ReliabilitySection: React.FC<{ data: RiskEstimationData }> = ({ data }) =>
               ))}
             </tbody>
           </table>
-        </div>
+        </WideTable>
       </div>
     </section>
   );

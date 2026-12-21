@@ -101,7 +101,7 @@ For live AI runs, copy `.env.example` to `.env` and enter your provider's addres
 cd frontend; npm.cmd ci; npm.cmd run typecheck; npm.cmd run lint; npm.cmd test; npm.cmd run build
 ```
 
-The database tests need `AUTOIMMUNE_TEST_DATABASE_URL` and are skipped without it. [TEST_RESULTS.md](docs/upgrade/TEST_RESULTS.md) has the last results and the browser checks. GitHub runs the same checks for every push to `main` and every pull request.
+The database tests need `AUTOIMMUNE_TEST_DATABASE_URL` and are skipped without it. [TEST_RESULTS.md](docs/upgrade/TEST_RESULTS.md) has the last results and the browser checks. GitHub runs the checks without Docker for every push to `main` and every pull request. The Docker checks and a fresh installation of the platform run for pushes to `main`.
 
 ## Checking and rebuilding the published tables
 

@@ -2,6 +2,7 @@ import React from 'react';
 import type { CandidateRecord } from '../../types/evidence';
 import { GATES, fmtGateSeconds, gateFinding } from '../../lib/evidence';
 import { StatusBadge } from './StatusBadge';
+import { WideTable } from './WideTable';
 
 const GATE_INFO: Record<string, { objective: string; pass: string }> = {
   V0: { objective: 'Patch applies and Maven compiles', pass: 'Patch applied and compiled' },
@@ -12,7 +13,7 @@ const GATE_INFO: Record<string, { objective: string; pass: string }> = {
 
 /** The four gates of one candidate. What a gate found has a line of its own, so nothing is cut off; the recorded log opens below it. */
 export const GateTable: React.FC<{ candidate: CandidateRecord | undefined; label: string }> = ({ candidate, label }) => (
-  <div role="region" tabIndex={0} aria-label={label} className="overflow-x-auto rounded border border-line">
+  <WideTable label={label}>
     <table className="w-full border-collapse text-left text-sm">
       <thead className="border-b border-line bg-surface-2 text-text-3">
         <tr>
@@ -52,5 +53,5 @@ export const GateTable: React.FC<{ candidate: CandidateRecord | undefined; label
         );
       })}
     </table>
-  </div>
+  </WideTable>
 );

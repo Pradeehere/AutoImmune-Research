@@ -35,6 +35,7 @@ import {
   unitCounts,
   type FunnelRow,
 } from '../../lib/evidence';
+import { WideTable } from '../../components/common/WideTable';
 
 interface OverviewProps {
   snapshot: EvidenceSnapshot;
@@ -256,7 +257,7 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
               <span className="text-sm text-text-3">Docker sandbox: <code>--network none</code></span>
             </div>
 
-            <div className="overflow-x-auto rounded border border-line" role="region" tabIndex={0} aria-label="First stops per gate">
+            <WideTable label="First stops per gate">
               <table className="w-full min-w-[520px] text-left text-sm border-collapse">
                 <thead className="bg-surface-2 text-text-3 border-b border-line">
                   <tr>
@@ -313,7 +314,7 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
                   </tr>
                 </tbody>
               </table>
-            </div>
+            </WideTable>
             <p className="text-sm text-text-3 mt-2 leading-relaxed">
               First stop per research unit ({fmtNum(units.total)} units: {fmtNum(units.llm)} AI-written, {fmtNum(units.scripted)} hand-built,
               from {fmtNum(evidenceRows)} evidence rows). Each unit stops at its earliest failing gate; a gate's count is of the units
@@ -356,7 +357,7 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
             <h2 className="text-[20px] font-semibold text-text mb-3">
               Benchmark Fault Profiles
             </h2>
-            <div className="overflow-x-auto rounded border border-line" role="region" tabIndex={0} aria-label="Benchmark faults">
+            <WideTable label="Benchmark faults">
               <table className="w-full min-w-[520px] text-left text-sm border-collapse">
                 <thead className="bg-surface-2 text-text-3 border-b border-line">
                   <tr>
@@ -393,7 +394,7 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
                   )}
                 </tbody>
               </table>
-            </div>
+            </WideTable>
           </div>
         </div>
       </div>

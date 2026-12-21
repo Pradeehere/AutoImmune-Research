@@ -65,13 +65,13 @@ Open http://127.0.0.1:8080/operations and sign in with a token that `setup` prin
 | `.\platform.ps1 watch --restart-worker` | Keeps checking, reports every change and restarts a worker that ended by itself |
 | `.\platform.ps1 logs` | Last lines of every service and the worker |
 | `.\platform.ps1 token --role reviewer --subject rita` | Issues a sign-in token |
-| `.\platform.ps1 backup` | Writes one backup file and proves that it restores |
-| `.\platform.ps1 restore <file> --yes` | Puts a backup in place; the replaced database is kept. Tokens revoked since then stay revoked, and everybody has to sign in again |
+| `.\platform.ps1 backup` | Writes one backup file and proves that it restores. Until then its name ends in `.partial`; such a file is not a backup |
+| `.\platform.ps1 restore <file> --yes` | Puts a backup in place; the replaced database is kept. If anything fails before the last step, nothing has changed. Tokens revoked since then stay revoked, and everybody has to sign in again |
 | `.\platform.ps1 stop` | Lets the worker finish its job, then stops; data is kept |
 
 Roles: `reader` looks, `operator` uploads, validates and requests releases, `reviewer` approves or rejects, `admin` registers projects and can also do an operator's work. Nobody can approve their own request.
 
-**More than one workspace:** `setup`, `start` and `token` use the workspace that the first `setup` recorded. Add `--workspace <name>` to use another one. One worker serves one workspace.
+**More than one workspace:** `setup`, `start` and `token` use the workspace that the last `setup` recorded: `setup --workspace <name>` creates one and makes it the usual one. Add `--workspace <name>` to `start` or `token` to use another one. One worker serves one workspace.
 
 ### What runs where
 
@@ -136,7 +136,7 @@ Every minute `watch` checks the containers, the console, the database, the worke
 - A problem is reported when two checks in a row find it, and once more when it is solved. Reports go to the screen, to `.autoimmune\logs\alerts.log` and to the webhook.
 - An alert that didn't arrive is sent again with the next check.
 - `--restart-worker` starts a worker that ended by itself, at most three times an hour.
-- `--once` checks once and returns exit code 1 for a problem. Use it with the Windows Task Scheduler or cron.
+- `--once` checks once and returns exit code 1 for a problem. Use it with the Windows Task Scheduler or cron. It remembers what it reported, so the same problem isn't sent every time.
 - **The computer itself:** if it is off, nobody is told. Only a check from another machine can notice that.
 
 These are suggested limits for a monitoring system you may connect in addition:
@@ -177,4 +177,4 @@ These need decisions or accounts outside this project. None of them was tested.
 | A real target environment | Releases go to one local container, not to a live service |
 | Separate, dedicated worker machine | Keeping patch builds away from other work |
 | Image registry with signed images | Installing the same build on several machines |
-| A release process | The GitHub checks test every push, but nothing is built and published from them |
+| A release process | The GitHub checks test every push to `main`, but nothing is built and published from them |

@@ -4,7 +4,7 @@ Existing jobs get their times from the events that already recorded them; a job 
 available_at as created_at (the closest time the old schema kept). credential and api_session are looked up by the
 SHA-256 of a secret before the tenant is known, so they carry a second, SELECT-only policy for exactly that digest.
 After this migration the runtime role needs SELECT, INSERT and UPDATE on the four new tables
-(`python -m pipeline admin grant`).
+(`python -m pipeline admin setup-db`).
 """
 
 from alembic import op

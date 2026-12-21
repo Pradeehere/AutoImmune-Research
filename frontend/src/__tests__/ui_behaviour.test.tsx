@@ -109,7 +109,7 @@ for (const v of SCHEMAS) {
         expected.set('Promoted', 2);
         expected.set('Rolled back', 1);
         expected.set('Rejected', 1);
-        expected.set('AUTO_APPLY decided, deployment not recorded (unknown)', 2);
+        expected.set('AUTO_APPLY decided, unknown whether it was deployed', 2);
         expected.set('AUTO_APPLY decided, not deployed (gates-only run)', 1);
         expected.set('No candidates', 1);
       }

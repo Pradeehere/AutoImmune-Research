@@ -1,5 +1,6 @@
 // Checks of the research pages for the findings of the December 2026 console review. Expected values come from the snapshot.
 import { PHONE } from './browser.mjs';
+import { wideLetters } from './layout.mjs';
 
 /** Texts of a chart that lie on each other or outside the drawing, at the size they are shown. */
 const badChartText = (page) => page.evaluate(() => {
@@ -213,13 +214,37 @@ export function researchChecks({ check, assert, settle, cramped, base, snapshot 
       assert(by === 'link', `${path}: the evidence was requested by "${by}", so only after the app had arrived`);
     }
   });
-  check('the header fits between the tested widths too', {}, async (page) => {
-    await page.goto(`${base}/console/risk-estimation`);
-    await settle(page);
-    for (const width of [360, 640, 1023, 1100, 1280, 1339, 1340, 1366, 1535, 1536]) {
-      await page.setViewportSize({ width, height: 800 });
-      const problems = await cramped(page);
-      assert(problems.length === 0, `${width}px: ${problems.join(' | ')}`);
+  check('a table that is cut off says so, and only such a table does', { ...PHONE }, async (page) => {
+    let cut = 0;
+    for (const path of ['/', '/console', '/console/results', '/console/risk-estimation', '/console/validation-cost']) {
+      await page.goto(base + path);
+      await settle(page);
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 850 });
+        await page.waitForTimeout(200);
+        const wrong = await page.evaluate(() => [...document.querySelectorAll('[role="region"]')].filter((box) => box.querySelector('table') && box.checkVisibility())
+          .map((box) => ({ name: box.getAttribute('aria-label'), cut: box.scrollWidth > box.clientWidth + 1, says: box.parentElement.parentElement.querySelector(':scope > [data-wide-table]') !== null })));
+        cut += wrong.filter((table) => table.cut).length;
+        for (const table of wrong) assert(table.cut === table.says, `${path} at ${width}px: "${table.name}" ${table.cut ? 'is cut off without a word' : 'fits, but says that it is cut off'}`);
+        if (path === '/console/results') assert(!wrong.find((table) => table.name === 'Policy comparison').cut, `the policy table does not fit ${width}px`);
+      }
     }
+    assert(cut > 0, 'no table was cut off, so nothing was tested');
+    return `${cut} tables`;
+  });
+  check('the header fits between the tested widths too', {}, async (page) => {
+    const problems = [];
+    for (const path of ['/', '/console/risk-estimation']) {
+      await page.goto(base + path);
+      await settle(page);
+      for (const font of ['own', 'wide']) {
+        if (font === 'wide') await wideLetters(page);
+        for (const width of [320, 360, 390, 640, 767, 768, 1023, 1100, 1280, 1339, 1340, 1366, 1535, 1536]) {
+          await page.setViewportSize({ width, height: 800 });
+          problems.push(...(await cramped(page)).map((problem) => `${path}, ${font} font, ${width}px: ${problem}`));
+        }
+      }
+    }
+    assert(problems.length === 0, problems.join(' | '));
   });
 }

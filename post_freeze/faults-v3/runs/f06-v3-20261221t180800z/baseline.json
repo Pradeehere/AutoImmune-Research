@@ -1,0 +1,5 @@
+{
+  "image": "order-service:baseline",
+  "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+  "already_running": true
+}

@@ -83,7 +83,9 @@ It never removes containers, volumes, other images, runs, results or the cache.
 .\platform.ps1 start
 ```
 
-The database it replaces is kept under another name. Tokens that were revoked after the backup are revoked again, all browser sessions end, and missing files under `installation\` are brought back. Files that are there aren't overwritten.
+The backup is prepared in a second database next to the current one. Only when that is complete do the two change names, in one step. If something fails or you press Ctrl+C before that, the platform keeps its current data, and the command says so.
+
+The replaced database is kept under another name. Tokens that were revoked after the backup are revoked again, all browser sessions end, and missing files under `installation\` are brought back. Files that are there aren't overwritten.
 
 ## How this was tested
 

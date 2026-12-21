@@ -1,5 +1,5 @@
 // The workspace-wide views: overview, projects, incidents, live events and audit history.
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { linkTo, useQuery } from '../../lib/router';
 import { operationsPath } from '../../lib/routes';
 import { api, isWriter, useOperations, useResource, type Resource } from './client';
@@ -25,15 +25,11 @@ const NoEvents: React.FC = () => {
 
 export const StatusView: React.FC = () => {
   const { events } = useOperations();
-  const status = useResource<PlatformStatus>('/v1/status', ['job', 'release', 'incident']);
+  // Workers report without an event, so their state is also asked for regularly.
+  const status = useResource<PlatformStatus>('/v1/status', ['job', 'release', 'incident'], REFRESH_MS);
   const releases = useResource<Release[]>('/v1/releases?limit=100', ['release']);
   const running = useResource<Page<Job>>('/v1/jobs?state=running&limit=10', ['job']);
   const queued = useResource<Page<Job>>('/v1/jobs?state=queued&limit=10', ['job']);
-  const { reload } = status;
-  useEffect(() => {                                    // workers report without an event, so their state is polled
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') reload(); }, REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [reload]);
   // Both lists of jobs must have been read before the page may say that nothing is queued or running.
   const active: Resource<Job[]> = {
     data: running.data && queued.data && [...running.data.items, ...queued.data.items],

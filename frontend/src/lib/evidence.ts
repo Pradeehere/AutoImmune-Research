@@ -554,7 +554,7 @@ function runCandidates(r: RunRecord): CandidateRecord[] | null {
  *  1. Deployments recorded on the candidate rows (deployed / rolled_back / outcome), else the run-level
  *     deploy and rollback artifacts: "Promoted", "Rolled back" or "Deployed: 2 promoted, 1 rolled back".
  *  2. Nothing deployed on record: the decisions of the candidate rows, with "not deployed" only for a
- *     gates-only run and "deployment not recorded (unknown)" otherwise.
+ *     gates-only run and "unknown whether it was deployed" otherwise.
  *  3. Nothing usable: "unknown".
  */
 function derivedRunOutcome(r: RunRecord): string {
@@ -593,7 +593,7 @@ function derivedRunOutcome(r: RunRecord): string {
   if (cands.length === 0) return 'No candidates';
   const decisions = cands.map((c) => str(isObj(c.decision) ? c.decision.decision : null));
   const gatesOnly = str(o.outcome) === 'gates_only';
-  const deployment = gatesOnly ? 'not deployed (gates-only run)' : 'deployment not recorded (unknown)';
+  const deployment = gatesOnly ? 'not deployed (gates-only run)' : 'unknown whether it was deployed';
   if (decisions.includes('AUTO_APPLY')) return `AUTO_APPLY decided, ${deployment}`;
   if (decisions.includes('ESCALATE')) return 'Escalated';
   if (decisions.every((d) => d === 'REJECT')) return 'Rejected'; // a REJECT is never deployed

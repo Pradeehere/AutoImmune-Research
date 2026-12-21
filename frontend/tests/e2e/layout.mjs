@@ -45,6 +45,9 @@ const look = (page) => page.evaluate(() => {
   return problems;
 });
 
+/** The letters of a computer without the usual system fonts, as on many Linux machines: a good tenth wider. */
+export const wideLetters = (page) => page.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+
 /** A page that was just resized may still be moving; only what stays counts. */
 export async function cramped(page) {
   for (let tries = 0; ; tries++) {

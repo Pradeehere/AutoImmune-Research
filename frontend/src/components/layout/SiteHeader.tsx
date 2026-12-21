@@ -34,8 +34,8 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({ area, menu, children, co
   return (
     <header ref={root} className="sticky top-0 z-40 h-14 max-w-full border-b border-line bg-page text-sm">
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-50 focus:rounded focus:bg-action focus:px-4 focus:py-2 focus:text-on-action">Skip to content</a>
-      <div className="flex h-full items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-4">
+      <div className="flex h-full items-center justify-between gap-3 px-4 max-[359px]:gap-1.5 max-[359px]:px-3 sm:px-6">
+        <div data-header-start className="flex min-w-0 items-center gap-4">
           <a href={home.href} onClick={(event) => { if (onHome && event.button === 0 && !event.metaKey && !event.ctrlKey) { event.preventDefault(); onHome(); } else home.onClick(event); }}
             className="flex min-h-11 items-center gap-3 rounded text-base font-semibold tracking-tight text-text hover:text-lead-ink">
             AutoImmune
@@ -43,7 +43,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({ area, menu, children, co
           </a>
           {children}
         </div>
-        <div className="flex flex-shrink-0 items-center gap-2 text-text-3">
+        <div className="flex flex-shrink-0 items-center gap-2 text-text-3 max-[359px]:gap-1">
           {controls}
           <ThemeToggle />
           <button ref={button} type="button" aria-expanded={open} aria-controls="site-menu" aria-label={open ? 'Close menu' : 'Open menu'}

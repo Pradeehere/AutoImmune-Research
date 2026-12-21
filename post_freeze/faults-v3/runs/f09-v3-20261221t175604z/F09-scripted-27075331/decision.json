@@ -1,0 +1,17 @@
+{
+  "tier": "medium",
+  "decision": "ESCALATE",
+  "reasons": [
+    "overfitting check found the patch special-casing value(s) of the visible target test: 1 at app/src/main/java/com/autoimmune/orders/OrderService.java:31",
+    "diagnosis used oracle localisation (benchmark-only; not a real diagnosis)"
+  ],
+  "policy_version": "decide-v3+e2f24a09",
+  "patch_meta": {
+    "files_touched": [
+      "app/src/main/java/com/autoimmune/orders/OrderService.java"
+    ],
+    "diff_lines": 3
+  },
+  "source_files_passed": true,
+  "source_files_count": 10
+}

@@ -4,6 +4,7 @@ import { COHORT_LABEL, COHORT_SERIES, COHORT_SHORT, COHORTS, minutes } from '../
 import { CumulativeChart, GroupedBars, Legend } from '../../components/research/charts';
 import { ExtensionUnavailable, Provenance } from '../../components/research/Provenance';
 import { researchQuestion } from '../../lib/evidence';
+import { WideTable } from '../../components/common/WideTable';
 
 /**
  * Validation Cost (RQ3). Displays results/cost/validation_cost.json as exported into the evidence snapshot.
@@ -180,7 +181,7 @@ const CostBody: React.FC<{ data: ValidationCostData; source: string; sha?: strin
           <p className={`text-sm max-w-[80ch] ${data.cross_reference.on_disk_matches ? 'text-text-3' : 'text-warning-ink'}`}>
             {data.cross_reference.on_disk_note}
           </p>
-          <div role="region" tabIndex={0} aria-label="Incremental table of analyse.py" className="border border-line rounded overflow-x-auto">
+          <WideTable label="Incremental table of analyse.py">
             <table className="w-full min-w-[860px] text-sm border-collapse">
               <thead className="bg-surface-2 border-b border-line">
                 <tr>
@@ -209,7 +210,7 @@ const CostBody: React.FC<{ data: ValidationCostData; source: string; sha?: strin
                 ))}
               </tbody>
             </table>
-          </div>
+          </WideTable>
         </section>
       </div>
     </div>
@@ -229,7 +230,7 @@ const CohortTable: React.FC<{
       Execution timing from every eligible run; safety benefit from {judged} distinct judged patches, {unsafe} of
       them unsafe.
     </p>
-    <div role="region" tabIndex={0} aria-label={`${COHORT_LABEL[cohort]}: cost and benefit per gate`} className="border border-line rounded overflow-x-auto">
+    <WideTable label={`${COHORT_LABEL[cohort]}: cost and benefit per gate`}>
       <table className="w-full min-w-[1080px] text-sm border-collapse">
         <thead className="bg-surface-2 border-b border-line">
           <tr>
@@ -274,7 +275,7 @@ const CohortTable: React.FC<{
           })}
         </tbody>
       </table>
-    </div>
+    </WideTable>
     {benefit.some((b) => b.tool_error_stopped > 0) && (
       <p className="text-sm text-text-3">
         Tool errors or timeouts stopped{' '}

@@ -523,7 +523,7 @@ def watch(home: Home, args) -> int:
     memory = home.logs / "watch.json"
     try:
         kept = json.loads(memory.read_text())
-        restarts, last = [float(at) for at in kept["restarts"]], set(map(str, kept["told"]))
+        restarts, last = [float(at) for at in kept["restarts"]], None if kept["told"] is None else set(map(str, kept["told"]))
     except (OSError, ValueError, KeyError, TypeError):                 # the first time, or not a file of ours
         restarts, last = [], None
     told: set[str] = last or set() if args.once else set()
@@ -544,8 +544,7 @@ def watch(home: Home, args) -> int:
                 told, silent = certain, False                          # otherwise the next check says it again
         elif args.once:                                                # on the screen only: it was told before
             say("no change: " + ("; ".join(f"{name}: {found[name]}" for name in sorted(found)) or "everything works"))
-        if last is not None or not silent:
-            memory.write_text(json.dumps({"told": sorted(told), "restarts": restarts}))
+        memory.write_text(json.dumps({"told": None if silent else sorted(told), "restarts": restarts}))
         if args.once:
             return 1 if found else 0
         before = set(found)

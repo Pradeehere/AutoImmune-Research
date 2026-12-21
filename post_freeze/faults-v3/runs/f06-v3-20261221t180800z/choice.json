@@ -1,0 +1,15 @@
+{
+  "note": "--deploy-each: all 2 AUTO_APPLY candidates, fewest diff lines first",
+  "chosen": [
+    {
+      "candidate_id": "F06-scripted-fd6a948c",
+      "decision": "AUTO_APPLY",
+      "diff_lines": 2
+    },
+    {
+      "candidate_id": "F06-scripted-7509cb64",
+      "decision": "AUTO_APPLY",
+      "diff_lines": 7
+    }
+  ]
+}

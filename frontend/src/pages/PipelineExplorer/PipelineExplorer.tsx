@@ -28,6 +28,7 @@ import {
   type CandidateRef,
   type RunMode,
 } from '../../lib/evidence';
+import { WideTable } from '../../components/common/WideTable';
 
 interface PipelineExplorerProps {
   runs: RunRecord[];
@@ -538,7 +539,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                 <div className="flex flex-col gap-4">
                   <h3 className="text-base font-semibold text-text">Probe Measurement History</h3>
                   {Array.isArray(incident?.failing_check?.probes) ? (
-                    <div role="region" tabIndex={0} aria-label="Probe measurements" className="border border-line rounded overflow-x-auto">
+                    <WideTable label="Probe measurements">
                       <table className="w-full min-w-[480px] text-left text-sm border-collapse">
                         <thead className="bg-surface-2 text-text-3 border-b border-line">
                           <tr>
@@ -561,7 +562,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </WideTable>
                   ) : (
                     <div className="p-6 bg-surface rounded border border-line text-sm text-text-3">
                       No multi-probe trace preserved for this incident.
@@ -613,7 +614,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                   {candidates.length === 0 ? (
                     <p className="text-text-3">No candidate is recorded for this run.</p>
                   ) : (
-                    <div role="region" tabIndex={0} aria-label="Candidate patches of this run" className="border border-line rounded overflow-x-auto">
+                    <WideTable label="Candidate patches of this run">
                       <table className="w-full min-w-[480px] text-left text-sm border-collapse">
                         <thead className="bg-surface-2 text-text-3 border-b border-line">
                           <tr>
@@ -655,7 +656,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </WideTable>
                   )}
                 </div>
               )}

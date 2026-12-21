@@ -162,6 +162,25 @@ def test_expired_credentials_and_idle_sessions_are_refused(w, column, table):
     assert browser.get("/v1/session").status_code == 401
 
 
+def test_only_requests_of_a_person_keep_a_session_awake(w):
+    """The event stream reconnects for ever and pages reload by themselves: a forgotten tab must still sign out."""
+    issued = credentials.create_credential(w.db, w.left, "reader", "away", "left the desk", 1)
+    browser = w.browser()
+    browser.post("/v1/session", json={"token": issued["token"]})
+    mine = (w.left, credentials.digest(issued["token"]))
+
+    def idle_minutes() -> float:
+        with w.db.transaction(w.left) as conn:
+            return conn.execute("""SELECT EXTRACT(EPOCH FROM now()-last_seen_at)/60 AS m FROM api_session
+                                   WHERE tenant_id=%s AND credential_sha256=%s""", mine).fetchone()["m"]
+    with w.db.transaction(w.left) as conn:
+        conn.execute("UPDATE api_session SET last_seen_at=now() - interval '30 minutes' WHERE tenant_id=%s AND credential_sha256=%s", mine)
+    assert browser.get("/v1/status", headers={"X-AutoImmune-Background": "1"}).status_code == 200
+    sessions = credentials.Credentials(w.db)
+    assert sessions.session(browser.cookies[COOKIE], background=True) is not None and idle_minutes() > 29
+    assert browser.get("/v1/status").status_code == 200 and idle_minutes() < 1
+
+
 def test_secrets_are_stored_only_as_digests(w):
     browser = w.browser()
     browser.post("/v1/session", json={"token": w.tokens["ray"]["token"]})

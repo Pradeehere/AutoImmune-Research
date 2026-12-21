@@ -54,6 +54,7 @@ import {
   Minus,
   Activity,
 } from 'lucide-react';
+import { WideTable } from '../../components/common/WideTable';
 
 const LANDING_NAV: Array<AppNavItem & { sectionId: string | null }> = [
   { label: 'Introduction', icon: House, sectionId: null, href: '/' },
@@ -200,7 +201,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ snapshot, snapshotErro
             They run in this order inside Docker with <code>--network none</code>. A patch stops at the first gate it fails, and a
             timeout or a tool error never counts as a pass.
           </p>
-          <div className="mt-5 overflow-x-auto rounded border border-line" role="region" aria-label="The four validation gates" tabIndex={0}>
+          <WideTable label="The four validation gates" className="mt-5">
             <table className="w-full min-w-[620px] border-collapse text-left text-sm">
               <thead className="border-b border-line bg-surface-2 text-text-3">
                 <tr><th scope="col" className="p-3 font-medium">Gate</th><th scope="col" className="p-3 font-medium">A pass means the patch</th><th scope="col" className="p-3 font-medium">Stops</th><th scope="col" className="p-3 font-medium">Check</th></tr>
@@ -211,7 +212,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ snapshot, snapshotErro
                 ))}
               </tbody>
             </table>
-          </div>
+          </WideTable>
           <p className="mt-4 max-w-3xl text-sm leading-relaxed text-text-3">
             A separate check looks for patches that only special-case the tested input. It can send a patch to a person, but it
             is not a gate and never rejects one.

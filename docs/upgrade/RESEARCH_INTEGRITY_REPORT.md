@@ -39,7 +39,7 @@ No table, rate or label reads these entries. The tests now work on a copy of the
 
 ## What the console says now
 
-- It no longer shows a green "ANALYSE: PASS" from an old export. It shows "PASS at export", or "OUTDATED" when the code changed since then.
+- It no longer shows a green "ANALYSE: PASS" from an old export. It shows "PASS at export", or "OUTDATED" when there are newer runs or the evidence file changed since then. A change of the code alone doesn't show there; `analyse.py --check` finds that.
 - The research pages say that they show recorded evidence and nothing live.
 - Rule-based runs with hand-built patches are named that way everywhere. AI-written and hand-built patches are never added together.
 - A value of 0 no longer draws a small bar in the charts.

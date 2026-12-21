@@ -203,7 +203,8 @@ def _identifier(credentials: Credentials, limiter: FailureLimiter, trust_proxy: 
 
     def identify(request: Request, authorization: Annotated[str | None, Header()] = None,
                  autoimmune_session: Annotated[str | None, Cookie()] = None,
-                 x_csrf_token: Annotated[str | None, Header()] = None) -> Principal:
+                 x_csrf_token: Annotated[str | None, Header()] = None,
+                 x_autoimmune_background: Annotated[str | None, Header()] = None) -> Principal:
         principal = None
         if authorization is not None:
             scheme, _, token = authorization.partition(" ")
@@ -211,7 +212,8 @@ def _identifier(credentials: Credentials, limiter: FailureLimiter, trust_proxy: 
             if principal is None:
                 refuse(request)
         elif autoimmune_session:
-            found = credentials.session(autoimmune_session)
+            # The event stream reconnects for ever and pages reload by themselves: neither shows that somebody is there.
+            found = credentials.session(autoimmune_session, request.url.path == "/v1/events" or x_autoimmune_background == "1")
             if found is None:
                 raise HTTPException(401, "the session has ended; sign in again")
             principal, request.state.session_expires = found

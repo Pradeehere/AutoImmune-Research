@@ -55,7 +55,7 @@ describe('R1: a schema-1 run is never shown as applied or deployed without a rec
     const out = (id: string) => lib.runOutcome(runOf(s, id));
     assert.equal(runOf(s, RUN.liveDiag).plain_outcome, 'Auto-applied', 'the fixture reproduces the published value');
     // Raw "finished" is the schema-1 exporter's fallback, so whether the run deployed is not recorded.
-    assert.equal(out(RUN.liveDiag), 'AUTO_APPLY decided, deployment not recorded (unknown)');
+    assert.equal(out(RUN.liveDiag), 'AUTO_APPLY decided, unknown whether it was deployed');
     // run.json records gates_only: nothing was deployed.
     assert.equal(out(RUN.unitsScripted), 'AUTO_APPLY decided, not deployed (gates-only run)');
     assert.equal(out(RUN.rejected), 'Rejected');
@@ -79,7 +79,7 @@ describe('R1: a schema-1 run is never shown as applied or deployed without a rec
     assert.equal(lib.runOutcome(run1({ outcome: 'completed', candidates: [cand1({})], deploy_artifact: { outcome: 'rolled_back' }, rollback_artifact: { event: 'rollback' } })), 'Rolled back');
     // A candidate without a decision: only what is recorded.
     const gated = cand1({ gates: { V0: { status: 'pass' } } });
-    assert.equal(lib.runOutcome(run1({ outcome: 'finished', candidates: [gated] })), 'Gates evaluated, deployment not recorded (unknown)');
+    assert.equal(lib.runOutcome(run1({ outcome: 'finished', candidates: [gated] })), 'Gates evaluated, unknown whether it was deployed');
     assert.equal(lib.runOutcome(run1({ outcome: 'finished', candidates: [cand1({})] })), 'unknown');
   });
 
@@ -93,8 +93,8 @@ describe('R1: a schema-1 run is never shown as applied or deployed without a rec
     const html = explorerMarkup(s, RUN.liveDiag);
     const t = htmlText(html);
     assert.ok(!t.includes('Auto-applied'), 'no run reads "Auto-applied"');
-    assert.ok(t.includes('AUTO_APPLY decided, deployment not recorded (unknown) (2)'), 'filter option with its count');
-    assert.ok(t.includes('F09 (name unconfirmed), AUTO_APPLY decided, deployment not recorded (unknown)'), 'page heading of the selected run (schema 1: the hand-typed fault name is not shown)');
+    assert.ok(t.includes('AUTO_APPLY decided, unknown whether it was deployed (2)'), 'filter option with its count');
+    assert.ok(t.includes('F09 (name unconfirmed), AUTO_APPLY decided, unknown whether it was deployed'), 'page heading of the selected run (schema 1: the hand-typed fault name is not shown)');
     assert.ok(t.includes("Outcome derived from this run's candidate rows and deploy records"), 'the page says the outcome is derived');
     const s2 = copy(makeSnapshot(2));
     assert.ok(!htmlText(explorerMarkup(s2, RUN.liveDiag)).includes('Outcome derived from'), 'schema 2 outcomes are shown as exported');

@@ -40,6 +40,7 @@ import { COHORT_SERIES } from '../../components/research/format';
 import { PolicyTable } from '../../components/research/PolicyTable';
 import { linkTo, useQuery } from '../../lib/router';
 import { consolePath } from '../../lib/routes';
+import { WideTable } from '../../components/common/WideTable';
 
 interface ResearchResultsProps {
   snapshot: EvidenceSnapshot;
@@ -170,7 +171,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
             of the risk behind these outcomes is on the <a {...linkTo(consolePath('risk-estimation'))} className={LINK}>Risk Estimation page</a>.
           </p>
           {unsafe && unsafe.length > 0 ? (
-            <div role="region" tabIndex={0} aria-label="Units per oracle label" className="max-w-5xl overflow-x-auto rounded border border-line">
+            <WideTable label="Units per oracle label" className="max-w-5xl">
               <table className="w-full border-collapse text-left text-sm">
                 <thead className="border-b border-line bg-surface-2 text-text-3">
                   <tr>
@@ -189,7 +190,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
                   ))}
                 </tbody>
               </table>
-            </div>
+            </WideTable>
           ) : <p className="text-sm text-text-3">No unsafe_first_stop table in this snapshot (unknown).</p>}
         </section>
 
@@ -238,7 +239,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
             ))}
           </div>
         </div>
-        <div role="region" tabIndex={0} aria-label="First stop per research unit" className="border border-line rounded overflow-x-auto">
+        <WideTable label="First stop per research unit">
           <table className="w-full min-w-[640px] text-left text-sm border-collapse" aria-label="Gate attrition table">
             <caption className="sr-only">First stop per research unit, per cohort</caption>
             <thead className="bg-surface-2 text-text-3 border-b border-line">
@@ -275,7 +276,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
               ))}
             </tbody>
           </table>
-        </div>
+        </WideTable>
           </div>
           <p className="mt-2 text-sm text-text-3">Source: {firstStopSource(fs)}; units per cohort from metadata.</p>
         </section>
@@ -284,7 +285,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
           <SectionHead id="recovery" title="Recovery Times of Recorded Deployments" />
           <div className="max-w-5xl">
             <p className="mb-4 text-base text-text-2">{rb ? `${rb.total} rollback events (${rb.counts.staged} staged, ${rb.counts.real} real)` : `Rollback events: ${UNKNOWN}`}</p>
-        <div role="region" tabIndex={0} aria-label="Recovery latency" className="border border-line rounded overflow-x-auto">
+        <WideTable label="Recovery latency">
           <table className="w-full min-w-[480px] text-left text-sm border-collapse">
             <thead className="bg-surface-2 text-text-3 border-b border-line">
               <tr>
@@ -325,7 +326,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
               </tr>
             </tbody>
           </table>
-        </div>
+        </WideTable>
             <p className="mt-2 text-sm text-text-3">A value the snapshot does not record reads "not recorded" or "unknown".</p>
           </div>
         </section>
