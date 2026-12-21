@@ -6,8 +6,9 @@ For the project team and examiners. It says what this upgrade did to the researc
 
 - **Two published tables were updated, with the owner's approval of 21 December 2026.** `pilot_report.md` and `runs.csv` now include one interrupted run. No rate or conclusion changed.
 - **The evidence itself is unchanged.** One file was added: `recovery.json`, which records that run as interrupted. All other files in `runs/` and `cache/` are byte for byte what they were.
-- **The experiment is the same.** Fault detection, gates V0 to V3, the overfitting check, the decision rules, their thresholds, the faults, the order-service app and `analyse.py` are unchanged.
-- No live AI run was made during the upgrade.
+- **The pilot's method is the same.** Its fault detection, gates V0 to V3, overfitting check, decision rules, thresholds, faults and `analyse.py` are unchanged, and so are the defaults of `python -m pipeline run`.
+- **Everything new has its own version.** The method that finds all 12 faults is `faults-v2`, with its own folder for results. The libraries of the service were updated; the old ones are kept as `pilot-v1`.
+- New live AI runs are stored apart from the pilot as well, see [New experiment data](#new-experiment-data).
 
 ## Why `analyse.py --check` failed
 
@@ -40,8 +41,21 @@ These don't change a decision, but they are visible in new records. Don't mix ne
 | The deployed app runs as a normal user with read-only files | `lab_limits` in `deploy.json` |
 | The run stores which process owns it | `owner` in `run.json` |
 | An interrupted run can be closed by `recover` | `recovery.json` in that run |
+| The deployed app has no way out to the network | `lab_network` in `deploy.json` |
+| The service uses newer libraries | `service_pom_sha256` in `run.json` |
 
-The Java update in `experiments/java-deps-v2/` is a separate version and isn't used. It would change the app under test, so the gates would have to be compared before it is adopted.
+The Java code of the service, the faults and the tests are the same with the new libraries, and all 11 service tests pass with both. To repeat the pilot with exactly the published libraries, follow [experiments/pilot-v1](../../experiments/pilot-v1/README.md). A run without `service_pom_sha256` is older and used those.
+
+## New experiment data
+
+| Set | What it is | Where |
+|---|---|---|
+| `faults-v2` | Hand-built patches for all 12 faults, found with the new signals | `post_freeze/faults-v2/` |
+| `faults-v2-live` | @@LIVE_SUMMARY@@ | `post_freeze/faults-v2-live/` |
+
+- The pipeline refuses to write such a run into the pilot's `runs/` or `results/`, and `analyse.py` doesn't read them.
+- Four parts of the method differ from the pilot: detection, gate V1, the overfitting check and the health window. **Never add these rows to the pilot's**, not even for the same fault.
+- Approvals in these runs were given by a test script and are recorded as `scripted_test`, not as a person's decision.
 
 ## What the results support
 

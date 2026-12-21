@@ -1,29 +1,28 @@
 # Known limitations
 
-State on 21 December 2026, after the upgrade. For everyone who runs, presents or continues the project.
+State on 21 December 2026, after the final round of work. For everyone who runs, presents or continues the project.
 
 ## Not tested
 
 | What | Why |
 |---|---|
-| The GitHub workflows | They were checked for syntax only. Nothing was pushed |
 | Installation on a server or in the cloud, and the Kubernetes files | No server or cluster was available |
-| A live AI repair with the new version | Live runs need your approval |
-| Real phones, Safari and Firefox | Sizes were tested in Chromium only |
+| Real phones, and Safari on a Mac or iPhone | Phone sizes were tested in Chromium, Firefox and WebKit. WebKit is the engine of Safari, not Safari itself |
 | Screen readers | An automatic checker and keyboard checks were used instead |
-| More than 120 open event streams, or hours of load | The tests ran on one laptop |
+| Hours of load, or load from several computers | The tests ran on one laptop |
 | Second reviewer's check of the patch labels | It needs a second person |
 
 ## Works, with limits
 
 | Limit | Effect |
 |---|---|
-| Only 3 of the 12 faults work from start to end: F01, F04 and F06 | F08 is accepted but isn't detected: it needs parallel requests, and the pipeline sends none. The run stops after 3 minutes with "no incident within 60s" and restores the healthy app. The other 8 are refused with a reason. [FAULT_EXPANSION_PLAN.md](FAULT_EXPANSION_PLAN.md) says what each one needs |
+| Finding all 12 faults needs `--experiment faults-v2` | Without it the pipeline behaves like the published pilot: F01, F04 and F06 work, F08 ends with "no incident within 60s", and the other 8 are refused with a reason. [Fault coverage](FAULT_EXPANSION_PLAN.md) explains both |
+| The new signals were designed knowing the 12 faults | Finding all of them doesn't show how many unknown faults would be found |
 | Releases go to one local container | This isn't a deployment to a live service |
 | One release or pipeline run at a time | A second one waits or is refused |
-| The worker doesn't start by itself after a restart of the computer | `.\platform.ps1 start` starts it; `status` reports that it is missing |
+| The worker doesn't start by itself after a restart of the computer | `.\platform.ps1 start` starts it. `.\platform.ps1 watch --restart-worker` restarts one that ended, but only while that window is open |
+| Alerts come from the same computer | If it is off, nobody is told |
 | Uploaded patches have no diagnosis | They always need a person's approval, even when every check passes |
-| Lab containers have a normal network | Only the checks V0 to V3 run without network. A patched app could reach the internet while it is being watched |
 | The database container starts as root and then drops its rights | This is how the official PostgreSQL image works |
 | The same image must be rebuilt on each computer | There is no image registry |
 
@@ -31,12 +30,12 @@ State on 21 December 2026, after the upgrade. For everyone who runs, presents or
 
 | Issue | Severity | Next step |
 |---|---|---|
-| 64 published advisories in the Java libraries of the demo app | Medium. Two may be reachable; the app only listens on this computer | Approve the tested update in `experiments/java-deps-v2/`; 3 advisories would remain |
-| Old demo images and scratch folders (59 items) | Low | `python -m pipeline cleanup` lists them |
-| Console overview takes 2.6 s on the slow phone profile | Low | Optional; the target of 2.5 s was set for the landing page |
+| 3 advisories in the Java libraries, none of which applies here | Low | Move to Spring Boot 4; `config/osv-scanner.toml` has the reasons |
+| Everybody who opens the console can read the correctness label of each patch | Medium, if the console is hosted publicly | Deliberate (decision of 17 December 2026). Decide again before hosting it |
+| Old demo images and scratch folders | Low | [CLEANUP_PLAN.md](CLEANUP_PLAN.md) |
 
 ## What the system can't promise
 
 - **A promoted patch isn't proven correct.** In the pilot, 2 of 5 AI patches that passed everything were wrong.
 - The overfitting check finds patches that test for the exact value used in a test. It doesn't find partial fixes.
-- The health check watches for 30 seconds. A slow leak would be missed.
+- The health check watches for 30 seconds. A slow leak outside the watched route would be missed.

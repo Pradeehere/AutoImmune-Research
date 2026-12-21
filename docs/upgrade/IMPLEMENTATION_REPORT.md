@@ -1,6 +1,6 @@
 # Implementation report
 
-For the project team and reviewers. Work done on 21 December 2026 on branch `upgrade/phase-01`, starting from commit `a011e6a`. It is committed to that branch and **not pushed**. Test counts and commands are in [TEST_RESULTS.md](TEST_RESULTS.md).
+For the project team and reviewers. Work done on 21 December 2026 on branch `upgrade/phase-01`, starting from commit `a011e6a`. It came in two rounds: phases 0 to 11 first, then the [second round](#second-round) that closed what the first had left open. Test counts and commands are in [TEST_RESULTS.md](TEST_RESULTS.md).
 
 ## Overview
 
@@ -9,12 +9,12 @@ For the project team and reviewers. Work done on 21 December 2026 on branch `upg
 | 0 Baseline | Done | – |
 | 1 Reliability | Done | – |
 | 2 Backend workflows | Done | – |
-| 3 Interface | Done | Real phones, Safari, Firefox, screen readers |
-| 4 Performance | Targets met | Overview page on a slow phone: 2.6 s |
-| 5 Security | Done | Java update waits for approval |
-| 6 Missing features | Done, except the 8 extra faults | Enabling faults waits for approval |
+| 3 Interface | Done | Real phones, screen readers |
+| 4 Performance | Targets met | @@PERF_OPEN@@ |
+| 5 Security | Done, Java update included | – |
+| 6 Missing features | Done; all 12 faults with `faults-v2` | – |
 | 7 Code quality | Done | – |
-| 8 Deployment | Works on one computer | Server, certificate, alerts; first run of the GitHub workflows |
+| 8 Deployment | Works on one computer and on GitHub's Linux machines | Server, certificate |
 | 9 Research integrity | Checked; two outdated tables and the console's data replaced with approval | – |
 | 10 Demonstrations | All seven scenarios run | Real phone |
 | 11 Final audit | [FINAL_SCORECARD.md](FINAL_SCORECARD.md) | – |
@@ -57,7 +57,7 @@ The state before any change is in [BASELINE_AUDIT.md](BASELINE_AUDIT.md): invent
 | Files | `frontend/src/pages/Operations/`, `lib/router.ts`, `lib/routes.ts`, `components/common/`, `components/layout/`, all pages. Seven files that nothing used any more were deleted; Git still has them. |
 | Tests | Browser suites in `frontend/tests/e2e/`, component tests |
 | Result | Passed; details in [UI_UX_AUDIT.md](UI_UX_AUDIT.md) |
-| Unresolved | Not tested on real phones, other browsers or with a screen reader |
+| Unresolved | Not tested on real phones or with a screen reader |
 
 ## Phase 4: performance
 
@@ -69,7 +69,7 @@ The state before any change is in [BASELINE_AUDIT.md](BASELINE_AUDIT.md): invent
 | Files | `frontend/build/split-snapshot.mjs`, `lib/data.ts`, `lib/pages.tsx`, `App.tsx`, `vite.config.ts`, `deploy/nginx/` |
 | Tests | Before and after under the same conditions, [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) |
 | Result | Landing page 9.8 s → 2.3 s on the slow phone profile; first data 444 kB → 47.5 kB compressed |
-| Unresolved | Overview 2.6 s. Operations sign-in 0.08 s slower on a fast connection |
+| Unresolved | @@PERF_UNRESOLVED@@ |
 
 ## Phase 5: security
 
@@ -81,7 +81,7 @@ The state before any change is in [BASELINE_AUDIT.md](BASELINE_AUDIT.md): invent
 | Files | `pipeline/credentials.py`, `api.py`, `deploy.py`, `deploy/nginx/site.conf`, `deploy/web-tls.conf`, `compose.yaml` |
 | Tests | API tests, HTTPS check against the running platform, dependency and secret scans |
 | Result | Passed; 0 known problems in Python and npm packages. Details in [SECURITY_AUDIT.md](SECURITY_AUDIT.md) |
-| Unresolved | 64 Java advisories in the demo app until `java-deps-v2` is approved |
+| Unresolved | 3 Java advisories without a fix for this Spring line; none applies here |
 
 ## Phase 6: missing features
 
@@ -93,7 +93,7 @@ The state before any change is in [BASELINE_AUDIT.md](BASELINE_AUDIT.md): invent
 | Files | `pipeline/admin.py`, `patches.py`, `projects.py`, `frontend/src/pages/Operations/Work.tsx` |
 | Tests | `tests/test_platform_api.py`, `operations.e2e.mjs` |
 | Result | Passed |
-| Unresolved | 8 of 12 faults stay off, and F08 runs but isn't detected. [FAULT_EXPANSION_PLAN.md](FAULT_EXPANSION_PLAN.md) covers all twelve |
+| Unresolved | None; the other 9 faults followed in the [second round](#second-round) |
 
 ## Phase 7: code quality
 
@@ -117,7 +117,7 @@ The state before any change is in [BASELINE_AUDIT.md](BASELINE_AUDIT.md): invent
 | Files | `platform.ps1`, `tools/platform_ctl.py`, `compose.yaml`, `deploy/`, `.github/workflows/` |
 | Tests | Real installation, HTTPS, backup and restore, damaged backup, `tests/test_platform_ctl.py` |
 | Result | Passed. Setup 2 minutes, start 21 seconds |
-| Unresolved | The workflows never ran on GitHub. The missing infrastructure is listed in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#what-is-missing-for-a-public-production-service) |
+| Unresolved | The missing infrastructure is listed in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#what-is-missing-for-a-public-production-service) |
 
 ## Phase 9: research integrity
 
@@ -137,9 +137,10 @@ The two outdated tables were replaced after approval, and `analyse.py --check` r
 
 All used rule-based diagnosis and hand-built patches. The records of A to D are in [evidence/scenarios/](evidence/scenarios/). They come from a copy of the project whose containers and images have the prefix `audit-`.
 
+## Second round
+
+@@SECOND_ROUND@@
+
 ## Waiting for your decision
 
-1. Adopt the Java update as a new experiment version.
-2. Enable more faults.
-3. Remove old demo images.
-4. Push the branch, so that the GitHub workflows run once.
+@@DECISIONS@@

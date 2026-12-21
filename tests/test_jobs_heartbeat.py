@@ -32,15 +32,21 @@ class FakeQueue:
         return self.recorded
 
 
-def slow(data):
-    time.sleep(0.4)
-    return {"output": data["input"]}
+def job_until(queue, renewals, then=0.0):
+    """A job that runs until its lease was renewed that often: a fixed time is too short on a busy computer."""
+    def run(data):
+        deadline = time.monotonic() + 30
+        while queue.calls < renewals and time.monotonic() < deadline:
+            time.sleep(0.01)
+        time.sleep(then)
+        return {"output": data["input"]}
+    return run
 
 
 def test_a_failed_heartbeat_is_retried_and_logged(caplog):
     queue = FakeQueue([OSError("connection timed out")])
     with caplog.at_level(logging.WARNING, logger="pipeline.jobs"):
-        assert work_once(queue, uuid4(), {"example": slow})
+        assert work_once(queue, uuid4(), {"example": job_until(queue, 3)})
     assert queue.calls >= 3                                 # the renewals went on after the error
     assert queue.finished == [({"output": 1}, None)]
     failure = [r for r in caplog.records if "heartbeat failed" in r.getMessage()]
@@ -50,7 +56,7 @@ def test_a_failed_heartbeat_is_retried_and_logged(caplog):
 def test_a_lost_lease_stops_renewals_and_an_unrecorded_result_is_reported(caplog):
     queue = FakeQueue([False], recorded=False)
     with caplog.at_level(logging.WARNING, logger="pipeline.jobs"):
-        assert work_once(queue, uuid4(), {"example": slow})
+        assert work_once(queue, uuid4(), {"example": job_until(queue, 1, then=0.3)})
     assert queue.calls == 1
     messages = [r.getMessage() for r in caplog.records]
     assert any("lease lost" in m for m in messages)

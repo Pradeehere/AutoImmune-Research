@@ -145,8 +145,8 @@ export const ReliabilityChart: React.FC<{ points: ReliabilityPoint[]; label: str
             <g key={t}>
               <line x1={x(0)} x2={x(1)} y1={y(t)} y2={y(t)} stroke={GRID} />
               <line x1={x(t)} x2={x(t)} y1={y(0)} y2={y(1)} stroke={GRID} />
-              <text x={x(0) - 6} y={y(t) + 4} textAnchor="end" fontSize={11} fill={TEXT3}>{t.toFixed(1)}</text>
-              <text x={x(t)} y={y(0) + 16} textAnchor="middle" fontSize={11} fill={TEXT3}>{t.toFixed(1)}</text>
+              <text x={x(0) - 10} y={y(t) + 3} textAnchor="end" fontSize={11} fill={TEXT3}>{t.toFixed(1)}</text>
+              <text x={x(t)} y={y(0) + 18} textAnchor="middle" fontSize={11} fill={TEXT3}>{t.toFixed(1)}</text>
             </g>
           ))}
           <line x1={x(0)} y1={y(0)} x2={x(1)} y2={y(1)} stroke={AXIS} strokeDasharray="4 4" />

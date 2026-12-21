@@ -1,0 +1,10 @@
+{
+  "note": "AUTO_APPLY with the fewest diff lines (5)",
+  "chosen": [
+    {
+      "candidate_id": "F03-scripted-a2205a81",
+      "decision": "AUTO_APPLY",
+      "diff_lines": 5
+    }
+  ]
+}

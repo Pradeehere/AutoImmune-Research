@@ -23,7 +23,7 @@ const ANSWERS = {
 const FAILS = Symbol('HTTP 500');
 
 /** Answers every API request from ANSWERS and `change`; the event stream opens and stays silent. Returns what was sent. */
-async function platform(page, change = {}) {
+export async function platform(page, change = {}) {
   const answers = { ...ANSWERS, ...change };
   const sent = [];
   await page.addInitScript(() => {
