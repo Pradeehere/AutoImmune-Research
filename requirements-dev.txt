@@ -2,3 +2,7 @@
 -r requirements-platform.txt
 ruff==0.17.8
 pip-audit==2.10.1
+mypy==2.5.0
+types-jsonschema==4.26.0.20261220
+types-PyYAML==6.0.12.20261220
+types-requests==2.33.0.20261030

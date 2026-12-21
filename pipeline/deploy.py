@@ -56,11 +56,12 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import BinaryIO
 
 import requests
 import yaml
 
-from pipeline import detector, docker_health, observe
+from pipeline import detector, docker_health, observe, sandbox
 from pipeline.observe import HEALTH_TIMEOUT_S, request_timeout_s, same_value, suspension
 from pipeline.record import data_paths, lock_file, patch_sha256 as _patch_sha256, unlock_file
 
@@ -78,6 +79,10 @@ BIND_HOST = "127.0.0.1"
 # deploy.json records the flags each release ran under (lab_limits), so earlier releases stay distinguishable.
 LAB_LIMITS = ("--memory", "1g", "--memory-swap", "1g", "--pids-limit", "512", "--cap-drop", "ALL",
               "--security-opt", "no-new-privileges", "--user", "10001:10001", "--read-only", "--tmpfs", "/tmp:size=64m")
+# 2026-12-21: no connections out. The lab needs its published port, so --network none is not possible, and Docker Desktop
+# routes a network without address translation all the same. Instead the container loses its default route right after it
+# starts (_cut_off): it answers on its port, but reaches neither the internet, name servers nor this computer.
+LAB_NETWORK = "published port only, no default route"
 # v2 (P01): health endpoint latency judged against latency_limit_ms; every request has a TOTAL deadline
 # (observe.bounded_get), so a slow service is a latency breach, never an observer suspension; swap_started_at is
 # stamped before docker run; probes validated before cutover; rollback by image ID to the pre-cutover health level,
@@ -133,7 +138,7 @@ def _write_json(path: Path, data) -> None:
 
 # --------------------------------------------------------------------------- lab lock
 
-_LAB = {"owner": None, "path": None, "fh": None, "take_over": False}
+_LAB: dict = {"owner": None, "path": None, "fh": None, "take_over": False}
 
 
 def lab_owner() -> str | None:
@@ -176,7 +181,7 @@ class LabLock:
         self.owner = str(owner)
         self.path = Path(path) if path else Path(LAB_LOCK_PATH)
         self.take_over = bool(take_over)
-        self.fh = None
+        self.fh: BinaryIO | None = None
 
     def acquire(self) -> "LabLock":
         if _LAB["owner"] is not None:
@@ -352,6 +357,20 @@ def _publish(cfg: dict, host_port: int) -> list[str]:
     return ["-p", f"{BIND_HOST}:{host_port}:{cfg['app_port']}"]
 
 
+def _cut_off(container: str) -> str | None:
+    """Remove the default route of a running lab container; the service in it has no right to add it again. Returns the
+    problem, or None when it is done or the container has already ended (then the health check says so)."""
+    r = _docker(["run", "--rm", "--pull=never", "--network", f"container:{container}", "--cap-drop", "ALL", "--cap-add",
+                 "NET_ADMIN", "--security-opt", "no-new-privileges", "--user", "0", "--read-only", "--entrypoint", "ip",
+                 sandbox.SEMGREP_IMAGE, "route", "del", "default"], timeout=60)
+    if r.returncode == 0:
+        return None
+    info = container_info(container)
+    if info is None or not info.get("running"):
+        return None
+    return f"{container} could not be cut off from the network: {r.stderr.strip()[:300]}"
+
+
 def smoke_test(tag: str, cfg: dict, timeout: float = STARTUP_TIMEOUT_S) -> dict:
     """Run the candidate image NEXT TO the live app (own container, own port) and require /actuator/health UP before
     any cutover. Latency and probe values are the health window's job, after cutover. The candidate container is always
@@ -367,6 +386,8 @@ def smoke_test(tag: str, cfg: dict, timeout: float = STARTUP_TIMEOUT_S) -> dict:
         if r.returncode != 0:
             return {"passed": False, "port": ccfg["host_port"], "seconds": 0.0,
                     "reason": f"candidate container did not start: {r.stderr.strip()[:300]}"}
+        if problem := _cut_off(CANDIDATE_CONTAINER):
+            return {"passed": False, "port": ccfg["host_port"], "seconds": 0.0, "reason": problem}
         try:
             secs = wait_until(ccfg, healthy=True, timeout=timeout)
             return {"passed": True, "port": ccfg["host_port"], "seconds": round(secs, 1), "health": _health(ccfg)}
@@ -442,12 +463,16 @@ def _run_app(image: str, cfg: dict, retries: int = 3, *, role: str = "app") -> N
         if ren.returncode != 0:
             if old.get("running"):
                 _docker(["start", APP_CONTAINER])
+                _cut_off(APP_CONTAINER)
             raise DeployError(f"could not set the old {APP_CONTAINER} aside: {ren.stderr.strip()[:300]}")
     last_err, failure = "", None
     try:
         for attempt in range(retries):
             r = _docker(["run", "-d", "--pull=never", "--name", APP_CONTAINER, *_labels_for(role),
                          *_publish(cfg, cfg["host_port"]), *LAB_LIMITS, "--cpus", "2", image])
+            if r.returncode == 0 and (problem := _cut_off(APP_CONTAINER)):
+                last_err = problem
+                break
             if r.returncode == 0:
                 if old is not None:
                     _docker(["rm", "-f", PREVIOUS_CONTAINER])
@@ -463,13 +488,15 @@ def _run_app(image: str, cfg: dict, retries: int = 3, *, role: str = "app") -> N
                 continue
             break
         if _assert_replaceable(APP_CONTAINER) is not None:
-            _docker(["rm", "-f", APP_CONTAINER])           # a created-but-not-started container of ours
+            _docker(["rm", "-f", APP_CONTAINER])           # a container of ours that did not start, or not safely
     except ForeignContainer as e:                          # someone else took the name: never touch it
         failure = e
     restored = False
     if old is not None and container_info(APP_CONTAINER) is None:
         _docker(["rename", PREVIOUS_CONTAINER, APP_CONTAINER])
         restored = (not old.get("running")) or _docker(["start", APP_CONTAINER]).returncode == 0
+        if restored and old.get("running"):
+            _cut_off(APP_CONTAINER)
     if old is not None:
         note = (f"; the previous container ({old.get('image')}) was put back" if restored else
                 f"; the previous container ({old.get('image')}) could NOT be put back (left as {PREVIOUS_CONTAINER})")
@@ -566,7 +593,7 @@ def health_window(cfg: dict | None = None, probes: list[dict] | None = None, *, 
     base_snap = base.get("snapshot") if base else None
     while True:
         begin, frozen = clock(), None
-        gap = None if prev_end is None else begin - prev_end
+        gap: float | None = None if prev_end is None else begin - prev_end
         c = check_once(cfg, probes, http_get, clock)
         last = (k + 1) * interval > window
         if exercise is not None and c["ok"] and (k == 0 or last):
@@ -960,7 +987,7 @@ def release(decision, patched_source_dir: Path, run_id: str, *, approval: dict |
     record = {"health_window_version": versions.get("health_window_version", HEALTH_WINDOW_VERSION),
               "observer_version": versions.get("observer_version", observe.OBSERVER_VERSION),
               **({"experiment": monitor.exp.record()} if monitor else {}),
-              "lab_limits": list(LAB_LIMITS), "candidate_id": candidate_id,
+              "lab_limits": list(LAB_LIMITS), "lab_network": LAB_NETWORK, "candidate_id": candidate_id,
               "patch_sha256": patch_sha256, **prep, "authorised_by": why, "decision": d, "approval": approval,
               "probes": probes}
     if prep["smoke"]["passed"] is False:

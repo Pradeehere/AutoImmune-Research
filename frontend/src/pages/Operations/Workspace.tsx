@@ -2,19 +2,26 @@
 import React, { useEffect, useState } from 'react';
 import { linkTo, useQuery } from '../../lib/router';
 import { operationsPath } from '../../lib/routes';
-import { api, isWriter, useOperations, useResource } from './client';
+import { api, isWriter, useOperations, useResource, type Resource } from './client';
 import { Filter, Hash, JobRow, listPath, Pager, ProjectFilter, ReleaseRow, Row, Rows } from './lists';
 import { ActionError, button, Confirm, Empty, EventList, field, link, Loaded, PageHead, Section, Tag, Time, useAction } from './parts';
 import type { EventPage, Incident, Job, Page, PlatformStatus, Project, Release } from './model';
 
 const REFRESH_MS = 20_000;
 
-const Count: React.FC<{ name: string; value: number; to: string; alert?: boolean }> = ({ name, value, to, alert }) => (
+const Count: React.FC<{ name: string; value: number; to: string; alert?: boolean; note?: string }> = ({ name, value, to, alert, note }) => (
   <a {...linkTo(to)} className="flex min-w-0 flex-col gap-0.5 bg-page p-4 hover:bg-surface-2">
     <span className={`text-2xl font-semibold tabular-nums ${alert && value > 0 ? 'text-danger-ink' : 'text-text'}`}>{value}</span>
     <span className="text-sm text-text-2">{name}</span>
+    {note && <span className="text-xs text-text-3">{note}</span>}
   </a>
 );
+
+/** An empty event list means nothing happened only while the stream is connected. */
+const NoEvents: React.FC = () => {
+  const { connection } = useOperations();
+  return <Empty>{connection === 'live' ? 'No events yet.' : connection === 'connecting' ? 'Loading the events…' : 'The events cannot be loaded now. Trying again.'}</Empty>;
+};
 
 export const StatusView: React.FC = () => {
   const { events } = useOperations();
@@ -27,8 +34,11 @@ export const StatusView: React.FC = () => {
     const timer = setInterval(() => { if (document.visibilityState === 'visible') reload(); }, REFRESH_MS);
     return () => clearInterval(timer);
   }, [reload]);
-  const waiting = releases.data?.filter((release) => release.state === 'awaiting_approval') ?? [];
-  const active = [...(running.data?.items ?? []), ...(queued.data?.items ?? [])];
+  // Both lists of jobs must have been read before the page may say that nothing is queued or running.
+  const active: Resource<Job[]> = {
+    data: running.data && queued.data && [...running.data.items, ...queued.data.items],
+    error: running.error ?? queued.error, loading: running.loading || queued.loading, reload: () => { running.reload(); queued.reload(); },
+  };
   return (
     <>
       <PageHead title="Overview" />
@@ -50,18 +60,31 @@ export const StatusView: React.FC = () => {
               <Count name="Jobs running" value={now.jobs.running ?? 0} to="/operations/jobs?state=running" />
               <Count name="Jobs queued" value={now.jobs.queued ?? 0} to="/operations/jobs?state=queued" />
               <Count name="Jobs failed" value={now.jobs.dead ?? 0} to="/operations/jobs?state=dead" alert />
-              <Count name="Patches passed" value={now.validations.passed ?? 0} to="/operations/jobs?kind=target.validate" />
-              <Count name="Patches stopped by a gate" value={now.validations.failed ?? 0} to="/operations/jobs?kind=target.validate" />
-              <Count name="Releases promoted" value={now.releases.promoted ?? 0} to={operationsPath('releases')} />
-              <Count name="Releases rolled back" value={now.releases.rolled_back ?? 0} to={operationsPath('releases')} alert />
+              <Count name="Validations passed" note="Opens all validations" value={now.validations.passed ?? 0} to="/operations/jobs?kind=target.validate" />
+              <Count name="Validations stopped by a gate" note="Opens all validations" value={now.validations.failed ?? 0} to="/operations/jobs?kind=target.validate" />
+              <Count name="Releases promoted" value={now.releases.promoted ?? 0} to="/operations/releases?state=promoted" />
+              <Count name="Releases rolled back" value={now.releases.rolled_back ?? 0} to="/operations/releases?state=rolled_back" alert />
             </div>
             <Section title="Waiting for a decision">
-              {waiting.length === 0 ? <Empty>No release is waiting for approval.</Empty>
-                : <Rows label="Releases waiting for approval">{waiting.slice(0, 5).map((release) => <ReleaseRow key={release.id} release={release} />)}</Rows>}
+              <Loaded from={releases}>
+                {(items) => {
+                  const waiting = items.filter((release) => release.state === 'awaiting_approval');
+                  const all = now.releases.awaiting_approval ?? 0;
+                  if (waiting.length === 0) return <Empty>{all > 0 ? `${all} waiting, none of them among the newest ${items.length} releases.` : 'No release is waiting for approval.'}</Empty>;
+                  return (
+                    <>
+                      <Rows label="Releases waiting for approval">{waiting.slice(0, 5).map((release) => <ReleaseRow key={release.id} release={release} />)}</Rows>
+                      {waiting.length > 5 && <a {...linkTo(operationsPath('approvals'))} className={`mt-2 inline-flex min-h-11 items-center text-sm ${link}`}>All {waiting.length} waiting</a>}
+                    </>
+                  );
+                }}
+              </Loaded>
             </Section>
             <Section title="Active jobs" aside={<a {...linkTo(operationsPath('jobs'))} className={`min-h-9 py-1.5 text-sm ${link}`}>All jobs</a>}>
-              {active.length === 0 ? <Empty>Nothing is queued or running.</Empty>
-                : <Rows label="Active jobs">{active.map((job) => <JobRow key={job.id} job={job} />)}</Rows>}
+              <Loaded from={active}>
+                {(jobs) => jobs.length === 0 ? <Empty>Nothing is queued or running.</Empty>
+                  : <Rows label="Active jobs">{jobs.map((job) => <JobRow key={job.id} job={job} />)}</Rows>}
+              </Loaded>
             </Section>
             <Section title="Workers">
               {now.workers.length === 0 ? <Empty>No worker has ever reported. Queued work waits until one starts.</Empty> : (
@@ -76,7 +99,7 @@ export const StatusView: React.FC = () => {
               )}
             </Section>
             <Section title="Recent events" aside={<a {...linkTo(operationsPath('events'))} className={`min-h-9 py-1.5 text-sm ${link}`}>Live events</a>}>
-              {events.length === 0 ? <Empty>No events yet.</Empty> : <EventList label="Recent events" events={events.slice(0, 8)} />}
+              {events.length === 0 ? <NoEvents /> : <EventList label="Recent events" events={events.slice(0, 8)} />}
             </Section>
           </div>
         )}
@@ -205,9 +228,9 @@ export const EventsView: React.FC = () => {
         {connection === 'live' ? 'Connected. New events appear at the top.' : connection === 'connecting' ? 'Connecting.' : 'Connection lost. Reconnecting; no event is missed.'}
       </p>
       <div className="mb-4 flex flex-wrap gap-3"><Filter name="area" label="Kind" all="All events" options={AREAS} /></div>
-      {shown.length === 0 ? <Empty>No matching event among the newest {events.length}.</Empty> : <EventList label="Live events" events={shown} />}
+      {events.length === 0 ? <NoEvents /> : shown.length === 0 ? <Empty>No matching event among the newest {events.length}.</Empty> : <EventList label="Live events" events={shown} />}
       <p className="mt-4 text-sm text-text-2">
-        The newest {events.length} events are kept here. Older ones are in the <a {...linkTo(operationsPath('audit'))} className={link}>audit history</a>.
+        {events.length > 0 && `The newest ${events.length} events are kept here. `}Older ones are in the <a {...linkTo(operationsPath('audit'))} className={link}>audit history</a>.
       </p>
     </>
   );

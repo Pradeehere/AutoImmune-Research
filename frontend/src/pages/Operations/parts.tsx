@@ -118,7 +118,7 @@ const SEVERITY: Record<PlatformEvent['severity'], { Icon: LucideIcon; className:
   warning: { Icon: Clock, className: 'text-warning-ink' }, error: { Icon: Ban, className: 'text-danger-ink' },
 };
 export const EventList: React.FC<{ events: PlatformEvent[]; label: string; details?: boolean }> = ({ events, label, details = false }) => (
-  <ol aria-label={label} className="divide-y divide-line border-y border-line">
+  events.length === 0 ? <Empty>No event is recorded.</Empty> : <ol aria-label={label} className="divide-y divide-line border-y border-line">
     {events.map((event) => {
       const { Icon, className } = SEVERITY[event.severity] ?? SEVERITY.info;
       const to = eventLink(event);

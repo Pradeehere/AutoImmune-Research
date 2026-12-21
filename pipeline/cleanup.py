@@ -45,13 +45,9 @@ def _open_releases() -> tuple[list[dict], str]:
     named = os.environ.get("AUTOIMMUNE_DATABASE_URL") or os.environ.get("AUTOIMMUNE_DATABASE_URL_FILE")
     if named or (home / "platform.env").exists():
         from pipeline.admin import list_tenants
-        from pipeline.persistence import Persistence, setting
+        from pipeline.persistence import Persistence, installation_url, setting
 
-        if named:
-            database = Persistence(setting("AUTOIMMUNE_DATABASE_URL"))
-        else:
-            from tools.platform_ctl import Home
-            database = Persistence(Home(home).runtime_url())
+        database = Persistence(setting("AUTOIMMUNE_DATABASE_URL") if named else installation_url(home))
         found = []
         for tenant in list_tenants(database):
             with database.transaction(tenant["id"]) as conn:
@@ -141,7 +137,10 @@ def cleanup(*, apply: bool = False, older_than_days: float = 1.0, temp_root: Pat
     if older_than_days < 0:
         raise ValueError("--older-than-days must not be negative")
     with deploy.LabLock("cleanup"):
-        removable, kept, docker_note, source = [], [], None, None
+        docker_note: str | None = None
+        source: str | None = None
+        removable: list[dict] = []
+        kept: list[dict] = []
         try:
             needed, source = needed_images()
         except Exception as exc:                               # no image is offered while a release might need it
@@ -153,7 +152,7 @@ def cleanup(*, apply: bool = False, older_than_days: float = 1.0, temp_root: Pat
             except (OSError, deploy.DeployError) as exc:
                 docker_note = str(exc)
         items = removable + temp_folders(older_than_days, temp_root)
-        result = {"applied": apply, "older_than_days": older_than_days, "remove": items, "keep": kept,
+        result: dict = {"applied": apply, "older_than_days": older_than_days, "remove": items, "keep": kept,
                   "docker_note": docker_note, "releases_from": source, "removed": [], "failed": []}
         if not apply:
             return result

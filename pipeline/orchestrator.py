@@ -338,7 +338,7 @@ def _run(fault, diag_mode, patch_mode, *, candidate, deploy_each, run_id, input_
          gates_only, cfg, stamp, run_dir: Path, runs_root: Path, evidence_file: Path, data_root: Path,
          detection: list[dict], exp=None) -> dict:
     t0 = time.monotonic()
-    state = {"step": 1, "title": "BASELINE INITIALIZATION"}
+    state: dict = {"step": 1, "title": "BASELINE INITIALIZATION"}
     detection_names = [p["name"] for p in detection]
     monitor = Monitor(exp, cfg) if exp else None
     versions = exp.spec if exp else {"health_window_version": deploy.HEALTH_WINDOW_VERSION,
@@ -438,8 +438,8 @@ def _run(fault, diag_mode, patch_mode, *, candidate, deploy_each, run_id, input_
                 runs_dir=runs_root,
                 annotations={"detection_probes_selected_by_fault": exp is None, "detection_probes": detection_names,
                              **({"experiment": exp.name} if exp else {})},
-                **({"exercise": lambda: monitor.exercise(faulty.get("new_image_id")),
-                    "observer_version": versions["observer_version"]} if exp else {}),
+                exercise=(lambda: monitor.exercise(faulty.get("new_image_id"))) if monitor else None,
+                observer_version=versions["observer_version"],
             )
             if incident is None:
                 raise RuntimeError(f"no incident within {detect_s}s")
@@ -528,7 +528,7 @@ def _run(fault, diag_mode, patch_mode, *, candidate, deploy_each, run_id, input_
                     src = sandbox.prepare_patched_app(fault, c["patch"].diff, Path(tmp) / cid)
                     rel = deploy.release(dec, src, f"{run_id}-{cid}", approval=approval, run_dir=run_dir / cid,
                                          cfg=cfg, candidate_id=cid, patch_sha256=record.patch_sha256(c["patch"].diff),
-                                         **({"monitor": monitor} if monitor else {}))
+                                         monitor=monitor)
                     releases[cid] = rel
                     if rel.get("deployed"):
                         last_deployed = cid

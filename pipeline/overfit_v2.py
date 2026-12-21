@@ -106,7 +106,8 @@ def _simplify(tokens: list[_T], constants: dict[str, Tok] | None = None) -> list
             if text(i) == "-" and literal(i + 1) and out[i + 1].tok.kind == "num" and out[i + 1].tok.value is not None \
                     and overfit._unary_minus([t.tok for t in out], i):
                 n = out[i + 1]
-                out[i:i + 2] = [_T(Tok("num", "-" + n.tok.text, -n.tok.value), n.line, n.code, n.changed or out[i].changed)]
+                out[i:i + 2] = [_T(Tok("num", "-" + n.tok.text, -n.tok.value),  # type: ignore[operator]
+                                n.line, n.code, n.changed or out[i].changed)]
                 again = True
                 break
     return out
@@ -188,8 +189,8 @@ def _hits(entries: list, lits: overfit.TargetLiterals) -> list[tuple[int, str, s
 
 
 def check(diff: str, sources: dict[str, str]) -> dict:
-    result = {"check": "overfit", "version": VERSION, "status": "error", "hits": [], "analysed_files": [],
-              "skipped_files": [], "test_literals": None, "error": None}
+    result: dict = {"check": "overfit", "version": VERSION, "status": "error", "hits": [], "analysed_files": [],
+                    "skipped_files": [], "test_literals": None, "error": None}
     if not sources:
         result["error"] = "no visible target test source"
         return result

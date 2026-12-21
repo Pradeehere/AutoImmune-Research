@@ -150,7 +150,9 @@ const UploadForm: React.FC<{ projects: Project[]; onDone: () => void }> = ({ pro
   const [file, setFile] = useState<{ name: string; content: string }>();
   const [problem, setProblem] = useState('');
   const [pasted, setPasted] = useState('');
+  const chosenLast = useRef<File | undefined>(undefined);
   const content = source === 'file' ? file?.content ?? '' : pasted && !pasted.endsWith('\n') ? `${pasted}\n` : pasted;
+  const tooLarge = content.length > MAX_PATCH || new TextEncoder().encode(content).length > MAX_PATCH;
   return (
     <form className="flex flex-col gap-4 rounded border border-line bg-surface p-4" onSubmit={(event) => {
       event.preventDefault();
@@ -186,9 +188,13 @@ const UploadForm: React.FC<{ projects: Project[]; onDone: () => void }> = ({ pro
             className="min-h-11 w-full max-w-lg rounded border border-line-strong bg-page p-1.5 file:mr-3 file:min-h-8 file:rounded file:border-0 file:bg-surface-2 file:px-3 file:text-sm file:font-medium file:text-text"
             onChange={(event) => {
               const chosen = event.target.files?.[0];
+              chosenLast.current = chosen;
               setFile(undefined); setProblem(''); clear();
               if (chosen) {
-                void readPatchFile(chosen).then((read) => ('problem' in read ? setProblem(read.problem) : setFile({ name: chosen.name, content: read.content })));
+                void readPatchFile(chosen).then((read) => {
+                  if (chosenLast.current !== chosen) return;      // another file was chosen while this one was read
+                  if ('problem' in read) setProblem(read.problem); else setFile({ name: chosen.name, content: read.content });
+                });
               }
             }} />
           <span id="patch-file-help" className="text-text-3">.diff or .patch, up to 256 KB</span>
@@ -201,8 +207,9 @@ const UploadForm: React.FC<{ projects: Project[]; onDone: () => void }> = ({ pro
         </label>
       )}
       {content && <div className="flex flex-col gap-2"><h2 className="text-sm font-medium">What will be uploaded</h2><DiffViewer diffText={content} /></div>}
+      {tooLarge && <p role="alert" className="text-sm text-danger-ink">The diff is larger than 256 KB, so it cannot be uploaded.</p>}
       <ActionError error={error} />
-      <button type="submit" className={`${primary} self-start`} disabled={pending || !content || content.length > MAX_PATCH}>{pending ? 'Uploading' : 'Upload patch'}</button>
+      <button type="submit" className={`${primary} self-start`} disabled={pending || !content || tooLarge}>{pending ? 'Uploading' : 'Upload patch'}</button>
     </form>
   );
 };
@@ -284,12 +291,14 @@ export const PatchesView: React.FC = () => {
   );
 };
 
+const NEWEST_UPLOADS = 100;                                     // the most the API returns
 export const PatchView: React.FC<{ sha256: string }> = ({ sha256: digest }) => {
   const { session } = useOperations();
   const patch = useResource<Changes & { sha256: string; diff: string }>(`/v1/patches/${encodeURIComponent(digest)}`);
-  const uploads = useResource<PatchItem[]>('/v1/patches?limit=100', ['patch', 'job']);
+  const uploads = useResource<PatchItem[]>(`/v1/patches?limit=${NEWEST_UPLOADS}`, ['patch', 'job']);
   const { pending, error, queue, clear } = useQueueValidation();
   const [asking, setAsking] = useState<string>();
+  const projects = useResource<Project[]>('/v1/projects?limit=100', ['project']);
   const mine = uploads.data?.filter((item) => item.sha256 === digest) ?? [];
   return (
     <Loaded page from={patch}>
@@ -303,7 +312,20 @@ export const PatchView: React.FC<{ sha256: string }> = ({ sha256: digest }) => {
               ...mine.map((item): [string, React.ReactNode] => [`Uploaded for ${item.project}`, <><Time at={item.uploaded_at} />{item.uploaded_by && ` by ${item.uploaded_by}`}</>]),
             ]} />
             <Section title="Validation">
-              {mine.length === 0 && <p className="text-sm text-text-2">This patch was staged on the server, so it has no upload record.</p>}
+              {/* The API lists the newest uploads only and cannot look one up by its digest. */}
+              <Loaded from={uploads}>
+              {(newest) => mine.length === 0 ? (
+                <div className="flex flex-col items-start gap-3 text-sm text-text-2">
+                  <p className="max-w-prose">
+                    {newest.length < NEWEST_UPLOADS ? 'This patch has no upload record: it was staged on the server.'
+                      : `This patch is not among the newest ${NEWEST_UPLOADS} uploads. It was uploaded earlier or staged on the server, so its upload record and latest validation cannot be shown here.`}{' '}
+                    Its validations are in the <a {...linkTo('/operations/jobs?kind=target.validate')} className={link}>list of jobs</a>.
+                  </p>
+                  {isWriter(session) && projects.data?.filter((p) => p.configured).map((p) => (
+                    <button key={p.id} type="button" className={button} onClick={() => { clear(); setAsking(p.slug); }}>Queue validation for {p.slug}</button>
+                  ))}
+                </div>
+              ) : (
               <Rows label="Validations of this patch">
                 {mine.map((item) => (
                   <Row key={item.project} to={item.job_id ? operationsPath('jobs', item.job_id) : undefined} title={item.job_id ? `Latest validation for ${item.project}` : `Not validated for ${item.project} yet`}
@@ -315,6 +337,8 @@ export const PatchView: React.FC<{ sha256: string }> = ({ sha256: digest }) => {
                   </Row>
                 ))}
               </Rows>
+              )}
+              </Loaded>
             </Section>
             <Section title="Changes"><DiffViewer diffText={found.diff} /></Section>
           </div>

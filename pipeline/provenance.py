@@ -141,7 +141,7 @@ def image_digests(images: list[str], run=None) -> dict[str, dict]:
 
 
 def collect(cfg: dict, repo: Path = REPO, env: dict | None = None, *, docker_images: bool = True) -> dict:
-    env = os.environ if env is None else env
+    env = dict(os.environ) if env is None else env
     porcelain = _git(["status", "--porcelain"], repo, strip=False)
     changed = None if porcelain is None else dirty_files(porcelain)
     combined, per_file = config_files_sha256(repo)

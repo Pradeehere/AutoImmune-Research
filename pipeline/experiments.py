@@ -23,7 +23,7 @@ _JAVA_NAME = re.compile(r"[A-Za-z_][\w.]*")
 _TOP = {"version", "gates_version", "overfit_version", "observer_version", "health_window_version", "detect_timeout_s", "probes",
         "loads", "leaks", "concurrency"}
 _NUMBER = (int, float)
-_FIELDS = {     # list -> {field: accepted types}; a field in OPTIONAL may be missing, any other must be there
+_FIELDS: dict[str, dict] = {     # list -> {field: accepted types}; a field in OPTIONAL may be missing, any other must be there
     "probes": {"name": str, "path": str, "expect_status": (int, list), "expect_body": str, "record_body": bool},
     "loads": {"name": str, "path": str, "expect_status": (int, list), "expect_body": str, "uri": str,
               "control_path": str, "control_uri": str, "warm_up": int, "requests": int, "parallel": int, "batches": int,

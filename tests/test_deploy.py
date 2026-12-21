@@ -87,13 +87,20 @@ def _labels(run_id="test-run", role="candidate"):
     return {"autoimmune.run_id": run_id, "autoimmune.role": role}
 
 
+def is_cut(args) -> bool:
+    """The helper of deploy._cut_off, not a container of the lab."""
+    return args[0] == "run" and args[-3:] == ["route", "del", "default"]
+
+
 class FakeDocker:
     """A tiny in-memory Docker CLI: containers {name: {image, image_id, running, labels}}, images {ref: id}.
     fail_run: stderr text every `docker run` fails with (None: runs succeed).
-    source: what every image's autoimmune.source_sha256 label says ("" = built before that label existed)."""
+    source: what every image's autoimmune.source_sha256 label says ("" = built before that label existed).
+    connected: running containers that still have a way out of their network (deploy._cut_off takes it away);
+    fail_cut: stderr text of a helper that cannot do it."""
 
-    def __init__(self, containers=None, images=None, fail_run=None, source=""):
-        self.source = source
+    def __init__(self, containers=None, images=None, fail_run=None, source="", fail_cut=None):
+        self.source, self.connected, self.fail_cut = source, set(), fail_cut
         self.containers = containers if containers is not None else {}
         self.images = images if images is not None else {}
         self.fail_run = fail_run
@@ -130,12 +137,19 @@ class FakeDocker:
             c = self.containers.get(args[-1])
             if c:
                 c["running"] = cmd == "start"
+                if cmd == "start":
+                    self.connected.add(args[-1])
             return self._r(0 if c else 1)
         if cmd == "rename":
             old, new = args[1], args[2]
             if old not in self.containers or new in self.containers:
                 return self._r(1, "", "rename failed")
             self.containers[new] = self.containers.pop(old)
+            return self._r()
+        if cmd == "run" and is_cut(args):
+            if self.fail_cut:
+                return self._r(1, "", self.fail_cut)
+            self.connected.discard(args[args.index("--network") + 1].removeprefix("container:"))
             return self._r()
         if cmd == "run":
             name, image = args[args.index("--name") + 1], args[-1]
@@ -148,11 +162,12 @@ class FakeDocker:
                 return self._r(125, "", f"Unable to find image '{image}' locally")
             labels = dict(args[i + 1].split("=", 1) for i, a in enumerate(args) if a == "--label")
             self.containers[name] = {"image": image, "image_id": iid, "running": True, "labels": labels}
+            self.connected.add(name)
             return self._r(0, "cid\n")
         return self._r()
 
     def runs(self):
-        return [c for c in self.calls if c[0] == "run"]
+        return [c for c in self.calls if c[0] == "run" and not is_cut(c)]
 
 
 # ------------------------------------------------------------------ health window
@@ -678,7 +693,7 @@ def test_restore_baseline_handles_container_name_conflict(monkeypatch, owned_lab
     
     run_attempts = []
     def fake_docker(args, timeout=120):
-        if args[0] == "run":
+        if args[0] == "run" and not is_cut(args):
             run_attempts.append(args)
             if len(run_attempts) == 1:
                 return type("R", (), {
@@ -872,6 +887,49 @@ def test_D5_failed_docker_run_puts_the_previous_container_back(monkeypatch, owne
         deploy._run_app("order-service:new", CFG)
     app = fake.containers.get(deploy.APP_CONTAINER)
     assert app is not None and app["running"] and app["image_id"] == "sha256:base"
+
+
+# ------------------------------------------------------------------ no connections out of the lab (deploy._cut_off)
+
+def _lab(**kw):
+    return FakeDocker(containers={deploy.APP_CONTAINER: dict(RUNNING_BASELINE)},
+                      images={"order-service:baseline": "sha256:base", "order-service:new": "sha256:new"}, **kw)
+
+
+def test_a_started_app_and_a_smoke_candidate_lose_their_way_out(monkeypatch, owned_lab):
+    fake = _lab()
+    monkeypatch.setattr(deploy, "_docker", fake)
+    monkeypatch.setattr(deploy, "wait_until", lambda cfg, **k: fake.connected and pytest.fail("still connected") or 1.0)
+    monkeypatch.setattr(deploy, "_health", lambda cfg, *a, **k: {"ok": True})
+    deploy._run_app("order-service:new", CFG)
+    assert deploy.smoke_test("order-service:new", CFG)["passed"] is True and fake.connected == set()
+    helper = next(c for c in fake.calls if is_cut(c))
+    assert helper[helper.index("--network") + 1] == f"container:{deploy.APP_CONTAINER}" and "--pull=never" in helper
+
+
+def test_an_app_that_cannot_be_cut_off_is_not_deployed(monkeypatch, owned_lab):
+    fake = _lab(fail_cut="ip: RTNETLINK answers: Operation not permitted")
+    monkeypatch.setattr(deploy, "_docker", fake)
+    with pytest.raises(deploy.DeployError, match="could not be cut off from the network: ip: RTNETLINK.*was put back"):
+        deploy._run_app("order-service:new", CFG)
+    assert fake.containers[deploy.APP_CONTAINER]["image_id"] == "sha256:base"
+    smoke = deploy.smoke_test("order-service:new", CFG)
+    assert smoke["passed"] is False and "cut off" in smoke["reason"] and deploy.CANDIDATE_CONTAINER not in fake.containers
+
+
+def test_an_app_that_ended_at_once_is_left_to_the_health_check(monkeypatch, owned_lab):
+    fake = _lab(fail_cut="cannot join network of a non running container")
+    monkeypatch.setattr(deploy, "_docker", fake)
+    fake.containers[deploy.APP_CONTAINER]["running"] = False
+    assert deploy._cut_off(deploy.APP_CONTAINER) is None and deploy._cut_off("autoimmune-gone") is None
+
+
+def test_the_previous_app_is_cut_off_again_when_it_is_put_back(monkeypatch, owned_lab):
+    fake = _lab(fail_run="range of CPUs is from 0.01 to 1.00")
+    monkeypatch.setattr(deploy, "_docker", fake)
+    with pytest.raises(deploy.DeployError, match="was put back"):
+        deploy._run_app("order-service:new", CFG)
+    assert fake.containers[deploy.APP_CONTAINER]["running"] and fake.connected == set()
 
 
 class PortBusyOnce(FakeDocker):

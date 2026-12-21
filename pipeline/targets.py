@@ -324,7 +324,7 @@ def validate_target(target: Target, approved_root: Path, diff: str, progress=lam
         raise TargetError("candidate violates production scope: " + ", ".join(violations))
     entries = source_entries(target, approved_root, approved_root)
     compile_command, target_command, suite_command = adapter.commands(target.test)
-    gates = {name: {"status": "not_run"} for name in sandbox.GATES}
+    gates: dict[str, dict] = {name: {"status": "not_run"} for name in sandbox.GATES}
     result = {"revision": target.revision, "adapter": target.adapter, "gates": gates, "deployed": False}
     with tempfile.TemporaryDirectory(prefix=f"autoimmune-{target.slug}-") as tmp:
         root = Path(tmp)
@@ -372,7 +372,7 @@ def validate_target(target: Target, approved_root: Path, diff: str, progress=lam
             if gates[name]["status"] != "pass":
                 return result
         progress("V3", "running")
-        options = {"scan_roots": tuple(prefix.rstrip("/") for prefix in target.production_roots),
+        options: dict = {"scan_roots": tuple(prefix.rstrip("/") for prefix in target.production_roots),
                    "extension": adapter.extension, "file_prefix": "",
                    "rules_file": "semgrep-python.yml" if target.adapter == "python-pytest" else "semgrep.yml"}
         baseline_scan, before, baseline_error, _ = sandbox._semgrep(

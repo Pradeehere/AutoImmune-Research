@@ -109,5 +109,6 @@ def test_without_an_answer_from_the_configured_database_no_image_is_offered(dock
     result = cleanup.cleanup(temp_root=root, apply=True)
     assert [i["name"] for i in result["removed"]] == [str(root / "autoimmune-sbx-old")]
     report = cleanup.format_report(result)
-    assert "Images were not checked" in report and "releases could not be read" in report and "nothing@" not in report
+    assert "Images were not checked" in report and "releases could not be read (OperationalError)" in report
+    assert "nothing@" not in report
     assert not [c for c in docker if c[:2] == ["image", "rm"]]

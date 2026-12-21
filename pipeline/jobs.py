@@ -162,7 +162,7 @@ class Queue:
             ).fetchone()
 
 
-_REPORTER: ContextVar[Callable[[str, str], None] | None] = ContextVar("job_progress", default=None)
+_REPORTER: ContextVar[Callable[[str, str], object] | None] = ContextVar("job_progress", default=None)
 
 
 def report_progress(step: str, status: str) -> None:

@@ -1,4 +1,4 @@
-# The platform on this computer: .\platform.ps1 check | setup [--demo] | start | stop | status | logs | token | backup | restore
+# The platform on this computer: .\platform.ps1 check | setup [--demo] | start | stop | status | watch | logs | token | backup | restore
 # See docs/upgrade/DEPLOYMENT_GUIDE.md. Works in Windows PowerShell 5.1 and PowerShell 7.
 $python = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path $python)) {

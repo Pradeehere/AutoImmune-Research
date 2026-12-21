@@ -36,7 +36,8 @@ class _Tenant:
 
 class EventFeed:
     def __init__(self, database: Persistence):
-        self.database, self._tenants, self.open_streams = database, {}, 0
+        self.database, self.open_streams = database, 0
+        self._tenants: dict[UUID, _Tenant] = {}
 
     async def close(self) -> None:
         for state in list(self._tenants.values()):

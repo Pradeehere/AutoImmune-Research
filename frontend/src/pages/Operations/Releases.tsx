@@ -1,12 +1,12 @@
 // Approvals and releases: what a reviewer decides on, and what happened afterwards.
 import React, { useState } from 'react';
 import { DiffViewer } from '../../components/common/DiffViewer';
-import { linkTo } from '../../lib/router';
+import { linkTo, useQuery } from '../../lib/router';
 import { operationsPath } from '../../lib/routes';
 import { api, useOperations, useResource } from './client';
-import { ReleaseRow, Rows } from './lists';
+import { Filter, ReleaseRow, Rows } from './lists';
 import { button, Confirm, danger, Empty, EventList, Facts, field, GateTable, link, Loaded, PageHead, primary, Section, Steps, Tag, Time, useAction } from './parts';
-import { actionAllowed, releaseSteps, whyNoVerdict, words, type Release, type ReleaseAction, type ReleaseEvidence } from './model';
+import { TERMINAL_RELEASE_STATES, actionAllowed, releaseSteps, whyNoVerdict, words, type Release, type ReleaseAction, type ReleaseEvidence } from './model';
 
 const NEWEST = 100;
 const useReleases = () => useResource<Release[]>(`/v1/releases?limit=${NEWEST}`, ['release']);
@@ -43,21 +43,31 @@ export const ApprovalsView: React.FC = () => {
   );
 };
 
-export const ReleasesView: React.FC = () => (
-  <>
-    <PageHead title="Releases" />
-    <Loaded from={useReleases()}>
-      {(releases) => releases.length === 0
-        ? <Empty>No releases yet. Request one from a validation that passed all gates.</Empty>
-        : (
-          <>
-            <Rows label="Releases">{releases.map((release) => <ReleaseRow key={release.id} release={release} />)}</Rows>
-            {releases.length === NEWEST && <p className="mt-4 text-sm text-text-2">The newest {NEWEST} releases are shown.</p>}
-          </>
-        )}
-    </Loaded>
-  </>
-);
+const STATES: Array<[string, string]> = ['awaiting_approval', 'queued', 'running', ...TERMINAL_RELEASE_STATES].map((state) => [state, words(state)]);
+
+export const ReleasesView: React.FC = () => {
+  const [query] = useQuery();
+  const state = query.get('state');
+  return (
+    <>
+      <PageHead title="Releases" />
+      <div className="mb-4 flex flex-wrap gap-3"><Filter name="state" label="State" all="All states" options={STATES} /></div>
+      <Loaded from={useReleases()}>
+        {(releases) => {
+          const shown = state ? releases.filter((release) => release.state === state) : releases;
+          const among = releases.length === NEWEST ? ` among the newest ${NEWEST}` : '';
+          return releases.length === 0 ? <Empty>No releases yet. Request one from a validation that passed all gates.</Empty> : (
+            <>
+              {shown.length === 0 ? <Empty>No release has this state{among}.</Empty>
+                : <Rows label="Releases">{shown.map((release) => <ReleaseRow key={release.id} release={release} />)}</Rows>}
+              {among && <p className="mt-4 text-sm text-text-2">Only the newest {NEWEST} releases are read here.</p>}
+            </>
+          );
+        }}
+      </Loaded>
+    </>
+  );
+};
 
 const ACTIONS: Record<ReleaseAction, { title: string; confirm: string; done: string; tone: 'primary' | 'danger' }> = {
   approve: { title: 'Approve this release?', confirm: 'Confirm approve', done: 'Release approved', tone: 'primary' },
@@ -82,12 +92,12 @@ export const ReleaseView: React.FC<{ id: string }> = ({ id }) => {
       {({ release, validation, diff, changes, integrity_problems: problems, implications, timeline }) => {
         const { binding, decision, approval, outcome } = release;
         const may = (action: ReleaseAction) => actionAllowed(action, release, session);
-        const ask = (action: ReleaseAction) => { clear(); setAsking({ action, binding: release.binding_sha256 }); };
+        // Every dialog starts empty: a comment written for an approval that was not sent must not go out with a rejection.
+        const ask = (action: ReleaseAction) => { clear(); setComment(''); setAsking({ action, binding: release.binding_sha256 }); };
         const send = (action: ReleaseAction, seen: string) => void run(async () => {
           const after = await api<{ state?: string } | null>(`/v1/releases/${release.id}/${action}`, {
             method: 'POST', body: action === 'abort' ? undefined : { binding_sha256_seen: seen, comment: comment.trim() } });
           setAsking(undefined);
-          setComment('');
           notify({ text: ACTIONS[action].done, release: { id: release.id, state: after?.state ?? release.state } });
           evidence.reload();
         });

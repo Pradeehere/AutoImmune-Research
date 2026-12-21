@@ -1,20 +1,20 @@
 // End-to-end regression checks for the interactive console defects (ledger batch ui-behaviour) and for
 // the review follow-ups that need a browser (R1, R4, R6, R8).
-// Drives a served build in headless Chrome; reads the published snapshot (public/data) to know the
+// Drives a served build in a headless browser (AUTOIMMUNE_BROWSER_ENGINE and _CHANNEL, see browser.mjs); reads the published snapshot (public/data) to know the
 // expected values: the build serves it split into a core file and one file per run. Writes nothing.
 //
 // Usage (from frontend/, with a build served, e.g. `npx vite preview --port 4174 --strictPort`):
 //   npm run test:e2e -- http://localhost:4174     (or: node tests/e2e/regressions.e2e.mjs http://localhost:4174)
 // Exit code 1 if any check fails.
 import { readFileSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { launch, shown } from './browser.mjs';
 
 const base = (process.argv[2] || 'http://localhost:4174').replace(/\/$/, '');
 const published = readFileSync(new URL('../../public/data/evidence_snapshot.json', import.meta.url), 'utf-8');
 const results = [];
 
 async function check(name, fn) {
-  const browser = await chromium.launch({ channel: process.env.AUTOIMMUNE_BROWSER_CHANNEL ?? 'chrome', headless: true });
+  const browser = await launch();
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const page = await ctx.newPage();
   const pageErrors = [];
@@ -27,7 +27,7 @@ async function check(name, fn) {
     const detail = await fn(page, { pageErrors, badResponses });
     results.push({ name, ok: true, detail });
   } catch (e) {
-    results.push({ name, ok: false, detail: String(e?.message ?? e).slice(0, 400) });
+    results.push({ name, ok: false, detail: `${String(e?.message ?? e).slice(0, 400)}\n      ${await shown(page)}` });
   } finally {
     await browser.close();
   }
@@ -238,7 +238,7 @@ await check('R4 a malformed runs entry leaves the navigation usable', async (pag
   const nav = page.locator('header').first();
   assert((await nav.getByRole('button', { name: /ANALYSE:/ }).count()) === 1, 'the navigation bar is still rendered');
   assert(/This page could not be displayed/.test(body), `the page reports its own error: "${body.slice(0, 160).replace(/\s+/g, ' ')}"`);
-  await nav.getByRole('button', { name: 'Validation Cost', exact: true }).click();
+  await nav.getByRole('link', { name: 'Validation Cost', exact: true }).click();
   await page.waitForTimeout(400);
   assert(new URL(page.url()).pathname === '/console/validation-cost', `navigation still works, at ${page.url()}`);
   const next = await page.evaluate(() => document.body.innerText);

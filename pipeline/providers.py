@@ -284,11 +284,11 @@ def check_patches(patches: list[Patch], fault_id: str, repo: Path = REPO) -> lis
                 continue
             diff = p.diff if p.diff.endswith("\n") else p.diff + "\n"
             # Bytes, not text mode: on Windows text-mode stdin turns \n into \r\n and git apply rejects hunks.
-            res = subprocess.run(["git", "apply", "--check", "-"], cwd=work, input=diff.encode("utf-8"),
-                                 capture_output=True, env=env)
-            p.applies = res.returncode == 0
-            stderr = res.stderr.decode("utf-8", "replace").strip()
-            p.apply_error = None if p.applies else (stderr or f"git apply exited {res.returncode}")
+            check = subprocess.run(["git", "apply", "--check", "-"], cwd=work, input=diff.encode("utf-8"),
+                                   capture_output=True, env=env)
+            p.applies = check.returncode == 0
+            stderr = check.stderr.decode("utf-8", "replace").strip()
+            p.apply_error = None if p.applies else (stderr or f"git apply exited {check.returncode}")
             if not p.applies:
                 log.info("patch %s does not apply: %s", p.candidate_id, p.apply_error)
     return patches
@@ -757,7 +757,7 @@ class LLMProvider:
         For n_samples>1 with replay mode every sample must have a pre-recorded cache entry."""
         if mode not in ("live", "replay"):
             raise ValueError(f"LLMProvider mode must be live or replay, not {mode!r}")
-        env = os.environ if env is None else env
+        env = dict(os.environ) if env is None else env
         self.mode = mode
         self.repo = Path(repo)
         self.cache_dir = Path(cache_dir) if cache_dir else self.repo / "cache"

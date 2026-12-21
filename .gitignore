@@ -51,3 +51,4 @@ oxfords/
 
 # The local platform: generated passwords, artifacts, logs and backups (tools/platform_ctl.py)
 .autoimmune/
+.mypy_cache/

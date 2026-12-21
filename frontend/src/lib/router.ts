@@ -24,7 +24,7 @@ export function navigate(to: string, { replace = false }: { replace?: boolean } 
 export interface Location { path: string; query: URLSearchParams }
 
 export function useLocation(): Location {
-  const url = useSyncExternalStore(subscribe, read, () => '/');
+  const url = useSyncExternalStore(subscribe, read, read);
   return useMemo(() => {
     const [path, query = ''] = url.split('?');
     return { path: path.length > 1 ? path.replace(/\/+$/, '') : path, query: new URLSearchParams(query) };

@@ -358,7 +358,7 @@ def lock_file(fh, *, blocking: bool = True, timeout_s: float = LOCK_TIMEOUT_S) -
         while True:
             fh.seek(0)
             try:
-                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)            # type: ignore[attr-defined]
                 return
             except OSError:
                 if not blocking or time.monotonic() >= deadline:
@@ -379,7 +379,7 @@ def unlock_file(fh) -> None:
     if os.name == "nt":
         import msvcrt
         fh.seek(0)
-        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)                    # type: ignore[attr-defined]
     else:
         import fcntl
         fcntl.flock(fh.fileno(), fcntl.LOCK_UN)

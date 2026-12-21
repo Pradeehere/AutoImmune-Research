@@ -18,6 +18,14 @@ def setting(name: str) -> str:
     return Path(path).read_text(encoding="utf-8").strip() if path else os.environ[name]
 
 
+def installation_url(home: Path) -> str:
+    """The runtime login, from this computer, of the installation tools/platform_ctl.py set up in that folder."""
+    lines = (line.partition("=") for line in (home / "platform.env").read_text(encoding="utf-8").splitlines())
+    port = {name.strip(): value.strip() for name, _, value in lines}["AUTOIMMUNE_POSTGRES_PORT"]
+    password = (home / "secrets" / "runtime_password").read_text(encoding="utf-8").strip()
+    return f"postgresql+psycopg://autoimmune_runtime:{password}@127.0.0.1:{port}/autoimmune"
+
+
 class Persistence:
     """Every transaction is bound to one tenant. With pool_size > 0 connections are reused; the tenant is a
     transaction-local setting, so a reused connection never carries it over."""

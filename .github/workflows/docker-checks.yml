@@ -96,11 +96,10 @@ jobs:
         run: python -m pytest -m docker -q -rs
 
   java-dependencies:
-    # A report, not a gate: app/pom.xml is part of the published experiment, so its old versions stay until a new
-    # experiment version replaces them (docs/upgrade/SECURITY_AUDIT.md lists every advisory).
+    # Fails on every known advisory that config/osv-scanner.toml does not explain. The published experiment's older
+    # libraries (experiments/pilot-v1/pom.xml) are kept for reproduction only and are not scanned.
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - run: docker run --rm -v "$PWD:/src:ro" ghcr.io/google/osv-scanner:v2.8.0 scan source --lockfile /src/app/pom.xml
+      - run: docker run --rm -v "$PWD:/src:ro" ghcr.io/google/osv-scanner:v2.8.0 scan source --config /src/config/osv-scanner.toml --lockfile /src/app/pom.xml

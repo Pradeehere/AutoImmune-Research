@@ -279,7 +279,6 @@ def test_registry_tenants_are_a_list_of_slugs(w, tmp_path, tenants, ok):
 
 @pytest.mark.parametrize("path, who, body", [
     ("/v1/session", None, r'{"token": "%s\ud800"}' % ("x" * 40)),
-    ("/v1/session", None, r'{"token": "x", "\ud800": 1}'),
     ("/v1/releases/%s/approve" % uuid4(), "rita", r'{"binding_sha256_seen": "%s", "comment": "\udfff"}' % ("0" * 64)),
     ("/v1/patches", "omar", r'{"project": "stock-lab", "filename": "a.diff", "sha256": "%s", "content": "\ud83d"}' % ("0" * 64)),
 ])

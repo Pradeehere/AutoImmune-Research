@@ -3,12 +3,14 @@
 //
 // Usage (from frontend/, with a build served, e.g. `npx vite preview --port 4174 --strictPort`):
 //   npm run test:e2e:console -- http://localhost:4174 [words a check's name must contain one of]
-// AUTOIMMUNE_BROWSER_CHANNEL picks an installed browser ("chrome", "msedge"); empty uses Playwright's own Chromium.
+// The browser is chosen by AUTOIMMUNE_BROWSER_ENGINE and AUTOIMMUNE_BROWSER_CHANNEL, see browser.mjs.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { ENGINE, PHONE, launch, shown } from './browser.mjs';
+import { operationsChecks } from './checks-operations.mjs';
+import { researchChecks } from './checks-research.mjs';
 import { cramped } from './layout.mjs';
 
 const base = (process.argv[2] || 'http://localhost:4174').replace(/\/$/, '');
@@ -21,7 +23,7 @@ const ROUTES = { landing: '/', overview: '/console', explorer: '/console/explore
   risk: '/console/risk-estimation', cost: '/console/validation-cost', operations: '/operations', missing: '/no/such/page' };
 if (evidence) await mkdir(evidence, { recursive: true });
 
-const browser = await chromium.launch({ channel: process.env.AUTOIMMUNE_BROWSER_CHANNEL ?? 'chrome' });
+let browser = await launch();
 const checks = [];
 const check = (name, options, run) => {
   if (words.length === 0 || words.some((word) => name.includes(word))) checks.push({ name, options, run });
@@ -119,7 +121,7 @@ for (const [name, path] of [['explorer', '/console/explorer'], ['inspector', '/c
     const top = await page.locator('main h1').first().boundingBox();
     assert(top && top.y >= 0 && top.y < height[1], 'the opened record is not in view');
   });
-  check(`${name}: on a phone the list opens a record and Back returns to it`, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async (page) => {
+  check(`${name}: on a phone the list opens a record and Back returns to it`, PHONE, async (page) => {
     await page.goto(base + path);
     await settle(page);
     const list = page.locator('aside [role="list"]');
@@ -144,7 +146,7 @@ check('a run record that cannot be loaded says so and can be tried again', {}, a
   await again.waitFor({ state: 'detached' });
 });
 
-check('the phone menu reaches every page', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async (page) => {
+check('the phone menu reaches every page', PHONE, async (page) => {
   await page.goto(`${base}/console`);
   await settle(page);
   const names = ['Overview', 'Pipeline Explorer', 'Patch Inspector', 'Research Results', 'Risk Estimation', 'Validation Cost', 'Operations Console', 'Project Home'];
@@ -211,6 +213,10 @@ check('every page comes without script or loading errors', {}, async (page) => {
   }
 });
 
+const tools = { check, assert, settle, cramped, base, snapshot };
+researchChecks(tools);
+operationsChecks(tools);
+
 let passed = 0;
 let failed = 0;
 async function worker() {
@@ -229,9 +235,9 @@ async function worker() {
       console.log(`PASS  ${next.name}${detail ? `  -- ${detail}` : ''}`);
     } catch (failure) {
       failed += 1;
-      console.log(`FAIL  ${next.name}  -- ${String(failure?.message ?? failure).slice(0, 700)}`);
+      console.log(`FAIL  ${next.name}  -- ${String(failure?.message ?? failure).slice(0, 700)}\n      ${await shown(page)}${errors.length ? `\n      page errors: ${errors.join(' | ').slice(0, 400)}` : ''}`);
     } finally {
-      await context.close();
+      await context.close().catch(() => {});
     }
   }
 }

@@ -40,6 +40,8 @@ jobs:
           python -m pip check
       - name: Lint
         run: ruff check .
+      - name: Types
+        run: python -m mypy
       - name: Known vulnerabilities in the Python packages
         run: pip-audit -r requirements-platform.txt --progress-spinner off
       - name: Database from nothing, twice, with the restricted login

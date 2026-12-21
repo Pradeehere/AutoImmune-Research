@@ -17,7 +17,7 @@ import yaml
 
 from pipeline import worker
 from pipeline.artifacts import ArtifactStore
-from pipeline.persistence import setting
+from pipeline.persistence import installation_url, setting
 from tools import platform_ctl
 
 REPO = Path(__file__).resolve().parent.parent
@@ -168,6 +168,13 @@ def test_setup_keeps_existing_passwords_and_writes_no_password_into_the_settings
     assert home.settings["AUTOIMMUNE_WEB_PORT"] == "9000" and not any(value in text for value in first.values())
     needed = set(re.findall(r"\$\{(AUTOIMMUNE_\w+):\?", (REPO / "compose.yaml").read_text(encoding="utf-8")))
     assert needed <= set(home.settings)
+
+
+def test_the_host_and_the_containers_use_the_same_login_and_database(home, monkeypatch):
+    monkeypatch.setattr(platform_ctl, "_digest", lambda image: f"{image}@sha256:{'0' * 64}")
+    platform_ctl.write_settings(home, options(postgres_port=15999))
+    inside = (home.secrets / "runtime_url").read_text()
+    assert home.runtime_url() == installation_url(home.path) == inside.replace("@postgres:5432/", "@127.0.0.1:15999/")
 
 
 def docker_with(monkeypatch, pull, present=False):

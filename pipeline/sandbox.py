@@ -230,7 +230,8 @@ class _Limits:
     """Stops a container that writes more than OUTPUT_CAP or WORKSPACE_CAP. reason says which."""
 
     def __init__(self, name: str, folders: list[Path]):
-        self.name, self.folders, self.reason, self.bytes = name, folders, None, 0
+        self.name, self.folders, self.bytes = name, folders, 0
+        self.reason: str | None = None
         self._lock, self._done = threading.Lock(), threading.Event()
         self._thread = threading.Thread(target=self._watch, daemon=True)
         self._thread.start()
@@ -708,9 +709,9 @@ def _semgrep(tree: Path, repo: Path, timeout: float, *, scan_roots: tuple[str, .
         return ex, None, f"semgrep reported {len(fatal)} error(s): {str(fatal[0].get('message', ''))[:200]}", 0
     on_main = [e for e in errors if _mentions_production(e)] if file_prefix else errors
     if on_main:
-        e = on_main[0]
+        first = on_main[0]
         return ex, None, (f"semgrep reported {len(on_main)} error(s) on production code (any level fails the scan): "
-                          f"{e.get('type')}: {str(e.get('message', ''))[:200]}"), 0
+                          f"{first.get('type')}: {str(first.get('message', ''))[:200]}"), 0
     skipped_rules = data.get("skipped_rules") or []
     if skipped_rules:
         return ex, None, f"semgrep skipped {len(skipped_rules)} rule(s): {str(skipped_rules)[:200]}", 0
@@ -938,8 +939,8 @@ def run_gates(fault_id: str, patch, run_id: str | None = None, *, repo: Path = R
     gates = result["gates"]
     logs: dict[str, str] = {}
 
-    with tempfile.TemporaryDirectory(prefix="autoimmune-sbx-") as tmp:
-        tmp = Path(tmp)
+    with tempfile.TemporaryDirectory(prefix="autoimmune-sbx-") as folder:
+        tmp = Path(folder)
         base = _copy_tree(repo / "app", tmp / "base" / "app").parent
         _apply_verified(base, (fault_dir / "inject.diff").read_text(encoding="utf-8"), "inject.diff (to app/)")
         patched = _copy_tree(base / "app", tmp / "patched" / "app").parent

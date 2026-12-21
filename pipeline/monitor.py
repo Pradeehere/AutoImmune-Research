@@ -48,7 +48,7 @@ class Monitor:
         self.exp, self.cfg, self.clock = exp, cfg, clock
         self.http_get, self.run = http_get or observe.bounded_get, run or sandbox.run_container
         self.reference: dict[str, dict] | None = None
-        self._by_image: dict[str, list[dict]] = {}
+        self._by_image: dict[str, list[tuple[dict, list[dict]]]] = {}
 
     # ----------------------------------------------------------------- requests and the service's own numbers
 
@@ -204,7 +204,7 @@ class Monitor:
 
     def exercise(self, image: str | None) -> dict:
         start = self.clock()
-        out = {"findings": [], "unmeasured": [], "loads": [], "leaks": [], "concurrency": []}
+        out: dict = {"findings": [], "unmeasured": [], "loads": [], "leaks": [], "concurrency": []}
 
         def add(kind: str, spec: dict, judge) -> None:
             try:

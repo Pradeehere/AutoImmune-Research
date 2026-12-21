@@ -259,7 +259,8 @@ def watch(timeout_s: float, *, run_id: str | None = None, fault_id: str | None =
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     interval, needed = cfg["poll_interval_s"], cfg["consecutive_failures"]
     out = Path(runs_dir or data_paths(default_root=REPO)[1]) / run_id
-    start, k, bad, prev_end = clock(), 0, [], None
+    start, k, prev_end = clock(), 0, None
+    bad: list[tuple[dict, list[dict]]] = []
     history: list[tuple[float, dict]] = []      # (time, metrics snapshot), oldest first
     while clock() - start < timeout_s:
         begin = clock()

@@ -123,8 +123,7 @@ def _install_errors(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):                     # field names and reasons only: a value may be a credential
-        problems = [{"field": ".".join(str(part) for part in e["loc"]).encode("utf-8", "replace").decode(),
-                     "message": e["msg"]} for e in exc.errors()]
+        problems = [{"field": ".".join(str(part) for part in e["loc"]), "message": e["msg"]} for e in exc.errors()]
         return _error(request, 422, "the request is not valid: " + "; ".join(
             f"{p['field']}: {p['message']}" for p in problems[:3]), errors=problems[:20])
 

@@ -52,6 +52,8 @@ class FakeLab:
         if args[0] == "rename":
             self.containers[args[2]] = self.containers.pop(args[1])
             return done()
+        if args[0] == "run" and args[-3:] == ["route", "del", "default"]:
+            return done()                                                         # deploy._cut_off
         if args[0] == "run":
             self.add(args[args.index("--name") + 1], deploy.lab_owner(), "baseline", image=args[-1], image_id=BASE_ID,
                      running=True)

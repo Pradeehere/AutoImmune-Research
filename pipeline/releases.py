@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
+from typing import Protocol
 from uuid import UUID, uuid4
 
 from pipeline import decide, deploy, sandbox
@@ -549,7 +550,13 @@ def _reconcile(database: Persistence, tenant: UUID, row: dict, run_dir: Path) ->
     return {"release_id": str(release), "state": state, "outcome": outcome}
 
 
-def release_handler(database: Persistence, tenant: UUID, registry: dict, store, artifact_root: Path,
+class Registry(Protocol):
+    """A dict of registered targets, or the worker's TenantRegistry."""
+
+    def get(self, slug: str, /): ...
+
+
+def release_handler(database: Persistence, tenant: UUID, registry: Registry, store, artifact_root: Path,
                     manifest_digest, *, lab_wait_s: float = LAB_WAIT_S):
     """target.release job handler for one worker tenant. manifest_digest(spec) is the worker's manifest hash."""
 

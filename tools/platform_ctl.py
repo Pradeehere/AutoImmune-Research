@@ -5,6 +5,7 @@
     start | stop   the services and the worker; stopping keeps all data
     status         what runs, and the result of every installation check
     logs           the last lines of every service and the worker
+    watch          repeat the checks and tell somebody when something stops working; --restart-worker brings it back
     token          issue a sign-in token; it is shown once
     backup         write the database and the patch store into one file and prove that it restores
     restore FILE   bring a backup back; the database it replaces is kept under another name
@@ -39,6 +40,7 @@ IMAGES = {"AUTOIMMUNE_POSTGRES_IMAGE": "postgres:17", "AUTOIMMUNE_PYTHON_IMAGE":
 TLS = ("AUTOIMMUNE_TLS_CERTIFICATE", "AUTOIMMUNE_TLS_KEY", "AUTOIMMUNE_HTTPS_PORT", "AUTOIMMUNE_WEB_ADDRESS")
 DATABASE, LOGIN = "autoimmune", "autoimmune_runtime"
 DEMO = "orders-demo"
+DISK_FREE, RESTARTS = 2 * 2**30, 3                       # watch: free space wanted; worker restarts in an hour
 # Linux: PostgreSQL reads its password as root; the other files are read by containers in this user's group (group_add).
 SECRETS = {"postgres_password": 0o600, "runtime_password": 0o640, "migration_url": 0o640, "runtime_url": 0o640}
 
@@ -88,8 +90,8 @@ class Home:
                     str(self.env), *files, *args], timeout=timeout, **options)
 
     def runtime_url(self) -> str:
-        password = (self.secrets / "runtime_password").read_text().strip()
-        return f"postgresql+psycopg://{LOGIN}:{password}@127.0.0.1:{self.settings['AUTOIMMUNE_POSTGRES_PORT']}/{DATABASE}"
+        from pipeline.persistence import installation_url
+        return installation_url(self.path)
 
     def database(self):
         from pipeline.persistence import Persistence
@@ -308,8 +310,9 @@ def start_worker(home: Home, workspace: dict) -> int:
             raise Stop(f"the worker already runs, for workspace {serves}; stop it first with: .\\platform.ps1 stop")
         return alive
     home.stop_file.unlink(missing_ok=True)
-    detached = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW} if os.name == "nt" \
-        else {"start_new_session": True}
+    detached: dict = {"start_new_session": True}
+    if sys.platform == "win32":
+        detached = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
     with (home.logs / "worker.log").open("a", encoding="utf-8") as log:
         process = subprocess.Popen(
             [sys.executable, "-m", "pipeline.worker", "--tenant", str(workspace["id"]), "--registry", str(home.registry),
@@ -424,6 +427,111 @@ def token(home: Home, args) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------- watch
+
+def problems(home: Home, *, no_worker: bool = False, backup_days: float = 7) -> dict[str, str]:
+    """What is wrong now, by name. Every part is asked on its own, so one that is down hides none of the others, and
+    nothing here goes through the API: it could not report its own end."""
+    from pipeline.admin import verify
+    from pipeline.history import platform_status
+
+    found: dict[str, str] = {}
+
+    def services() -> None:
+        rows = [json.loads(line) for line in home.compose("ps", "-a", "--format", "json").stdout.splitlines() if line.strip()]
+        states = {row["Service"]: (row["State"], row.get("Health") or "") for row in rows}
+        for name in ("postgres", "api", "web"):
+            state, health = states.get(name, ("missing", ""))
+            if state != "running" or health == "unhealthy":
+                found[name] = f"the container is {health if state == 'running' else state}"
+
+    def console() -> None:
+        if (code := answers(address(home) + "/v1/session")) != 401:    # 401: the API answered, and nobody is signed in
+            found["console"] = f"{address(home)} answers {code or 'nothing'}"
+
+    def database() -> None:
+        database = home.database()
+        for item in verify(database, home.registry if json.loads(home.registry.read_text()) else None, home.artifacts)["checks"]:
+            if not item["ok"] and item["name"] != "worker":            # that one asks for a worker in every workspace
+                found[item["name"]] = item["detail"]
+        if not no_worker and worker_alive(home) and not platform_status(database, tenant(home)["id"])["worker_alive"]:
+            found["worker"] = "the process runs but no longer reports to the database"
+
+    def worker() -> None:
+        if not no_worker and worker_alive(home) is None:
+            found["worker"] = "the process is not running; queued work waits"
+
+    def disk() -> None:
+        if (free := shutil.disk_usage(home.path).free) < DISK_FREE:
+            found["disk"] = f"only {free / 2**30:.1f} GB free"
+
+    def backups() -> None:
+        ages = [(time.time() - path.stat().st_mtime) / 86400 for path in home.backups.glob("*.tar")]
+        if backup_days and (not ages or min(ages) > backup_days):
+            found["backup"] = f"the newest one is {min(ages):.0f} days old" if ages else "there is none yet"
+
+    for name, ask in (("docker", services), ("console", console), ("database", database), ("worker", worker),
+                      ("disk", disk), ("backup", backups)):
+        try:
+            ask()
+        except Exception as exc:
+            found[name] = f"{type(exc).__name__}: {str(exc).strip()[-200:]}"
+    return found
+
+
+def tell(home: Home, text: str, found: dict[str, str]) -> bool:
+    """Write one line to the screen and logs/alerts.log, and send it to AUTOIMMUNE_ALERT_URL when that is set. The
+    address is a secret (whoever knows it can post there), so it is never written anywhere."""
+    line = f"{datetime.now().astimezone().isoformat(timespec='seconds')}  {text}"
+    sent, url = True, os.environ.get("AUTOIMMUNE_ALERT_URL")
+    if url:
+        body = json.dumps({"text": f"AutoImmune: {text}", "problems": found}).encode()     # "text": Slack, Teams, Mattermost
+        try:
+            urllib.request.urlopen(urllib.request.Request(url, body, {"Content-Type": "application/json"}), timeout=10).close()
+        except (OSError, ValueError) as exc:
+            sent, line = False, f"{line}  (not delivered: {type(exc).__name__})"
+    say(line)
+    with (home.logs / "alerts.log").open("a", encoding="utf-8") as log:
+        log.write(line + "\n")
+    return sent
+
+
+def watch(home: Home, args) -> int:
+    """Repeat the checks and tell somebody when the answer changes. A problem counts when two checks in a row find it."""
+    home.settings                                                      # refuses a platform that is not set up
+    told: set[str] | None = None
+    before: dict[str, str] | None = None
+    restarts: list[float] = []
+    say(f"watching every {args.every:.0f} s; stop with Ctrl+C. Alerts go to {home.logs / 'alerts.log'}"
+        + (" and to AUTOIMMUNE_ALERT_URL" if os.environ.get("AUTOIMMUNE_ALERT_URL") else ""))
+    while True:
+        found = problems(home, no_worker=args.no_worker, backup_days=args.backup_days)
+        restarts = [at for at in restarts if time.monotonic() - at < 3600]
+        # stop removes worker.json, so a file without its process means that the worker ended by itself.
+        if args.restart_worker and "worker" in found and home.worker.exists() and worker_alive(home) is None \
+                and "database" not in found and len(restarts) < RESTARTS:
+            restarts.append(time.monotonic())
+            try:
+                pid = start_worker(home, tenant(home))
+                tell(home, f"the worker had ended and was started again (process {pid}, {len(restarts)} of {RESTARTS} this hour)", {})
+                del found["worker"]
+            except Stop as exc:
+                found["worker"] = f"it ended and does not start: {exc}"
+        certain = found if args.once else {name: text for name, text in found.items() if name in (before or {})}
+        gone = {name for name in told or () if name not in found}
+        now = set(certain) | {name for name in told or () if name in found}
+        if told is None or now != told:
+            new = "; ".join(f"{name}: {certain[name]}" for name in sorted(now - (told or set())))
+            text = " | ".join(part for part in (f"PROBLEM  {new}" if new else "", f"solved: {', '.join(sorted(gone))}" if gone else "",
+                                                "" if now or (told is None and found) else "everything works") if part)
+            if not text or tell(home, text, {name: found[name] for name in now}) or not new:
+                told = now                                             # an alert that was not delivered is sent again
+        if args.once:
+            return 1 if found else 0
+        before = found
+        time.sleep(args.every)
+
+
 # --------------------------------------------------------------------------- backup and restore
 
 def psql(home: Home, sql: str, database: str = DATABASE) -> str:
@@ -495,7 +603,7 @@ def backup(home: Home, args) -> int:
             shutil.copytree(home.artifacts, root / "artifacts")
         shutil.copytree(home.installation, root / "installation")
         files = [p for p in sorted(root.rglob("*")) if p.is_file()]
-        manifest = {"created_at": datetime.now(timezone.utc).isoformat(), "migration": psql(home, "SELECT version_num FROM alembic_version"),
+        manifest: dict = {"created_at": datetime.now(timezone.utc).isoformat(), "migration": psql(home, "SELECT version_num FROM alembic_version"),
                     "rows": {n: int(c) for n, c in (line.split("|") for line in rows if "|" in line)},
                     "sha256": {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}}
         (root / "manifest.json").write_text(json.dumps(manifest, indent=2))
@@ -603,6 +711,12 @@ def parser() -> argparse.ArgumentParser:
     end.add_argument("--wait", type=float, default=30, help="seconds to wait for the worker's current job")
     commands.add_parser("status").add_argument("--no-worker", action="store_true", help="do not ask for a running worker")
     commands.add_parser("logs").add_argument("--lines", type=int, default=40)
+    guard = commands.add_parser("watch")
+    guard.add_argument("--every", type=float, default=60, help="seconds between two checks")
+    guard.add_argument("--once", action="store_true", help="check once; the exit code is 1 when something is wrong")
+    guard.add_argument("--restart-worker", action="store_true", help=f"start a worker that ended by itself, at most {RESTARTS} times an hour")
+    guard.add_argument("--no-worker", action="store_true", help="do not ask for a running worker")
+    guard.add_argument("--backup-days", type=float, default=7, help="report when the newest backup is older; 0: never")
     issue = commands.add_parser("token")
     issue.add_argument("--role", required=True, choices=("admin", "operator", "reviewer", "reader"))
     issue.add_argument("--subject", required=True, help="the person; needed to request and approve")
@@ -624,7 +738,10 @@ def main(argv: list[str] | None = None) -> int:
             say("\n".join(f"- {p}" for p in problems) or "this computer has what the platform needs")
             return 1 if problems else 0
         return {"setup": setup, "start": start, "stop": stop, "status": status, "logs": logs, "token": token,
+                "watch": watch,
                 "backup": backup, "restore": restore}[args.command](home, args)
+    except KeyboardInterrupt:
+        return 0
     except (Stop, ValueError, OSError) as exc:
         print(f"STOPPED: {exc}", file=sys.stderr)
         return 2

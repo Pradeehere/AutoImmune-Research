@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from pipeline import orchestrator
+from pipeline import observe, orchestrator
 from pipeline.orchestrator import choose
 from pipeline.deploy import release as REAL_RELEASE
 
@@ -760,4 +760,4 @@ def test_a_published_run_is_unchanged_by_experiments(faked):
     orchestrator.run("F06", "rule", "scripted", run_id="t_v1")
     meta = json.loads((tmp / "runs" / "t_v1" / "run.json").read_text(encoding="utf-8"))
     assert "experiment" not in meta and meta["detection_probes_selected_by_fault"] is True
-    assert "exercise" not in watch_kwargs[0]
+    assert watch_kwargs[0]["exercise"] is None and watch_kwargs[0]["observer_version"] == observe.OBSERVER_VERSION
