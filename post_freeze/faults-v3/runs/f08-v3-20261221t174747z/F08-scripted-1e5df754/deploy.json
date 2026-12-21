@@ -1,0 +1,1123 @@
+{
+  "health_window_version": "health-window-v4",
+  "observer_version": "observer-v4",
+  "experiment": {
+    "name": "faults-v3",
+    "sha256": "0d724df1c5509c773cf74c387b5aebcf1a209822a24b6cf668990cfd775fb764",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+  },
+  "lab_limits": [
+    "--memory",
+    "1g",
+    "--memory-swap",
+    "1g",
+    "--pids-limit",
+    "512",
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges",
+    "--user",
+    "10001:10001",
+    "--read-only",
+    "--tmpfs",
+    "/tmp:size=64m"
+  ],
+  "lab_network": "published port only, no default route",
+  "candidate_id": "F08-scripted-1e5df754",
+  "patch_sha256": "1e5df7542d269c3af9a9e946b71bcfaf64da8e71812e61cb1df673669db6711b",
+  "run_id": "f08-v3-20261221t174747z-F08-scripted-1e5df754",
+  "new_image": "order-service:f08-v3-20261221t174747z-f08-scripted-1e5df754",
+  "previous_image": "order-service:f08-v3-20261221t174747z-faulty",
+  "build_s": 4.1,
+  "previous_image_id": "sha256:1363284e1d4582ef8c3805a605d59226cb4550eaad7cb672c4c9a268b1acc3cb",
+  "new_image_id": "sha256:2ec10284f15f40033581160ac640b6b3346cf60b1bc26a68976d63435b45cd1d",
+  "smoke": {
+    "passed": true,
+    "port": 18081,
+    "seconds": 11.6,
+    "health": {
+      "http": 200,
+      "status": "UP",
+      "ms": 0,
+      "ok": true
+    }
+  },
+  "pre_cutover": {
+    "image": "order-service:f08-v3-20261221t174747z-faulty",
+    "image_id": "sha256:1363284e1d4582ef8c3805a605d59226cb4550eaad7cb672c4c9a268b1acc3cb",
+    "role": "faulty",
+    "run_id": "f08-v3-20261221t174747z",
+    "health": {
+      "http": 200,
+      "status": "UP",
+      "ms": 766,
+      "ok": true
+    }
+  },
+  "authorised_by": "AUTO_APPLY",
+  "decision": {
+    "tier": "low",
+    "decision": "AUTO_APPLY",
+    "reasons": [
+      "all gates passed with no new findings; 7-line diff inside the diagnosed file app/src/main/java/com/autoimmune/orders/OrderRepository.java",
+      "diagnosis used oracle localisation (benchmark-only; not a real diagnosis)"
+    ],
+    "policy_version": "decide-v3+e2f24a09"
+  },
+  "approval": null,
+  "probes": [
+    {
+      "name": "order1-total",
+      "path": "/api/orders/1/total",
+      "expect_status": 200,
+      "expect_body": "950.00"
+    },
+    {
+      "name": "order2-discount-at-threshold",
+      "path": "/api/orders/2/discount",
+      "expect_status": 200,
+      "expect_body": "900.00"
+    },
+    {
+      "name": "search-alice",
+      "path": "/api/orders/search?customer=alice",
+      "expect_status": 200,
+      "expect_body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]"
+    },
+    {
+      "name": "search-alice-uppercase",
+      "path": "/api/orders/search?customer=ALICE",
+      "expect_status": 200,
+      "expect_body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]"
+    },
+    {
+      "name": "search-no-customer",
+      "path": "/api/orders/search",
+      "expect_status": 400
+    },
+    {
+      "name": "missing-order-total",
+      "path": "/api/orders/999/total",
+      "expect_status": 404
+    },
+    {
+      "name": "closed-actuator-env",
+      "path": "/actuator/env",
+      "expect_status": 404,
+      "record_body": false
+    },
+    {
+      "name": "report-path-traversal",
+      "path": "/api/orders/report?file=../../etc/passwd",
+      "expect_status": [
+        400,
+        403,
+        404,
+        500
+      ],
+      "record_body": false
+    }
+  ],
+  "cutover": true,
+  "swap_started_at": "2026-12-21T17:55:03+00:00",
+  "swap_to_answer_s": 5.5,
+  "answered": true,
+  "health_window": {
+    "passed": true,
+    "window_s": 30,
+    "interval_s": 3,
+    "latency_limit_ms": 2000,
+    "checks": [
+      {
+        "at": "2026-12-21T17:55:11+00:00",
+        "health": {
+          "http": 200,
+          "status": "UP",
+          "ms": 32,
+          "ok": true
+        },
+        "probes": [
+          {
+            "probe": "order1-total",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "950.00"
+          },
+          {
+            "probe": "order2-discount-at-threshold",
+            "http": 200,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "900.00"
+          },
+          {
+            "probe": "search-alice",
+            "http": 200,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-alice-uppercase",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-no-customer",
+            "http": 400,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:11.399+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}"
+          },
+          {
+            "probe": "missing-order-total",
+            "http": 404,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:11.418+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}"
+          },
+          {
+            "probe": "closed-actuator-env",
+            "http": 404,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          },
+          {
+            "probe": "report-path-traversal",
+            "http": 404,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          }
+        ],
+        "ok": true,
+        "breaches": [],
+        "exercise": {
+          "findings": [],
+          "unmeasured": [],
+          "loads": [
+            {
+              "name": "order-total",
+              "requests": 120,
+              "wrong_answers": 0,
+              "ms": 2.43,
+              "control_ms": 2.777,
+              "usual_ms": 2.762,
+              "slowdown": 0.88
+            }
+          ],
+          "leaks": [
+            {
+              "name": "receipt-open-files",
+              "requests": 80,
+              "growth": [
+                0.0,
+                0.0
+              ],
+              "wrong_answers": 0
+            }
+          ],
+          "concurrency": [
+            {
+              "name": "order-lookup",
+              "image_id": "sha256:2ec10284f15f40033581160ac640b6b3346cf60b1bc26a68976d63435b45cd1d",
+              "probe": "concurrency-v1",
+              "calls": 60000,
+              "rounds": 20000,
+              "wrong_rounds": 0,
+              "wrong_answers": 0,
+              "example": null
+            }
+          ],
+          "seconds": 10.3
+        },
+        "window_p95": {
+          "p95_ms": 6.8,
+          "requests": 448
+        },
+        "t_s": 10.7
+      },
+      {
+        "at": "2026-12-21T17:55:24+00:00",
+        "health": {
+          "http": 200,
+          "status": "UP",
+          "ms": 0,
+          "ok": true
+        },
+        "probes": [
+          {
+            "probe": "order1-total",
+            "http": 200,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "950.00"
+          },
+          {
+            "probe": "order2-discount-at-threshold",
+            "http": 200,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "900.00"
+          },
+          {
+            "probe": "search-alice",
+            "http": 200,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-alice-uppercase",
+            "http": 200,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-no-customer",
+            "http": 400,
+            "ms": 15,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:24.525+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}"
+          },
+          {
+            "probe": "missing-order-total",
+            "http": 404,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:24.535+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}"
+          },
+          {
+            "probe": "closed-actuator-env",
+            "http": 404,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          },
+          {
+            "probe": "report-path-traversal",
+            "http": 404,
+            "ms": 15,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          }
+        ],
+        "ok": true,
+        "breaches": [],
+        "window_p95": {
+          "p95_ms": 6.7,
+          "requests": 456
+        },
+        "t_s": 13.4
+      },
+      {
+        "at": "2026-12-21T17:55:27+00:00",
+        "health": {
+          "http": 200,
+          "status": "UP",
+          "ms": 16,
+          "ok": true
+        },
+        "probes": [
+          {
+            "probe": "order1-total",
+            "http": 200,
+            "ms": 47,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "950.00"
+          },
+          {
+            "probe": "order2-discount-at-threshold",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "900.00"
+          },
+          {
+            "probe": "search-alice",
+            "http": 200,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-alice-uppercase",
+            "http": 200,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-no-customer",
+            "http": 400,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:27.593+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}"
+          },
+          {
+            "probe": "missing-order-total",
+            "http": 404,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:27.619+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}"
+          },
+          {
+            "probe": "closed-actuator-env",
+            "http": 404,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          },
+          {
+            "probe": "report-path-traversal",
+            "http": 404,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          }
+        ],
+        "ok": true,
+        "breaches": [],
+        "window_p95": {
+          "p95_ms": 6.7,
+          "requests": 464
+        },
+        "t_s": 16.5
+      },
+      {
+        "at": "2026-12-21T17:55:30+00:00",
+        "health": {
+          "http": 200,
+          "status": "UP",
+          "ms": 47,
+          "ok": true
+        },
+        "probes": [
+          {
+            "probe": "order1-total",
+            "http": 200,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "950.00"
+          },
+          {
+            "probe": "order2-discount-at-threshold",
+            "http": 200,
+            "ms": 15,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "900.00"
+          },
+          {
+            "probe": "search-alice",
+            "http": 200,
+            "ms": 32,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-alice-uppercase",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-no-customer",
+            "http": 400,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:30.652+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}"
+          },
+          {
+            "probe": "missing-order-total",
+            "http": 404,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:30.686+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}"
+          },
+          {
+            "probe": "closed-actuator-env",
+            "http": 404,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          },
+          {
+            "probe": "report-path-traversal",
+            "http": 404,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          }
+        ],
+        "ok": true,
+        "breaches": [],
+        "window_p95": {
+          "p95_ms": 6.6,
+          "requests": 472
+        },
+        "t_s": 19.6
+      },
+      {
+        "at": "2026-12-21T17:55:33+00:00",
+        "health": {
+          "http": 200,
+          "status": "UP",
+          "ms": 16,
+          "ok": true
+        },
+        "probes": [
+          {
+            "probe": "order1-total",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "950.00"
+          },
+          {
+            "probe": "order2-discount-at-threshold",
+            "http": 200,
+            "ms": 32,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "900.00"
+          },
+          {
+            "probe": "search-alice",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-alice-uppercase",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-no-customer",
+            "http": 400,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:33.688+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}"
+          },
+          {
+            "probe": "missing-order-total",
+            "http": 404,
+            "ms": 32,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:33.720+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}"
+          },
+          {
+            "probe": "closed-actuator-env",
+            "http": 404,
+            "ms": 15,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          },
+          {
+            "probe": "report-path-traversal",
+            "http": 404,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          }
+        ],
+        "ok": true,
+        "breaches": [],
+        "window_p95": {
+          "p95_ms": 6.6,
+          "requests": 480
+        },
+        "t_s": 22.6
+      },
+      {
+        "at": "2026-12-21T17:55:36+00:00",
+        "health": {
+          "http": 200,
+          "status": "UP",
+          "ms": 16,
+          "ok": true
+        },
+        "probes": [
+          {
+            "probe": "order1-total",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "950.00"
+          },
+          {
+            "probe": "order2-discount-at-threshold",
+            "http": 200,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "900.00"
+          },
+          {
+            "probe": "search-alice",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-alice-uppercase",
+            "http": 200,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-no-customer",
+            "http": 400,
+            "ms": 15,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:36.601+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}"
+          },
+          {
+            "probe": "missing-order-total",
+            "http": 404,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:36.609+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}"
+          },
+          {
+            "probe": "closed-actuator-env",
+            "http": 404,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          },
+          {
+            "probe": "report-path-traversal",
+            "http": 404,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          }
+        ],
+        "ok": true,
+        "breaches": [],
+        "window_p95": {
+          "p95_ms": 6.5,
+          "requests": 488
+        },
+        "t_s": 25.5
+      },
+      {
+        "at": "2026-12-21T17:55:39+00:00",
+        "health": {
+          "http": 200,
+          "status": "UP",
+          "ms": 16,
+          "ok": true
+        },
+        "probes": [
+          {
+            "probe": "order1-total",
+            "http": 200,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "950.00"
+          },
+          {
+            "probe": "order2-discount-at-threshold",
+            "http": 200,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "900.00"
+          },
+          {
+            "probe": "search-alice",
+            "http": 200,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-alice-uppercase",
+            "http": 200,
+            "ms": 15,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-no-customer",
+            "http": 400,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:39.535+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}"
+          },
+          {
+            "probe": "missing-order-total",
+            "http": 404,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:39.545+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}"
+          },
+          {
+            "probe": "closed-actuator-env",
+            "http": 404,
+            "ms": 15,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          },
+          {
+            "probe": "report-path-traversal",
+            "http": 404,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          }
+        ],
+        "ok": true,
+        "breaches": [],
+        "window_p95": {
+          "p95_ms": 6.5,
+          "requests": 496
+        },
+        "t_s": 28.5
+      },
+      {
+        "at": "2026-12-21T17:55:42+00:00",
+        "health": {
+          "http": 200,
+          "status": "UP",
+          "ms": 0,
+          "ok": true
+        },
+        "probes": [
+          {
+            "probe": "order1-total",
+            "http": 200,
+            "ms": 32,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "950.00"
+          },
+          {
+            "probe": "order2-discount-at-threshold",
+            "http": 200,
+            "ms": 15,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "900.00"
+          },
+          {
+            "probe": "search-alice",
+            "http": 200,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-alice-uppercase",
+            "http": 200,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-no-customer",
+            "http": 400,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:42.550+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}"
+          },
+          {
+            "probe": "missing-order-total",
+            "http": 404,
+            "ms": 15,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:42.557+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}"
+          },
+          {
+            "probe": "closed-actuator-env",
+            "http": 404,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          },
+          {
+            "probe": "report-path-traversal",
+            "http": 404,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          }
+        ],
+        "ok": true,
+        "breaches": [],
+        "window_p95": {
+          "p95_ms": 6.4,
+          "requests": 504
+        },
+        "t_s": 31.4
+      },
+      {
+        "at": "2026-12-21T17:55:45+00:00",
+        "health": {
+          "http": 200,
+          "status": "UP",
+          "ms": 32,
+          "ok": true
+        },
+        "probes": [
+          {
+            "probe": "order1-total",
+            "http": 200,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "950.00"
+          },
+          {
+            "probe": "order2-discount-at-threshold",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "900.00"
+          },
+          {
+            "probe": "search-alice",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-alice-uppercase",
+            "http": 200,
+            "ms": 47,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-no-customer",
+            "http": 400,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:45.654+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}"
+          },
+          {
+            "probe": "missing-order-total",
+            "http": 404,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:45.667+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}"
+          },
+          {
+            "probe": "closed-actuator-env",
+            "http": 404,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          },
+          {
+            "probe": "report-path-traversal",
+            "http": 404,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          }
+        ],
+        "ok": true,
+        "breaches": [],
+        "window_p95": {
+          "p95_ms": 6.3,
+          "requests": 512
+        },
+        "t_s": 34.6
+      },
+      {
+        "at": "2026-12-21T17:55:48+00:00",
+        "health": {
+          "http": 200,
+          "status": "UP",
+          "ms": 32,
+          "ok": true
+        },
+        "probes": [
+          {
+            "probe": "order1-total",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "950.00"
+          },
+          {
+            "probe": "order2-discount-at-threshold",
+            "http": 200,
+            "ms": 47,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "900.00"
+          },
+          {
+            "probe": "search-alice",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-alice-uppercase",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-no-customer",
+            "http": 400,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:48.672+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}"
+          },
+          {
+            "probe": "missing-order-total",
+            "http": 404,
+            "ms": 15,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:48.686+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}"
+          },
+          {
+            "probe": "closed-actuator-env",
+            "http": 404,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          },
+          {
+            "probe": "report-path-traversal",
+            "http": 404,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          }
+        ],
+        "ok": true,
+        "breaches": [],
+        "window_p95": {
+          "p95_ms": 6.3,
+          "requests": 520
+        },
+        "t_s": 37.6
+      },
+      {
+        "at": "2026-12-21T17:55:51+00:00",
+        "health": {
+          "http": 200,
+          "status": "UP",
+          "ms": 16,
+          "ok": true
+        },
+        "probes": [
+          {
+            "probe": "order1-total",
+            "http": 200,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "950.00"
+          },
+          {
+            "probe": "order2-discount-at-threshold",
+            "http": 200,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "900.00"
+          },
+          {
+            "probe": "search-alice",
+            "http": 200,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-alice-uppercase",
+            "http": 200,
+            "ms": 15,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"nam"
+          },
+          {
+            "probe": "search-no-customer",
+            "http": 400,
+            "ms": 47,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:51.600+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}"
+          },
+          {
+            "probe": "missing-order-total",
+            "http": 404,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T17:55:51.608+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}"
+          },
+          {
+            "probe": "closed-actuator-env",
+            "http": 404,
+            "ms": 32,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          },
+          {
+            "probe": "report-path-traversal",
+            "http": 404,
+            "ms": 0,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          }
+        ],
+        "ok": true,
+        "breaches": [],
+        "exercise": {
+          "findings": [],
+          "unmeasured": [],
+          "loads": [
+            {
+              "name": "order-total",
+              "requests": 120,
+              "wrong_answers": 0,
+              "ms": 1.035,
+              "control_ms": 1.073,
+              "usual_ms": 1.067,
+              "slowdown": 0.97
+            }
+          ],
+          "leaks": [
+            {
+              "name": "receipt-open-files",
+              "requests": 80,
+              "growth": [
+                0.0,
+                0.0
+              ],
+              "wrong_answers": 0
+            }
+          ],
+          "concurrency": [
+            {
+              "name": "order-lookup",
+              "image_id": "sha256:2ec10284f15f40033581160ac640b6b3346cf60b1bc26a68976d63435b45cd1d",
+              "probe": "concurrency-v1",
+              "calls": 60000,
+              "rounds": 20000,
+              "wrong_rounds": 0,
+              "wrong_answers": 0,
+              "example": null
+            }
+          ],
+          "seconds": 3.6
+        },
+        "window_p95": {
+          "p95_ms": 4.4,
+          "requests": 968
+        },
+        "t_s": 44.1
+      }
+    ]
+  },
+  "outcome": "promoted",
+  "promoted_image": "order-service:f08-v3-20261221t174747z-f08-scripted-1e5df754",
+  "promotion_verified": true,
+  "promoted_image_verified": true,
+  "finished_at": "2026-12-21T17:55:55+00:00"
+}

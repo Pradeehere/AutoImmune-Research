@@ -16,7 +16,7 @@ For the person presenting AutoImmune. Commands are for PowerShell, in the projec
 
 Plug in the charger, switch off sleep, and close other programs that use Docker. Run one demonstration at a time: the lab runs one app, and a second run is refused.
 
-**Show A to D before E.** They put the healthy app back at the end. E leaves its release running, and a pipeline run refuses to replace it. To show A to D after E, run `docker rm -f autoimmune-app` and `.\.venv\Scripts\python -m pipeline baseline` first.
+**Show A to D and H before E.** They put the healthy app back at the end. E leaves its release running, and a pipeline run refuses to replace it. To show them after E, run `docker rm -f autoimmune-app` and `.\.venv\Scripts\python -m pipeline baseline` first.
 
 Always say this: **the diagnosis is rule-based and the patches are hand-built. No AI model runs in these demonstrations.**
 
@@ -79,6 +79,8 @@ The run is recorded as interrupted and the healthy app is back in about 8 second
 
 From upload to result it took 283 and 444 seconds in two runs of `correct.diff`, and 325 seconds for `slow.diff`.
 
+To show the alerts as well, run `.\platform.ps1 watch` in a second window and stop the API with Docker Desktop. The second check after that reports it, and the next good check reports that it is solved.
+
 ## F. Security (3 minutes)
 
 | Do | Result |
@@ -91,6 +93,16 @@ From upload to result it took 283 and 444 seconds in two runs of `correct.diff`,
 ## G. On a phone
 
 Use the browser's device view at 390 px, for example Ctrl+Shift+M in Chrome's developer tools. Show the menu, a list, one record and an approval. No real phone was tested.
+
+## H. A fault that only parallel requests show (11 minutes)
+
+```powershell
+.\.venv\Scripts\python -m pipeline run --fault F08 --diag-mode rule --patch-mode scripted --experiment faults-v3 --data-dir lab\faults-v3
+```
+
+- F08 is a race: single requests look healthy, and the published pilot never noticed it.
+- The new method calls the lookup from three threads in an isolated copy and finds it. Then it repairs it like any other fault.
+- Any of the 12 faults works this way. `--data-dir` keeps the demonstration apart from the recorded experiment in `post_freeze\faults-v3\`.
 
 ## If something goes wrong
 

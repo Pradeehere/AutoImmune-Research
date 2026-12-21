@@ -1,0 +1,176 @@
+{
+  "run_id": "f09-v3-20261221t175604z",
+  "timestamp": "2026-12-21T17:56:51+00:00",
+  "rule": "load_slowdown",
+  "rules_fired": [
+    "load_slowdown"
+  ],
+  "kind": "latency",
+  "endpoint": "/api/orders/1/total",
+  "status": 200,
+  "expected": "about 1.1 ms per request, as in the healthy version",
+  "actual": "22.1 ms per request",
+  "consecutive_bad_checks": 2,
+  "failing_check": {
+    "at": "2026-12-21T17:56:45+00:00",
+    "health": {
+      "http": 200,
+      "value": "{\"status\":\"UP\"}",
+      "ms": 15,
+      "status": "UP"
+    },
+    "probes": [
+      {
+        "probe": "order1-total",
+        "path": "/api/orders/1/total",
+        "http": 200,
+        "value": "950.00",
+        "ms": 31,
+        "expect_status": 200,
+        "expect_body": "950.00"
+      },
+      {
+        "probe": "order2-discount-at-threshold",
+        "path": "/api/orders/2/discount",
+        "http": 200,
+        "value": "900.00",
+        "ms": 32,
+        "expect_status": 200,
+        "expect_body": "900.00"
+      },
+      {
+        "probe": "search-alice",
+        "path": "/api/orders/search?customer=alice",
+        "http": 200,
+        "value": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]",
+        "ms": 15,
+        "expect_status": 200,
+        "expect_body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]"
+      },
+      {
+        "probe": "search-alice-uppercase",
+        "path": "/api/orders/search?customer=ALICE",
+        "http": 200,
+        "value": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]",
+        "ms": 16,
+        "expect_status": 200,
+        "expect_body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]"
+      },
+      {
+        "probe": "search-no-customer",
+        "path": "/api/orders/search",
+        "http": 400,
+        "value": "{\"timestamp\":\"2026-12-21T17:56:45.502+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}",
+        "ms": 0,
+        "error_body": "{\"timestamp\":\"2026-12-21T17:56:45.502+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}",
+        "expect_status": 400,
+        "expect_body": null
+      },
+      {
+        "probe": "missing-order-total",
+        "path": "/api/orders/999/total",
+        "http": 404,
+        "value": "{\"timestamp\":\"2026-12-21T17:56:45.514+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}",
+        "ms": 16,
+        "error_body": "{\"timestamp\":\"2026-12-21T17:56:45.514+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}",
+        "expect_status": 404,
+        "expect_body": null
+      },
+      {
+        "probe": "closed-actuator-env",
+        "path": "/actuator/env",
+        "http": 404,
+        "value": null,
+        "ms": 15,
+        "expect_status": 404,
+        "expect_body": null
+      },
+      {
+        "probe": "report-path-traversal",
+        "path": "/api/orders/report?file=../../etc/passwd",
+        "http": 404,
+        "value": null,
+        "ms": 16,
+        "expect_status": [
+          400,
+          403,
+          404,
+          500
+        ],
+        "expect_body": null
+      }
+    ],
+    "metrics": {
+      "http": 200,
+      "ms": 31,
+      "error": null
+    },
+    "t_s": 10.5,
+    "exercise": {
+      "findings": [
+        {
+          "rule": "load_slowdown",
+          "target": "/api/orders/1/total",
+          "expected": "about 1.1 ms per request, as in the healthy version",
+          "actual": "22.1 ms per request",
+          "evidence": "/api/orders/1/total needs 22.1 ms per request on the server, 20.7 times the 1.1 ms expected from the healthy version (limit 4.0 times and 3.0 ms)"
+        }
+      ],
+      "unmeasured": [],
+      "loads": [
+        {
+          "name": "order-total",
+          "requests": 120,
+          "wrong_answers": 0,
+          "ms": 22.1,
+          "control_ms": 0.964,
+          "usual_ms": 1.07,
+          "slowdown": 20.66
+        }
+      ],
+      "leaks": [
+        {
+          "name": "receipt-open-files",
+          "requests": 80,
+          "growth": [
+            0.0,
+            0.0
+          ],
+          "wrong_answers": 0
+        }
+      ],
+      "concurrency": [
+        {
+          "name": "order-lookup",
+          "image_id": "sha256:5e4ee91b438539e8bd3c46b88dca659905c9ab101071a4098bd176124af03e93",
+          "probe": "concurrency-v1",
+          "calls": 60000,
+          "rounds": 20000,
+          "wrong_rounds": 0,
+          "wrong_answers": 0,
+          "example": null
+        }
+      ],
+      "seconds": 5.6
+    }
+  },
+  "evidence": [
+    "/api/orders/1/total needs 22.1 ms per request on the server, 20.7 times the 1.1 ms expected from the healthy version (limit 4.0 times and 3.0 ms)"
+  ],
+  "stack_trace": null,
+  "stack_trace_source": null,
+  "observer_version": "observer-v4",
+  "fault_id": "F09",
+  "detection_probes_selected_by_fault": false,
+  "detection_probes": [
+    "order1-total",
+    "order2-discount-at-threshold",
+    "search-alice",
+    "search-alice-uppercase",
+    "search-no-customer",
+    "missing-order-total",
+    "closed-actuator-env",
+    "report-path-traversal"
+  ],
+  "experiment": "faults-v3"
+}

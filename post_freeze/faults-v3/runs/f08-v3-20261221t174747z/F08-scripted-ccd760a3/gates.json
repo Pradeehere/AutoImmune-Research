@@ -1,0 +1,173 @@
+{
+  "run_id": "f08-v3-20261221t174747z",
+  "fault_id": "F08",
+  "candidate_id": "F08-scripted-ccd760a3",
+  "provider_mode": "scripted",
+  "gates_version": "gates-v6",
+  "started_at": "2026-12-21T17:53:37+00:00",
+  "sandbox": {
+    "maven_image": "maven:3.9-eclipse-temurin-17",
+    "semgrep_image": "semgrep/semgrep:1.100.0",
+    "network": "none",
+    "memory": "2g",
+    "cpus": "2",
+    "user": "1000:1000",
+    "m2_volume": "autoimmune-m2 (read-only)",
+    "timeouts_s": {
+      "V0": 300,
+      "V1": 300,
+      "V2": 600,
+      "V3": 300
+    },
+    "allowed_patch_roots": [
+      "app/src/main/"
+    ]
+  },
+  "target_test": "F08TargetTest",
+  "test_dir": "app/src/test/java/com/autoimmune/orders",
+  "gates": {
+    "V0": {
+      "status": "pass",
+      "seconds": 9.6,
+      "exit_code": 0,
+      "log_tail": "",
+      "step": "mvn compile",
+      "host_seconds": 0.3,
+      "container_seconds": 9.2
+    },
+    "V1": {
+      "status": "pass",
+      "seconds": 14.3,
+      "exit_code": 0,
+      "log_tail": "[INFO] skip non existing resourceDirectory /work/src/test/resources\n[INFO] \n[INFO] --- compiler:3.14.1:testCompile (default-testCompile) @ order-service ---\n[INFO] Recompiling the module because of changed dependency.\n[INFO] Compiling 4 source files with javac [debug parameters release 17] to target/test-classes\n[INFO] \n[INFO] --- surefire:3.5.6:test (default-test) @ order-service ---\n[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider\n[INFO] \n[INFO] -------------------------------------------------------\n[INFO]  T E S T S\n[INFO] -------------------------------------------------------\n[INFO] Running com.autoimmune.orders.F08TargetTest\n[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.688 s -- in com.autoimmune.orders.F08TargetTest\n[INFO] \n[INFO] Results:\n[INFO] \n[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD SUCCESS\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  11.699 s\n[INFO] Finished at: 2026-12-21T17:54:01Z\n[INFO] ------------------------------------------------------------------------",
+      "test_class": "F08TargetTest",
+      "test_evidence": "target test class com.autoimmune.orders.F08TargetTest: 1 test(s) ran and passed",
+      "test_reports": {
+        "suites": [
+          {
+            "suite": "com.autoimmune.orders.F08TargetTest",
+            "tests": 1,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0
+          }
+        ],
+        "totals": {
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "target": {
+          "suite": "com.autoimmune.orders.F08TargetTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      }
+    },
+    "V2": {
+      "status": "fail",
+      "seconds": 39.2,
+      "exit_code": 1,
+      "log_tail": "[ERROR]   OrderControllerTest.searchIsCaseInsensitive:70 JSON path \"$\"\nExpected: a collection with size <1>\n     but: collection size was <0>\n[INFO] \n[ERROR] Tests run: 11, Failures: 3, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD FAILURE\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  35.210 s\n[INFO] Finished at: 2026-12-21T17:54:40Z\n[INFO] ------------------------------------------------------------------------\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project order-service: There are test failures.\n[ERROR] \n[ERROR] See /work/target/surefire-reports for the individual test results.\n[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.\n[ERROR] -> [Help 1]\n[ERROR] \n[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n[ERROR] \n[ERROR] For more information about the errors and possible solutions, please read the following articles:\n[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended",
+      "test_evidence": null,
+      "test_reports": {
+        "suites": [
+          {
+            "suite": "com.autoimmune.orders.CatalogHealthIndicatorTest",
+            "tests": 1,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0
+          },
+          {
+            "suite": "com.autoimmune.orders.MetricsEndpointTest",
+            "tests": 1,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0
+          },
+          {
+            "suite": "com.autoimmune.orders.OrderControllerTest",
+            "tests": 9,
+            "failures": 3,
+            "errors": 0,
+            "skipped": 0
+          }
+        ],
+        "totals": {
+          "tests": 11,
+          "failures": 3,
+          "errors": 0,
+          "skipped": 0
+        },
+        "required_classes": {
+          "classes": [
+            "com.autoimmune.orders.CatalogHealthIndicatorTest",
+            "com.autoimmune.orders.MetricsEndpointTest",
+            "com.autoimmune.orders.OrderControllerTest"
+          ],
+          "not_run": []
+        }
+      }
+    },
+    "V3": {
+      "status": "not_run",
+      "seconds": 0.0,
+      "exit_code": null,
+      "log_tail": ""
+    }
+  },
+  "experiment": {
+    "name": "faults-v3",
+    "sha256": "0d724df1c5509c773cf74c387b5aebcf1a209822a24b6cf668990cfd775fb764",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+  },
+  "reproduction": {
+    "status": "confirmed",
+    "evidence": "1 of 1 target test(s) fail on the faulty code",
+    "seconds": 19.2,
+    "test_reports": {
+      "suites": [
+        {
+          "suite": "com.autoimmune.orders.F08TargetTest",
+          "tests": 1,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "totals": {
+        "tests": 1,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0
+      },
+      "target": {
+        "suite": "com.autoimmune.orders.F08TargetTest",
+        "tests": 1,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "target_test_files": {
+      "F08TargetTest.java": "ebd65ba95586a309e37226f12f6700a7eed9af4a259382c3ebdad288b3bb8b0c"
+    },
+    "log_tail": "[INFO] \n[INFO] Results:\n[INFO] \n[ERROR] Failures: \n[ERROR]   F08TargetTest.ordersAreFoundWhenTheFirstLookupsOverlap:53 lookups that did not find an existing order ==> expected: <0> but was: <1387>\n[INFO] \n[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD FAILURE\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  15.866 s\n[INFO] Finished at: 2026-12-21T17:49:28Z\n[INFO] ------------------------------------------------------------------------\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project order-service: There are test failures.\n[ERROR] \n[ERROR] See /work/target/surefire-reports for the individual test results.\n[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.\n[ERROR] -> [Help 1]\n[ERROR] \n[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n[ERROR] \n[ERROR] For more information about the errors and possible solutions, please read the following articles:\n[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException"
+  },
+  "passed_all": false,
+  "overfit": {
+    "status": "not_run",
+    "seconds": 0.0,
+    "exit_code": null,
+    "log_tail": ""
+  },
+  "finished_at": "2026-12-21T17:54:41+00:00"
+}

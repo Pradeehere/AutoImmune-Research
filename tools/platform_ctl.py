@@ -302,12 +302,20 @@ def worker_alive(home: Home) -> int | None:
     return pid if "pipeline.worker" in shown and str(home.artifacts) in shown else None
 
 
+def served(home: Home) -> str | None:
+    """The workspace of the recorded worker. One worker serves one workspace, not always the one that setup recorded."""
+    return json.loads(home.worker.read_text()).get("workspace") if home.worker.exists() else None
+
+
 def start_worker(home: Home, workspace: dict) -> int:
     alive = worker_alive(home)
+    projects = hashlib.sha256(home.registry.read_bytes()).hexdigest()
     if alive:
-        serves = json.loads(home.worker.read_text()).get("workspace", workspace["slug"])
-        if serves != workspace["slug"]:
-            raise Stop(f"the worker already runs, for workspace {serves}; stop it first with: .\\platform.ps1 stop")
+        now = json.loads(home.worker.read_text())
+        if now.get("workspace", workspace["slug"]) != workspace["slug"]:
+            raise Stop(f"the worker already runs, for workspace {now['workspace']}; stop it first with: .\\platform.ps1 stop")
+        if now.get("projects", projects) != projects:                  # the worker and the API read the list when they start
+            raise Stop("the list of projects changed after the platform started; run .\\platform.ps1 stop and then start")
         return alive
     home.stop_file.unlink(missing_ok=True)
     detached: dict = {"start_new_session": True}
@@ -318,7 +326,7 @@ def start_worker(home: Home, workspace: dict) -> int:
             [sys.executable, "-m", "pipeline.worker", "--tenant", str(workspace["id"]), "--registry", str(home.registry),
              "--artifact-root", str(home.artifacts), "--stop-file", str(home.stop_file)],
             cwd=REPO, env=home.environment(), stdin=subprocess.DEVNULL, stdout=log, stderr=log, **detached)
-    home.worker.write_text(json.dumps({"pid": process.pid, "workspace": workspace["slug"],
+    home.worker.write_text(json.dumps({"pid": process.pid, "workspace": workspace["slug"], "projects": projects,
                                        "started_at": datetime.now(timezone.utc).isoformat()}))
     time.sleep(2)
     if process.poll() is not None:
@@ -380,32 +388,43 @@ def stop(home: Home, args) -> int:
 
 
 def status(home: Home, args) -> int:
-    from pipeline.admin import verify
+    from pipeline.admin import list_tenants, verify
+    from pipeline.history import platform_status
 
     no_worker = getattr(args, "no_worker", False)
     rows = [json.loads(line) for line in home.compose("ps", "-a", "--format", "json").stdout.splitlines() if line.strip()]
     for row in rows:
         say(f"  {row['Service']:9} {row['State']:8} {row.get('Health') or ''}")
     pid = worker_alive(home)
-    serves = json.loads(home.worker.read_text()).get("workspace") if pid else None
+    serves = served(home) if pid else None
     say(f"  {'worker':9} " + (f"running  process {pid}" + (f" for workspace {serves}" if serves else "") if pid else "not running"))
     if not any(row["Service"] == "postgres" and row["State"] == "running" for row in rows):
         say("  PROBLEM   the platform is stopped, so nothing was checked. Start it with: .\\platform.ps1 start")
         return 1
     say(f"  {'console':9} {address(home)} answers {answers(address(home) + '/v1/session') or 'nothing'} (401 is right: nobody is signed in)")
     try:
-        result = verify(home.database(), home.registry if json.loads(home.registry.read_text()) else None, home.artifacts)
+        database = home.database()
+        result = verify(database, home.registry if json.loads(home.registry.read_text()) else None, home.artifacts)
+        checks = [item for item in result["checks"] if item["name"] != "worker"]    # that one asks for a worker in every workspace
         try:
-            say(f"  {'workspace':9} {tenant(home)['slug']}")
+            mine = tenant(home, serves)
+            say(f"  {'workspace':9} {mine['slug']}")
         except Stop as exc:
-            result["checks"].insert(0, {"name": "workspace", "ok": False, "detail": str(exc)})
+            checks.insert(0, {"name": "workspace", "ok": False, "detail": str(exc)})
+        else:
+            if not no_worker:
+                alive = pid is not None and platform_status(database, mine["id"])["worker_alive"]
+                checks.append({"name": "worker", "ok": alive, "detail": f"reports to the database for workspace {mine['slug']}" if alive
+                               else "the process runs but does not report to the database" if pid else "no worker runs; queued work waits"})
+        others = [t["slug"] for t in list_tenants(database) if t["slug"] != serves] if serves else []
     except Exception as exc:
         raise Stop(f"the database cannot be reached: {type(exc).__name__}") from None
-    checks = [item for item in result["checks"] if not (no_worker and item["name"] == "worker")]
     for item in checks:
         say(f"  {'ok' if item['ok'] else 'PROBLEM':9} {item['name']}: {item['detail']}")
     if no_worker:
         say("  skipped   worker: started without one")
+    if others:
+        say(f"  note      one worker serves one workspace; work queued in {', '.join(others)} waits")
     return 0 if all(item["ok"] for item in checks) else 1
 
 
@@ -454,7 +473,7 @@ def problems(home: Home, *, no_worker: bool = False, backup_days: float = 7) -> 
         for item in verify(database, home.registry if json.loads(home.registry.read_text()) else None, home.artifacts)["checks"]:
             if not item["ok"] and item["name"] != "worker":            # that one asks for a worker in every workspace
                 found[item["name"]] = item["detail"]
-        if not no_worker and worker_alive(home) and not platform_status(database, tenant(home)["id"])["worker_alive"]:
+        if not no_worker and worker_alive(home) and not platform_status(database, tenant(home, served(home))["id"])["worker_alive"]:
             found["worker"] = "the process runs but no longer reports to the database"
 
     def worker() -> None:
@@ -497,17 +516,23 @@ def tell(home: Home, text: str, found: dict[str, str]) -> bool:
 
 
 def watch(home: Home, args) -> int:
-    """Repeat the checks and tell somebody when the answer changes. A problem counts when two checks in a row find it."""
-    say(f"watching {address(home)} every {args.every:.0f} s; stop with Ctrl+C. Alerts go to {home.logs / 'alerts.log'}"
-        + (" and to AUTOIMMUNE_ALERT_URL" if os.environ.get("AUTOIMMUNE_ALERT_URL") else ""))
-    told: set[str] = set()
+    """Repeat the checks and tell somebody when the answer changes. A problem counts when two checks in a row find it.
+    --once is one check of a scheduled task: what the last one told and when a worker was restarted are kept in watch.json."""
+    say(f"watching {address(home)} " + ("once" if args.once else f"every {args.every:.0f} s; stop with Ctrl+C")
+        + f". Alerts go to {home.logs / 'alerts.log'}" + (" and to AUTOIMMUNE_ALERT_URL" if os.environ.get("AUTOIMMUNE_ALERT_URL") else ""))
+    memory = home.logs / "watch.json"
+    try:
+        kept = json.loads(memory.read_text())
+        restarts, last = [float(at) for at in kept["restarts"]], set(map(str, kept["told"]))
+    except (OSError, ValueError, KeyError, TypeError):                 # the first time, or not a file of ours
+        restarts, last = [], None
+    told: set[str] = last or set() if args.once else set()
     before: set[str] = set()
-    restarts: list[float] = []
-    silent = True                                                      # nothing was said yet
+    silent = last is None or not args.once                             # nothing was said yet
     while True:
         found = problems(home, no_worker=args.no_worker, backup_days=args.backup_days)
         if args.restart_worker and "worker" in found:
-            restarts = [at for at in restarts if time.monotonic() - at < 3600]
+            restarts = [at for at in restarts if 0 <= time.time() - at < 3600]
             bring_back(home, found, restarts)
         certain = set(found) if args.once else set(found) & (before | told)
         new, gone = certain - told, told - set(found)
@@ -517,6 +542,10 @@ def watch(home: Home, args) -> int:
             parts += ["everything works"] if not found else []
             if tell(home, " | ".join(parts), {name: found[name] for name in certain}):
                 told, silent = certain, False                          # otherwise the next check says it again
+        elif args.once:                                                # on the screen only: it was told before
+            say("no change: " + ("; ".join(f"{name}: {found[name]}" for name in sorted(found)) or "everything works"))
+        if last is not None or not silent:
+            memory.write_text(json.dumps({"told": sorted(told), "restarts": restarts}))
         if args.once:
             return 1 if found else 0
         before = set(found)
@@ -527,9 +556,9 @@ def bring_back(home: Home, found: dict[str, str], restarts: list[float]) -> None
     """Start a worker that ended by itself. `stop` removes worker.json, so a file without its process means just that."""
     if not home.worker.exists() or worker_alive(home) is not None or "database" in found or len(restarts) >= RESTARTS:
         return
-    restarts.append(time.monotonic())
+    restarts.append(time.time())
     try:
-        pid = start_worker(home, tenant(home))
+        pid = start_worker(home, tenant(home, served(home)))
     except Stop as exc:
         found["worker"] = f"it ended and does not start: {exc}"
     else:
@@ -589,7 +618,8 @@ def _prove(home: Home, archive: Path) -> dict:
 
 def backup(home: Home, args) -> int:
     name = f"autoimmune-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
-    target = home.backups / f"{name}.tar"
+    target = home.backups / f"{name}.tar"                              # a backup has this name only once it is proven
+    partial = target.with_suffix(".partial")
     inside = f"/tmp/{secrets.token_hex(8)}.dump"
     with tempfile.TemporaryDirectory(prefix="autoimmune-backup-") as tmp:
         root = Path(tmp)
@@ -612,27 +642,32 @@ def backup(home: Home, args) -> int:
                     "rows": {n: int(c) for n, c in (line.split("|") for line in rows if "|" in line)},
                     "sha256": {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}}
         (root / "manifest.json").write_text(json.dumps(manifest, indent=2))
-        target.touch(mode=0o600)                                       # from the start: it holds every patch and record
-        with tarfile.open(target, "w") as tar:
+        partial.touch(mode=0o600)                                      # from the start: it holds every patch and record
+        with tarfile.open(partial, "w") as tar:
             for path in sorted(root.iterdir()):
                 tar.add(path, path.name)
-    _prove(home, target)
+    try:
+        _prove(home, partial)
+    except BaseException:
+        say(f"this backup did not pass its check. It is kept as {partial}, but do not rely on it")
+        raise
+    partial.replace(target)
     say(f"{target}\n{sum(manifest['rows'].values())} rows in {len(manifest['rows'])} tables; restored once into a temporary "
         "database and every table matched.\nIt holds patches, records and token digests, no passwords. Keep it private, and copy it to another disk.")
     return 0
 
 
-def _close_access(home: Home, kept: str) -> tuple[int, int]:
+def _close_access(home: Home, current: str, restored: str) -> tuple[int, int]:
     """A backup brings back tokens that were revoked after it was made, and sessions that have ended. Revoke those tokens
-    again, as recorded in the replaced database, and end every session: (tokens, sessions)."""
-    revoked = psql(home, "SELECT id, revoked_at FROM credential WHERE revoked_at IS NOT NULL", kept).splitlines()
+    again, as recorded in the current database, and end every session: (tokens, sessions)."""
+    revoked = psql(home, "SELECT id, revoked_at FROM credential WHERE revoked_at IS NOT NULL", current).splitlines()
     again = 0
     for start in range(0, len(revoked), 200):
         rows = ",".join("('{}'::uuid,'{}'::timestamptz)".format(*line.split("|")) for line in revoked[start:start + 200])
         again += int(psql(home, f"""WITH again AS (UPDATE credential c SET revoked_at=k.at FROM (VALUES {rows}) k(id, at)
-                                    WHERE c.id=k.id AND c.revoked_at IS NULL RETURNING 1) SELECT count(*) FROM again"""))
+                                    WHERE c.id=k.id AND c.revoked_at IS NULL RETURNING 1) SELECT count(*) FROM again""", restored))
     ended = psql(home, "WITH ended AS (UPDATE api_session SET revoked_at=now() WHERE revoked_at IS NULL RETURNING 1) "
-                       "SELECT count(*) FROM ended")
+                       "SELECT count(*) FROM ended", restored)
     return again, int(ended)
 
 
@@ -654,6 +689,26 @@ def _names(files: list[str]) -> str:
     return ", ".join(files[:8]) + (f" and {len(files) - 8} more" if len(files) > 8 else "")
 
 
+def _swap(home: Home, ready: str, kept: str) -> None:
+    """The restored database takes the place of the current one, which is kept: both or neither."""
+    psql(home, f"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('{DATABASE}','{ready}')", "postgres")
+    psql(home, f'BEGIN; ALTER DATABASE "{DATABASE}" RENAME TO "{kept}"; ALTER DATABASE "{ready}" RENAME TO "{DATABASE}"; COMMIT', "postgres")
+
+
+def _give_up(home: Home, ready: str, kept: str) -> None:
+    """After a restore that did not finish: remove the prepared copy and say which database is in place."""
+    try:
+        if psql(home, f"SELECT 1 FROM pg_database WHERE datname='{kept}'", "postgres"):
+            say(f"the backup is in place; the replaced database is kept as {kept}")
+        else:
+            psql(home, f'DROP DATABASE IF EXISTS "{ready}" WITH (FORCE)', "postgres")
+            say("the backup was not put in place; the database is as it was before")
+    except (Stop, KeyboardInterrupt):
+        say(f"the database could not be asked how far this came. If it has one named {kept}, the backup is in place; "
+            f"otherwise nothing was replaced, and {ready} is an unfinished copy")
+    say("The services were stopped. Start them with: .\\platform.ps1 start")
+
+
 def restore(home: Home, args) -> int:
     archive = args.file.resolve(strict=True)
     manifest = _prove(home, archive)
@@ -661,32 +716,33 @@ def restore(home: Home, args) -> int:
     if not args.yes:
         say("nothing was changed. To put it in place, run the same command with --yes; the current database is kept under another name.")
         return 0
-    if not stop_worker(home, 60):
-        raise Stop("the worker is still working; run stop first")
-    home.compose("stop", "web", "api", timeout=120)
-    kept = f"{DATABASE}_before_{datetime.now(timezone.utc):%Y%m%d%H%M%S}"
-    psql(home, f"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='{DATABASE}'", "postgres")
-    psql(home, f'ALTER DATABASE "{DATABASE}" RENAME TO "{kept}"', "postgres")
+    stamp = f"{datetime.now(timezone.utc):%Y%m%d%H%M%S}"
+    kept, ready = f"{DATABASE}_before_{stamp}", f"{DATABASE}_restored_{stamp}"
     with tempfile.TemporaryDirectory(prefix="autoimmune-restore-") as tmp:
-        _extract(archive, Path(tmp))
+        root = Path(tmp)
+        _extract(archive, root)                                        # before anything stops: the disk may be too small
+        if not stop_worker(home, 60):
+            raise Stop("the worker is still working; run stop first")
+        home.compose("stop", "web", "api", timeout=120)
+        # The backup is prepared in a database of its own. The current one is untouched until both change names in one
+        # step, so an interruption at any moment (Ctrl+C, a power cut) leaves one complete database in place.
         try:
-            _load(home, Path(tmp) / "database.dump", DATABASE)
-            home.compose("run", "--rm", "migrate", timeout=300)         # an older backup is brought to today's tables
-            revoked, ended = _close_access(home, kept)
-        except Stop:
-            psql(home, f'DROP DATABASE IF EXISTS "{DATABASE}" WITH (FORCE)', "postgres")
-            psql(home, f'ALTER DATABASE "{kept}" RENAME TO "{DATABASE}"', "postgres")
-            say("the backup could not be put in place; the database is as it was before")
+            _load(home, root / "database.dump", ready)
+            home.compose("run", "--rm", "migrate", "python", "-m", "pipeline", "admin", "setup-db", "--database", ready,
+                         timeout=300)                                  # an older backup is brought to today's tables
+            revoked, ended = _close_access(home, DATABASE, ready)
+            files = [(folder, *_add_missing(root / folder.name, folder)) for folder in (home.artifacts, home.installation)]
+            _swap(home, ready, kept)
+        except BaseException:
+            _give_up(home, ready, kept)
             raise
-        if (Path(tmp) / "artifacts").exists():                          # content-addressed: existing files stay as they are
-            shutil.copytree(Path(tmp) / "artifacts", home.artifacts, dirs_exist_ok=True)
-        added, different = _add_missing(Path(tmp) / "installation", home.installation)
     share(home)
     say(f"restored. {revoked} token(s) revoked after the backup were revoked again, and {ended} open session(s) ended: "
         "everybody signs in again.")
-    say(f"Brought back into {home.installation}: " + (_names(added) or "nothing, no file was missing"))
-    if different:
-        say(f"Kept, although the backup has other content: {_names(different)}")
+    for folder, added, different in files:
+        say(f"Brought back into {folder}: " + (_names(added) or "nothing, no file was missing"))
+        if different:
+            say(f"Kept in {folder}, although the backup has other content: {_names(different)}")
     say(f"The replaced database is kept as {kept}. Start again with: .\\platform.ps1 start")
     return 0
 
@@ -746,7 +802,10 @@ def main(argv: list[str] | None = None) -> int:
                 "watch": watch,
                 "backup": backup, "restore": restore}[args.command](home, args)
     except KeyboardInterrupt:
-        return 0
+        if args.command == "watch":                                    # the way to end it
+            return 0
+        print("INTERRUPTED: the command did not finish", file=sys.stderr)
+        return 130
     except (Stop, ValueError, OSError) as exc:
         print(f"STOPPED: {exc}", file=sys.stderr)
         return 2

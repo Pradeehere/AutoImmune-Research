@@ -21,6 +21,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID, uuid4
 
 from pipeline.credentials import ROLES, create_credential, list_credentials, revoke_credential
@@ -29,12 +30,19 @@ from pipeline.persistence import Persistence, setting
 REPO = Path(__file__).resolve().parent.parent
 
 
-def setup_database(url: str, login: str, password: str) -> dict:
+def setup_database(url: str, login: str, password: str, name: str | None = None) -> dict:
+    """name: another database on the same server, instead of the one in the URL (a restored one before it is put in place)."""
     import psycopg
     from psycopg import sql
 
-    if not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", login) or len(password) < 12:
+    plain_name = r"[a-z_][a-z0-9_]{0,62}"
+    if not re.fullmatch(plain_name, login) or len(password) < 12:
         raise ValueError("the runtime login must be a plain name and its password at least 12 characters")
+    if name is not None:
+        if not re.fullmatch(plain_name, name):
+            raise ValueError("--database must be a plain name")
+        parts = urlsplit(url)
+        url = urlunsplit(parts._replace(path=f"/{name}"))
     plain = re.sub(r"^postgres(ql)?(\+psycopg)?://", "postgresql://", url)
     done = subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=REPO, capture_output=True, text=True,
                           env={**os.environ, "AUTOIMMUNE_DATABASE_URL": plain.replace("postgresql", "postgresql+psycopg", 1)})
@@ -134,6 +142,7 @@ def main(argv: list[str]) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     setup = commands.add_parser("setup-db")
     setup.add_argument("--runtime-login", default="autoimmune_runtime")
+    setup.add_argument("--database", help="another database on the same server than the one in the URL")
     commands.add_parser("tenant-list")
     commands.add_parser("tenant-create").add_argument("--slug", required=True)
     parsers = {name: commands.add_parser(name) for name in ("project-register", "token-create", "token-list",
@@ -169,7 +178,7 @@ def main(argv: list[str]) -> int:
 def _run(args):
     if args.command == "setup-db":
         return setup_database(setting("AUTOIMMUNE_MIGRATION_URL"), args.runtime_login,
-                              setting("AUTOIMMUNE_RUNTIME_PASSWORD"))
+                              setting("AUTOIMMUNE_RUNTIME_PASSWORD"), args.database)
     database = Persistence.from_environment()
     try:
         if args.command == "tenant-list":

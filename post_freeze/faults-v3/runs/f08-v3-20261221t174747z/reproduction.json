@@ -1,0 +1,33 @@
+{
+  "status": "confirmed",
+  "evidence": "1 of 1 target test(s) fail on the faulty code",
+  "seconds": 19.2,
+  "test_reports": {
+    "suites": [
+      {
+        "suite": "com.autoimmune.orders.F08TargetTest",
+        "tests": 1,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    ],
+    "totals": {
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0
+    },
+    "target": {
+      "suite": "com.autoimmune.orders.F08TargetTest",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "target_test_files": {
+    "F08TargetTest.java": "ebd65ba95586a309e37226f12f6700a7eed9af4a259382c3ebdad288b3bb8b0c"
+  },
+  "log_tail": "[INFO] \n[INFO] Results:\n[INFO] \n[ERROR] Failures: \n[ERROR]   F08TargetTest.ordersAreFoundWhenTheFirstLookupsOverlap:53 lookups that did not find an existing order ==> expected: <0> but was: <1387>\n[INFO] \n[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD FAILURE\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  15.866 s\n[INFO] Finished at: 2026-12-21T17:49:28Z\n[INFO] ------------------------------------------------------------------------\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project order-service: There are test failures.\n[ERROR] \n[ERROR] See /work/target/surefire-reports for the individual test results.\n[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.\n[ERROR] -> [Help 1]\n[ERROR] \n[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n[ERROR] \n[ERROR] For more information about the errors and possible solutions, please read the following articles:\n[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException"
+}

@@ -1,0 +1,260 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] --------------------< com.autoimmune:order-service >--------------------
+[INFO] Building order-service 0.1.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ order-service ---
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.14.1:compile (default-compile) @ order-service ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 9 source files with javac [debug parameters release 17] to target/classes
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ order-service ---
+[INFO] skip non existing resourceDirectory /work/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.14.1:testCompile (default-testCompile) @ order-service ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 3 source files with javac [debug parameters release 17] to target/test-classes
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ order-service ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.autoimmune.orders.CatalogHealthIndicatorTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.206 s -- in com.autoimmune.orders.CatalogHealthIndicatorTest
+[INFO] Running com.autoimmune.orders.MetricsEndpointTest
+17:54:16.122 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.autoimmune.orders.MetricsEndpointTest]: MetricsEndpointTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+17:54:16.959 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.autoimmune.orders.OrderServiceApplication for test class com.autoimmune.orders.MetricsEndpointTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::               (v3.5.16)
+
+{"@timestamp":"2026-12-21T17:54:21.861388293Z","@version":"1","message":"Starting MetricsEndpointTest using Java 17.0.20.1 with PID 65 (started by ubuntu in /work)","logger_name":"com.autoimmune.orders.MetricsEndpointTest","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T17:54:21.922007445Z","@version":"1","message":"No active profile set, falling back to 1 default profile: \"default\"","logger_name":"com.autoimmune.orders.MetricsEndpointTest","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T17:54:30.887000624Z","@version":"1","message":"Initializing Spring TestDispatcherServlet ''","logger_name":"org.springframework.boot.test.mock.web.SpringBootMockServletContext","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T17:54:30.887491121Z","@version":"1","message":"Initializing Servlet ''","logger_name":"org.springframework.test.web.servlet.TestDispatcherServlet","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T17:54:30.909913884Z","@version":"1","message":"Exposing 2 endpoints beneath base path '/actuator'","logger_name":"org.springframework.boot.actuate.endpoint.web.EndpointLinksResolver","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T17:54:30.938706891Z","@version":"1","message":"Completed initialization in 47 ms","logger_name":"org.springframework.test.web.servlet.TestDispatcherServlet","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T17:54:31.151804526Z","@version":"1","message":"Started MetricsEndpointTest in 13.13 seconds (process running for 18.225)","logger_name":"com.autoimmune.orders.MetricsEndpointTest","thread_name":"main","level":"INFO","level_value":20000}
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 21.61 s -- in com.autoimmune.orders.MetricsEndpointTest
+[INFO] Running com.autoimmune.orders.OrderControllerTest
+{"@timestamp":"2026-12-21T17:54:36.68457416Z","@version":"1","message":"Could not detect default configuration classes for test class [com.autoimmune.orders.OrderControllerTest]: OrderControllerTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.","logger_name":"org.springframework.test.context.support.AnnotationConfigContextLoaderUtils","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T17:54:36.697669825Z","@version":"1","message":"Found @SpringBootConfiguration com.autoimmune.orders.OrderServiceApplication for test class com.autoimmune.orders.OrderControllerTest","logger_name":"org.springframework.boot.test.context.SpringBootTestContextBootstrapper","thread_name":"main","level":"INFO","level_value":20000}
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::               (v3.5.16)
+
+{"@timestamp":"2026-12-21T17:54:36.948395677Z","@version":"1","message":"Starting OrderControllerTest using Java 17.0.20.1 with PID 65 (started by ubuntu in /work)","logger_name":"com.autoimmune.orders.OrderControllerTest","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T17:54:36.948922972Z","@version":"1","message":"No active profile set, falling back to 1 default profile: \"default\"","logger_name":"com.autoimmune.orders.OrderControllerTest","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T17:54:39.125678693Z","@version":"1","message":"Initializing Spring TestDispatcherServlet ''","logger_name":"org.springframework.boot.test.mock.web.SpringBootMockServletContext","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T17:54:39.125894617Z","@version":"1","message":"Initializing Servlet ''","logger_name":"org.springframework.test.web.servlet.TestDispatcherServlet","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T17:54:39.128558583Z","@version":"1","message":"Exposing 1 endpoint beneath base path '/actuator'","logger_name":"org.springframework.boot.actuate.endpoint.web.EndpointLinksResolver","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T17:54:39.132447358Z","@version":"1","message":"Completed initialization in 7 ms","logger_name":"org.springframework.test.web.servlet.TestDispatcherServlet","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T17:54:39.157002447Z","@version":"1","message":"Started OrderControllerTest in 2.44 seconds (process running for 26.231)","logger_name":"com.autoimmune.orders.OrderControllerTest","thread_name":"main","level":"INFO","level_value":20000}
+
+MockHttpServletRequest:
+      HTTP Method = GET
+      Request URI = /api/orders/search
+       Parameters = {customer=[BOB]}
+          Headers = []
+             Body = null
+    Session Attrs = {}
+
+Handler:
+             Type = com.autoimmune.orders.OrderController
+           Method = com.autoimmune.orders.OrderController#search(String)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Content-Type:"application/json"]
+     Content type = application/json
+             Body = []
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = GET
+      Request URI = /api/orders/search
+       Parameters = {customer=[alice]}
+          Headers = []
+             Body = null
+    Session Attrs = {}
+
+Handler:
+             Type = com.autoimmune.orders.OrderController
+           Method = com.autoimmune.orders.OrderController#search(String)
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Content-Type:"application/json"]
+     Content type = application/json
+             Body = []
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+
+MockHttpServletRequest:
+      HTTP Method = GET
+      Request URI = /api/orders
+       Parameters = {}
+          Headers = []
+             Body = null
+    Session Attrs = {}
+
+Handler:
+             Type = com.autoimmune.orders.OrderController
+           Method = com.autoimmune.orders.OrderController#list()
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Content-Type:"application/json"]
+     Content type = application/json
+             Body = []
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+[ERROR] Tests run: 9, Failures: 3, Errors: 0, Skipped: 0, Time elapsed: 3.564 s <<< FAILURE! -- in com.autoimmune.orders.OrderControllerTest
+[ERROR] com.autoimmune.orders.OrderControllerTest.searchIsCaseInsensitive -- Time elapsed: 0.838 s <<< FAILURE!
+java.lang.AssertionError: 
+JSON path "$"
+Expected: a collection with size <1>
+     but: collection size was <0>
+	at org.hamcrest.MatcherAssert.assertThat(MatcherAssert.java:20)
+	at org.springframework.test.util.JsonPathExpectationsHelper.assertValue(JsonPathExpectationsHelper.java:107)
+	at org.springframework.test.web.servlet.result.JsonPathResultMatchers.lambda$value$0(JsonPathResultMatchers.java:88)
+	at org.springframework.test.web.servlet.MockMvc$1.andExpect(MockMvc.java:214)
+	at com.autoimmune.orders.OrderControllerTest.searchIsCaseInsensitive(OrderControllerTest.java:70)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+
+[ERROR] com.autoimmune.orders.OrderControllerTest.searchFiltersByCustomer -- Time elapsed: 0.012 s <<< FAILURE!
+java.lang.AssertionError: 
+JSON path "$"
+Expected: a collection with size <2>
+     but: collection size was <0>
+	at org.hamcrest.MatcherAssert.assertThat(MatcherAssert.java:20)
+	at org.springframework.test.util.JsonPathExpectationsHelper.assertValue(JsonPathExpectationsHelper.java:107)
+	at org.springframework.test.web.servlet.result.JsonPathResultMatchers.lambda$value$0(JsonPathResultMatchers.java:88)
+	at org.springframework.test.web.servlet.MockMvc$1.andExpect(MockMvc.java:214)
+	at com.autoimmune.orders.OrderControllerTest.searchFiltersByCustomer(OrderControllerTest.java:61)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+
+[ERROR] com.autoimmune.orders.OrderControllerTest.listReturnsThreeOrders -- Time elapsed: 0.013 s <<< FAILURE!
+java.lang.AssertionError: 
+JSON path "$"
+Expected: a collection with size <3>
+     but: collection size was <0>
+	at org.hamcrest.MatcherAssert.assertThat(MatcherAssert.java:20)
+	at org.springframework.test.util.JsonPathExpectationsHelper.assertValue(JsonPathExpectationsHelper.java:107)
+	at org.springframework.test.web.servlet.result.JsonPathResultMatchers.lambda$value$0(JsonPathResultMatchers.java:88)
+	at org.springframework.test.web.servlet.MockMvc$1.andExpect(MockMvc.java:214)
+	at com.autoimmune.orders.OrderControllerTest.listReturnsThreeOrders(OrderControllerTest.java:26)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+
+[INFO] 
+[INFO] Results:
+[INFO] 
+[ERROR] Failures: 
+[ERROR]   OrderControllerTest.listReturnsThreeOrders:26 JSON path "$"
+Expected: a collection with size <3>
+     but: collection size was <0>
+[ERROR]   OrderControllerTest.searchFiltersByCustomer:61 JSON path "$"
+Expected: a collection with size <2>
+     but: collection size was <0>
+[ERROR]   OrderControllerTest.searchIsCaseInsensitive:70 JSON path "$"
+Expected: a collection with size <1>
+     but: collection size was <0>
+[INFO] 
+[ERROR] Tests run: 11, Failures: 3, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  35.210 s
+[INFO] Finished at: 2026-12-21T17:54:40Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project order-service: There are test failures.
+[ERROR] 
+[ERROR] See /work/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended

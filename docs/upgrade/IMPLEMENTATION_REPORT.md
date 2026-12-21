@@ -10,7 +10,7 @@ For the project team and reviewers. Work done on 21 December 2026 on branch `upg
 | 1 Reliability | Done | – |
 | 2 Backend workflows | Done | – |
 | 3 Interface | Done | Real phones, screen readers |
-| 4 Performance | Targets met | Overview page on a slow phone: 2.6 s |
+| 4 Performance | Targets met | – |
 | 5 Security | Done, Java update included | – |
 | 6 Missing features | Done; all 12 faults with `faults-v3` | – |
 | 7 Code quality | Done | – |
@@ -69,7 +69,7 @@ The state before any change is in [BASELINE_AUDIT.md](BASELINE_AUDIT.md): invent
 | Files | `frontend/build/split-snapshot.mjs`, `lib/data.ts`, `lib/pages.tsx`, `App.tsx`, `vite.config.ts`, `deploy/nginx/` |
 | Tests | Before and after under the same conditions, [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) |
 | Result | Landing page 9.8 s → 2.3 s on the slow phone profile; first data 444 kB → 47.5 kB compressed |
-| Unresolved | Overview 2.6 s. Operations sign-in 0.08 s slower on a fast connection |
+| Unresolved | Operations sign-in 0.08 s slower on a fast connection. The overview page took 2.6 s; fixed in the second round |
 
 ## Phase 5: security
 
@@ -139,5 +139,24 @@ All used rule-based diagnosis and hand-built patches. The records of A to D are 
 
 ## Second round
 
-In progress. It covers the Java libraries, the other 9 faults, a second review of the platform code and the interface, the GitHub checks, network access of deployed patches, alerts and Python type checks.
+It closed what the first round had left open, and what three separate reviews of the finished code found: one of the platform, one of the interface and one of the research pipeline.
 
+| Topic | Before | Now | Tests |
+|---|---|---|---|
+| GitHub checks | The platform could not be installed on GitHub's Linux machines; the browser checks stalled there | Private files are readable for the containers through a group. Each engine has its own job and its own browser | The workflows themselves; the latest results are in [TEST_RESULTS.md](TEST_RESULTS.md) |
+| Java libraries | 64 known advisories | 3, none of which applies here | OSV-Scanner in the Docker workflow; it fails on any other |
+| Faults | 3 of 12 worked; F08 was never noticed | All 12 are supported by a separate experiment version, `faults-v3` | [FAULT_EXPANSION_PLAN.md](FAULT_EXPANSION_PLAN.md) |
+| Security rules | A dangerous call written slightly differently passed gate V3 | `config/semgrep-v2.yml` for the platform and `faults-v3`; `config/semgrep-python.yml` for Python projects | `tests/test_security_rules.py` |
+| Overfitting check | Could be passed with a constant, a list, a map or a difference | `pipeline/overfit_v3.py`, for `faults-v3` | `tests/test_overfit_v3.py` |
+| Monitoring of a release | A missing measurement counted as good | It counts as not measured, never as passed | `tests/test_monitor.py` |
+| Crash recovery | An interrupted run of an experiment was taken for somebody else's | Every folder with runs is searched | `tests/test_recovery.py`, and a real killed run |
+| Demonstrations | Added rows to the published evidence unless told otherwise | Go to `lab/`; two methods can't share a folder | `tests/test_experiments.py` |
+| Network of a deployed patch | Could reach the internet | Its route is removed right after the start | `tests/test_deploy.py`, real containers |
+| Workspaces | Every workspace could use every project | Each project names its workspaces | `tests/test_platform_api.py`, `test_releases.py`, `test_worker_loop.py` |
+| Restore | Brought revoked tokens back to life | They are revoked again and all sessions end | `tests/test_platform_ctl.py` |
+| Alerts | None | `platform.ps1 watch`, on the screen, in a file and to a webhook | `tests/test_platform_ctl.py` |
+| Interface | 20 further problems | Fixed, see [UI_UX_AUDIT.md](UI_UX_AUDIT.md) | `checks-research.mjs`, `checks-operations.mjs` |
+| First load | A page asked for its data only after the app had arrived | Code and data load at the same time | `checks-research.mjs` |
+| Python types | Not checked | `mypy` in the GitHub checks, no finding in 37 files | – |
+
+The security problems are listed one by one in [SECURITY_AUDIT.md](SECURITY_AUDIT.md). A mistake made while testing, and its repair, are described in [RESEARCH_INTEGRITY_REPORT.md](RESEARCH_INTEGRITY_REPORT.md#a-mistake-during-this-work-repaired).

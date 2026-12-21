@@ -199,6 +199,20 @@ export function researchChecks({ check, assert, settle, cramped, base, snapshot 
     return await page.evaluate(() => (window.water.gl ? 'stopped' : 'this browser has no WebGL at all'));
   });
 
+  check('a page loads its data beside its code, and nothing twice', {}, async (page) => {
+    const asked = [];
+    page.on('request', (request) => asked.push(new URL(request.url()).pathname));
+    for (const path of ['/', '/console', '/console/explorer']) {
+      asked.length = 0;
+      await page.goto(base + path);
+      await settle(page);
+      const early = JSON.parse(await page.locator('script[src="/theme.js"]').getAttribute('data-early'))[path];
+      assert(early.some((file) => file.includes('/core-')), `${path} does not start loading the evidence early`);
+      for (const file of early) assert(asked.filter((url) => url === file).length === 1, `${path} asked for ${file} ${asked.filter((url) => url === file).length} times`);
+      const by = await page.evaluate(() => performance.getEntriesByType('resource').find((entry) => entry.name.includes('/core-')).initiatorType);
+      assert(by === 'link', `${path}: the evidence was requested by "${by}", so only after the app had arrived`);
+    }
+  });
   check('the header fits between the tested widths too', {}, async (page) => {
     await page.goto(`${base}/console/risk-estimation`);
     await settle(page);

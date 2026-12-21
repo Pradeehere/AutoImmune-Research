@@ -111,7 +111,7 @@ def test_the_faulty_container_of_a_power_loss_is_replaced_and_the_legacy_run_rec
     assert record["events"][0]["last_artifact"] in ("run.json", "incident.json")
 
 
-@pytest.mark.parametrize("where", ["post_freeze/faults-v3", "lab"])
+@pytest.mark.parametrize("where", ["post_freeze/faults-v3", "lab", "lab/faults-v3"])
 def test_a_run_in_another_folder_of_the_checkout_is_recovered_without_naming_the_folder(lab, where, capsys):
     folder = write_run(lab, owner=dead_owner(), under=lab.checkout / where)
     lab.add(deploy.APP_CONTAINER, RUN, "faulty", running=True)

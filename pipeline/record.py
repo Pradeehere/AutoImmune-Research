@@ -353,7 +353,7 @@ def work_dir(given: Path | str | None = None, repo: Path = REPO) -> Path:
 def run_folders(repo: Path = REPO) -> list[Path]:
     """Every folder of this checkout that a run may have been written to: the pilot, lab/ and the later experiments."""
     repo = Path(repo)
-    return [repo / "runs", repo / LAB / "runs", *sorted((repo / "post_freeze").glob("*/runs"))]
+    return [repo / "runs", repo / LAB / "runs", *sorted((repo / LAB).glob("*/runs")), *sorted((repo / "post_freeze").glob("*/runs"))]
 
 
 def without_private_paths(value, repo: Path = REPO):
