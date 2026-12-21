@@ -31,7 +31,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python -m pipeline preflight --pull
 ```
 
-`preflight` names everything that is missing. If it reports the Maven cache, fill it with the `docker run` command in the [README](../../README.md#setup-and-tests).
+`preflight` names everything that is missing. If it reports the Maven cache, fill it with the `docker run` command in the [README](../../README.md#setup).
 
 Run a repair. `--data-dir` keeps the demonstration out of the research evidence:
 
@@ -39,7 +39,9 @@ Run a repair. `--data-dir` keeps the demonstration out of the research evidence:
 .\.venv\Scripts\python -m pipeline run --fault F06 --diag-mode rule --patch-mode scripted --data-dir $env:TEMP\autoimmune-demo
 ```
 
-This uses rule-based diagnosis and hand-built patches. **It isn't an AI repair, and should not be presented as one.** The four demonstrations are in the [demo guide](FINAL_DEMO_GUIDE.md).
+This uses rule-based diagnosis and hand-built patches. **It isn't an AI repair, and should not be presented as one.** The demonstrations are in the [demo guide](FINAL_DEMO_GUIDE.md).
+
+F01, F04 and F06 work this way. For any of the 12 faults, add `--experiment faults-v2`; see [Fault coverage](FAULT_EXPANSION_PLAN.md).
 
 ## 3. Full platform
 
@@ -60,13 +62,16 @@ Open http://127.0.0.1:8080/operations and sign in with a token that `setup` prin
 | Command | What it does |
 |---|---|
 | `.\platform.ps1 status` | Shows what runs and checks the installation; exit code 1 means a problem |
+| `.\platform.ps1 watch --restart-worker` | Keeps checking, reports every change and restarts a worker that ended by itself |
 | `.\platform.ps1 logs` | Last lines of every service and the worker |
 | `.\platform.ps1 token --role reviewer --subject rita` | Issues a sign-in token |
 | `.\platform.ps1 backup` | Writes one backup file and proves that it restores |
-| `.\platform.ps1 restore <file> --yes` | Puts a backup in place; the replaced database is kept |
+| `.\platform.ps1 restore <file> --yes` | Puts a backup in place; the replaced database is kept. Tokens revoked since then stay revoked, and everybody has to sign in again |
 | `.\platform.ps1 stop` | Lets the worker finish its job, then stops; data is kept |
 
 Roles: `reader` looks, `operator` uploads, validates and requests releases, `reviewer` approves or rejects, `admin` registers projects and can also do an operator's work. Nobody can approve their own request.
+
+**More than one workspace:** `setup`, `start` and `token` use the workspace that the first `setup` recorded. Add `--workspace <name>` to use another one. One worker serves one workspace.
 
 ### What runs where
 
@@ -84,7 +89,7 @@ Passwords, tokens' digests, patches, logs and backups are under `.autoimmune\`, 
 ### Add your own project
 
 1. Put a manifest and its Git checkout under `.autoimmune\installation\`. `orders-demo.json` there is a working example.
-2. Add an entry to `targets.json` in the same folder.
+2. Add an entry to `targets.json` in the same folder. As soon as there are two workspaces, every entry must name the ones that may use it: `"tenants": ["local"]`. An entry without a name is then refused.
 3. Run `.\platform.ps1 stop` and `start`, then register the project on the Projects page as an admin.
 
 Only Java/Maven and Python/pytest projects are supported. Releases work only for the order-service lab. The manifest fields are described in [LOCAL_PLATFORM.md](../final_upgrade/LOCAL_PLATFORM.md).
@@ -113,15 +118,28 @@ Plain HTTP then only redirects. `--address 0.0.0.0` opens the console to the net
 | `AUTOIMMUNE_API_DOCS` | `1` shows the API documentation on the API port; off by default |
 | `AUTOIMMUNE_DATABASE_POOL` | Database connections per process, 10 by default |
 | `AUTOIMMUNE_RELEASE_PAUSE_FILE` | While this file exists, the worker deploys nothing |
+| `AUTOIMMUNE_GID` | Linux only: the group through which the containers read the private files |
+| `AUTOIMMUNE_ALERT_URL` | Where `watch` sends alerts. Whoever knows the address can post there, so keep it private |
 | `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | Only for live AI runs; kept in `.env` |
 
 The first three can come from a file instead: add `_FILE` to the name and give the path.
 
-## Watch it
+## Watch it and get alerts
 
-`.\platform.ps1 status` is the simplest check: schedule it and react to exit code 1. The Overview page and `GET /v1/status` show the same facts.
+```powershell
+$env:AUTOIMMUNE_ALERT_URL = "https://…"            # optional: an incoming webhook of Slack, Teams or Mattermost
+.\platform.ps1 watch --restart-worker              # leave this window open; Ctrl+C ends it
+```
 
-**No alerting is included.** These are the suggested limits for the monitoring you connect:
+Every minute `watch` checks the containers, the console, the database, the worker, the free disk space and the age of the newest backup. It asks each part separately and not through the API, so it also notices when the API itself is down.
+
+- A problem is reported when two checks in a row find it, and once more when it is solved. Reports go to the screen, to `.autoimmune\logs\alerts.log` and to the webhook.
+- An alert that didn't arrive is sent again with the next check.
+- `--restart-worker` starts a worker that ended by itself, at most three times an hour.
+- `--once` checks once and returns exit code 1 for a problem. Use it with the Windows Task Scheduler or cron.
+- **The computer itself:** if it is off, nobody is told. Only a check from another machine can notice that.
+
+These are suggested limits for a monitoring system you may connect in addition:
 
 | Signal | Alert when | Why this limit |
 |---|---|---|
@@ -154,9 +172,9 @@ These need decisions or accounts outside this project. None of them was tested.
 |---|---|
 | Server, host name and certificate from a public authority | Any use from another computer |
 | PostgreSQL on its own machine, with backups stored elsewhere | Surviving the loss of this computer |
-| Alert delivery (mail, chat or pager) | Someone noticing a problem |
+| A check from a second machine, and a person on call | Noticing that the whole computer is down, and acting on alerts |
 | Identity provider (single sign-on) | More than a few users; today every person gets a token by hand |
 | A real target environment | Releases go to one local container, not to a live service |
 | Separate, dedicated worker machine | Keeping patch builds away from other work |
 | Image registry with signed images | Installing the same build on several machines |
-| First run of the CI workflows on GitHub | They pass a syntax check only; nothing has been pushed |
+| A release process | The GitHub checks test every push, but nothing is built and published from them |

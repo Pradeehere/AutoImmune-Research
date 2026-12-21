@@ -17,7 +17,7 @@ The validation service requires a trusted runner image already present on the Do
 
 1. Install the platform dependencies from `requirements-platform.txt` into a Python 3.12 virtual environment. Install Git, Node 24 and Docker separately.
 2. Provision a local PostgreSQL database. Set `AUTOIMMUNE_DATABASE_URL` to its administrative `postgresql+psycopg://` URL and run `python -m alembic upgrade head`. Provision a separate login with table access and sequence usage. The runtime rejects a superuser or a role with `BYPASSRLS`. Insert the tenant UUID and slug into `tenant` using the administrative connection, then set `AUTOIMMUNE_DATABASE_URL` to the restricted runtime URL.
-3. Set `AUTOIMMUNE_REGISTRY` to an operator-controlled JSON file. Each list entry contains `manifest` and `approved_root`, as paths relative to that file or approved absolute paths. Restrict access to the registry and its referenced files. Each manifest contains these fields:
+3. Set `AUTOIMMUNE_REGISTRY` to an operator-controlled JSON file. Each list entry contains `manifest` and `approved_root`, as paths relative to that file or approved absolute paths, and `tenants`, the list of tenant slugs that may use the project (required as soon as there is more than one tenant). Restrict access to the registry and its referenced files. Each manifest contains these fields:
 
    | Field | Value |
    |---|---|

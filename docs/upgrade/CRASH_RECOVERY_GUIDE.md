@@ -43,9 +43,9 @@ If `status` says a container is `foreign`, look at it yourself (`docker inspect 
 | The worker during a validation | Its 60-second lease ends and the job starts again, up to 3 attempts | `.\platform.ps1 start` |
 | The worker during a release | The next worker reads the recorded cutover, compares it with the running container and finishes the rollback or records the real state | `.\platform.ps1 start` |
 | The database | The API answers 503; the worker waits and reconnects | `.\platform.ps1 start` |
-| The whole computer | Docker restarts the services; the worker does not start by itself | `.\platform.ps1 start` |
+| The whole computer | Docker restarts the services; the worker does not start by itself | `.\platform.ps1 start`, or keep `.\platform.ps1 watch --restart-worker` running |
 
-`.\platform.ps1 status` shows every part and exits with 1 while something is wrong. `.\platform.ps1 logs` shows the last lines of each service.
+`.\platform.ps1 status` shows every part and exits with 1 while something is wrong. `.\platform.ps1 logs` shows the last lines of each service. To be told when something stops, see [alerts](DEPLOYMENT_GUIDE.md#watch-it-and-get-alerts).
 
 A release that ends as `unverified` needs a person: the system could not prove which image is running. Compare the container with the two image IDs on the release page.
 
@@ -83,7 +83,7 @@ It never removes containers, volumes, other images, runs, results or the cache.
 .\platform.ps1 start
 ```
 
-The database it replaces is kept under another name.
+The database it replaces is kept under another name. Tokens that were revoked after the backup are revoked again, all browser sessions end, and missing files under `installation\` are brought back. Files that are there aren't overwritten.
 
 ## How this was tested
 

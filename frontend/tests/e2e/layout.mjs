@@ -31,13 +31,16 @@ const look = (page) => page.evaluate(() => {
     const over = Math.round(parts[i].right - part.left);
     if (over > 0) problems.push(`"${parts[i].name}" lies ${over} px under "${part.name}"`);
   });
-  const pen = document.createElement('canvas').getContext('2d');
   for (const select of [...document.querySelectorAll('select')].filter(visible)) {
-    const style = getComputedStyle(select);
-    pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;   // the `font` shorthand can be empty
-    const text = select.selectedOptions[0]?.text ?? '';
-    const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 20;   // 20: the arrow
-    if (pen.measureText(text).width > room) problems.push(`the filter "${text}" needs ${Math.ceil(pen.measureText(text).width)} px and has ${Math.floor(room)}`);
+    // The browser itself says how wide a box with only the chosen value would be: the arrow differs between browsers.
+    const alone = select.cloneNode(false);
+    alone.removeAttribute('id');
+    alone.append(new Option(select.selectedOptions[0]?.text ?? ''));
+    alone.style.cssText = 'position:absolute;visibility:hidden;width:max-content;min-width:0;max-width:none;flex:none';
+    select.after(alone);
+    const [needs, has] = [alone, select].map((e) => e.getBoundingClientRect().width);
+    alone.remove();
+    if (needs > has + 0.5) problems.push(`the filter "${select.selectedOptions[0]?.text}" needs ${Math.ceil(needs)} px and has ${Math.floor(has)}`);
   }
   return problems;
 });
