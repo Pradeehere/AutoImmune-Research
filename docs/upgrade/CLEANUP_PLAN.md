@@ -1,0 +1,92 @@
+# Cleanup plan
+
+For the project team. Inventory of 21 December 2026 on the development computer. **This is a plan: nothing in it has been removed.** Each step says what goes, why it is safe and how to undo it. Steps 1 and 2 affect only this computer; step 3 changes the repository.
+
+## Summary
+
+| Step | What | Frees | Can it be undone? |
+|---|---|---|---|
+| 1 | Old demo images and scratch folders | @@IMAGES_GB@@ | Yes: the next run builds what it needs |
+| 2 | Docker build cache | about 2 GB | Yes: the next build takes longer once |
+| 3 | Duplicate and unused files in Git | 0.6 MB | Yes: they stay in the Git history |
+| 4 | Leftover local folders | 48 MB | Only partly, see below |
+| 5 | Entries of old Git work folders | – | Yes, no commit is lost |
+
+## Step 1: old demo images and scratch folders
+
+The project has its own command. It lists first and removes only when asked.
+
+```powershell
+.\.venv\Scripts\python -m pipeline cleanup            # shows what would go, and why; changes nothing
+.\.venv\Scripts\python -m pipeline cleanup --apply    # removes exactly that list
+```
+
+- **Goes:** images named `order-service:…` that no container uses, at least one day old, and `autoimmune-*` folders in the temporary directory.
+- **Stays:** `order-service:baseline`, every image that a waiting, running or unverified release needs for a rollback, all containers, volumes and other images, `runs/`, `results/`, `cache/` and `post_freeze/`.
+- **Why it is safe:** each image is built from a recorded patch and can be built again. The records themselves aren't touched.
+- One image is listed as 478 MB, but the images share most of their layers. Removing all of them frees about @@IMAGES_GB@@, not 478 MB each.
+
+## Step 2: Docker build cache
+
+```powershell
+docker system df              # look first
+docker builder prune          # asks before it removes the unused cache
+```
+
+Don't use `docker system prune --volumes` or `docker volume prune`: the volume `autoimmune-m2` holds the Java libraries, and the gates can't run without it.
+
+## Step 3: files in the repository
+
+| File | Why it can go | Used by |
+|---|---|---|
+| `AutoImmune_Final_Implementation_Phase_Reports.zip` | Byte-identical to `artifacts/reports/archive/…_2026-12-14.zip` | nothing |
+| `AutoImmune_20_Prompt_Phase_Audit_Reports.zip` | An old export of reports that are in `docs/final_upgrade/` | nothing |
+| `AutoImmune_Final_Upgrade_Prompts/REPORT_TEMPLATE.md` | Byte-identical to `docs/final_upgrade/REPORT_TEMPLATE.md` | links in the same folder |
+
+```powershell
+git rm AutoImmune_Final_Implementation_Phase_Reports.zip AutoImmune_20_Prompt_Phase_Audit_Reports.zip
+```
+
+**Keep these, although they look like duplicates:**
+
+| File | Why it stays |
+|---|---|
+| `AutoImmune_research_paper.pdf`, `final_review.pdf` in the main folder | The same as in `docs/research/`, but `tools/generate_pdf.py` writes both and `tests/test_pdf_generation.py` checks both |
+| `artifacts/reports/archive/` (18 ZIP files, 9 MB) | Dated handovers; reports refer to them |
+| `docs/PHASE*.md`, `docs/PLAN.md`, `docs/masterPlan.md`, `docs/final_upgrade/` | History of the work. The README marks them as a record |
+| `runs/`, `results/`, `cache/`, `post_freeze/`, `experiments/` | Research evidence |
+
+## Step 4: leftover local folders
+
+Git ignores all of them.
+
+| Folder | Size | What it is | Removing it |
+|---|---|---|---|
+| `app/target/` | 26 MB | Java build output | Safe; Maven makes it again |
+| `.edge_temp/` | 1.3 MB | Profile of an old browser check | Safe |
+| `.agents/` | 21 MB | Skill files of an AI assistant, from 15 December | Ask whoever installed it |
+
+## Step 5: old Git work folders
+
+Git still lists seven work folders on another computer (`C:/Users/nehal/…`). They don't exist here.
+
+```powershell
+git worktree prune --dry-run --verbose    # look first
+git worktree prune
+```
+
+The branches `p01/…` and `worktree-agent-…` stay. Delete a branch only after its owner agrees.
+
+## Not ours to remove
+
+| Item | Reason |
+|---|---|
+| Container `autoimmune-pgtest` (stopped) and the two volumes without a name | Not made by the pipeline or the platform. Whoever started the test database should decide |
+| Images `maven`, `eclipse-temurin`, `semgrep`, `postgres`, `python`, `node`, `nginx-unprivileged` | The gates and the platform need them |
+| Image `autoimmune-python-runner:pytest-8.3.4` | The Python target of the platform needs it |
+
+## Order
+
+1. Finish running releases, then make a backup: `.\platform.ps1 backup`.
+2. Do steps 1 and 2, then check with `.\.venv\Scripts\python -m pipeline preflight`.
+3. Do steps 3 to 5 in one commit, after the team has agreed.

@@ -92,7 +92,7 @@ def e2e(tmp_path_factory):
                 "test": "com.autoimmune.orders.F06TargetTest"}
     (root / "manifest.json").write_text(json.dumps(manifest))
     (root / "targets.json").write_text(json.dumps([{"manifest": "manifest.json", "approved_root": str(source),
-                                                    "release": {"environment": "order-service-lab"}}]))
+                                                    "tenants": [f"e2e-{tenant}"], "release": {"environment": "order-service-lab"}}]))
     secrets = {name: hashlib.sha256(os.urandom(32)).hexdigest() for name in ("admin", "operator", "reviewer")}
     identities = [{"tenant_id": str(tenant), "role": role, "subject": f"{role}-e2e",
                    "token_sha256": hashlib.sha256(secrets[role].encode()).hexdigest()} for role in secrets]

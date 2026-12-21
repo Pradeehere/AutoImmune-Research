@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import subprocess
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
@@ -28,7 +29,7 @@ from pipeline.jobs import Queue, report_progress, work_once  # noqa: E402
 from pipeline.persistence import Persistence, append_event  # noqa: E402
 from pipeline.projects import NotOffered, check_offered, register_project  # noqa: E402
 from pipeline.releases import ReleaseConfig  # noqa: E402
-from pipeline.streams import EventFeed  # noqa: E402
+from pipeline.streams import POLL_S, EventFeed  # noqa: E402
 from pipeline.targets import Target  # noqa: E402
 from pipeline.worker import (Presence, RegisteredTarget, TenantRegistry, manifest_digest, read_registry,  # noqa: E402
                              validation_handler)
@@ -474,20 +475,36 @@ def test_many_live_streams_share_one_poller_and_each_event_arrives_once(w):
     feed = EventFeed(counting)
 
     async def listen():
-        return [part async for part in feed.stream(w.left, head, [], None, 3)]
+        """Read until the third event and a little longer, so that a repeated one would be seen."""
+        parts, stream = [], feed.stream(w.left, head, [], None, 60)
+        async for part in stream:
+            parts.append(part)
+            if sum(p.startswith("id: ") for p in parts) == 3:
+                break
+        try:
+            parts.append(await asyncio.wait_for(anext(stream), 1))
+        except TimeoutError:
+            pass
+        await stream.aclose()
+        return parts
+
+    def write():
+        with w.db.transaction(w.left) as conn:
+            append_event(conn, w.left, "job.queued", None, {})
 
     async def scenario():
         listeners = [asyncio.create_task(listen()) for _ in range(30)]
         await asyncio.sleep(0.7)
         for _ in range(3):
-            with w.db.transaction(w.left) as conn:
-                append_event(conn, w.left, "job.queued", None, {})
+            await asyncio.to_thread(write)                     # a slow database must not stop the streams
             await asyncio.sleep(0.2)
         return await asyncio.gather(*listeners)
 
+    began = time.monotonic()
     received = asyncio.run(scenario())
     assert {sum(part.startswith("id: ") for part in parts) for parts in received} == {3}
-    assert len(polls) <= 10 and feed.open_streams == 0
+    # One poller for all: 30 streams with one each would ask 30 times as often.
+    assert len(polls) <= (time.monotonic() - began) / POLL_S + 3 and feed.open_streams == 0
 
 
 def test_status_reports_a_missing_and_a_live_worker(w):

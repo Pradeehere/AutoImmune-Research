@@ -498,8 +498,7 @@ def tell(home: Home, text: str, found: dict[str, str]) -> bool:
 
 def watch(home: Home, args) -> int:
     """Repeat the checks and tell somebody when the answer changes. A problem counts when two checks in a row find it."""
-    home.settings                                                      # refuses a platform that is not set up
-    say(f"watching every {args.every:.0f} s; stop with Ctrl+C. Alerts go to {home.logs / 'alerts.log'}"
+    say(f"watching {address(home)} every {args.every:.0f} s; stop with Ctrl+C. Alerts go to {home.logs / 'alerts.log'}"
         + (" and to AUTOIMMUNE_ALERT_URL" if os.environ.get("AUTOIMMUNE_ALERT_URL") else ""))
     told: set[str] = set()
     before: set[str] = set()
