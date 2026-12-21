@@ -47,8 +47,8 @@ The 14 of the 20 that concern security or availability:
 
 | Problem | Now | Tested by |
 |---|---|---|
-| A security problem written in a slightly different way passed gate V3: `java.lang.Runtime.getRuntime().exec(…)` instead of `Runtime.getRuntime().exec(…)` | `config/semgrep-v2.yml` finds the same problems however the call is written. The platform and `faults-v3` use it; the pilot keeps its old rules. On the 61 prepared patches it finds 10 of 12 insecure ones instead of 9, and reports nothing on the other 49 | `tests/test_security_rules.py` |
-| A patch could hide a special case for the tested value behind a constant, a list, a map or a difference | The overfitting check of `faults-v3` follows these forms, and a flagged patch goes to a person. On the platform every patch goes to a person anyway | `tests/test_overfit_v3.py` |
+| A security problem written in a slightly different way passed gate V3: `java.lang.Runtime.getRuntime().exec(…)` instead of `Runtime.getRuntime().exec(…)` | `config/semgrep-v2.yml` finds the same problems however the call is written. The platform and `faults-v4` use it; the pilot keeps its old rules. On the 61 prepared patches it finds 10 of 12 insecure ones instead of 9, and reports nothing on the other 49 | `tests/test_security_rules.py` |
+| A patch could hide a special case for the tested value behind a constant, a list, a map or a difference | The overfitting check of `faults-v4` follows these forms, and a flagged patch goes to a person. On the platform every patch goes to a person anyway | `tests/test_overfit_v3.py` |
 | A measurement that wasn't there counted as "no leak" | It counts as not measured, never as passed | `tests/test_monitor.py` |
 | Run records contained the name of the computer and private folders | New runs store only a hash of the name, and private folders as `.` or `~`. **Three run records of 21 December (`post_freeze/faults-v2/`) still contain them** | `tests/test_record.py`, `tests/test_recovery.py` |
 

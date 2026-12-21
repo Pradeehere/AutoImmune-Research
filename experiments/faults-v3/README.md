@@ -1,5 +1,8 @@
 # faults-v3: all 12 faults, found without knowing which one was planted
 
+> **For new runs use [faults-v4](../faults-v4/README.md).** It is this version with a corrected target test for F11. The
+> published F11 test, which this version uses, asks for an address that the service has never had, so no patch can pass it.
+
 The published pilot runs 3 of the 12 faults from start to finish (F01, F04, F06). F08 is accepted but was never noticed,
 and the other eight are refused because no probe shows them. One request per check cannot show a leak, a race or a slow
 route. This version closes that gap **as a separate method**. The pilot's configuration, results and defaults are unchanged:

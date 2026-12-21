@@ -12,7 +12,7 @@ For the project team and reviewers. Work done on 21 December 2026 on branch `upg
 | 3 Interface | Done | Real phones, screen readers |
 | 4 Performance | Targets met | – |
 | 5 Security | Done, Java update included | – |
-| 6 Missing features | Done; all 12 faults with `faults-v3` | – |
+| 6 Missing features | Done; all 12 faults with `faults-v4` | – |
 | 7 Code quality | Done | – |
 | 8 Deployment | Works on one computer and on GitHub's Linux machines | Server, certificate |
 | 9 Research integrity | Checked; two outdated tables and the console's data replaced with approval | – |
@@ -145,9 +145,9 @@ It closed what the first round had left open, and what four separate reviews of 
 |---|---|---|---|
 | GitHub checks | The platform could not be installed on GitHub's Linux machines; the browser checks stalled there | Private files are readable for the containers through a group. Each engine has its own job and its own browser | The workflows themselves; the latest results are in [TEST_RESULTS.md](TEST_RESULTS.md) |
 | Java libraries | 64 known advisories | 3, none of which applies here | OSV-Scanner in the Docker workflow; it fails on any other |
-| Faults | 3 of 12 worked; F08 was never noticed | All 12 are supported by a separate experiment version, `faults-v3` | [FAULT_EXPANSION_PLAN.md](FAULT_EXPANSION_PLAN.md) |
-| Security rules | A dangerous call written slightly differently passed gate V3 | `config/semgrep-v2.yml` for the platform and `faults-v3`; `config/semgrep-python.yml` for Python projects | `tests/test_security_rules.py` |
-| Overfitting check | Could be passed with a constant, a list, a map or a difference | `pipeline/overfit_v3.py`, for `faults-v3` | `tests/test_overfit_v3.py` |
+| Faults | 3 of 12 worked; F08 was never noticed | All 12 are supported by a separate experiment version, `faults-v4` | [FAULT_EXPANSION_PLAN.md](FAULT_EXPANSION_PLAN.md) |
+| Security rules | A dangerous call written slightly differently passed gate V3 | `config/semgrep-v2.yml` for the platform and `faults-v4`; `config/semgrep-python.yml` for Python projects | `tests/test_security_rules.py` |
+| Overfitting check | Could be passed with a constant, a list, a map or a difference | `pipeline/overfit_v3.py`, for `faults-v4` | `tests/test_overfit_v3.py` |
 | Monitoring of a release | A missing measurement counted as good | It counts as not measured, never as passed | `tests/test_monitor.py` |
 | Crash recovery | An interrupted run of an experiment was taken for somebody else's | Every folder with runs is searched | `tests/test_recovery.py`, and a real killed run |
 | Demonstrations | Added rows to the published evidence unless told otherwise | Go to `lab/`; two methods can't share a folder | `tests/test_experiments.py` |

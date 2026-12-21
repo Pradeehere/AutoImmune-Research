@@ -97,12 +97,12 @@ Use the browser's device view at 390 px, for example Ctrl+Shift+M in Chrome's de
 ## H. A fault that only parallel requests show (11 minutes)
 
 ```powershell
-.\.venv\Scripts\python -m pipeline run --fault F08 --diag-mode rule --patch-mode scripted --experiment faults-v3 --data-dir lab\faults-v3
+.\.venv\Scripts\python -m pipeline run --fault F08 --diag-mode rule --patch-mode scripted --experiment faults-v4 --data-dir lab\faults-v4
 ```
 
 - F08 is a race: single requests look healthy, and the published pilot never noticed it.
 - The new method calls the lookup from three threads in an isolated copy and finds it. Then it repairs it like any other fault.
-- Any of the 12 faults works this way. `--data-dir` keeps the demonstration apart from the recorded experiment in `post_freeze\faults-v3\`.
+- Any of the 12 faults works this way. `--data-dir` keeps the demonstration apart from the recorded experiment in `post_freeze\faults-v4\`.
 
 ## If something goes wrong
 

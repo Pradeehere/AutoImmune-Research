@@ -8,7 +8,7 @@ For the project team and examiners. It says what this upgrade did to the researc
 - **The evidence itself is unchanged.** One file was added: `recovery.json`, which records that run as interrupted. All other files in `runs/` and `cache/` are byte for byte what they were.
 - **The pilot's method is the same.** Its fault detection, gates V0 to V3, overfitting check, decision rules, thresholds, faults and `analyse.py` are unchanged. `python -m pipeline run` still uses that method.
 - **One default did change: where a run is stored.** New runs go to `lab/`, so that a demonstration can't add rows to the published evidence by accident. `--data-dir .` adds to it on purpose.
-- **Everything new has its own version.** The method that finds all 12 faults is `faults-v3`, with its own folder for results. The libraries of the service were updated; the old ones are kept as `pilot-v1`.
+- **Everything new has its own version.** The method that finds all 12 faults is `faults-v4`, with its own folder for results. The libraries of the service were updated; the old ones are kept as `pilot-v1`.
 - New live AI runs are stored apart from the pilot as well, see [New experiment data](#new-experiment-data).
 
 ## Why `analyse.py --check` failed
@@ -37,6 +37,15 @@ On 21 December, while recovery was being changed, two automatic tests wrote into
 
 No table, rate or label reads these entries. The tests now work on a copy of the project, and `tests/conftest.py` stops any test that would write a recovery record into a real run folder.
 
+## Labels without a record
+
+Every hand-built patch has a label in `faults/<id>/candidates/labels.json`, and each says it comes from the offline check with hidden tests (`oracle-v1`). For F01, F04 and F06 the records of that check exist (`results/oracle_report.jsonl`). **For the 45 patches of the other nine faults there is no record**, and some of their reasons can't be right: they name a test class that doesn't exist (`OrderServiceTest`), or a test that never asks what the reason says.
+
+- **In the pilot this concerns 15 patches** of F02, F05 and F07. Four of them are among the 11 wrong patches that the rules would apply automatically.
+- Two of these four labels look too strict. F05's "insecure" patch only joins two fixed texts, and F07's "overfitting" patch refuses the attack. Without them it would be 9 of 18 instead of 11 of 18, so the published figure makes the system look worse, not better.
+- The report `results/pilot_report.md` says that the check was run on every patch. That sentence is written by `analyse.py` whatever the records contain.
+- Nothing was changed in the labels, the hidden tests or the published tables. That is a decision for the authors.
+
 ## What the console says now
 
 - It no longer shows a green "ANALYSE: PASS" from an old export. It shows "PASS at export", or "OUTDATED" when there are newer runs or the evidence file changed since then. A change of the code alone doesn't show there; `analyse.py --check` finds that.
@@ -62,12 +71,14 @@ The Java code of the service, the faults and the tests are the same with the new
 
 | Set | What it is | Where |
 |---|---|---|
-| `faults-v3` | Hand-built patches for all 12 faults, found with the new signals | `post_freeze/faults-v3/` |
+| `faults-v3` | Hand-built patches, found with the new signals | `post_freeze/faults-v3/` |
+| `faults-v4` | The same method with a visible test for F11 that a patch can pass | `post_freeze/faults-v4/` |
 | `faults-v2` | The first attempt at that method: three trial runs (F03, F08 and an interrupted F09), kept unchanged | `post_freeze/faults-v2/` |
 
 - The pipeline refuses to write such a run into the pilot's `runs/` or `results/`, and refuses to put two methods into one folder. `analyse.py` doesn't read them.
 - Five parts of the method differ from the pilot: detection, gate V1, the security rules of gate V3, the overfitting check and the health window. **Never add these rows to the pilot's**, not even for the same fault.
 - **Why there are two versions:** in `faults-v2`, F03's insecure patch passed gate V3, and a review found weaknesses in the overfitting check and the measurements. They were corrected in `faults-v3`, which has a new name because the results aren't comparable. The security rules were therefore written after that patch had been seen: that it is stopped now shows that the gap is closed, not how many unknown problems the rules find.
+- **Why there is a third version:** the published visible test of F11 asks for an address that the service has never had, so no patch can pass it, not even the right one. A review found this while `faults-v3` was already running. Its files were left alone, and `faults-v4` has a corrected test for F11. A test proves that nothing else differs, so the `faults-v3` runs of the other 11 faults stand for both.
 - Approvals in these runs were given by a test script and are recorded as `scripted_test`, not as a person's decision.
 
 ## What the results support
