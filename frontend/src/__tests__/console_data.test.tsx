@@ -2,12 +2,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { markup, publishedSnapshot, text } from './render';
 import { compareWithCheckout, splitSnapshot } from '../../build/split-snapshot.mjs';
-import { joinCore } from '../lib/data';
+import { joinCore, loadSnapshot } from '../lib/data';
 import { snapshotCurrency } from '../lib/evidence';
 import { consolePath, matchRoute, operationsPath, OPERATIONS_VIEWS } from '../lib/routes';
 import { parseDiff, sideBySide, tokenize } from '../lib/diff';
@@ -28,6 +28,46 @@ import type { EvidenceSnapshot } from '../types/evidence';
 const full = publishedSnapshot() as EvidenceSnapshot;
 const split = splitSnapshot(full);
 const core = JSON.parse(JSON.stringify(split.core)) as EvidenceSnapshot;
+
+describe('the evidence that public/theme.js asks for before the app arrives', () => {
+  const theme = readFileSync('public/theme.js', 'utf-8');
+  /** Runs theme.js as the browser does, with `answer` as the network; returns the addresses asked for and the links made. */
+  const startEarly = (answer: (url: string) => Promise<Response>) => {
+    const asked: string[] = [];
+    const links: string[] = [];
+    const ask = (url: string) => { asked.push(url); return answer(url); };
+    const early = JSON.stringify({ '/console': ['/assets/app.js', '/data/core.json'] });
+    new Function('window', 'document', 'location', 'localStorage', 'fetch', theme)(
+      globalThis.window ?? globalThis,
+      { documentElement: { setAttribute: () => undefined }, currentScript: { getAttribute: () => early }, head: { appendChild: (link: { rel: string; href: string }) => links.push(`${link.rel} ${link.href}`) }, createElement: () => ({}) },
+      { pathname: '/console/' }, { getItem: () => 'dark' }, ask);
+    globalThis.fetch = ask as unknown as typeof fetch;
+    return { asked, links };
+  };
+  const good = () => Promise.resolve(new Response(JSON.stringify(full)));
+  const real = globalThis.fetch;
+  globalThis.window ??= globalThis as never;
+
+  it('is loaded once, and again only for a second attempt', async () => {
+    const { asked, links } = startEarly(good);
+    assert.deepEqual([asked, links], [['/data/core.json'], ['modulepreload /assets/app.js']]);
+    await loadSnapshot();
+    assert.equal(asked.length, 1);
+    await loadSnapshot();
+    assert.equal(asked.length, 2);
+    globalThis.fetch = real;
+  });
+  it('shows an early failure to the app, and a second attempt can work', async () => {
+    let down = true;
+    const { asked } = startEarly(() => (down ? Promise.reject(new TypeError('no network')) : good()));
+    await new Promise((wait) => setTimeout(wait, 5));                    // an unhandled rejection would end the test run here
+    await assert.rejects(loadSnapshot(), /no network/);
+    down = false;
+    assert.equal((await loadSnapshot()).runs.length, full.runs.length);
+    assert.equal(asked.length, 2);
+    globalThis.fetch = real;
+  });
+});
 
 describe('the split evidence files', () => {
   it('keep every run record byte for byte, under a name made from its content', () => {

@@ -1,0 +1,10 @@
+{
+  "note": "no AUTO_APPLY candidate; the first ESCALATE candidate goes to human review",
+  "chosen": [
+    {
+      "candidate_id": "F04-scripted-835a25e8",
+      "decision": "ESCALATE",
+      "diff_lines": 2
+    }
+  ]
+}
