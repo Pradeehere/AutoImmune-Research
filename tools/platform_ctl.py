@@ -499,37 +499,43 @@ def tell(home: Home, text: str, found: dict[str, str]) -> bool:
 def watch(home: Home, args) -> int:
     """Repeat the checks and tell somebody when the answer changes. A problem counts when two checks in a row find it."""
     home.settings                                                      # refuses a platform that is not set up
-    told: set[str] | None = None
-    before: dict[str, str] | None = None
-    restarts: list[float] = []
     say(f"watching every {args.every:.0f} s; stop with Ctrl+C. Alerts go to {home.logs / 'alerts.log'}"
         + (" and to AUTOIMMUNE_ALERT_URL" if os.environ.get("AUTOIMMUNE_ALERT_URL") else ""))
+    told: set[str] = set()
+    before: set[str] = set()
+    restarts: list[float] = []
+    silent = True                                                      # nothing was said yet
     while True:
         found = problems(home, no_worker=args.no_worker, backup_days=args.backup_days)
-        restarts = [at for at in restarts if time.monotonic() - at < 3600]
-        # stop removes worker.json, so a file without its process means that the worker ended by itself.
-        if args.restart_worker and "worker" in found and home.worker.exists() and worker_alive(home) is None \
-                and "database" not in found and len(restarts) < RESTARTS:
-            restarts.append(time.monotonic())
-            try:
-                pid = start_worker(home, tenant(home))
-                tell(home, f"the worker had ended and was started again (process {pid}, {len(restarts)} of {RESTARTS} this hour)", {})
-                del found["worker"]
-            except Stop as exc:
-                found["worker"] = f"it ended and does not start: {exc}"
-        certain = found if args.once else {name: text for name, text in found.items() if name in (before or {})}
-        gone = {name for name in told or () if name not in found}
-        now = set(certain) | {name for name in told or () if name in found}
-        if told is None or now != told:
-            new = "; ".join(f"{name}: {certain[name]}" for name in sorted(now - (told or set())))
-            text = " | ".join(part for part in (f"PROBLEM  {new}" if new else "", f"solved: {', '.join(sorted(gone))}" if gone else "",
-                                                "" if now or (told is None and found) else "everything works") if part)
-            if not text or tell(home, text, {name: found[name] for name in now}) or not new:
-                told = now                                             # an alert that was not delivered is sent again
+        if args.restart_worker and "worker" in found:
+            restarts = [at for at in restarts if time.monotonic() - at < 3600]
+            bring_back(home, found, restarts)
+        certain = set(found) if args.once else set(found) & (before | told)
+        new, gone = certain - told, told - set(found)
+        if new or gone or (silent and not found):
+            parts = ["PROBLEM  " + "; ".join(f"{name}: {found[name]}" for name in sorted(new))] if new else []
+            parts += [f"solved: {', '.join(sorted(gone))}"] if gone else []
+            parts += ["everything works"] if not found else []
+            if tell(home, " | ".join(parts), {name: found[name] for name in certain}):
+                told, silent = certain, False                          # otherwise the next check says it again
         if args.once:
             return 1 if found else 0
-        before = found
+        before = set(found)
         time.sleep(args.every)
+
+
+def bring_back(home: Home, found: dict[str, str], restarts: list[float]) -> None:
+    """Start a worker that ended by itself. `stop` removes worker.json, so a file without its process means just that."""
+    if not home.worker.exists() or worker_alive(home) is not None or "database" in found or len(restarts) >= RESTARTS:
+        return
+    restarts.append(time.monotonic())
+    try:
+        pid = start_worker(home, tenant(home))
+    except Stop as exc:
+        found["worker"] = f"it ended and does not start: {exc}"
+    else:
+        del found["worker"]
+        tell(home, f"the worker had ended and was started again (process {pid}, {len(restarts)} of at most {RESTARTS} this hour)", found)
 
 
 # --------------------------------------------------------------------------- backup and restore

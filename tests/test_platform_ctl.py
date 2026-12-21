@@ -3,11 +3,13 @@
 import argparse
 import fnmatch
 import hashlib
+import http.server
 import json
 import os
 import re
 import subprocess
 import tarfile
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -494,3 +496,99 @@ def test_a_restore_that_cannot_close_access_puts_the_old_database_back(home, tmp
     with pytest.raises(platform_ctl.Stop, match="no answer"):
         platform_ctl.restore(home, SimpleNamespace(file=archive(tmp_path), yes=True))
     assert done[-2][1].startswith('DROP DATABASE IF EXISTS "autoimmune"') and done[-1][1].endswith('RENAME TO "autoimmune"')
+
+
+# --------------------------------------------------------------------------- watch
+
+def watching(home, monkeypatch, rounds, **changed):
+    """Run watch over prepared answers of problems(); returns what was told. The loop ends after the last one."""
+    home.logs.mkdir(parents=True, exist_ok=True)
+    home.env.write_text("AUTOIMMUNE_WEB_PORT=8080\n")
+    answers = iter(rounds)
+
+    def problems(home, **_):
+        try:
+            return dict(next(answers))
+        except StopIteration:
+            raise KeyboardInterrupt from None
+
+    monkeypatch.setattr(platform_ctl, "problems", problems)
+    monkeypatch.setattr(platform_ctl.time, "sleep", lambda seconds: None)
+    arguments = [part for name, value in changed.items() for part in ([f"--{name}"] if value is True else [f"--{name}", str(value)])]
+    code = platform_ctl.main(["--home", str(home.path), "watch", *(a.replace("_", "-") for a in arguments)])
+    log = home.logs / "alerts.log"
+    return code, [line.split("  ", 1)[1] for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+
+
+def test_watch_tells_each_change_once_and_ignores_a_single_bad_check(home, monkeypatch):
+    down = {"api": "the container is exited"}
+    code, told = watching(home, monkeypatch, [{}, down, {}, {}, down, down, down, {**down, "web": "x"}, {**down, "web": "x"}, {}, {}])
+    assert code == 0
+    assert told == ["everything works", "PROBLEM  api: the container is exited", "PROBLEM  web: x",
+                    "solved: api, web | everything works"]
+
+
+def test_watch_once_reports_at_once_by_exit_code(home, monkeypatch):
+    assert watching(home, monkeypatch, [{"disk": "full"}], once=True) == (1, ["PROBLEM  disk: full"])
+    assert watching(home, monkeypatch, [{}], once=True)[0] == 0
+
+
+def test_an_alert_is_sent_to_the_address_and_again_when_it_did_not_arrive(home, monkeypatch, capsys):
+    received, replies = [], [500, 200]
+
+    class Hook(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            received.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(replies.pop(0))
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Hook)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("AUTOIMMUNE_ALERT_URL", f"http://127.0.0.1:{server.server_port}/hook-secret-path")
+    try:
+        down = {"api": "the container is exited"}
+        _, told = watching(home, monkeypatch, [down, down, down, down])
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert received == [{"text": "AutoImmune: PROBLEM  api: the container is exited", "problems": down}] * 2
+    assert told == ["PROBLEM  api: the container is exited  (not delivered: HTTPError)", "PROBLEM  api: the container is exited"]
+    assert "hook-secret-path" not in capsys.readouterr().out + (home.logs / "alerts.log").read_text(encoding="utf-8")
+
+
+def test_watch_starts_a_worker_that_ended_by_itself_but_not_for_ever_and_not_after_stop(home, monkeypatch):
+    dead, started = {"worker": "the process is not running; queued work waits"}, []
+    monkeypatch.setattr(platform_ctl, "worker_alive", lambda home: None)
+    monkeypatch.setattr(platform_ctl, "tenant", lambda home, slug=None: {"slug": "local", "id": 1})
+    monkeypatch.setattr(platform_ctl, "start_worker", lambda home, workspace: started.append(workspace["slug"]) or 77)
+    _, told = watching(home, monkeypatch, [dead] * 3, restart_worker=True)
+    assert started == [] and told == ["PROBLEM  worker: the process is not running; queued work waits"]     # stopped on purpose
+    (home.logs / "alerts.log").unlink()
+    home.worker.write_text('{"pid": 1}')
+    _, told = watching(home, monkeypatch, [dead] * 6, restart_worker=True)
+    assert started == ["local"] * platform_ctl.RESTARTS
+    assert told[0].startswith("the worker had ended and was started again (process 77, 1 of at most 3")
+    assert told[-1] == "PROBLEM  worker: the process is not running; queued work waits"
+
+
+def test_one_part_that_is_down_hides_none_of_the_others(home, monkeypatch):
+    for folder in (home.logs, home.backups, home.installation):
+        folder.mkdir(parents=True)
+    home.registry.write_text("{}")
+    home.env.write_text("AUTOIMMUNE_WEB_PORT=8080\n")
+    old = home.backups / "a.tar"
+    old.touch()
+    os.utime(old, (time.time() - 20 * 86400,) * 2)
+    rows = [{"Service": "postgres", "State": "running", "Health": "unhealthy"}, {"Service": "api", "State": "exited"}]
+    monkeypatch.setattr(platform_ctl.Home, "compose", lambda self, *a, **k: SimpleNamespace(stdout="\n".join(map(json.dumps, rows))))
+    monkeypatch.setattr(platform_ctl, "answers", lambda url: 502)
+    monkeypatch.setattr(platform_ctl.Home, "database", lambda self: (_ for _ in ()).throw(OSError("no connection")))
+    monkeypatch.setattr(platform_ctl.shutil, "disk_usage", lambda path: SimpleNamespace(free=2**29))
+    assert platform_ctl.problems(home) == {
+        "postgres": "the container is unhealthy", "api": "the container is exited", "web": "the container is missing",
+        "console": "http://127.0.0.1:8080 answers 502", "database": "OSError: no connection",
+        "worker": "the process is not running; queued work waits", "disk": "only 0.5 GB free",
+        "backup": "the newest one is 20 days old"}
