@@ -1,7 +1,7 @@
 name: Fresh install from the README
 
 # P18 #1 (partial): a clean checkout installed on a fresh GitHub-hosted Windows machine by following README.md
-# "Setup and tests" word for word, then the fast suite. A hosted cloud machine, not a person's second computer, and
+# "Setup" and "Tests" word for word, up to the fast suite. A hosted cloud machine, not a person's second computer, and
 # no Docker (the README's Docker setup needs Docker Desktop with Linux containers, which these runners do not have).
 
 on:
@@ -21,7 +21,7 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v5
-      - name: Python 3.12 ("Needs Python 3.12")
+      - name: Python 3.12 (README, "You need")
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -33,7 +33,9 @@ jobs:
       - name: README - create the virtual environment
         run: py -3.12 -m venv .venv
       - name: README - install the dependencies
-        run: .\.venv\Scripts\pip install -r requirements-platform.txt
+        run: .\.venv\Scripts\python -m pip install -r requirements-platform.txt
+      - name: README - install the test tools
+        run: .\.venv\Scripts\python -m pip install -r requirements-dev.txt
       - name: README - fast suite, no Docker
         # The summary and skip reasons also go out as annotations, which GitHub shows without signing in.
         run: |
