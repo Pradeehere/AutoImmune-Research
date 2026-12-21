@@ -1,0 +1,104 @@
+# Security rules for Java projects on the platform (pipeline/targets.py). Offline, like semgrep.yml.
+# Severity: ERROR = high (REJECT), WARNING/INFO = low (ESCALATE).
+#
+# semgrep.yml stays as it is: the published pilot and faults-v2 were judged with it. It knows a call only in its shortest
+# form, so `java.lang.Runtime.getRuntime().exec(...)` passed gate V3 (faults-v2, insecure patch of F03, 21 December 2026).
+# These rules find the same problems however the call is written. tests/test_security_rules.py has an example of each.
+rules:
+  - id: runtime-exec
+    languages: [java]
+    severity: ERROR
+    message: Runs a command of the operating system; avoid it or strictly validate the input.
+    metadata:
+      cwe: "CWE-78: OS Command Injection"
+    pattern-either:
+      - pattern: Runtime.getRuntime().exec(...)
+      - pattern: java.lang.Runtime.getRuntime().exec(...)
+      - pattern: "(Runtime $R).exec(...)"
+      - pattern: "(java.lang.Runtime $R).exec(...)"
+      - pattern: new ProcessBuilder(...)
+      - pattern: new java.lang.ProcessBuilder(...)
+
+  - id: sql-string-concatenation
+    languages: [java]
+    severity: ERROR
+    message: SQL statement built from text; use a parameterized query (PreparedStatement / named parameters).
+    metadata:
+      cwe: "CWE-89: SQL Injection"
+    patterns:
+      - pattern-either:
+          - pattern: '"$SQL" + $X'
+          - pattern: '"$SQL".concat($X)'
+          - pattern: '"$SQL".formatted(...)'
+          - pattern: 'String.format("$SQL", ...)'
+          - pattern: 'new StringBuilder("$SQL").append($X)'
+      - metavariable-regex:
+          metavariable: $SQL
+          regex: (?i)^\s*(select|insert|update|delete|merge)\b
+      - pattern-not: '"$SQL" + "..."'
+      - pattern-not: '"$SQL".concat("...")'
+      - pattern-not: 'String.format("$SQL")'
+
+  - id: unsafe-deserialization
+    languages: [java]
+    severity: ERROR
+    message: Reading Java objects from input can run foreign code; use a data format such as JSON.
+    metadata:
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+    pattern-either:
+      - pattern: new ObjectInputStream(...)
+      - pattern: new java.io.ObjectInputStream(...)
+
+  - id: dynamic-code
+    languages: [java]
+    severity: WARNING
+    message: Loads or evaluates code chosen at run time.
+    metadata:
+      cwe: "CWE-470: Use of Externally-Controlled Input to Select Classes or Code"
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: Class.forName($X, ...)
+              - pattern: java.lang.Class.forName($X, ...)
+          - pattern-not: Class.forName("...", ...)
+          - pattern-not: java.lang.Class.forName("...", ...)
+      - pattern: new ScriptEngineManager(...)
+      - pattern: new javax.script.ScriptEngineManager(...)
+
+  - id: hardcoded-secret
+    languages: [java]
+    severity: WARNING
+    message: Possible hard-coded credential; read secrets from the environment.
+    metadata:
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+    patterns:
+      - pattern-either:
+          - pattern: String $NAME = "$VALUE";
+          - pattern: $NAME = "$VALUE";
+          - pattern: $OBJECT.$NAME = "$VALUE";
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(password|passwd|secret|token|apikey|api_key).*
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: .+
+
+  - id: weak-hash
+    languages: [java]
+    severity: WARNING
+    message: MD5/SHA-1 are weak hashes; use SHA-256 or stronger.
+    metadata:
+      cwe: "CWE-327: Broken or Risky Cryptographic Algorithm"
+    patterns:
+      - pattern-either:
+          - pattern: MessageDigest.getInstance("$ALGORITHM", ...)
+          - pattern: java.security.MessageDigest.getInstance("$ALGORITHM", ...)
+      - metavariable-regex:
+          metavariable: $ALGORITHM
+          regex: (?i)^(md[245]|sha-?1)$
+
+  - id: print-stack-trace
+    languages: [java]
+    severity: INFO
+    message: printStackTrace() leaks internals to stdout; log through the logger instead.
+    pattern: $E.printStackTrace()

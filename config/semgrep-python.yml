@@ -1,3 +1,6 @@
+# Security rules for Python projects on the platform (pipeline/targets.py). Offline, like semgrep.yml.
+# Severity: ERROR = high (REJECT), WARNING/INFO = low (ESCALATE). Semgrep resolves imports, so `from os import system` and
+# `import subprocess as sp` are found as well; tests/test_security_rules.py has an example of each.
 rules:
   - id: python-dynamic-evaluation
     languages: [python]
@@ -6,6 +9,47 @@ rules:
     pattern-either:
       - pattern: eval(...)
       - pattern: exec(...)
+
+  - id: python-shell-command
+    languages: [python]
+    severity: ERROR
+    message: Runs a command line in a shell; call the program with a list of arguments instead.
+    metadata:
+      cwe: "CWE-78: OS Command Injection"
+    pattern-either:
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - pattern: subprocess.$F(..., shell=True, ...)
+      - pattern: subprocess.getoutput(...)
+      - pattern: subprocess.getstatusoutput(...)
+
+  - id: python-subprocess
+    languages: [python]
+    severity: WARNING
+    message: Starts another program; confirm that nothing in the command comes from a request.
+    patterns:
+      - pattern-either:
+          - pattern: subprocess.run(...)
+          - pattern: subprocess.call(...)
+          - pattern: subprocess.check_call(...)
+          - pattern: subprocess.check_output(...)
+          - pattern: subprocess.Popen(...)
+      - pattern-not: subprocess.$F(..., shell=True, ...)
+
+  - id: python-sql-from-text
+    languages: [python]
+    severity: ERROR
+    message: SQL statement built from text; pass the values as parameters.
+    metadata:
+      cwe: "CWE-89: SQL Injection"
+    patterns:
+      - pattern-either:
+          - pattern: $DB.execute("..." + $X, ...)
+          - pattern: $DB.execute("..." % $X, ...)
+          - pattern: $DB.execute("...".format(...), ...)
+          - pattern: $DB.execute(f"...{$X}...", ...)
+      - pattern-not: $DB.execute("..." + "...", ...)
+
   - id: python-unsafe-pickle-load
     languages: [python]
     severity: WARNING
@@ -13,3 +57,26 @@ rules:
     pattern-either:
       - pattern: pickle.load(...)
       - pattern: pickle.loads(...)
+
+  - id: python-unsafe-yaml-load
+    languages: [python]
+    severity: ERROR
+    message: yaml.load can build any Python object; use yaml.safe_load.
+    metadata:
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+    patterns:
+      - pattern-either:
+          - pattern: yaml.load(...)
+          - pattern: yaml.unsafe_load(...)
+      - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+      - pattern-not: yaml.load($X, yaml.SafeLoader)
+
+  - id: python-tls-check-off
+    languages: [python]
+    severity: ERROR
+    message: Switches off the check of the server's certificate.
+    metadata:
+      cwe: "CWE-295: Improper Certificate Validation"
+    pattern-either:
+      - pattern: $CLIENT.$F(..., verify=False, ...)
+      - pattern: ssl._create_unverified_context(...)

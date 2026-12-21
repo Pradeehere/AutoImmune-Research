@@ -8,7 +8,8 @@
  * by guglielmogiannattasio.it
  *
  * Local changes: the Next.js "use client" directive was removed (this is a Vite app); an item with an address keeps the
- * browser's own behaviour for modified clicks; the water comes to rest five seconds after the last use of the bar.
+ * browser's own behaviour for modified clicks; the water comes to rest five seconds after the last use of the bar, and
+ * gives way to the CSS pill where its frames are slow.
  * App-specific sizing and colours live in src/components/layout/AppLiquidNav.tsx.
  */
 
@@ -187,6 +188,8 @@ function makeState() {
     raf: 0,
     last: 0,
     woken: 0,
+    pace: 16,                                              // running average of the time between frames, in ms
+    tooSlow: false,
     time: 0,
     glc: null as null | { gl: WebGLRenderingContext; u: Record<string, WebGLUniformLocation | null> },
   }
@@ -376,8 +379,18 @@ export function LiquidNavbar({
     if (s.raf) return
     s.last = performance.now()
     const tick = (now: number) => {
-      const dt = Math.min((now - s.last) / 1000, 1 / 30)
+      const took = now - s.last
+      const dt = Math.min(took / 1000, 1 / 30)
       s.last = now
+      // Water drawn by the processor holds up the whole page, and a browser may not say that it is (WebKit hides the
+      // renderer's name). Frames that come at fewer than 37 a second on average end it: the CSS pill takes over.
+      s.pace += (Math.min(took, 50) - s.pace) * 0.1
+      if (s.glc && s.pace > 27) {
+        s.tooSlow = true
+        s.glc.gl.getExtension("WEBGL_lose_context")?.loseContext()
+        s.glc = null
+        setGl("off")
+      }
       step(dt, now)
       draw()
       const busy = s.moving || s.rips.length || s.sats.length || s.mouse.s > 0.01
@@ -434,7 +447,7 @@ export function LiquidNavbar({
     s.reduce = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
     const cv = canvasRef.current
     const start = () => {
-      if (s.glc || !cv || !navRef.current?.offsetWidth) return           // hidden, as on phones: nothing to draw
+      if (s.glc || s.tooSlow || !cv || !navRef.current?.offsetWidth) return           // hidden, as on phones: nothing to draw
       s.glc = initGL(cv)
       if (s.glc) { setGl("on"); s.woken = performance.now(); loop() }
     }

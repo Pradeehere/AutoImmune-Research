@@ -374,7 +374,7 @@ def validate_target(target: Target, approved_root: Path, diff: str, progress=lam
         progress("V3", "running")
         options: dict = {"scan_roots": tuple(prefix.rstrip("/") for prefix in target.production_roots),
                    "extension": adapter.extension, "file_prefix": "",
-                   "rules_file": "semgrep-python.yml" if target.adapter == "python-pytest" else "semgrep.yml"}
+                   "rules_file": "semgrep-python.yml" if target.adapter == "python-pytest" else "semgrep-v2.yml"}
         baseline_scan, before, baseline_error, _ = sandbox._semgrep(
             workspace("baseline-scan"), sandbox.REPO, 180, **options)
         if baseline_error is not None or before is None:
