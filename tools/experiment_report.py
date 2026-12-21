@@ -1,6 +1,6 @@
 """Summary of an experiment's runs, next to what the published pilot recorded for the same scripted patches.
 
-    python tools/experiment_report.py faults-v3 [--data-dir DIR] [--write]
+    python tools/experiment_report.py faults-v4 [--data-dir DIR] [--write]
 
 One row per run: which rule found the fault and after how long, whether the target test was proven to fail on the faulty
 code, and how the deployment ended. One row per candidate: gates and decision here and in results/evidence.jsonl (the

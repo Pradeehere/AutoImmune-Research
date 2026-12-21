@@ -139,7 +139,7 @@ All used rule-based diagnosis and hand-built patches. The records of A to D are 
 
 ## Second round
 
-It closed what the first round had left open, and what four separate reviews of the finished code found: one each of the platform, the interface and the research pipeline, and a last one of everything.
+It closed what the first round had left open, and what six separate reviews found: one each of the platform, the interface and the research pipeline, one of everything, one of the documents and one of the last code changes.
 
 | Topic | Before | Now | Tests |
 |---|---|---|---|
@@ -160,6 +160,10 @@ It closed what the first round had left open, and what four separate reviews of 
 | Web server | Kept the old address of a replaced API container | Looks it up again every 5 seconds | `tests/test_platform_ctl.py`, real containers |
 | Interface | 20 further problems, and a header and tables that did not fit every screen and font | Fixed, see [UI_UX_AUDIT.md](UI_UX_AUDIT.md) | `checks-research.mjs`, `checks-operations.mjs` |
 | First load | A page asked for its data only after the app had arrived | Code and data load at the same time | `checks-research.mjs` |
+| Tools that write evidence | Four of them replaced recorded files without being asked | They only compare or show; writing needs `--write`. `analyse.py` archives the previous tables whenever one changes, and an interrupted archive is never taken for a complete one | `tests/test_analyse.py`, `test_gen_diffs.py`, `test_deploy.py`, `test_audit_baseline.py` |
+| Fault F11 | Its published test asks for an address that the service never had, so no patch could pass | `faults-v4` has a corrected test; a check compares every address in the visible tests with the service | `tests/test_experiments.py` |
+| Kubernetes manifests | Named a route and a namespace that did not exist | Corrected; checked with dry runs only, never deployed | `tests/test_kubernetes_manifests.py` |
+| Documents | Named commands that never existed; designs read like descriptions | Corrected, designs marked as such; every command, option and link in the current documents is checked | `tests/test_docs.py` |
 | Python types | Not checked | `mypy` in the GitHub checks, no finding in 37 files | – |
 
 The security problems are listed one by one in [SECURITY_AUDIT.md](SECURITY_AUDIT.md). A mistake made while testing, and its repair, are described in [RESEARCH_INTEGRITY_REPORT.md](RESEARCH_INTEGRITY_REPORT.md#a-mistake-during-this-work-repaired).

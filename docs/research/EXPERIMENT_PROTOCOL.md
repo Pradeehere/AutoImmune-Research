@@ -47,7 +47,8 @@ graph LR
 1. **Unit of Splitting:** Splitting is performed strictly at the **fault level**, never by candidate or run.
 2. **Implemented Fault Packages (12 Faults):** F01, F02, F03, F04, F05, F06, F07, F08, F09, F11, F12, F13.
    - Each package has an injection diff, a visible target test, a `hidden_tests/` directory, and 5–6 hand-built candidate diffs (61 in total) with `labels.json`. Offline oracle records (`results/oracle_report.jsonl`) exist only for F01, F04 and F06.
-   - Evaluated so far: F01, F02, F04, F05, F06 and F07 (`results/pilot_report.md`); LLM patch runs cover only F01, F04 and F06. The one F08 run is excluded (invalid detection, `config/analysis_exclusions.json`); F03, F09, F11, F12 and F13 have not been run.
+   - Evaluated so far: F01, F02, F04, F05, F06 and F07 (`results/pilot_report.md`); LLM patch runs cover only F01, F04 and F06. The one F08 run is excluded (invalid detection, `config/analysis_exclusions.json`); F03, F09, F11, F12 and F13 have not been run **in the pilot**.
+   - *Added 2026-12-22:* a separately versioned experiment runs all 12 faults, see [FAULT_EXPANSION_PLAN.md](../upgrade/FAULT_EXPANSION_PLAN.md). Its results are never added to the pilot's.
    - Pipeline parameters come from `config/decision.yaml`. The intent is frozen parameters, but the file's first line still calls its thresholds placeholders, and the policy_version of all 217 valid rows is recorded as unknown (`results/pilot_report.md`).
 3. **Specification-Only Fault (1 Fault):** F10.
    - Documented specification requiring microservice infrastructure extensions (persistent relational storage with Spring Data JPA and distributed transaction coordinator). It has no package in `faults/` and is not a held-out test set: `docs/data_split.json` lists no held-out faults.

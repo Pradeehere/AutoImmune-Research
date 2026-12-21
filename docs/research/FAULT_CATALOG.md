@@ -7,6 +7,12 @@
 
 > **Correction, 2026-12-17.** This catalog was written before the faults were implemented. Where it differs from `faults/<id>/fault.json` and `faults/<id>/inject.diff`, those files are authoritative. `faults/` now holds 12 packages (F01–F09, F11–F13); F10 is a specification only. Six faults were evaluated (F01, F02, F04, F05, F06, F07; LLM patch runs cover only F01, F04 and F06); the one F08 run is excluded (invalid detection, `config/analysis_exclusions.json`); F03, F09, F11, F12 and F13 have not been run. `fault.json` records 8 categories (`null_error`, `api_contract`, `resource_leak`, `configuration`, `business_logic`, `security`, `concurrency`, `performance`), not one family per fault. `config/semgrep.yml` has only 5 rules, all for Java: `sql-string-concatenation` and `runtime-exec` (ERROR), `hardcoded-secret` and `weak-hash` (WARNING), and `print-stack-trace` (INFO); every V3 failure recorded in `runs/` is `sql-string-concatenation`. The detector (`pipeline/detector.py`) has 6 rules: `health_down`, `probe_5xx`, `metrics_5xx_share`, `probe_mismatch`, `probe_latency`, `metrics_p95`. Corrected in place: the `fault.json` fields and candidate outcomes (§1), the F04 health body, the F02, F05, F07, F08, F09, F11, F12 and F13 entries, the nonexistent Semgrep and detector rules, the summary table (including the F03 target file) and §4. Hidden-test descriptions were not checked (`hidden_tests/` is evaluator-only); where the implemented fault differs from the design, they are marked as not described here.
 
+> **Update, 2026-12-22.** "Not run" in this catalog means: not run in the pilot. A separately versioned experiment
+> detects all 12 faults, including F03, F08, F09 and F12, with new detection signals, and it corrected the target tests
+> of F07, F08, F09 and F11: the published tests of F07, F08 and F09 also pass on the faulty code, and the one of F11
+> can't be passed by any patch. See [FAULT_EXPANSION_PLAN.md](../upgrade/FAULT_EXPANSION_PLAN.md). Nothing in `faults/`
+> was changed, and the results are kept apart from the pilot's.
+
 ---
 
 ## 1. Defect Benchmark Architecture

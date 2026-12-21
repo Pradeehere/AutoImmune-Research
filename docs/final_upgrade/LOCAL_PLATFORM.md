@@ -45,10 +45,10 @@ The validation service requires a trusted runner image already present on the Do
 
 Release is opt-in per project and only targets the single local Docker lab of `pipeline/deploy.py` (container `autoimmune-app`, host port 18080, one host-wide lab lock). Projects of different tenants share that lab and are serialised by the lock; they are not isolated from each other. This is a lab, not a production deployment.
 
-1. Run `python -m alembic upgrade head` again so migration `0002_release` adds `release_request` and `release_approval`, then grant the runtime login `SELECT, INSERT, UPDATE` on the new tables.
+1. The release tables are part of the installation: `platform.ps1 setup` runs all migrations and sets the rights of the runtime login (`python -m pipeline admin setup-db`). *(Corrected 2026-12-22)*
 2. Add `"release": {"environment": "order-service-lab"}` to the project's worker registry entry. Only `java-maven` targets whose `source_dir` builds the order-service image (`Dockerfile`, `config/probes.yaml` probes) are accepted. `"auto_apply": true` is allowed but has no effect on operator-staged patches: decide-v3 escalates them (no diagnosis, and the overfitting check is not run for generic targets).
-3. Give each person a token entry with a `subject` (for example `"subject": "rita"`). Requests and approvals without a subject are refused. The requester cannot approve their own release, even with a separate reviewer credential for the same subject.
-4. Start the lab baseline once (`deploy.start_baseline()` under a `LabLock`) so the adapter has an image to roll back to.
+3. Give each person their own token with a `subject`: `.\platform.ps1 token --role reviewer --subject rita`, or an entry in the token file (for example `"subject": "rita"`). Requests and approvals without a subject are refused. The requester cannot approve their own release, even with a separate reviewer credential for the same subject.
+4. Start the lab baseline once, so that a release has an image to roll back to: `python -m pipeline baseline`.
 
 Every newly created lab container, the live app and the smoke candidate alike, runs with 1 GiB of memory and no swap beyond it, 512 PIDs, all capabilities dropped and `no-new-privileges` (`deploy.LAB_LIMITS`, recorded as `lab_limits` in each `deploy.json`). A container the lab reuses, such as an already running baseline, keeps the flags it was created with; remove it once so that it is recreated. The patched build is untrusted code even after its gates pass. Lab containers use Docker's default bridge network, so unlike V0–V3 they are not cut off from the network.
 

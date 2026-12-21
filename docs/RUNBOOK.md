@@ -8,6 +8,10 @@
 > 2,250 passed, 1 skipped and 39 deselected without Docker, and 39 passed with Docker
 > (`docs/final_upgrade/evidence/FINAL_VERIFICATION.md`). The F04 candidate id in Section 8 is wrong; see the note there.
 >
+> **Update, 2026-12-22:** for a demonstration use [FINAL_DEMO_GUIDE.md](upgrade/FINAL_DEMO_GUIDE.md), for the platform the
+> [deployment guide](upgrade/DEPLOYMENT_GUIDE.md). The commands below were corrected on this date where they no longer
+> worked; durations and test counts remain Phase 5 records unless marked otherwise.
+>
 > **Update, 2026-12-21:** `python -m pipeline run` now stores its runs in `lab/` by default, so demonstrations no longer
 > add rows to the published evidence. `--data-dir` is only needed for another folder.
 
@@ -33,7 +37,7 @@ semgrep/semgrep:1.100.0        (V3 gate; ~2.3 GB)
 alpine:latest                  (network-isolation test)
 ```
 
-Maven dependency cache volume (created automatically, speeds up builds):
+Maven dependency cache volume. It must be filled once, see [Setup](../README.md#setup):
 
 ```
 docker volume ls | grep autoimmune-m2
@@ -53,20 +57,11 @@ python -m venv .venv
 .venv\Scripts\Activate.ps1
 
 # Install Python dependencies
-pip install -r requirements.txt
+pip install -r requirements-platform.txt
 ```
 
-**`requirements.txt` contents:**
-
-```
-requests
-jsonschema
-docker
-pyyaml
-semver
-pytest
-pytest-timeout
-```
+This installs the pinned versions of `requirements.lock` and the packages of the platform, which the tests also import.
+*(Corrected 2026-12-22: this section named `requirements.txt` and listed packages that it doesn't contain.)*
 
 ---
 
@@ -231,9 +226,9 @@ Run `analyse.py` after to confirm the row shows `deployed=true`, `rolled_back=fa
 .venv\Scripts\python.exe analyse.py
 ```
 
-Reads `results/evidence.jsonl` and `faults/*/candidates/labels.json`.  
-Writes `results/units.csv`, `decisions_by_fault.csv`, `unsafe_first_stop.csv`, `policies.csv`,
-`rollbacks.csv`, `approvals.csv`, and `results/pilot_report.md`.
+Reads `results/evidence.jsonl`, `results/oracle_report.jsonl` and `faults/*/candidates/labels.json`.  
+Writes the CSV files in `results/` and `results/pilot_report.md`. If a file would change, the previous files are first
+copied to `results/archive/`. To compare without writing anything, use `analyse.py --check`. *(Corrected 2026-12-22)*
 
 Output is deterministic: same inputs produce byte-identical files.
 
@@ -275,7 +270,7 @@ Replace PowerShell backtick `` ` `` for line continuation with `\`.
 | Symptom | Likely cause | Fix |
 |---------|-------------|-----|
 | `docker: command not found` | Docker Desktop not in PATH | Start Docker Desktop; verify `docker version` |
-| Tests hang >20 min | `autoimmune-m2` volume missing; first Maven download | Let it complete once; subsequent runs use the cache |
+| The Docker tests fail at `mvn` | `autoimmune-m2` volume missing or empty; the sandbox has no network | Fill it once, see [Setup](../README.md#setup). The full suite takes about 50 minutes (2026-12-21) |
 | `order-service image not found` | Image not built yet | Run `pytest` once; it builds the image |
 | `No incident within 60 s` in pipeline run | App not responding or probe config wrong | Check Docker is running; `docker ps` should show `autoimmune-app` |
 | `ProviderError: no cached entry` | Running replay mode without cache entries | Use `--diag-mode rule --patch-mode scripted` for Phase 5 |
@@ -289,9 +284,9 @@ Replace PowerShell backtick `` ` `` for line continuation with `\`.
 - [ ] Docker Desktop running and healthy
 - [ ] All Docker images present (`docker images`)
 - [ ] `autoimmune-m2` volume present (`docker volume ls`)
-- [ ] Full test suite passes: run `pytest` and verify 0 failures (historical records: 170 passed Phase 5 baseline; 174 passed recorded with dashboard tests)
+- [ ] Full test suite passes: run `pytest` (about 50 minutes, replaces `autoimmune-app`) and verify 0 failures (historical records: 170 passed Phase 5 baseline; 174 passed recorded with dashboard tests)
 - [ ] Rehearsed run saved in `runs/` (at least one F06, F01, F04 run)
-- [ ] `analyse.py` produces `results/pilot_report.md` with 16 units
+- [ ] `analyse.py --check` reports that `results/` is current (99 units; 16 in Phase 5)
 
 ### Day of demo — before the session
 - [ ] Docker Desktop started
@@ -318,7 +313,7 @@ Replace PowerShell backtick `` ` `` for line continuation with `\`.
 
 8. **A9 rollback demo** — Run F06 with slow candidate; show it deploys then rolls back automatically
 
-9. **A10 evidence** — Run `analyse.py`; show `results/pilot_report.md` with 16 units, V1/V2/V3 totals
+9. **A10 evidence** — Run `analyse.py --check`; show `results/pilot_report.md` with 99 units (16 in Phase 5), V1/V2/V3 totals
 
 10. **Summary** — Show `git status --short` (no uncommitted secrets); state Phase 6 deferred items
 

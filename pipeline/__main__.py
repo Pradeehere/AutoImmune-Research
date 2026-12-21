@@ -132,7 +132,7 @@ def main(argv=None) -> int:
                    help="write runs/ and results/evidence.jsonl under this directory (default: $AUTOIMMUNE_DATA_DIR, else "
                         "lab/). The repository's own hold the published pilot; `--data-dir .` adds to them on purpose")
     r.add_argument("--experiment", default=None, metavar="NAME",
-                   help="run a separately versioned method, e.g. faults-v3 (all 12 faults); results go to "
+                   help="run a separately versioned method, e.g. faults-v4 (all 12 faults); results go to "
                         "post_freeze/NAME/ unless --data-dir says otherwise, never into the published pilot")
     r.add_argument("--approval-source", choices=["human_relayed", "scripted_test"], default=None,
                    help="where a piped (non-TTY) approve/reject answer comes from; without it, an answer read from "

@@ -1,6 +1,6 @@
 """A2 false-alarm check: run the real detector against the HEALTHY baseline under steady load.
 
-    python tools/healthy_watch.py --seconds 300 --rps 20 [--data-dir DIR] [--experiment faults-v3]
+    python tools/healthy_watch.py --seconds 300 --rps 20 [--data-dir DIR] [--experiment faults-v4]
 
 Starts tools/load.py (default mix: normal requests plus 10% customer-less searches that a healthy app answers 400) in the background, runs detector.watch() for --seconds,
 and writes <data dir>/runs/healthy-watch-<stamp>/healthy_watch.json (default data dir: $AUTOIMMUNE_DATA_DIR, else

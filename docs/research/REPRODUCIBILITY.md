@@ -99,11 +99,11 @@ In this mode steps 1 to 3 run as above, step 4 compares the three research CSVs 
 `results/risk/` and `results/cost/` were regenerated with the current code on 2026-12-17, on owner instruction (`python -m tools.risk_model` and `python -m tools.validation_cost`, both exit 0). They had been written on 2026-11-13 by the first versions of those tools (schema 1) and counted 53 LLM research units with 21 unlabelled; they now record `risk-v3` and `cost-v4` (schema 2) and count 52 and 20, with the replay duplicate separated (see [`RISK_AND_COST_METHODS.md`](RISK_AND_COST_METHODS.md)). No estimate changed: `risk_dataset.csv`, `risk_metrics.csv`, `risk_predictions.csv` and every number in `results/cost/` are the same apart from line endings. Like the rest of `results/`, these files are not committed (`.gitignore`), and `--check` does not cover them.
 
 ### 3.3 Full Test Suite Execution
-To verify the entire 250-test regression suite covering orchestrators, sandboxes, detectors, and statistical estimators:
+To run the entire test suite (about 50 minutes on 2026-12-21; it needs Docker and replaces the container `autoimmune-app`):
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
 ```
-**Expected Output:** `258 passed, 16 deselected in ~12-15s` (using `-m "not docker"`). All unit tests including the 5 baseline restoration idempotency tests and orchestrator regression tests pass cleanly.
+Add `-m "not docker"` to leave out the tests that need Docker. The current counts are in [TEST_RESULTS.md](../upgrade/TEST_RESULTS.md). *(Corrected 2026-12-22: this section gave the counts of 2026-11-11, 258 passed and 16 deselected.)*
 
 ---
 

@@ -1,0 +1,28 @@
+{
+  "run_id": "f04-v3-20261221t184002z-faulty",
+  "new_image": "order-service:f04-v3-20261221t184002z-faulty",
+  "previous_image": "order-service:baseline",
+  "build_s": 22.3,
+  "previous_image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+  "new_image_id": "sha256:a5fdaf6b5afa6d32a458d30cc4c8f191160203a94fe46670dfc8c6fa5a47a46c",
+  "smoke": {
+    "passed": null,
+    "skipped": "fault injection"
+  },
+  "pre_cutover": {
+    "image": "order-service:baseline",
+    "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+    "role": "baseline",
+    "run_id": "f01-v3-20261221t182657z",
+    "health": {
+      "http": 200,
+      "status": "UP",
+      "ms": 0,
+      "ok": true
+    }
+  },
+  "cutover": true,
+  "swap_started_at": "2026-12-21T18:40:48+00:00",
+  "swap_to_answer_s": 10.7,
+  "answered": true
+}

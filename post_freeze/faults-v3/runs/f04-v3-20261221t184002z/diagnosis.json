@@ -1,0 +1,19 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "file": "app/src/main/resources/application.properties",
+      "line": null,
+      "reason": "no stack trace for a health_down incident; oracle localisation: file copied from the fault definition, not derived from incident evidence",
+      "evidence": "{\"actual\": \"DOWN\", \"endpoint\": \"/actuator/health\", \"expected\": \"UP\", \"kind\": \"health_down\", \"status\": 503}"
+    }
+  ],
+  "provider_mode": "rule",
+  "model": null,
+  "attempts": [],
+  "oracle_localisation": true,
+  "samples": [],
+  "samples_disagree": null,
+  "top1_hit": null,
+  "top3_hit": null
+}

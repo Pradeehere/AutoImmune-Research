@@ -1,0 +1,130 @@
+{
+  "run_id": "f04-v3-20261221t184002z",
+  "timestamp": "2026-12-21T18:41:08+00:00",
+  "rule": "health_down",
+  "rules_fired": [
+    "health_down"
+  ],
+  "kind": "health_down",
+  "endpoint": "/actuator/health",
+  "status": 503,
+  "expected": "UP",
+  "actual": "DOWN",
+  "consecutive_bad_checks": 2,
+  "failing_check": {
+    "at": "2026-12-21T18:41:08+00:00",
+    "health": {
+      "http": 503,
+      "value": "{\"status\":\"DOWN\"}",
+      "ms": 15,
+      "error_body": "{\"status\":\"DOWN\"}",
+      "status": "DOWN"
+    },
+    "probes": [
+      {
+        "probe": "order1-total",
+        "path": "/api/orders/1/total",
+        "http": 200,
+        "value": "950.00",
+        "ms": 16,
+        "expect_status": 200,
+        "expect_body": "950.00"
+      },
+      {
+        "probe": "order2-discount-at-threshold",
+        "path": "/api/orders/2/discount",
+        "http": 200,
+        "value": "900.00",
+        "ms": 16,
+        "expect_status": 200,
+        "expect_body": "900.00"
+      },
+      {
+        "probe": "search-alice",
+        "path": "/api/orders/search?customer=alice",
+        "http": 200,
+        "value": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]",
+        "ms": 31,
+        "expect_status": 200,
+        "expect_body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]"
+      },
+      {
+        "probe": "search-alice-uppercase",
+        "path": "/api/orders/search?customer=ALICE",
+        "http": 200,
+        "value": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]",
+        "ms": 31,
+        "expect_status": 200,
+        "expect_body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]"
+      },
+      {
+        "probe": "search-no-customer",
+        "path": "/api/orders/search",
+        "http": 400,
+        "value": "{\"timestamp\":\"2026-12-21T18:41:08.307+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}",
+        "ms": 47,
+        "error_body": "{\"timestamp\":\"2026-12-21T18:41:08.307+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}",
+        "expect_status": 400,
+        "expect_body": null
+      },
+      {
+        "probe": "missing-order-total",
+        "path": "/api/orders/999/total",
+        "http": 404,
+        "value": "{\"timestamp\":\"2026-12-21T18:41:08.348+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}",
+        "ms": 31,
+        "error_body": "{\"timestamp\":\"2026-12-21T18:41:08.348+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}",
+        "expect_status": 404,
+        "expect_body": null
+      },
+      {
+        "probe": "closed-actuator-env",
+        "path": "/actuator/env",
+        "http": 404,
+        "value": null,
+        "ms": 32,
+        "expect_status": 404,
+        "expect_body": null
+      },
+      {
+        "probe": "report-path-traversal",
+        "path": "/api/orders/report?file=../../etc/passwd",
+        "http": 404,
+        "value": null,
+        "ms": 31,
+        "expect_status": [
+          400,
+          403,
+          404,
+          500
+        ],
+        "expect_body": null
+      }
+    ],
+    "metrics": {
+      "http": 200,
+      "ms": 78,
+      "error": null
+    },
+    "t_s": 5.3
+  },
+  "evidence": [
+    "/actuator/health http=503 status=DOWN {\"status\":\"DOWN\"}"
+  ],
+  "stack_trace": null,
+  "stack_trace_source": null,
+  "observer_version": "observer-v4",
+  "fault_id": "F04",
+  "detection_probes_selected_by_fault": false,
+  "detection_probes": [
+    "order1-total",
+    "order2-discount-at-threshold",
+    "search-alice",
+    "search-alice-uppercase",
+    "search-no-customer",
+    "missing-order-total",
+    "closed-actuator-env",
+    "report-path-traversal"
+  ],
+  "experiment": "faults-v3"
+}

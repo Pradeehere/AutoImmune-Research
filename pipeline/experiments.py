@@ -1,6 +1,6 @@
 """Experiment versions: everything a run uses that differs from the published pilot, kept in one folder.
 
-    exp = load("faults-v3")        experiments/faults-v3/experiment.yaml, checked before anything is touched
+    exp = load("faults-v4")        experiments/faults-v4/experiment.yaml, checked before anything is touched
     exp.probes, exp.loads, exp.leaks, exp.concurrency      what pipeline/monitor.py watches, for every fault alike
     exp.target_tests("F08")        the visible target test of this version; None = the published one in faults/
     exp.record()                   {"name", "sha256", ...}: goes into run.json and gates.json (an evidence row has its run_id)
