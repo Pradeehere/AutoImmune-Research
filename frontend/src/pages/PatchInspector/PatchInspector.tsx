@@ -218,13 +218,10 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
             <h1 className="text-[22px] font-bold leading-tight tracking-tight text-text sm:text-[28px]">
               {faultName(runs, currentCandidate.fault_id)}, {decisionText}
             </h1>
-            <div className="flex items-center gap-3 text-sm text-text-3 mt-1.5 flex-wrap">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-text-3">
               <span>Candidate ID: <code className="break-all text-sm text-text">{currentCandidate.candidate_id}</code></span>
-              <span aria-hidden="true" className="hidden sm:inline">•</span>
               <span>Run ID: <code className="break-all text-sm text-text-2">{currentCandidate.run_id}</code></span>
-              <span aria-hidden="true" className="hidden sm:inline">•</span>
               <span>Origin: <strong className="text-text font-medium">{cohortLabel}</strong></span>
-              <span aria-hidden="true" className="hidden sm:inline">•</span>
               <span>Target File: <code className="break-all">{targetFile ?? 'not recorded'}</code></span>
               {onSelectRun && (
                 <button

@@ -40,8 +40,7 @@ Don't use `docker system prune --volumes` or `docker volume prune`: the volume `
 | File | Why it can go | Used by |
 |---|---|---|
 | `AutoImmune_Final_Implementation_Phase_Reports.zip` | Byte-identical to `artifacts/reports/archive/…_2026-12-14.zip` | nothing |
-| `AutoImmune_20_Prompt_Phase_Audit_Reports.zip` | An old export of reports that are in `docs/final_upgrade/` | nothing |
-| `AutoImmune_Final_Upgrade_Prompts/REPORT_TEMPLATE.md` | Byte-identical to `docs/final_upgrade/REPORT_TEMPLATE.md` | links in the same folder |
+| `AutoImmune_20_Prompt_Phase_Audit_Reports.zip` | Its five reports are identical to the ones in `docs/final_upgrade/audit_reports/20261208T180000/` | nothing |
 
 ```powershell
 git rm AutoImmune_Final_Implementation_Phase_Reports.zip AutoImmune_20_Prompt_Phase_Audit_Reports.zip
@@ -52,6 +51,7 @@ git rm AutoImmune_Final_Implementation_Phase_Reports.zip AutoImmune_20_Prompt_Ph
 | File | Why it stays |
 |---|---|
 | `AutoImmune_research_paper.pdf`, `final_review.pdf` in the main folder | The same as in `docs/research/`, but `tools/generate_pdf.py` writes both and `tests/test_pdf_generation.py` checks both |
+| `AutoImmune_Final_Upgrade_Prompts/REPORT_TEMPLATE.md` | The same as in `docs/final_upgrade/`, but the prompts beside it link to it |
 | `artifacts/reports/archive/` (18 ZIP files, 9 MB) | Dated handovers; reports refer to them |
 | `docs/PHASE*.md`, `docs/PLAN.md`, `docs/masterPlan.md`, `docs/final_upgrade/` | History of the work. The README marks them as a record |
 | `runs/`, `results/`, `cache/`, `post_freeze/`, `experiments/` | Research evidence |
@@ -81,7 +81,7 @@ The branches `p01/…` and `worktree-agent-…` stay. Delete a branch only after
 
 | Item | Reason |
 |---|---|
-| Container `autoimmune-pgtest` (stopped) and the two volumes without a name | Not made by the pipeline or the platform. Whoever started the test database should decide |
+| Container `autoimmune-pgtest` (stopped) and its volume without a name | Not made by the pipeline or the platform. Whoever started the test database should decide |
 | Images `maven`, `eclipse-temurin`, `semgrep`, `postgres`, `python`, `node`, `nginx-unprivileged` | The gates and the platform need them |
 | Image `autoimmune-python-runner:pytest-8.3.4` | The Python target of the platform needs it |
 

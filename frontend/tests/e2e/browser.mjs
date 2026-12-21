@@ -12,8 +12,11 @@ export const launch = () => playwright[ENGINE].launch(ENGINE === 'chromium' ? { 
 /** A phone: Firefox has no mobile emulation in Playwright, so there it is the size and the touch screen only. */
 export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, ...(ENGINE === 'firefox' ? {} : { isMobile: true }) };
 
-/** What a failed check leaves behind: the address, and the start of what the page showed. */
+/** What a failed check leaves behind: the address and the start of what the page showed, or that the page is gone. */
 export const shown = (page) => Promise.race([
-  page.evaluate(() => `${location.pathname}${location.search} shows "${document.body.innerText.replace(/\s+/g, ' ').slice(0, 200)}"`),
-  new Promise((done) => { setTimeout(done, 3_000, 'the page does not answer'); }),
-]).catch((failure) => `the page is gone: ${String(failure?.message ?? failure).split('\n')[0]}`);
+  page.evaluate(() => `${location.pathname}${location.search} shows "${document.body.innerText.replace(/\s+/g, ' ').slice(0, 200)}"`).then((text) => ({ gone: false, text })),
+  new Promise((done) => { setTimeout(done, 5_000, { gone: true, text: 'the page does not answer' }).unref(); }),
+]).catch((failure) => {
+  const text = String(failure?.message ?? failure).split('\n')[0];
+  return { gone: /crashed|has been closed/i.test(text), text: `the page cannot be read: ${text}` };
+});

@@ -457,12 +457,12 @@ const RecordedResults: React.FC<DataProps> = ({ snapshot, onEnterConsole }) => {
         ))}
       </ul>
       <h3 className="mb-4 text-xl font-semibold">Research questions</h3>
-      <div className="mb-12 grid grid-cols-1 gap-6 md:grid-cols-3">
+      <div className="mb-12 grid grid-cols-1 gap-x-6 gap-y-8 md:grid-cols-3 md:gap-y-3">
         {questions.map(([id, recorded]) => (
-          <div key={id} className="flex flex-col gap-2 border-t-2 border-line-strong pt-4">
+          <div key={id} className="flex flex-col gap-3 border-t-2 border-line-strong pt-4 md:row-span-3 md:grid md:grid-rows-subgrid">
             <span className="text-sm font-bold text-lead-ink">Research Question {id.slice(2)}</span>
-            <h4 className="mb-1 text-lg font-bold leading-snug">{researchQuestion(snapshot, id)?.question ?? 'The question is not in this snapshot (unknown).'}</h4>
-            <p className="mt-auto border-t border-line pt-3 text-sm leading-relaxed text-text-3">{recorded}</p>
+            <h4 className="text-lg font-bold leading-snug">{researchQuestion(snapshot, id)?.question ?? 'The question is not in this snapshot (unknown).'}</h4>
+            <p className="border-t border-line pt-3 text-sm leading-relaxed text-text-3">{recorded}</p>
           </div>
         ))}
       </div>

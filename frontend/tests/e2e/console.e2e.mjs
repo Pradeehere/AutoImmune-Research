@@ -23,7 +23,6 @@ const ROUTES = { landing: '/', overview: '/console', explorer: '/console/explore
   risk: '/console/risk-estimation', cost: '/console/validation-cost', operations: '/operations', missing: '/no/such/page' };
 if (evidence) await mkdir(evidence, { recursive: true });
 
-let browser = await launch();
 const checks = [];
 const check = (name, options, run) => {
   if (words.length === 0 || words.some((word) => name.includes(word))) checks.push({ name, options, run });
@@ -219,29 +218,53 @@ operationsChecks(tools);
 
 let passed = 0;
 let failed = 0;
-async function worker() {
-  for (;;) {
-    const next = checks.shift();
-    if (!next) return;
-    const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, ...next.options });
-    const page = await context.newPage();
+const quickly = (work) => Promise.race([work, new Promise((done) => { setTimeout(done, 5_000).unref(); })]).catch(() => {});
+
+/** Runs one check in a page of its own. `browserGone`: the page crashed or no longer answers, whatever it was asked. */
+async function attempt(browser, { run, options }) {
+  let context;
+  let page;
+  const errors = [];
+  try {
+    context = await browser.newContext({ viewport: { width: 1366, height: 768 }, ...options });
+    page = await context.newPage();
     page.setDefaultTimeout(15_000);
-    const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    try {
-      const detail = await next.run(page, context);
-      assert(errors.length === 0, `page errors: ${errors.join(' | ')}`);
-      passed += 1;
-      console.log(`PASS  ${next.name}${detail ? `  -- ${detail}` : ''}`);
-    } catch (failure) {
-      failed += 1;
-      console.log(`FAIL  ${next.name}  -- ${String(failure?.message ?? failure).slice(0, 700)}\n      ${await shown(page)}${errors.length ? `\n      page errors: ${errors.join(' | ').slice(0, 400)}` : ''}`);
-    } finally {
-      await context.close().catch(() => {});
-    }
+    const detail = await run(page, context);
+    assert(errors.length === 0, `page errors: ${errors.join(' | ')}`);
+    return { ok: true, detail };
+  } catch (failure) {
+    const seen = page ? await shown(page) : { gone: true, text: 'no page could be opened' };
+    return { ok: false, browserGone: seen.gone,
+      detail: `${String(failure?.message ?? failure).slice(0, 700)}\n      ${seen.text}${errors.length ? `\n      page errors: ${errors.join(' | ').slice(0, 400)}` : ''}` };
+  } finally {
+    if (context) await quickly(context.close());
   }
 }
-await Promise.all(Array.from({ length: Number(process.env.AUTOIMMUNE_BROWSER_PARALLEL ?? 3) }, worker));
-await browser.close();
-console.log(`\n${passed} passed, ${failed} failed`);
+
+/**
+ * Every worker has a browser of its own, so that a browser that stalls or crashes cannot fail the checks beside it.
+ * A check that lost its browser is run once more in a new one, and the log says so; a page that freezes or crashes
+ * the browser itself does it again and fails. A check whose page still answers is never repeated.
+ */
+async function worker() {
+  let browser = await launch();
+  for (let next = checks.shift(); next; next = checks.shift()) {
+    let result = await attempt(browser, next);
+    if (result.browserGone) {
+      console.log(`AGAIN ${next.name}  -- the browser stopped answering: ${result.detail}`);
+      restarts += 1;
+      await quickly(browser.close());
+      browser = await launch();
+      result = await attempt(browser, next);
+    }
+    if (result.ok) passed += 1; else failed += 1;
+    console.log(`${result.ok ? 'PASS' : 'FAIL'}  ${next.name}${result.detail ? `  -- ${result.detail}` : ''}`);
+  }
+  await quickly(browser.close());
+}
+let restarts = 0;
+await Promise.all(Array.from({ length: Number(process.env.AUTOIMMUNE_BROWSER_PARALLEL ?? 2) }, worker));
+console.log(`\n${ENGINE}: ${passed} passed, ${failed} failed${restarts ? `, ${restarts} run again because the browser stopped answering` : ''}`);
 process.exitCode = failed ? 1 : 0;
+setTimeout(() => process.exit(), 5_000).unref();             // a browser that could not be closed must not keep the suite open

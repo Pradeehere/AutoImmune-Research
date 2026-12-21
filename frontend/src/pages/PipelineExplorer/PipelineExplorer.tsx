@@ -296,13 +296,10 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
             <h1 className="text-[22px] font-bold leading-tight tracking-tight text-text sm:text-[28px]">
               {faultLabel}, {outcomeText}
             </h1>
-            <div className="flex items-center gap-3 text-sm text-text-3 mt-1.5 flex-wrap">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-text-3">
               <span>Run ID: <code className="break-all text-sm text-text">{currentRun.run_id}</code></span>
-              <span aria-hidden="true" className="hidden sm:inline">•</span>
               <span>Mode: <strong className="text-text-2 font-medium">{runModeLabel(currentRun)}</strong></span>
-              <span aria-hidden="true" className="hidden sm:inline">•</span>
               <span>Model: <code className="text-text-2 text-sm">{modelText}</code></span>
-              <span aria-hidden="true" className="hidden sm:inline">•</span>
               <span>Started: <span className="text-text-2 tabular-nums">{formatTimestamp(currentRun.started_at)}</span></span>
             </div>
             {candidates.length === 0 && str(currentRun.outcome_detail) && (
@@ -435,7 +432,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                       <span className="w-full flex items-center justify-between gap-2">
                         <span className="flex items-center gap-2.5 min-w-0">
                           <span className="text-sm font-bold text-text-3 tabular-nums w-4 flex-shrink-0 text-left select-none">{idx + 1}</span>
-                          <span className="text-sm truncate">{stage.name}</span>
+                          <span className="min-w-0 text-sm">{stage.name}</span>
                         </span>
                         <span className="flex items-center gap-1.5 flex-shrink-0">
                           <IconComponent size={14} strokeWidth={2.5} aria-hidden="true" />

@@ -27,7 +27,7 @@ async function check(name, fn) {
     const detail = await fn(page, { pageErrors, badResponses });
     results.push({ name, ok: true, detail });
   } catch (e) {
-    results.push({ name, ok: false, detail: `${String(e?.message ?? e).slice(0, 400)}\n      ${await shown(page)}` });
+    results.push({ name, ok: false, detail: `${String(e?.message ?? e).slice(0, 400)}\n      ${(await shown(page)).text}` });
   } finally {
     await browser.close();
   }
