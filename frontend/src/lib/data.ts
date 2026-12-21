@@ -5,8 +5,16 @@ import { isObj, snapshotProblems } from './evidence';
 declare const __EVIDENCE_CORE__: string | undefined;
 const CORE = typeof __EVIDENCE_CORE__ === 'undefined' ? 'core.json' : __EVIDENCE_CORE__;
 
+/** The answer that public/theme.js asked for before the app arrived, once; a second attempt asks again. */
+function takeEarly(url: string): Promise<Response> | undefined {
+  const early = (window as { __earlyData?: Record<string, Promise<Response>> }).__earlyData;
+  const answer = early?.[url];
+  if (early) delete early[url];
+  return answer;
+}
+
 async function readJson(url: string): Promise<unknown> {
-  const response = await fetch(url);
+  const response = await (takeEarly(url) ?? fetch(url));
   if (!response.ok) throw new Error(`HTTP ${response.status}: ${url} could not be loaded`);
   try {
     return await response.json();

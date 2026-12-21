@@ -210,8 +210,12 @@ export function researchChecks({ check, assert, settle, cramped, base, snapshot 
       const early = JSON.parse(await page.locator('script[src="/theme.js"]').getAttribute('data-early'))[path];
       assert(early.some((file) => file.includes('/core-')), `${path} does not start loading the evidence early`);
       for (const file of early) assert(asked.filter((url) => url === file).length === 1, `${path} asked for ${file} ${asked.filter((url) => url === file).length} times`);
-      const by = await page.evaluate(() => performance.getEntriesByType('resource').find((entry) => entry.name.includes('/core-')).initiatorType);
-      assert(by === 'link', `${path}: the evidence was requested by "${by}", so only after the app had arrived`);
+      const late = await page.evaluate(() => {
+        const files = performance.getEntriesByType('resource');
+        const app = document.querySelector('script[type="module"]').src;
+        return files.find((file) => file.name.includes('/core-')).startTime - files.find((file) => file.name === app).responseEnd;
+      });
+      assert(late < 0, `${path}: the evidence was asked for ${Math.round(late)} ms after the app had arrived`);
     }
   });
   check('a table that is cut off says so, and only such a table does', { ...PHONE }, async (page) => {
@@ -221,9 +225,10 @@ export function researchChecks({ check, assert, settle, cramped, base, snapshot 
       await settle(page);
       for (const width of [390, 1440]) {
         await page.setViewportSize({ width, height: 850 });
-        await page.waitForTimeout(200);
-        const wrong = await page.evaluate(() => [...document.querySelectorAll('[role="region"]')].filter((box) => box.querySelector('table') && box.checkVisibility())
+        const look = () => page.evaluate(() => [...document.querySelectorAll('[role="region"]')].filter((box) => box.querySelector('table') && box.checkVisibility())
           .map((box) => ({ name: box.getAttribute('aria-label'), cut: box.scrollWidth > box.clientWidth + 1, says: box.parentElement.parentElement.querySelector(':scope > [data-wide-table]') !== null })));
+        let wrong = await look();                                      // WebKit reports a new size up to a second later
+        for (const until = Date.now() + 5000; Date.now() < until && wrong.some((table) => table.cut !== table.says); wrong = await look()) await page.waitForTimeout(100);
         cut += wrong.filter((table) => table.cut).length;
         for (const table of wrong) assert(table.cut === table.says, `${path} at ${width}px: "${table.name}" ${table.cut ? 'is cut off without a word' : 'fits, but says that it is cut off'}`);
         if (path === '/console/results') assert(!wrong.find((table) => table.name === 'Policy comparison').cut, `the policy table does not fit ${width}px`);

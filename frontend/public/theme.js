@@ -12,11 +12,15 @@
   // (build/split-snapshot.mjs); without it, the app loads the same files a little later.
   var early = document.currentScript && document.currentScript.getAttribute('data-early');
   var files = early ? JSON.parse(early)[location.pathname.replace(/(.)\/$/, '$1')] || [] : [];
+  var data = window.__earlyData = {};                                 // address -> answer; src/lib/data.ts takes it from here
   files.forEach(function (file) {
+    if (!/\.js$/.test(file)) {                                        // not <link rel="preload">: Safari then loads it twice
+      data[file] = fetch(file);
+      data[file].catch(function () {});                               // the app shows the error
+      return;
+    }
     var link = document.createElement('link');
-    var isCode = /\.js$/.test(file);
-    link.rel = isCode ? 'modulepreload' : 'preload';
-    if (!isCode) link.as = 'fetch';
+    link.rel = 'modulepreload';
     link.crossOrigin = 'anonymous';
     link.href = file;
     document.head.appendChild(link);
