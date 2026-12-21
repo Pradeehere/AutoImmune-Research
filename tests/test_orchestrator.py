@@ -684,11 +684,11 @@ def test_p01_integration_GATES_R2_unknown_diff_size_sorts_last_and_never_breaks_
 # ------------------------------------------------------------------ --experiment (a separately versioned method)
 
 @pytest.fixture
-def faked_v2(faked, monkeypatch):
-    """faked, plus the shipped faults-v2 and stand-ins for its two measuring steps."""
+def faked_exp(faked, monkeypatch):
+    """faked, plus the shipped faults-v3 and stand-ins for its two measuring steps."""
     from pipeline import monitor, observe, sandbox
     calls, watch_kwargs, tmp = faked
-    shutil.copytree(ROOT / "experiments" / "faults-v2", tmp / "experiments" / "faults-v2")
+    shutil.copytree(ROOT / "experiments" / "faults-v3", tmp / "experiments" / "faults-v3")
     seen = {"gates": [], "exercised": [], "obs": {"health": {"ok": True, "http": 200, "status": "UP"}, "probes": []}, "findings": [],
             "reproduction": {"status": "confirmed", "evidence": "1 of 3 target test(s) fail"}}
     monkeypatch.setattr(observe, "check", lambda cfg, probes, **k: dict(seen["obs"]))
@@ -708,29 +708,29 @@ def faked_v2(faked, monkeypatch):
     return calls, watch_kwargs, tmp, seen
 
 
-def test_an_experiment_run_is_label_free_versioned_and_kept_apart(faked_v2):
-    calls, watch_kwargs, tmp, seen = faked_v2
-    orchestrator.run("F06", "rule", "scripted", run_id="t_v2", experiment="faults-v2")
-    root = tmp / "post_freeze" / "faults-v2"
+def test_an_experiment_run_is_label_free_versioned_and_kept_apart(faked_exp):
+    calls, watch_kwargs, tmp, seen = faked_exp
+    orchestrator.run("F06", "rule", "scripted", run_id="t_v2", experiment="faults-v3")
+    root = tmp / "post_freeze" / "faults-v3"
     rows, own = evidence(tmp, "t_v2", root)
     assert rows and rows == own and evidence(tmp, "t_v2") == ([], [])                  # nothing in results/ or runs/
     meta = json.loads((root / "runs" / "t_v2" / "run.json").read_text(encoding="utf-8"))
-    assert meta["experiment"]["name"] == "faults-v2" and meta["detection_probes_selected_by_fault"] is False
+    assert meta["experiment"]["name"] == "faults-v3" and meta["detection_probes_selected_by_fault"] is False
     assert (meta["observer_version"], meta["health_window_version"]) == ("observer-v4", "health-window-v4")
     [kw] = watch_kwargs
     assert len(kw["probes"]) == 8 and kw["observer_version"] == "observer-v4"
     assert kw["annotations"]["detection_probes_selected_by_fault"] is False
     kw["exercise"]()                                                                    # the faulty image, by ID
     assert seen["exercised"] == ["order-service:baseline", "order-service:faulty"]
-    assert all(k["experiment"].name == "faults-v2" and k["reproduction"]["status"] == "confirmed" for k in seen["gates"])
+    assert all(k["experiment"].name == "faults-v3" and k["reproduction"]["status"] == "confirmed" for k in seen["gates"])
     for name in ("reference.json", "reproduction.json"):
         assert (root / "runs" / "t_v2" / name).is_file()
 
 
-def test_every_fault_of_an_experiment_is_watched_the_same_way(faked_v2):
-    _, watch_kwargs, _, _ = faked_v2
+def test_every_fault_of_an_experiment_is_watched_the_same_way(faked_exp):
+    _, watch_kwargs, _, _ = faked_exp
     for fault in ("F03", "F08", "F09"):
-        orchestrator.run(fault, "rule", "scripted", run_id=f"t_{fault.lower()}", experiment="faults-v2", gates_only=True)
+        orchestrator.run(fault, "rule", "scripted", run_id=f"t_{fault.lower()}", experiment="faults-v3", gates_only=True)
     assert len({json.dumps(k["probes"]) for k in watch_kwargs}) == 1
 
 
@@ -738,18 +738,18 @@ def test_every_fault_of_an_experiment_is_watched_the_same_way(faked_v2):
     ({"obs": {"health": {"ok": False, "http": 503, "status": "DOWN"}, "probes": []}}, "does not pass the experiment's probes"),
     ({"findings": [{"evidence": "open files grew by 40"}]}, "does not pass the active monitor: open files grew by 40"),
 ])
-def test_a_baseline_that_fires_a_rule_stops_the_run_before_the_fault(faked_v2, change, message):
-    calls, _, tmp, seen = faked_v2
+def test_a_baseline_that_fires_a_rule_stops_the_run_before_the_fault(faked_exp, change, message):
+    calls, _, tmp, seen = faked_exp
     seen.update(change)
     with pytest.raises(RuntimeError, match=message):
-        orchestrator.run("F08", "rule", "scripted", run_id="t_bad", experiment="faults-v2")
+        orchestrator.run("F08", "rule", "scripted", run_id="t_bad", experiment="faults-v3")
     assert not [c for c in calls if c[0] == "deploy_faulty"]
 
 
-def test_an_experiment_never_writes_into_the_published_pilot(faked_v2):
-    calls, _, tmp, _ = faked_v2
+def test_an_experiment_never_writes_into_the_published_pilot(faked_exp):
+    calls, _, tmp, _ = faked_exp
     with pytest.raises(orchestrator.RunArgumentError, match="published pilot"):
-        orchestrator.run("F08", "rule", "scripted", run_id="t_no", experiment="faults-v2", data_dir=tmp)
+        orchestrator.run("F08", "rule", "scripted", run_id="t_no", experiment="faults-v3", data_dir=tmp)
     with pytest.raises(orchestrator.RunArgumentError, match="there is no experiments/"):
         orchestrator.run("F08", "rule", "scripted", run_id="t_no", experiment="faults-v9")
     assert calls == [] and not (tmp / "runs" / "t_no").exists()
@@ -763,30 +763,30 @@ def test_a_published_run_is_unchanged_by_experiments(faked):
     assert watch_kwargs[0]["exercise"] is None and watch_kwargs[0]["observer_version"] == observe.OBSERVER_VERSION
 
 
-def test_one_folder_never_holds_the_runs_of_two_methods(faked_v2):
-    _, _, tmp, _ = faked_v2
-    orchestrator.run("F06", "rule", "scripted", run_id="t_one", experiment="faults-v2", gates_only=True)
-    shared = tmp / "post_freeze" / "faults-v2"
-    with pytest.raises(orchestrator.RunArgumentError, match="already holds a run made with faults-v2"):
+def test_one_folder_never_holds_the_runs_of_two_methods(faked_exp):
+    _, _, tmp, _ = faked_exp
+    orchestrator.run("F06", "rule", "scripted", run_id="t_one", experiment="faults-v3", gates_only=True)
+    shared = tmp / "post_freeze" / "faults-v3"
+    with pytest.raises(orchestrator.RunArgumentError, match="already holds a run made with faults-v3"):
         orchestrator.run("F06", "rule", "scripted", run_id="t_pilot", data_dir=shared, gates_only=True)
-    spec = tmp / "experiments" / "faults-v2" / "experiment.yaml"
-    spec = spec if spec.is_file() else orchestrator.REPO / "experiments" / "faults-v2" / "experiment.yaml"
+    spec = tmp / "experiments" / "faults-v3" / "experiment.yaml"
+    spec = spec if spec.is_file() else orchestrator.REPO / "experiments" / "faults-v3" / "experiment.yaml"
     record_file = shared / "runs" / "t_one" / "run.json"
     meta = json.loads(record_file.read_text(encoding="utf-8"))
     meta["experiment"]["sha256"] = "0" * 64                                # as if the method had changed since
     record_file.write_text(json.dumps(meta), encoding="utf-8")
     with pytest.raises(orchestrator.RunArgumentError, match="00000000"):
-        orchestrator.run("F06", "rule", "scripted", run_id="t_two", experiment="faults-v2", gates_only=True)
+        orchestrator.run("F06", "rule", "scripted", run_id="t_two", experiment="faults-v3", gates_only=True)
     assert sorted(p.name for p in (shared / "runs").iterdir()) == ["t_one"]
 
 
-def test_a_race_named_by_the_monitor_is_no_correct_diagnosis(faked_v2, monkeypatch):
+def test_a_race_named_by_the_monitor_is_no_correct_diagnosis(faked_exp, monkeypatch):
     from pipeline import detector
-    _, _, tmp, _ = faked_v2
+    _, _, tmp, _ = faked_exp
     watch = detector.watch
     monkeypatch.setattr(detector, "watch", lambda *a, **k: {**watch(*a, **k), "rule": "concurrency_mismatch"})
-    orchestrator.run("F08", "rule", "scripted", run_id="t_race", experiment="faults-v2", gates_only=True)
-    diagnosis = json.loads((tmp / "post_freeze" / "faults-v2" / "runs" / "t_race" / "diagnosis.json").read_text(encoding="utf-8"))
+    orchestrator.run("F08", "rule", "scripted", run_id="t_race", experiment="faults-v3", gates_only=True)
+    diagnosis = json.loads((tmp / "post_freeze" / "faults-v3" / "runs" / "t_race" / "diagnosis.json").read_text(encoding="utf-8"))
     assert diagnosis["top1_hit"] is None and diagnosis["top3_hit"] is None and "named the faulty method" in diagnosis["hit_not_counted"]
 
 
@@ -805,6 +805,6 @@ def test_the_command_line_never_adds_to_the_published_pilot_by_default(monkeypat
     root = orchestrator.REPO
     assert Path(cli._data_dir(Namespace(experiment=None, data_dir=None))) == root / "lab"
     assert Path(cli._data_dir(Namespace(experiment=None, data_dir="."))) == Path(".")
-    assert Path(cli._data_dir(Namespace(experiment="faults-v2", data_dir=str(tmp_path)))) == tmp_path
+    assert Path(cli._data_dir(Namespace(experiment="faults-v3", data_dir=str(tmp_path)))) == tmp_path
     with pytest.raises(ValueError, match="hold the published pilot"):
-        cli._data_dir(Namespace(experiment="faults-v2", data_dir=str(root)))
+        cli._data_dir(Namespace(experiment="faults-v3", data_dir=str(root)))

@@ -33,15 +33,15 @@ py -3.12 -m venv .venv
 
 `preflight` names everything that is missing. If it reports the Maven cache, fill it with the `docker run` command in the [README](../../README.md#setup).
 
-Run a repair. `--data-dir` keeps the demonstration out of the research evidence:
+Run a repair. The run is stored in `lab\`, apart from the research evidence:
 
 ```powershell
-.\.venv\Scripts\python -m pipeline run --fault F06 --diag-mode rule --patch-mode scripted --data-dir $env:TEMP\autoimmune-demo
+.\.venv\Scripts\python -m pipeline run --fault F06 --diag-mode rule --patch-mode scripted
 ```
 
 This uses rule-based diagnosis and hand-built patches. **It isn't an AI repair, and should not be presented as one.** The demonstrations are in the [demo guide](FINAL_DEMO_GUIDE.md).
 
-F01, F04 and F06 work this way. For any of the 12 faults, add `--experiment faults-v2`; see [Fault coverage](FAULT_EXPANSION_PLAN.md).
+F01, F04 and F06 work this way. For any of the 12 faults, add `--experiment faults-v3`; see [Fault coverage](FAULT_EXPANSION_PLAN.md).
 
 ## 3. Full platform
 

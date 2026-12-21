@@ -111,7 +111,7 @@ def test_the_faulty_container_of_a_power_loss_is_replaced_and_the_legacy_run_rec
     assert record["events"][0]["last_artifact"] in ("run.json", "incident.json")
 
 
-@pytest.mark.parametrize("where", ["post_freeze/faults-v2", "lab"])
+@pytest.mark.parametrize("where", ["post_freeze/faults-v3", "lab"])
 def test_a_run_in_another_folder_of_the_checkout_is_recovered_without_naming_the_folder(lab, where, capsys):
     folder = write_run(lab, owner=dead_owner(), under=lab.checkout / where)
     lab.add(deploy.APP_CONTAINER, RUN, "faulty", running=True)
@@ -126,7 +126,7 @@ def test_a_run_in_another_folder_of_the_checkout_is_recovered_without_naming_the
 
 def test_an_active_run_in_another_folder_is_never_touched(lab):
     alive = dead_owner(pid=os.getpid(), process_started_at=recovery.process_started_at(os.getpid()), lab_lock="other.lock")
-    write_run(lab, owner=alive, under=lab.checkout / "post_freeze" / "faults-v2")
+    write_run(lab, owner=alive, under=lab.checkout / "post_freeze" / "faults-v3")
     write_run(lab, outcome="completed")                                  # the same id, long finished, in the named folder
     lab.add(deploy.APP_CONTAINER, RUN, "faulty", running=True)
     with pytest.raises(deploy.ForeignContainer):

@@ -8,7 +8,7 @@
 
     python -m pipeline run --fault F06 --diag-mode rule --patch-mode scripted [--candidate ID] [--deploy-each]
                            [--run-id ID] [--data-dir DIR] [--approval-source human_relayed|scripted_test]
-                           [--experiment faults-v2]
+                           [--experiment faults-v3]
 
 Before anything is touched the arguments are validated (fault package exists, run id is a safe new directory name,
 diag samples >= 1) and the fault's detection probes are resolved, so a bad request fails without a container change.
@@ -20,7 +20,7 @@ interrupt (Ctrl+C, SystemExit, SIGTERM on POSIX) is recorded as error.json type 
 layer never replaces a container another run owns).
 Detection probes are selected by fault id (config/fault_probes.yaml); run.json and incident.json say so
 (detection_probes_selected_by_fault: true) so analysis can flag it.
---experiment NAME (pipeline/experiments.py) runs a separately versioned method instead of the published one. faults-v2
+--experiment NAME (pipeline/experiments.py) runs a separately versioned method instead of the published one. faults-v3
 watches every signal for every fault (no selection by fault id), measures a reference on the healthy baseline first,
 and proves that the target test fails on the faulty code before V1 may pass. Its results never go into results/.
 """

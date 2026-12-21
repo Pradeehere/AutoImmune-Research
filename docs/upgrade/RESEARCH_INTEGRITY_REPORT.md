@@ -6,8 +6,9 @@ For the project team and examiners. It says what this upgrade did to the researc
 
 - **Two published tables were updated, with the owner's approval of 21 December 2026.** `pilot_report.md` and `runs.csv` now include one interrupted run. No rate or conclusion changed.
 - **The evidence itself is unchanged.** One file was added: `recovery.json`, which records that run as interrupted. All other files in `runs/` and `cache/` are byte for byte what they were.
-- **The pilot's method is the same.** Its fault detection, gates V0 to V3, overfitting check, decision rules, thresholds, faults and `analyse.py` are unchanged, and so are the defaults of `python -m pipeline run`.
-- **Everything new has its own version.** The method that finds all 12 faults is `faults-v2`, with its own folder for results. The libraries of the service were updated; the old ones are kept as `pilot-v1`.
+- **The pilot's method is the same.** Its fault detection, gates V0 to V3, overfitting check, decision rules, thresholds, faults and `analyse.py` are unchanged. `python -m pipeline run` still uses that method.
+- **One default did change: where a run is stored.** New runs go to `lab/`, so that a demonstration can't add rows to the published evidence by accident. `--data-dir .` adds to it on purpose.
+- **Everything new has its own version.** The method that finds all 12 faults is `faults-v3`, with its own folder for results. The libraries of the service were updated; the old ones are kept as `pilot-v1`.
 - New live AI runs are stored apart from the pilot as well, see [New experiment data](#new-experiment-data).
 
 ## Why `analyse.py --check` failed
@@ -24,6 +25,17 @@ For the project team and examiners. It says what this upgrade did to the researc
 **Done:** the two files were replaced and `python analyse.py --check` reports `OK: results/ matches the current inputs`. The previous 15 files are in `results/archive/02b636ff13b6/`.
 
 **The console's data was exported again on 21 December, with approval.** It now shows 76 runs, like the tables; before, it showed the export of 16 December with 75. The new file was compared with the old one: it adds the interrupted run and its 2 candidates (243 instead of 241), and the export time and commit changed. The other 75 runs and every table and rate are identical. The previous file is in the git history.
+
+## A mistake during this work, repaired
+
+On 21 December, while recovery was being changed, two automatic tests wrote into real records instead of their own copies:
+
+| Record | What was written | Repair |
+|---|---|---|
+| `recovery.json` of the interrupted run of 19 December | Two made-up events | Exactly these two were removed. The two real events are still there |
+| `run.json` and `recovery.json` of the interrupted trial run in `post_freeze/faults-v2/` | Made-up container details | `run.json` was restored byte for byte from Git and the made-up `recovery.json` was removed. The real recovery ran afterwards and wrote its own record |
+
+No table, rate or label reads these entries. The tests now work on a copy of the project, and `tests/conftest.py` stops any test that would write a recovery record into a real run folder.
 
 ## What the console says now
 
@@ -50,10 +62,12 @@ The Java code of the service, the faults and the tests are the same with the new
 
 | Set | What it is | Where |
 |---|---|---|
-| `faults-v2` | Hand-built patches for all 12 faults, found with the new signals | `post_freeze/faults-v2/` |
+| `faults-v3` | Hand-built patches for all 12 faults, found with the new signals | `post_freeze/faults-v3/` |
+| `faults-v2` | The first attempt at that method: three trial runs (F03, F08 and an interrupted F09), kept unchanged | `post_freeze/faults-v2/` |
 
-- The pipeline refuses to write such a run into the pilot's `runs/` or `results/`, and `analyse.py` doesn't read them.
-- Four parts of the method differ from the pilot: detection, gate V1, the overfitting check and the health window. **Never add these rows to the pilot's**, not even for the same fault.
+- The pipeline refuses to write such a run into the pilot's `runs/` or `results/`, and refuses to put two methods into one folder. `analyse.py` doesn't read them.
+- Five parts of the method differ from the pilot: detection, gate V1, the security rules of gate V3, the overfitting check and the health window. **Never add these rows to the pilot's**, not even for the same fault.
+- **Why there are two versions:** in `faults-v2`, F03's insecure patch passed gate V3, and a review found weaknesses in the overfitting check and the measurements. They were corrected in `faults-v3`, which has a new name because the results aren't comparable. The security rules were therefore written after that patch had been seen: that it is stopped now shows that the gap is closed, not how many unknown problems the rules find.
 - Approvals in these runs were given by a test script and are recorded as `scripted_test`, not as a person's decision.
 
 ## What the results support

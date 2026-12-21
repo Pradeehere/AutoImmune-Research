@@ -10,7 +10,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** Visible target test of faults-v2: reports are served, a name that leaves the report directory is refused. */
+/** Visible target test of faults-v3: reports are served, a name that leaves the report directory is refused. */
 @SpringBootTest
 @AutoConfigureMockMvc
 class F07TargetTest {

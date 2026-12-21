@@ -7,6 +7,9 @@
 > Sections 5 and 14 (174, 154, 170) are Phase 5 records; the latest recorded suites, on `6df41ae` on 2026-12-17, gave
 > 2,250 passed, 1 skipped and 39 deselected without Docker, and 39 passed with Docker
 > (`docs/final_upgrade/evidence/FINAL_VERIFICATION.md`). The F04 candidate id in Section 8 is wrong; see the note there.
+>
+> **Update, 2026-12-21:** `python -m pipeline run` now stores its runs in `lab/` by default, so demonstrations no longer
+> add rows to the published evidence. `--data-dir` is only needed for another folder.
 
 > All commands in this file have been executed during Phase 5 on Windows (PowerShell).
 > For Linux, replace `.venv\Scripts\python.exe` with `.venv/bin/python` and use forward slashes.
@@ -147,7 +150,7 @@ The banner printed at the start shows:
 fault=F06  diag_mode=rule  patch_mode=scripted   (no LLM: rule/scripted results)
 ```
 
-Outputs under `runs/<run_id>/`:
+Outputs under `lab/runs/<run_id>/` (until 2026-12-21: `runs/<run_id>/`):
 - `run.json` — parameters
 - `baseline.json` — baseline health at start
 - `faulty_deploy.json` — faulty build deployment
@@ -156,7 +159,7 @@ Outputs under `runs/<run_id>/`:
 - `patches.json` — candidate diffs
 - `<candidate_id>/decision.json` — gate results + decision
 - `summary.json` — final table
-- `evidence.jsonl` — run's evidence rows (also appended to `results/evidence.jsonl`)
+- `evidence.jsonl` — run's evidence rows (also appended to `lab/results/evidence.jsonl`)
 
 ---
 
@@ -166,7 +169,7 @@ Outputs under `runs/<run_id>/`:
 .venv\Scripts\python.exe -m pipeline run --fault F06 --diag-mode rule --patch-mode scripted --gates-only
 ```
 
-Stops after step 5 (gates + decisions). Still writes evidence rows to `results/evidence.jsonl`.
+Stops after step 5 (gates + decisions). Still writes evidence rows to `lab/results/evidence.jsonl`.
 
 ---
 

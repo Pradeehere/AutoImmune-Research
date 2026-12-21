@@ -177,28 +177,38 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
       </section>
 
       <div className="grid grid-cols-1 items-start gap-8 px-4 py-4 sm:px-8 xl:grid-cols-12">
-        <section aria-labelledby="recent-runs" className="min-w-0 xl:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
-            <h2 id="recent-runs" className="text-[20px] font-semibold">Latest recorded runs</h2>
-            <a {...linkTo('/console/explorer')} className="flex min-h-11 items-center text-sm font-medium text-lead-ink underline underline-offset-4">All runs</a>
-          </div>
-          {recent.length === 0 ? <p className="py-4 text-sm text-text-3">No run in this snapshot records a start time.</p> : (
-            <ul role="list" className="divide-y divide-line">
-              {recent.map((r) => (
-                <li key={r.run_id}>
-                  <a {...linkTo(`/console/explorer?run=${encodeURIComponent(r.run_id)}`)}
-                    className="grid min-h-14 grid-cols-1 items-center gap-x-4 gap-y-0.5 py-2 text-sm hover:bg-surface-2 sm:grid-cols-[9.5rem_minmax(0,1fr)_auto] sm:px-2">
-                    <span className="tabular-nums text-text-3">{r.started_at!.slice(0, 16).replace('T', ' ')}</span>
-                    <span className="min-w-0"><span className="block break-words font-medium">{runFaultName(r) ?? r.fault_id ?? 'No fault recorded'}</span><span className="block text-text-3">{runModeLabel(r)}</span></span>
-                    <span className={`font-medium sm:text-right ${runOutcomeTone(r) === 'pass' ? 'text-success-ink' : runOutcomeTone(r) === 'warning' ? 'text-warning-ink' : 'text-text-2'}`}>{runOutcome(r)}</span>
-                  </a>
-                </li>
+        <div className="flex min-w-0 flex-col gap-8 xl:col-span-7">
+          <section aria-labelledby="recent-runs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+              <h2 id="recent-runs" className="text-[20px] font-semibold">Latest recorded runs</h2>
+              <a {...linkTo('/console/explorer')} className="flex min-h-11 items-center text-sm font-medium text-lead-ink underline underline-offset-4">All runs</a>
+            </div>
+            {recent.length === 0 ? <p className="py-4 text-sm text-text-3">No run in this snapshot records a start time.</p> : (
+              <ul role="list" className="divide-y divide-line">
+                {recent.map((r) => (
+                  <li key={r.run_id}>
+                    <a {...linkTo(`/console/explorer?run=${encodeURIComponent(r.run_id)}`)}
+                      className="grid min-h-14 grid-cols-1 items-center gap-x-4 gap-y-0.5 py-2 text-sm hover:bg-surface-2 sm:grid-cols-[9.5rem_minmax(0,1fr)_auto] sm:px-2">
+                      <span className="tabular-nums text-text-3">{r.started_at!.slice(0, 16).replace('T', ' ')}</span>
+                      <span className="min-w-0"><span className="block break-words font-medium">{runFaultName(r) ?? r.fault_id ?? 'No fault recorded'}</span><span className="block text-text-3">{runModeLabel(r)}</span></span>
+                      <span className={`font-medium sm:text-right ${runOutcomeTone(r) === 'pass' ? 'text-success-ink' : runOutcomeTone(r) === 'warning' ? 'text-warning-ink' : 'text-text-2'}`}>{runOutcome(r)}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section aria-labelledby="deploys">
+            <h2 id="deploys" className="border-b border-line pb-2.5 text-[20px] font-semibold">Deployments and approvals</h2>
+            <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
+              {([['Promoted', deployed('promoted')], ['Rolled back', deployed('rolled back')], ['Approval records', approvals?.length ?? null]] as const).map(([label, n]) => (
+                <div key={label}><dt className="text-text-3">{label}</dt><dd className="text-xl font-bold tabular-nums">{fmtNum(n)}</dd></div>
               ))}
-            </ul>
-          )}
-        </section>
+            </dl>
+          </section>
+        </div>
 
-        <div className="flex min-w-0 flex-col gap-8 xl:col-span-5">
+        <div className="min-w-0 xl:col-span-5">
           <section aria-labelledby="outcomes">
             <h2 id="outcomes" className="border-b border-line pb-2.5 pt-2 text-[20px] font-semibold">How the runs ended</h2>
             <ul role="list" className="mt-3 flex flex-col gap-1">
@@ -212,14 +222,6 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
                 </li>
               ))}
             </ul>
-          </section>
-          <section aria-labelledby="deploys">
-            <h2 id="deploys" className="border-b border-line pb-2.5 text-[20px] font-semibold">Deployments and approvals</h2>
-            <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
-              {([['Promoted', deployed('promoted')], ['Rolled back', deployed('rolled back')], ['Approval records', approvals?.length ?? null]] as const).map(([label, n]) => (
-                <div key={label}><dt className="text-text-3">{label}</dt><dd className="text-xl font-bold tabular-nums">{fmtNum(n)}</dd></div>
-              ))}
-            </dl>
           </section>
         </div>
       </div>
@@ -347,7 +349,7 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
           </div>
         </div>
 
-        {/* Right Column (Cols 8-12): Benchmark Faults, Provenance & Direct Navigation */}
+        {/* Right Column (Cols 8-12): Benchmark Faults */}
         <div className="flex min-w-0 flex-col gap-6 xl:col-span-5">
           {/* Ground Truth Fault Injections */}
           <div>
@@ -393,72 +395,74 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
               </table>
             </div>
           </div>
-
-          {/* Quick Navigations to Investigate Evidence */}
-          <div className="bg-surface p-5 rounded border border-line flex flex-col gap-3">
-            <span className="text-base font-semibold text-text">Direct Evidence Exploration</span>
-            <p className="text-sm text-text-2 leading-relaxed">
-              Inspect real execution logs, unified patch diffs, gate matrices, and empirical research answers:
-            </p>
-
-            <div className="flex flex-col gap-2 mt-1">
-              <button
-                onClick={() => onNavigate('explorer')}
-                type="button"
-                className="min-h-11 px-4 rounded bg-action text-on-action text-sm font-medium hover:bg-action-hover transition-colors flex items-center justify-between"
-              >
-                <span>Open Pipeline Explorer</span>
-                <ArrowRight size={16} />
-              </button>
-
-              <button
-                onClick={() => onNavigate('inspector')}
-                type="button"
-                className="min-h-11 px-4 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center justify-between text-sm font-medium"
-              >
-                <span>Inspect {fmtNum(candidateCount)} Candidate Records in Patch Inspector</span>
-                <ArrowRight size={16} />
-              </button>
-
-              <button
-                onClick={() => onNavigate('results')}
-                type="button"
-                className="min-h-11 px-4 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center justify-between text-sm font-medium"
-              >
-                <span>View Empirical Research Results &amp; Gate Attrition</span>
-                <ArrowRight size={16} />
-              </button>
-            </div>
-          </div>
-
-          {/* Authoritative Provenance Record */}
-          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 text-sm border-t border-line pt-4 text-text-3">
-            <div>
-              <dt className="font-medium">Git Commit Hash</dt>
-              <dd className="text-text font-mono text-sm mt-0.5">
-                <code>{git.short} ({git.branch})</code>
-              </dd>
-            </div>
-            <div>
-              <dt className="font-medium">Acceptance Snapshot</dt>
-              <dd className="text-text font-medium text-sm mt-0.5">
-                {str(metadata.acceptance_as_of) ?? UNKNOWN}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-medium">Target Service</dt>
-              <dd className="text-text font-medium text-sm mt-0.5">
-                Java 17, Spring Boot 3, Maven
-              </dd>
-            </div>
-            <div>
-              <dt className="font-medium">Isolated Sandbox</dt>
-              <dd className="text-text font-medium text-sm mt-0.5">
-                Docker <code>--network none</code>
-              </dd>
-            </div>
-          </dl>
         </div>
+      </div>
+
+      <div className="flex flex-col gap-6 px-4 py-4 sm:px-8">
+        {/* Quick Navigations to Investigate Evidence */}
+        <div className="bg-surface p-5 rounded border border-line flex flex-col gap-3">
+          <span className="text-base font-semibold text-text">Direct Evidence Exploration</span>
+          <p className="text-sm text-text-2 leading-relaxed">
+            Inspect real execution logs, unified patch diffs, gate matrices, and empirical research answers:
+          </p>
+
+          <div className="mt-1 grid grid-cols-1 gap-2 lg:grid-cols-3">
+            <button
+              onClick={() => onNavigate('explorer')}
+              type="button"
+              className="min-h-11 px-4 rounded bg-action text-on-action text-sm font-medium hover:bg-action-hover transition-colors flex items-center justify-between gap-3 text-left"
+            >
+              <span>Open Pipeline Explorer</span>
+              <ArrowRight size={16} />
+            </button>
+
+            <button
+              onClick={() => onNavigate('inspector')}
+              type="button"
+              className="min-h-11 px-4 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center justify-between gap-3 text-left text-sm font-medium"
+            >
+              <span>Inspect {fmtNum(candidateCount)} Candidate Records in Patch Inspector</span>
+              <ArrowRight size={16} />
+            </button>
+
+            <button
+              onClick={() => onNavigate('results')}
+              type="button"
+              className="min-h-11 px-4 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center justify-between gap-3 text-left text-sm font-medium"
+            >
+              <span>View Empirical Research Results &amp; Gate Attrition</span>
+              <ArrowRight size={16} />
+            </button>
+          </div>
+        </div>
+
+        {/* Authoritative Provenance Record */}
+        <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-y-3 gap-x-6 text-sm text-text-3">
+          <div>
+            <dt className="font-medium">Git Commit Hash</dt>
+            <dd className="text-text font-mono text-sm mt-0.5">
+              <code>{git.short} ({git.branch})</code>
+            </dd>
+          </div>
+          <div>
+            <dt className="font-medium">Acceptance Snapshot</dt>
+            <dd className="text-text font-medium text-sm mt-0.5">
+              {str(metadata.acceptance_as_of) ?? UNKNOWN}
+            </dd>
+          </div>
+          <div>
+            <dt className="font-medium">Target Service</dt>
+            <dd className="text-text font-medium text-sm mt-0.5">
+              Java 17, Spring Boot 3, Maven
+            </dd>
+          </div>
+          <div>
+            <dt className="font-medium">Isolated Sandbox</dt>
+            <dd className="text-text font-medium text-sm mt-0.5">
+              Docker <code>--network none</code>
+            </dd>
+          </div>
+        </dl>
       </div>
 
       {caseStudies.length > 0 && (

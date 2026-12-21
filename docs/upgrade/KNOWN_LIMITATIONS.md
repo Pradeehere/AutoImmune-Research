@@ -16,7 +16,7 @@ State on 21 December 2026, after the final round of work. For everyone who runs,
 
 | Limit | Effect |
 |---|---|
-| Finding all 12 faults needs `--experiment faults-v2` | Without it the pipeline behaves like the published pilot: F01, F04 and F06 work, F08 ends with "no incident within 60s", and the other 8 are refused with a reason. [Fault coverage](FAULT_EXPANSION_PLAN.md) explains both |
+| Finding all 12 faults needs `--experiment faults-v3` | Without it the pipeline behaves like the published pilot: F01, F04 and F06 work, F08 ends with "no incident within 60s", and the other 8 are refused with a reason. [Fault coverage](FAULT_EXPANSION_PLAN.md) explains both |
 | The new signals were designed knowing the 12 faults | Finding all of them doesn't show how many unknown faults would be found |
 | Releases go to one local container | This isn't a deployment to a live service |
 | One release or pipeline run at a time | A second one waits or is refused |

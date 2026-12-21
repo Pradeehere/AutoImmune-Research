@@ -947,11 +947,11 @@ def test_a_crash_of_the_check_is_an_error_never_a_pass(tmp_path, monkeypatch, is
     assert d.decision == "ESCALATE" and d.reasons == ("overfitting check hit a tool error, which is not a pass",)
 
 
-# ----------------------------------------------- an experiment version (faults-v2): gates-v6 and its visible tests
+# ----------------------------------------------- an experiment version (faults-v3): gates-v6 and its visible tests
 
 def _exp():
     from pipeline import experiments
-    return experiments.load("faults-v2")
+    return experiments.load("faults-v3")
 
 
 def _target_reports(**counts):
@@ -991,7 +991,7 @@ def test_a_confirmed_fault_runs_all_gates_with_the_versions_of_the_experiment(tm
     fake, proof = FakeDocker(), {"status": "confirmed", "evidence": "1 of 3 fail"}
     res = run_f06(tmp_path, monkeypatch, fake, experiment=_exp(), reproduction=proof)
     assert statuses(res) == ("pass",) * 4
-    assert res["gates_version"] == "gates-v6" and res["experiment"]["name"] == "faults-v2"
+    assert res["gates_version"] == "gates-v6" and res["experiment"]["name"] == "faults-v3"
     assert res["reproduction"] == proof and res["overfit"]["check_version"] == "overfit-v3"
 
 

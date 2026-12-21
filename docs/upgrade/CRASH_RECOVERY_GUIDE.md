@@ -12,7 +12,7 @@ A power cut, a closed terminal or a killed process can leave the faulty or patch
 .\.venv\Scripts\python -m pipeline recover --apply   # carries it out
 ```
 
-`status` ends with the next step to take. After a recovery it says `none, the lab is ready`.
+Both commands find open runs in `lab\`, `runs\` and every `post_freeze\` folder. `status` ends with the next step to take. After a recovery it says `none, the lab is ready`.
 
 To recover and start a run in one go:
 
@@ -90,6 +90,7 @@ The database it replaces is kept under another name. Tokens that were revoked af
 | Test | Result on 21 December 2026 |
 |---|---|
 | Real run killed while the patched app was live, then `recover --apply` | Run recorded as interrupted; baseline UP after 7.5 s |
+| Experiment run killed while it checked patches, then `recover --apply` | Run recorded as interrupted; healthy app back and UP after 13.7 s, 30 s in total. A second `recover` found nothing to do |
 | Two recoveries at the same moment | One worked; the other was refused because the lab was in use |
 | Container of another owner on the lab's name | Refused and left running |
 | Lab port in use | Reported before anything changed |

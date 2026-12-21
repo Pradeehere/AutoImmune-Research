@@ -62,6 +62,30 @@ export function compareWithCheckout(snapshot, repo) {
   };
 }
 
+/** Address -> the module of the page it shows. The app loads any other address in its own time. */
+const EARLY_PAGES = {
+  '/': 'pages/Landing/LandingPage', '/console': 'pages/Overview/Overview', '/console/explorer': 'pages/PipelineExplorer/PipelineExplorer',
+  '/console/inspector': 'pages/PatchInspector/PatchInspector', '/console/results': 'pages/ResearchResults/ResearchResults',
+  '/console/risk-estimation': 'pages/RiskEstimation/RiskEstimation', '/console/validation-cost': 'pages/ValidationCost/ValidationCost',
+  '/operations': 'Operations',
+};
+
+/** What each page needs beside the entry: its own code with everything that imports, and the evidence. */
+export function earlyFiles(bundle, coreFile) {
+  const chunks = Object.values(bundle).filter((file) => file.type === 'chunk');
+  const withImports = (name, seen = new Set()) => {
+    if (!seen.has(name) && bundle[name]) { seen.add(name); bundle[name].imports.forEach((next) => withImports(next, seen)); }
+    return seen;
+  };
+  const entry = new Set(chunks.filter((c) => c.isEntry).flatMap((c) => [...withImports(c.fileName)]));
+  return Object.fromEntries(Object.entries(EARLY_PAGES).map(([path, module]) => {
+    const page = chunks.find((c) => c.facadeModuleId?.replaceAll('\\', '/').endsWith(`/src/${module}.tsx`));
+    if (!page) throw new Error(`The build has no code file of its own for ${module}; correct EARLY_PAGES.`);
+    const code = [...withImports(page.fileName)].filter((name) => !entry.has(name)).map((name) => `/${name}`);
+    return [path, path === '/operations' ? code : [`/data/${coreFile}`, ...code]];
+  }));
+}
+
 /** Vite plugin: serves the split files in development and writes them, content-addressed, into the build. */
 export function evidencePlugin({ root }) {
   const source = join(root, 'public', 'data', 'evidence_snapshot.json');
@@ -92,6 +116,15 @@ export function evidencePlugin({ root }) {
         res.setHeader('Content-Type', 'application/json');
         res.end(body);
       });
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle }) {
+        if (!bundle) return html;                                        // the development server
+        const tag = '<script src="/theme.js"';
+        if (!html.includes(tag)) throw new Error('index.html no longer loads /theme.js this way.');
+        return html.replace(tag, () => `${tag} data-early='${JSON.stringify(earlyFiles(bundle, built.file))}'`);
+      },
     },
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: `data/${built.file}`, source: built.core });

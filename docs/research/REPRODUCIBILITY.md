@@ -144,4 +144,4 @@ $env:LLM_BASE_URL = "http://localhost:11434/v1"
 $env:LLM_MODEL = "qwen2.5-coder:7b"
 python -m pipeline run --fault F06 --diag-mode live --patch-mode live
 ```
-Every execution emits a complete audit package to `runs/<run_id>/` and appends candidate rows to `results/evidence.jsonl`.
+Every execution writes a complete record to `lab/runs/<run_id>/` and its candidate rows to `lab/results/evidence.jsonl`. Until 2026-12-21 the default was `runs/` and `results/`; `--data-dir .` still adds a run to them on purpose.

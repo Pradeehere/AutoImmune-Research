@@ -12,7 +12,7 @@ from pipeline.monitor import Monitor, MonitorError
 from pipeline.sandbox import Exec
 
 CFG = {"host_port": 18080, "latency_limit_ms": 2000, "poll_interval_s": 5, "consecutive_failures": 2}
-EXP = experiments.load("faults-v2")
+EXP = experiments.load("faults-v3")
 TOTAL, SEARCH = "/api/orders/{id}/total", "/api/orders/search"
 
 

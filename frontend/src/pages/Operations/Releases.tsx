@@ -118,7 +118,7 @@ export const ReleaseView: React.FC<{ id: string }> = ({ id }) => {
                   <div className="flex flex-col gap-3 text-sm">
                     <p className="flex flex-wrap items-center gap-3"><Tag state={decision.decision}>{decision.decision}</Tag><span>{TIERS[decision.decision]}</span></p>
                     {decision.reasons.length > 0 && <ul className="list-disc pl-5 text-text-2">{decision.reasons.map((reason) => <li key={reason} className="break-words">{reason}</li>)}</ul>}
-                    {release.state === 'awaiting_approval' && (
+                    {release.state === 'awaiting_approval' && implications.length > 0 && (
                       <><h3 className="mt-2 font-medium">If it is approved</h3>
                         <ul className="list-disc pl-5 text-text-2">{implications.map((note) => <li key={note}>{note}</li>)}</ul></>
                     )}

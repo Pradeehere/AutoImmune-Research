@@ -13,7 +13,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** Visible target test of faults-v2: the total is right, and adding up two items does not take milliseconds. */
+/** Visible target test of faults-v3: the total is right, and adding up two items does not take milliseconds. */
 @SpringBootTest
 @AutoConfigureMockMvc
 class F09TargetTest {

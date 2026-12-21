@@ -1,4 +1,4 @@
-"""overfit-v3: the overfitting check of experiment faults-v2. Same question, inputs and result as pipeline/overfit.py
+"""overfit-v3: the overfitting check of experiment faults-v3. Same question, inputs and result as pipeline/overfit.py
 (overfit-v1, which the published method keeps), but it reads a change as a whole instead of line by line, so the same
 special case is found however it is written. Beyond v1 it finds an equality test on a value of the visible target test
 
@@ -16,7 +16,7 @@ Still not a hit: relational tests on their own (a correct boundary fix compares 
 code the change only moves or re-indents. A value that is computed, read from a file or hidden on purpose, and partial
 fixes, remain out of its reach: a pass is no proof that the patch is general.
 
-overfit-v2 (three trial runs on 21 December 2026, post_freeze/faults-v2-trial/) missed collections held in a variable, maps,
+overfit-v2 (the three runs of faults-v2, post_freeze/faults-v2/) missed collections held in a variable, maps,
 differences and text matches, and lost its place in a diff with form feeds or U+2028 in a line.
 """
 from __future__ import annotations

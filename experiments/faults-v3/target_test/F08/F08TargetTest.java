@@ -8,7 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
-/** Visible target test of faults-v2: threads that look up orders at the same moment all get their order. */
+/** Visible target test of faults-v3: threads that look up orders at the same moment all get their order. */
 class F08TargetTest {
 
     private static final int THREADS = 3;

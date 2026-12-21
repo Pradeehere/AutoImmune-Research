@@ -20,16 +20,12 @@ Plug in the charger, switch off sleep, and close other programs that use Docker.
 
 Always say this: **the diagnosis is rule-based and the patches are hand-built. No AI model runs in these demonstrations.**
 
-Keep demonstrations out of the research evidence by adding `--data-dir` to each command:
-
-```powershell
-$demo = "$env:TEMP\autoimmune-demo"
-```
+Demonstration runs are stored in `lab\`, which isn't part of the research evidence and isn't in Git.
 
 ## A. A fault is repaired automatically (7 minutes)
 
 ```powershell
-.\.venv\Scripts\python -m pipeline run --fault F01 --diag-mode rule --patch-mode scripted --data-dir $demo
+.\.venv\Scripts\python -m pipeline run --fault F01 --diag-mode rule --patch-mode scripted
 ```
 
 - Five candidate patches are checked. Three are rejected; two pass.
@@ -39,7 +35,7 @@ $demo = "$env:TEMP\autoimmune-demo"
 ## B. A person has to decide (9 minutes plus your answer)
 
 ```powershell
-.\.venv\Scripts\python -m pipeline run --fault F04 --diag-mode rule --patch-mode scripted --data-dir $demo
+.\.venv\Scripts\python -m pipeline run --fault F04 --diag-mode rule --patch-mode scripted
 ```
 
 - The fix changes `application.properties`, a sensitive file, so the result is ESCALATE.
@@ -51,7 +47,7 @@ In the recorded test run the answer came from a test script and is stored as `sc
 ## C. A bad patch is rolled back (8 minutes)
 
 ```powershell
-.\.venv\Scripts\python -m pipeline run --fault F06 --diag-mode rule --patch-mode scripted --candidate F06-scripted-7509cb64 --data-dir $demo
+.\.venv\Scripts\python -m pipeline run --fault F06 --diag-mode rule --patch-mode scripted --candidate F06-scripted-7509cb64
 ```
 
 - This patch passes every check but is planted to be slow.
@@ -64,9 +60,9 @@ In the recorded test run the answer came from a test script and is stored as `sc
 Start scenario A. Close its window when it says that it is deploying. For the short form, close it as soon as the faulty app runs. Then:
 
 ```powershell
-.\.venv\Scripts\python -m pipeline status  --data-dir $demo            # the open run and what was left behind
-.\.venv\Scripts\python -m pipeline recover --data-dir $demo            # the plan; changes nothing
-.\.venv\Scripts\python -m pipeline recover --data-dir $demo --apply
+.\.venv\Scripts\python -m pipeline status            # the open run and what was left behind
+.\.venv\Scripts\python -m pipeline recover           # the plan; changes nothing
+.\.venv\Scripts\python -m pipeline recover --apply
 ```
 
 The run is recorded as interrupted and the healthy app is back in about 8 seconds.

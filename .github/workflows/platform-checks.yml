@@ -76,8 +76,6 @@ jobs:
     defaults:
       run:
         working-directory: frontend
-    env:
-      AUTOIMMUNE_BROWSER_CHANNEL: ''                         # Playwright's own Chromium
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -92,13 +90,52 @@ jobs:
       - run: npm test
       - name: Type check and build
         run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - uses: actions/upload-artifact@v5
+        with:
+          name: console
+          path: frontend/dist
+          retention-days: 3
+
+  browsers:
+    needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false                                       # one engine must not hide the result of another
+      matrix:
+        engine: [chromium, firefox, webkit]
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      AUTOIMMUNE_BROWSER_ENGINE: ${{ matrix.engine }}
+      AUTOIMMUNE_BROWSER_CHANNEL: ''                         # Playwright's own browsers
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v6
+        with:
+          name: console
+          path: frontend/dist
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
       - name: Browser checks of the served build (widths 320 to 1920, accessibility, navigation, regressions)
+        # Failed checks also go out as annotations, which GitHub shows without signing in.
+        shell: bash
         run: |
           npx vite preview --port 4174 --strictPort &
           curl -fs --retry 30 --retry-delay 1 --retry-connrefused http://localhost:4174/ > /dev/null
-          npm run test:e2e:console -- http://localhost:4174
-          npm run test:e2e
+          code=0
+          for suite in test:e2e:console test:e2e; do
+            npm run "$suite" -- http://localhost:4174 2>&1 | tee suite.log || code=1
+            grep -E '^ *(FAIL|AGAIN)' suite.log | head -8 | sed 's/^ */::warning title=${{ matrix.engine }}::/' || true
+            echo "::notice title=${{ matrix.engine }} $suite::$(grep -E '[0-9]+ passed' suite.log | tail -1)"
+          done
+          exit $code
 
   secrets:
     runs-on: ubuntu-latest

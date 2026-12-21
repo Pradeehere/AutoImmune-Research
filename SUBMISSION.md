@@ -63,17 +63,19 @@ offline (`--network none`), so they also need the images `maven:3.9-eclipse-temu
 > **Update, 2026-12-17:** the STALE status above no longer holds. `results/` has since been regenerated
 > (`results/pilot_report.md` reports analysis version `analyse-v3`), and on 2026-12-17 `python analyse.py --check`
 > on commit `05eda2c` printed "OK: results/ matches the current inputs" (exit 0).
+>
+> **Update, 2026-12-21:** `python -m pipeline run` now stores its runs in `lab/` by default, so demonstrations no longer
+> add rows to the published evidence. `--data-dir` is only needed for another folder.
 
 ```
 py -3.12 -m venv .venv
 .\.venv\Scripts\pip install -r requirements-platform.txt   # requirements.lock plus the platform packages the tests import
 .\.venv\Scripts\python -m pytest -rs          # full suite; the Docker tests skip without the setup above
-.\.venv\Scripts\python analyse.py --check     # results/ match the raw evidence (run before any new pipeline run)
+.\.venv\Scripts\python analyse.py --check     # results/ match the raw evidence
 .\.venv\Scripts\python -m pipeline run --fault F06 --diag-mode rule --patch-mode scripted
-.\.venv\Scripts\python analyse.py             # regenerate results/ to include the new run
 ```
-A new pipeline run appends rows to `results/evidence.jsonl` and adds a `runs/<id>/` folder. Until `analyse.py` is
-rerun, `analyse.py --check` reports STALE (exit 1).
+A new pipeline run is stored in `lab/` and doesn't change the published evidence. To add a run to the evidence on
+purpose, use `--data-dir .`; `analyse.py --check` then reports STALE (exit 1) until `analyse.py` is rerun.
 
 The `.venv` folder is left out of the repository (`.gitignore`) and should not be copied into an archive: a virtual
 environment stores absolute paths to its own folder and to the Python install, so it breaks when copied or moved.

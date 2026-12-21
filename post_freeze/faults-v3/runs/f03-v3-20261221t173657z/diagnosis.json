@@ -1,0 +1,19 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderController.java",
+      "line": null,
+      "reason": "no stack trace for a resource_leak incident; oracle localisation: file copied from the fault definition, not derived from incident evidence",
+      "evidence": "{\"actual\": \"40 more open files after 40 requests\", \"endpoint\": \"/api/orders/1/receipt\", \"expected\": \"no more open files after 40 requests than before\", \"kind\": \"resource_leak\", \"status\": null}"
+    }
+  ],
+  "provider_mode": "rule",
+  "model": null,
+  "attempts": [],
+  "oracle_localisation": true,
+  "samples": [],
+  "samples_disagree": null,
+  "top1_hit": null,
+  "top3_hit": null
+}

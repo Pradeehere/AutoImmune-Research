@@ -12,7 +12,7 @@ For the project team and reviewers. Work done on 21 December 2026 on branch `upg
 | 3 Interface | Done | Real phones, screen readers |
 | 4 Performance | Targets met | Overview page on a slow phone: 2.6 s |
 | 5 Security | Done, Java update included | – |
-| 6 Missing features | Done; all 12 faults with `faults-v2` | – |
+| 6 Missing features | Done; all 12 faults with `faults-v3` | – |
 | 7 Code quality | Done | – |
 | 8 Deployment | Works on one computer and on GitHub's Linux machines | Server, certificate |
 | 9 Research integrity | Checked; two outdated tables and the console's data replaced with approval | – |

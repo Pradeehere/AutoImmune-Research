@@ -163,19 +163,19 @@ def test_an_experiment_watch_never_writes_into_the_published_runs(lab, monkeypat
     monkeypatch.delenv("AUTOIMMUNE_DATA_DIR")
     monkeypatch.setattr(healthy_watch, "REPO", lab)
     (lab / "experiments").mkdir()
-    shutil.copytree(ROOT / "experiments" / "faults-v2", lab / "experiments" / "faults-v2")
+    shutil.copytree(ROOT / "experiments" / "faults-v3", lab / "experiments" / "faults-v3")
     (lab / "config").mkdir()
     shutil.copy2(ROOT / "config" / "semgrep-v2.yml", lab / "config")
     before = sorted((lab / "runs").glob("*"))
-    assert healthy_watch.main(["--seconds", "1", "--rps", "1", "--experiment", "faults-v2"]) == 0
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1", "--experiment", "faults-v3"]) == 0
     assert healthy_watch.main(["--seconds", "1", "--rps", "1"]) == 0
     assert sorted((lab / "runs").glob("*")) == before
-    assert len(list((lab / "post_freeze" / "faults-v2" / "runs").glob("*/healthy_watch.json"))) == 1
+    assert len(list((lab / "post_freeze" / "faults-v3" / "runs").glob("*/healthy_watch.json"))) == 1
     assert len(list((lab / "lab" / "runs").glob("*/healthy_watch.json"))) == 1
-    assert healthy_watch.main(["--seconds", "1", "--experiment", "faults-v2", "--data-dir", str(lab)]) == 2
-    assert healthy_watch.main(["--seconds", "1", "--data-dir", str(lab / "post_freeze" / "faults-v2")]) == 2      # two methods
+    assert healthy_watch.main(["--seconds", "1", "--experiment", "faults-v3", "--data-dir", str(lab)]) == 2
+    assert healthy_watch.main(["--seconds", "1", "--data-dir", str(lab / "post_freeze" / "faults-v3")]) == 2      # two methods
     err = capsys.readouterr().err
-    assert "hold the published pilot" in err and "already holds a run made with faults-v2" in err
+    assert "hold the published pilot" in err and "already holds a run made with faults-v3" in err
 
 
 def test_a_load_generator_that_writes_much_never_blocks_and_a_stale_report_is_no_proof(lab, monkeypatch):
@@ -270,9 +270,9 @@ def test_healthy_watch_with_an_experiment_keeps_every_measurement_and_counts_sin
     _healthy_watch_env(monkeypatch, lab, watch)
     monkeypatch.setattr(monitor.Monitor, "measure_reference", lambda self: {"order-total": {"ms": 5.0}})
     monkeypatch.setattr(monitor.Monitor, "exercise", lambda self, image: {"image": image, "findings": []})
-    assert healthy_watch.main(["--seconds", "1", "--rps", "1", "--experiment", "faults-v2"]) == 0
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1", "--experiment", "faults-v3"]) == 0
     rec = json.loads(next((lab / "data" / "runs").glob("healthy-watch-*/healthy_watch.json")).read_text(encoding="utf-8"))
-    assert rec["experiment"]["name"] == "faults-v2" and rec["reference"] == {"order-total": {"ms": 5.0}}
+    assert rec["experiment"]["name"] == "faults-v3" and rec["reference"] == {"order-total": {"ms": 5.0}}
     assert (rec["result"], rec["checks"], rec["checks_fired"]) == ("no_incident", 2, 1)
     assert rec["check_list"][0]["exercise"]["image"] == "sha256:base" and len(seen["probes"]) == 8
     assert rec["observer_version"] == seen["observer_version"] == "observer-v4"

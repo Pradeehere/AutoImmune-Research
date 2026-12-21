@@ -42,13 +42,13 @@ The AI model is used in steps 2 and 3 only. Everything else is ordinary code tha
 
 ## Faults
 
-There are 12 prepared faults. The published pilot repairs three of them from start to end: F01, F04 and F06. The separate experiment version `faults-v2` covers all 12:
+There are 12 prepared faults. The published pilot repairs three of them from start to end: F01, F04 and F06. The separate experiment version `faults-v3` covers all 12:
 
 ```powershell
-.\.venv\Scripts\python -m pipeline run --fault F08 --diag-mode rule --patch-mode scripted --experiment faults-v2
+.\.venv\Scripts\python -m pipeline run --fault F08 --diag-mode rule --patch-mode scripted --experiment faults-v3
 ```
 
-Its results go to `post_freeze/faults-v2/` and are never mixed with the pilot's. [Fault coverage](docs/upgrade/FAULT_EXPANSION_PLAN.md) shows how each fault is found and what each run gave.
+Its results go to `post_freeze/faults-v3/` and are never mixed with the pilot's. [Fault coverage](docs/upgrade/FAULT_EXPANSION_PLAN.md) shows how each fault is found and what each run gave.
 
 ## Results of the pilot
 

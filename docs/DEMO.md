@@ -12,6 +12,9 @@
 > **Update, 2026-12-17:** the STALE status above no longer holds. `results/` has since been regenerated
 > (`results/pilot_report.md` reports analysis version `analyse-v3`), and on 2026-12-17 `python analyse.py --check`
 > on commit `05eda2c` printed "OK: results/ matches the current inputs" (exit 0).
+>
+> **Update, 2026-12-21:** `python -m pipeline run` now stores its runs in `lab/` by default, so demonstrations no longer
+> add rows to the published evidence. `--data-dir` is only needed for another folder.
 
 Run these in the project folder (PowerShell). Every step must succeed before the demo.
 
@@ -96,7 +99,7 @@ Open a file quickly: `notepad runs\f06-rule-scripted-20261108t201808z\F06-script
 Common fixes:
 - `failed to connect to the docker API`: Docker Desktop isn't running. Start it and wait for "Engine running".
 - `No Python at ...`: run `py -3.12 -m venv .venv` then `.\.venv\Scripts\pip install -r requirements.lock`.
-- The run stops at step 2 or 3: open `runs\<run_id>\error.json` for the real cause. The recorded step 2 stops were
+- The run stops at step 2 or 3: open `lab\runs\<run_id>\error.json` for the real cause. The recorded step 2 stops were
   Docker build errors: restart Docker Desktop, wait for "Engine running", then rerun. The pipeline removes an old
   `autoimmune-app` container by itself, so use `docker ps` only to check that no other container holds port 18080 or 18081.
 

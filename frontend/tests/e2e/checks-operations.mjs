@@ -91,6 +91,12 @@ export function operationsChecks({ check, assert, settle, base }) {
     assert(await page.getByLabel('Comment (optional)').inputValue() === '', 'the comment is still there');
     assert(sent.length === 0, 'a cancelled dialog sent something');
   });
+  check('a release without recorded consequences shows no empty heading (invented answers)', {}, async (page) => {
+    await platform(page);
+    await open(page, `/releases/${id(1)}`);
+    await page.getByRole('heading', { name: 'What this release is' }).waitFor();
+    assert(await page.getByRole('heading', { name: 'If it is approved' }).count() === 0, 'the heading "If it is approved" stands above nothing');
+  });
   check('review 15 (invented answers): every Operations page names the tab', {}, async (page) => {
     await platform(page);
     const titles = [];

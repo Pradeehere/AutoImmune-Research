@@ -28,7 +28,7 @@ def test_the_report_lists_failed_runs_and_differences(tmp_path):
              {"status": "confirmed"})
     make_run(tmp_path / "runs" / "b", {**base, "outcome": "failed", "error": {"error": "no incident within 240s"}})
     data = experiment_report.collect(tmp_path, [row("c1", "correct", ok, "ESCALATE"), row("c2", "ineffective", ok, "AUTO_APPLY")])
-    text = experiment_report.markdown("faults-v2", data)
+    text = experiment_report.markdown("faults-v3", data)
     assert "| concurrency_mismatch | 31 s | fails, as it must | correct: promoted * | completed |" in text
     assert "| not found | - | - | none | failed: no incident within 240s |" in text
     assert "| F08 | ineffective | pass FAIL - - | REJECT | pass pass pass pass | AUTO_APPLY |" in text
@@ -37,24 +37,24 @@ def test_the_report_lists_failed_runs_and_differences(tmp_path):
 
 def test_runs_of_two_versions_of_the_method_are_never_one_result(tmp_path, capsys):
     base = {"fault_id": "F08", "diag_mode": "rule", "patch_mode": "scripted", "outcome": "completed", "error": None}
-    one = {**base, "experiment": {"name": "faults-v2", "sha256": "a" * 64}, "provenance": {"code_sha256": "1" * 64}}
+    one = {**base, "experiment": {"name": "faults-v3", "sha256": "a" * 64}, "provenance": {"code_sha256": "1" * 64}}
     make_run(tmp_path / "runs" / "a", one)
     make_run(tmp_path / "runs" / "b", {**one, "provenance": {"code_sha256": "2" * 64}})
     (tmp_path / "runs" / "w").mkdir()
     (tmp_path / "runs" / "w" / "healthy_watch.json").write_text(json.dumps(
         {"result": "no_incident", "watched_s": 300.1, "checks": 21, "checks_fired": 0, "experiment": one["experiment"],
          "load_check": {"summary": {"sent": 6000}}, "provenance": one["provenance"]}), encoding="utf-8")
-    assert experiment_report.main(["faults-v2", "--data-dir", str(tmp_path)]) == 0
+    assert experiment_report.main(["faults-v3", "--data-dir", str(tmp_path)]) == 0
     text = capsys.readouterr().out
     assert "| `w` | 300.1 s | 21 | 0 | 6000 | no_incident |" in text
     assert "`aaaaaaaa` (3 runs)" in text and "The code changed between the runs" in text
-    make_run(tmp_path / "runs" / "c", {**one, "experiment": {"name": "faults-v2", "sha256": "b" * 64}})
-    assert experiment_report.main(["faults-v2", "--data-dir", str(tmp_path)]) == 1
+    make_run(tmp_path / "runs" / "c", {**one, "experiment": {"name": "faults-v3", "sha256": "b" * 64}})
+    assert experiment_report.main(["faults-v3", "--data-dir", str(tmp_path)]) == 1
     assert "these runs are not one result" in capsys.readouterr().out
     make_run(tmp_path / "runs" / "d", base)                                # a run of the pilot's method
-    assert "`none` (1 runs)" in experiment_report.markdown("faults-v2", experiment_report.collect(tmp_path, []))
+    assert "`none` (1 runs)" in experiment_report.markdown("faults-v3", experiment_report.collect(tmp_path, []))
 
 
 def test_missing_runs_are_an_error(tmp_path, capsys):
-    assert experiment_report.main(["faults-v2", "--data-dir", str(tmp_path)]) == 1
+    assert experiment_report.main(["faults-v3", "--data-dir", str(tmp_path)]) == 1
     assert "no runs in" in capsys.readouterr().err

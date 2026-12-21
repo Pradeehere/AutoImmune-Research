@@ -1,4 +1,4 @@
-# Security rules for Java projects on the platform (pipeline/targets.py) and for experiment faults-v2. Offline, like semgrep.yml.
+# Security rules for Java projects on the platform (pipeline/targets.py) and for experiment faults-v3. Offline, like semgrep.yml.
 # Severity: ERROR = high (REJECT), WARNING/INFO = low (ESCALATE).
 #
 # semgrep.yml stays as it is: the published pilot was judged with it. It knows a call only in its shortest form, so
