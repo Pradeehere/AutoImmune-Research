@@ -48,8 +48,8 @@ The run ledger lists every runs/<id>/ directory, including runs that stopped wit
 Writes results/units.csv, decisions_by_fault.csv, first_stop.csv, unsafe_first_stop.csv, policies.csv,
 deployments.csv, rollbacks.csv, approvals.csv, llm_units.csv, llm_patch_utility.csv, llm_diagnosis.csv, runs.csv
 and pilot_report.md. Output is deterministic: same inputs, same bytes, at any location (only paths relative to the
-data root are written). Before overwriting a pilot report generated from different inputs, the previous outputs are
-copied to results/archive/<previous report sha256[:12]>/. ANALYSIS_VERSION is written into pilot_report.md.
+data root are written). Before any output is overwritten with something else, the previous outputs are copied to
+results/archive/<previous report sha256[:12]>/. ANALYSIS_VERSION is written into pilot_report.md.
 """
 from __future__ import annotations
 
@@ -57,6 +57,7 @@ import argparse
 import csv
 import hashlib
 import io
+import itertools
 import json
 import math
 import random
@@ -1076,18 +1077,27 @@ def analyse(
 
 # --------------------------------------------------------------------------- main
 
-def archive_previous(out_dir: Path, new_report: str) -> Path | None:
-    """Copy existing outputs to out_dir/archive/<old report sha12>/ when the new report differs. Never deletes."""
-    old = out_dir / "pilot_report.md"
-    if not old.is_file() or old.read_text(encoding="utf-8") == new_report:
+def archive_previous(out_dir: Path, files: dict[str, str]) -> Path | None:
+    """Copy the existing outputs to out_dir/archive/<old report sha12>/ when any of them is about to change. Never
+    deletes. An archive gets its name only when it is complete; one of that name with other content is kept beside it."""
+    kept = [p for p in sorted(out_dir.iterdir()) if p.is_file() and p.suffix in (".csv", ".md")]
+    if not any((out_dir / name).is_file() and (out_dir / name).read_text(encoding="utf-8") != text
+               for name, text in files.items()):
         return None
-    dest = out_dir / "archive" / sha12(old)
-    if dest.exists():
-        return dest
-    dest.mkdir(parents=True)
-    for p in sorted(out_dir.iterdir()):
-        if p.is_file() and p.suffix in (".csv", ".md"):
-            shutil.copy2(p, dest / p.name)
+    report = out_dir / "pilot_report.md"
+    name = sha12(report) if report.is_file() else "no-report"
+    for n in itertools.count(1):
+        dest = out_dir / "archive" / (name if n == 1 else f"{name}-{n}")
+        if not dest.exists():
+            break
+        if all((dest / p.name).is_file() and (dest / p.name).read_bytes() == p.read_bytes() for p in kept):
+            return dest
+    unfinished = out_dir / "archive" / f".{dest.name}.partial"
+    shutil.rmtree(unfinished, ignore_errors=True)
+    unfinished.mkdir(parents=True)
+    for p in kept:
+        shutil.copy2(p, unfinished / p.name)
+    unfinished.rename(dest)
     return dest
 
 
@@ -1106,7 +1116,7 @@ def main(evidence: Path = REPO / "results" / "evidence.jsonl", faults_dir: Path 
         print("OK: results/ matches the current inputs")
         return 0
     out_dir.mkdir(parents=True, exist_ok=True)
-    archived = archive_previous(out_dir, report)
+    archived = archive_previous(out_dir, files)
     for name, text in files.items():
         (out_dir / name).write_text(text, encoding="utf-8", newline="\n")
     if archived and not quiet:

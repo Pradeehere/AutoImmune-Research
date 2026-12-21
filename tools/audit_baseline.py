@@ -1,6 +1,8 @@
 """Read-only baseline manifest for the reproducibility audit (ticket AI-R0-001).
 
-    python tools/audit_baseline.py --out docs/audit/baseline_manifest.json [--zip PATH_TO_ARCHIVE]
+    python tools/audit_baseline.py --out docs/audit/current_manifest.json [--zip PATH_TO_ARCHIVE]
+
+docs/audit/baseline_manifest.json is the frozen starting point of the first audit; this tool refuses to replace it.
 
 Records, without changing anything in the repository:
   - git HEAD, branch and the working-tree / index changes;
@@ -256,6 +258,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--zip", type=Path, help="source archive to hash (recorded by file name only)")
     ap.add_argument("--repo", type=Path, default=REPO)
     args = ap.parse_args(argv)
+    if args.out and args.out.name == "baseline_manifest.json" and args.out.exists():
+        ap.error(f"{args.out} is the frozen baseline; write to another file, e.g. docs/audit/current_manifest.json")
     manifest = build_manifest(args.repo.resolve(), args.zip)
     text = json.dumps(manifest, indent=2, sort_keys=False) + "\n"
     if args.out:

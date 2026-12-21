@@ -4,7 +4,7 @@
 
 One row per run: which rule found the fault and after how long, whether the target test was proven to fail on the faulty
 code, and how the deployment ended. One row per candidate: gates and decision here and in results/evidence.jsonl (the
-newest row of the same candidate_id, which is a hash of the patch). A run that did not finish is listed with its error,
+newest row of the same candidate_id, which is a hash of the patch; runs that the pilot's analysis excludes don't count). A run that did not finish is listed with its error,
 never left out. Runs of the healthy watch (false alarms) are listed too. The report says which version of the method (hash of
 experiments/<name>/) and which code (hash of pipeline/*.py) made each run; runs of different versions of the method are never
 one result: the exit code is 1 then. --write saves SUMMARY.md and summary.json beside the runs. Reads only; no Docker, no
@@ -18,6 +18,9 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+import analyse  # noqa: E402
+
 GATES = ("v0", "v1", "v2", "v3")
 SHORT = {"pass": "pass", "fail": "FAIL", "error": "error", "timeout": "timeout", "not_run": "-"}
 
@@ -121,7 +124,9 @@ def main(argv: list[str] | None = None) -> int:
     if not (folder / "runs").is_dir():
         print(f"no runs in {folder}", file=sys.stderr)
         return 1
-    data = collect(folder, _rows(REPO / "results" / "evidence.jsonl"))
+    evidence = REPO / "results" / "evidence.jsonl"
+    excluded = set(analyse.load_analysis_exclusions(evidence)) if evidence.is_file() else set()
+    data = collect(folder, analyse.eligible_rows(_rows(evidence), excluded))
     text = markdown(a.name, data)
     print(text)
     if a.write:

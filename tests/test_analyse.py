@@ -279,6 +279,27 @@ def test_changed_inputs_archive_the_previous_report_instead_of_overwriting(world
     assert len(archived) == 1 and (archived[0] / "pilot_report.md").read_bytes() == old
 
 
+def test_every_changed_table_is_archived_and_an_archive_is_complete_or_absent(world):
+    tmp, ev, _ = world
+    out = tmp / "results"
+
+    def rebuild():
+        analyse.main(ev, tmp / "faults", out, runs_dir=None, quiet=True)
+        return sorted(p.name for p in (out / "archive").iterdir()) if (out / "archive").is_dir() else []
+    rebuild()
+    good = (out / "units.csv").read_bytes()
+    assert rebuild() == []                                                # nothing changed, nothing to keep
+    (out / "units.csv").write_bytes(b"edited by hand\n")                  # one table differs, the report does not
+    name = analyse.sha12(out / "pilot_report.md")
+    (out / "archive" / f".{name}.partial").mkdir(parents=True)            # an earlier copy was cut off
+    assert rebuild() == [name] and (out / "archive" / name / "units.csv").read_bytes() == b"edited by hand\n"
+    assert (out / "units.csv").read_bytes() == good
+    (out / "units.csv").write_bytes(b"edited again\n")                    # another state under the same report
+    assert rebuild() == [name, f"{name}-2"]
+    assert (out / "archive" / f"{name}-2" / "units.csv").read_bytes() == b"edited again\n"
+    assert (out / "archive" / name / "units.csv").read_bytes() == b"edited by hand\n"
+
+
 def test_three_approval_sources_are_reported_separately(world):
     tmp, ev, ids = world
     append(ev, [row("F99", ids["correct"], decision="ESCALATE", run=f"a{i}", ts=f"2026-10-19T12:0{i}:00+00:00",

@@ -148,3 +148,12 @@ def test_a_git_that_fails_is_unknown_never_clean(tmp_path):
     info = ab.git_info(tmp_path)                                           # not a repository
     assert info["head"] is None and info["dirty"] is None and info["changes"] is None
     assert info["tracked_hidden_or_label_files"] is None
+
+
+def test_the_frozen_baseline_is_never_replaced(tmp_path, capsys):
+    frozen = tmp_path / "baseline_manifest.json"
+    frozen.write_text("{}", encoding="utf-8")
+    with pytest.raises(SystemExit) as stop:
+        ab.main(["--out", str(frozen), "--repo", str(tmp_path)])
+    assert stop.value.code == 2 and "frozen baseline" in capsys.readouterr().err
+    assert frozen.read_text(encoding="utf-8") == "{}"

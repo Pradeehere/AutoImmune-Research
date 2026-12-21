@@ -29,9 +29,9 @@ spec:
         - namespaceSelector:
             matchLabels:
               name: ingress-system
-        - podSelector:
+        - namespaceSelector:                 # Prometheus runs in its own namespace, as canary-rollout.yaml expects
             matchLabels:
-              role: prometheus-scraper
+              kubernetes.io/metadata.name: monitoring
       ports:
         - protocol: TCP
           port: 8080

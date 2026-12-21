@@ -1,11 +1,14 @@
 """Deployment demo driver (real Docker).
 
     python tools/deploy_demo.py [--data-dir DIR] [--take-over] baseline
-    python tools/deploy_demo.py [--data-dir DIR] record-probes
+    python tools/deploy_demo.py [--data-dir DIR] record-probes [--write]
     python tools/deploy_demo.py [--data-dir DIR] [--take-over] candidate F06 correct --gates-run <sandbox run_id>
                                                  [--approval-source human_relayed|scripted_test]
     python tools/deploy_demo.py [--data-dir DIR] watch 60 [--no-probes]
     python tools/deploy_demo.py [--data-dir DIR] [--take-over] fault F01 [--watch 30] [--no-probes]
+
+`record-probes` shows what the healthy app answers and whether config/probes.yaml still says the same. That file belongs
+to the published pilot (its hash is in every record), so it is replaced only with --write.
 
 `candidate` takes a scripted candidate and its saved gates.json, diagnoses with rule mode, decides,
 asks for approval on ESCALATE (stdin), deploys, runs the health window, promotes or rolls back, and
@@ -231,7 +234,8 @@ def main(argv: list[str] | None = None) -> int:
                          "faulty build of an earlier `fault` command; an unlabelled container is never replaced")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("baseline")
-    sub.add_parser("record-probes")
+    p = sub.add_parser("record-probes")
+    p.add_argument("--write", action="store_true", help="replace config/probes.yaml, which the published pilot used")
     c = sub.add_parser("candidate")
     c.add_argument("fault")
     c.add_argument("kind")
@@ -264,8 +268,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps(deploy.start_baseline(), indent=2))
                 print(json.dumps(deploy.check_once(deploy.load_config(), deploy.load_probes()), indent=2))
             elif args.cmd == "record-probes":
-                deploy.record_probes()
-                print((REPO / "config" / "probes.yaml").read_text(encoding="utf-8"))
+                before = deploy.load_probes()
+                probes = deploy.record_probes(write=args.write)
+                print(json.dumps(probes, indent=2))
+                print("the same as config/probes.yaml" if probes == before else "DIFFERENT from config/probes.yaml"
+                      + (", which was replaced" if args.write else "; nothing was written (--write replaces it)"))
             else:
                 candidate(args.fault, args.kind, args.gates_run, args.approval_source, data_dir=args.data_dir,
                           run_id=owner)

@@ -1104,6 +1104,16 @@ def test_PR1_record_probes_keeps_probes_it_does_not_know(tmp_path, monkeypatch):
     assert "search-alice-uppercase" in (tmp_path / "config" / "probes.yaml").read_text(encoding="utf-8").split("- ")[0]
 
 
+def test_probes_can_be_measured_without_replacing_the_published_file(tmp_path, monkeypatch):
+    path = tmp_path / "config" / "probes.yaml"
+    path.parent.mkdir()
+    path.write_text("[]\n", encoding="utf-8")
+    monkeypatch.setattr(deploy, "is_baseline_running", lambda: True)
+    probes = deploy.record_probes(tmp_path, CFG, write=False, http_get=lambda url, timeout=None: SimpleNamespace(
+        status_code=200, text="1"))
+    assert len(probes) == len(deploy.PROBE_PATHS) and path.read_text(encoding="utf-8") == "[]\n"
+
+
 # ====================================================================== P01 review fixups (R1-R4)
 
 OCI_LABELS = {"org.opencontainers.image.ref.name": "ubuntu", "org.opencontainers.image.version": "24.04"}

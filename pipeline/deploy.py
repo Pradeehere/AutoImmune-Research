@@ -745,10 +745,10 @@ PROBE_PATHS = [  # (name, path, compare body?)
 ]
 
 
-def record_probes(repo: Path = REPO, cfg: dict | None = None, http_get=requests.get) -> list[dict]:
+def record_probes(repo: Path = REPO, cfg: dict | None = None, http_get=requests.get, *, write: bool = True) -> list[dict]:
     """Record expected status/body of each PROBE_PATHS probe from the running app. Run against the healthy baseline
     only. Probes already in config/probes.yaml that PROBE_PATHS does not know are KEPT unchanged (not re-recorded)
-    and named in the file header, never silently dropped (P00 finding PR1)."""
+    and named in the file header, never silently dropped (P00 finding PR1). write=False only returns them."""
     cfg = cfg or load_config(repo)
     if not is_baseline_running():
         raise DeployError(f"record_probes must run against {BASELINE_TAG} ({image_id(BASELINE_TAG)}), not "
@@ -765,6 +765,8 @@ def record_probes(repo: Path = REPO, cfg: dict | None = None, http_get=requests.
     known = {p["name"] for p in probes}
     kept = [p for p in existing if isinstance(p, dict) and p.get("name") not in known]
     probes += kept
+    if not write:
+        return probes
     header = (f"# Health-window probes. Expected values recorded from the healthy app ({BASELINE_TAG}) on {_now()}\n"
               "# by pipeline.deploy.record_probes(). Bodies are compared as JSON (exact decimals) or as text.\n")
     if kept:

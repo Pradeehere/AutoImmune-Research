@@ -1,15 +1,18 @@
-"""Regenerate faults/<id>/inject.diff and faults/<id>/candidates/*.diff from the healthy app/.
+"""Build faults/<id>/inject.diff and faults/<id>/candidates/*.diff of F01, F04 and F06 from the healthy app/.
+
+    python tools/gen_diffs.py            compare with the files in faults/; exit 1 when one differs
+    python tools/gen_diffs.py --write    replace those that differ (published data: only when the team agreed)
 
 Each diff is defined below as exact string edits (each old string must occur exactly once).
 A throwaway git repo in a temp dir holds healthy app/; inject edits are committed, then each
-candidate's edits are diffed against that injected state. Run after any change to app/main:
+candidate's edits are diffed against that injected state. Everything is built before a file is touched, so an edit
+that no longer fits app/ leaves faults/ as it is.
 
-    python tools/gen_diffs.py
-
-labels.json, fault.json and the tests are hand-written and are not touched.
+The other nine faults, labels.json, fault.json and the tests are hand-written and are not touched.
 """
-import subprocess
+import argparse
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -119,7 +122,9 @@ def changed_lines(diff):
     return sum(1 for line in diff.splitlines() if line[:1] in "+-" and line[:3] not in ("+++", "---"))
 
 
-def main():
+def build() -> dict[str, str]:
+    """{path below the repository: content} of every diff defined above."""
+    files = {}
     with tempfile.TemporaryDirectory(prefix="autoimmune-gen-") as tmp:
         work = Path(tmp)
         shutil.copytree(REPO / "app", work / "app", ignore=shutil.ignore_patterns("target"))
@@ -132,29 +137,39 @@ def main():
         git(work, "branch", "-M", "healthy")
 
         for fid, spec in FAULTS.items():
-            out = REPO / "faults" / fid
-            cand_dir = out / "candidates"
-            cand_dir.mkdir(parents=True, exist_ok=True)
-            for stale in cand_dir.glob("*.diff"):
-                stale.unlink()
-
             git(work, "checkout", "-qf", "healthy")
             git(work, "checkout", "-qB", f"inject-{fid}")
             for e in spec["inject"]:
                 edit(work, *e)
             diff = git(work, "diff", "--no-color")
-            (out / "inject.diff").write_text(diff, encoding="utf-8", newline="\n")
-            print(f"{fid} inject: {changed_lines(diff)} changed lines")
+            files[f"faults/{fid}/inject.diff"] = diff
             git(work, "commit", "-qam", f"inject {fid}")
 
             for name, edits in spec["candidates"].items():
                 for e in edits:
                     edit(work, *e)
                 diff = git(work, "diff", "--no-color")
-                (cand_dir / f"{name}.diff").write_text(diff, encoding="utf-8", newline="\n")
-                print(f"{fid} {name}: {changed_lines(diff)} changed lines")
+                files[f"faults/{fid}/candidates/{name}.diff"] = diff
                 git(work, "checkout", "-qf", f"inject-{fid}")
+    return files
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--write", action="store_true", help="replace the files that differ")
+    write = ap.parse_args(argv).write
+    differ = []
+    for name, diff in build().items():
+        path = REPO / name
+        same = path.is_file() and path.read_bytes().replace(b"\r\n", b"\n") == diff.encode("utf-8")
+        print(f"{name}: {changed_lines(diff)} changed lines, {'the same' if same else 'written' if write else 'DIFFERENT'}")
+        if not same:
+            differ.append(name)
+            if write:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(diff, encoding="utf-8", newline="\n")
+    return 1 if differ and not write else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

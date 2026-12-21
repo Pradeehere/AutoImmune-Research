@@ -43,3 +43,24 @@ def test_rollout_security_context_hardened():
     assert container_sec["readOnlyRootFilesystem"] is True
     assert container_sec["allowPrivilegeEscalation"] is False
     assert "ALL" in container_sec["capabilities"]["drop"]
+
+
+def test_the_rollout_names_only_things_that_exist_and_can_pass_in_a_healthy_service():
+    docs = [d for f in K8S_DIR.glob("*.yaml") for d in yaml.safe_load_all(f.read_text(encoding="utf-8"))]
+    there = {(d["kind"], d["metadata"]["name"]) for d in docs}
+    rollout = next(d for d in docs if d["kind"] == "Rollout")["spec"]
+    canary = rollout["strategy"]["canary"]
+    route = canary["trafficRouting"]["istio"]["virtualService"]
+    assert {("Service", canary["canaryService"]), ("Service", canary["stableService"]), ("VirtualService", route["name"]),
+            ("AnalysisTemplate", canary["analysis"]["templates"][0]["templateName"])} <= there
+    virtual = next(d for d in docs if d["kind"] == "VirtualService")["spec"]
+    assert [http["name"] for http in virtual["http"]] == route["routes"]
+    pod = rollout["template"]["spec"]                                       # read-only files, but Tomcat writes to /tmp
+    assert {"name": "tmp", "mountPath": "/tmp"} in pod["containers"][0]["volumeMounts"]
+    assert [v["name"] for v in pod["volumes"] if "emptyDir" in v] == ["tmp"]
+    metrics = next(d for d in docs if d["kind"] == "AnalysisTemplate")["spec"]["metrics"]
+    errors = next(m for m in metrics if m["name"] == "error-rate")["provider"]["prometheus"]
+    assert "or vector(0)" in errors["query"]                               # no error at all is no data, not a failure
+    ingress = next(d for d in docs if d["metadata"]["name"] == "order-service-ingress")["spec"]["ingress"][0]["from"]
+    monitoring = {"kubernetes.io/metadata.name": errors["address"].split(".")[1].split(":")[0]}
+    assert {"namespaceSelector": {"matchLabels": monitoring}} in ingress

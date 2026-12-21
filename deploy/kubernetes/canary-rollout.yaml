@@ -59,6 +59,9 @@ spec:
             capabilities:
               drop:
                 - ALL
+          volumeMounts:
+            - name: tmp                      # Tomcat needs one writable folder
+              mountPath: /tmp
           resources:
             requests:
               cpu: "250m"
@@ -80,6 +83,28 @@ spec:
             initialDelaySeconds: 15
             periodSeconds: 5
             timeoutSeconds: 2
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: order-service-vsvc
+  namespace: autoimmune-system
+spec:
+  hosts:
+    - order-service-stable
+  http:
+    - name: primary                          # the rollout above moves these two weights
+      route:
+        - destination:
+            host: order-service-stable
+          weight: 100
+        - destination:
+            host: order-service-canary
+          weight: 0
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
@@ -96,7 +121,7 @@ spec:
         prometheus:
           address: http://prometheus.monitoring:9090
           query: |
-            sum(rate(http_server_requests_seconds_count{status=~"5.*",app="order-service"}[1m]))
+            (sum(rate(http_server_requests_seconds_count{status=~"5.*",app="order-service"}[1m])) or vector(0))
             /
             sum(rate(http_server_requests_seconds_count{app="order-service"}[1m]))
     - name: p95-latency
