@@ -179,6 +179,26 @@ export function researchChecks({ check, assert, settle, cramped, base, snapshot 
     assert(await cohort.getAttribute('aria-checked') === 'true' && await page.getByText(/^\d+ of \d+ shown$/).innerText() === some, 'the filter is lost on reload');
   });
 
+  check('the moving water of the header gives way where its frames are slow', {}, async (page) => {
+    await page.addInitScript(() => {                       // a browser that draws WebGL slowly and does not say so
+      const real = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function getContext(kind, options) {
+        if (kind !== 'webgl') return real.call(this, kind, options);
+        const gl = real.call(this, kind, { ...options, failIfMajorPerformanceCaveat: false });
+        window.water = { gl };
+        if (gl) { const extension = gl.getExtension.bind(gl); gl.getExtension = (name) => (name === 'WEBGL_debug_renderer_info' ? null : extension(name)); }
+        return gl;
+      };
+      window.requestAnimationFrame = (draw) => window.setTimeout(() => draw(performance.now()), 60);
+    });
+    await page.goto(`${base}/console`);
+    await settle(page);
+    await page.waitForFunction(() => window.water && (!window.water.gl || window.water.gl.isContextLost()));
+    await page.locator('header').getByRole('link', { name: 'Validation Cost', exact: true }).click();
+    await page.waitForURL(`${base}/console/validation-cost`);
+    return await page.evaluate(() => (window.water.gl ? 'stopped' : 'this browser has no WebGL at all'));
+  });
+
   check('the header fits between the tested widths too', {}, async (page) => {
     await page.goto(`${base}/console/risk-estimation`);
     await settle(page);
