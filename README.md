@@ -42,13 +42,13 @@ The AI model is used in steps 2 and 3 only. Everything else is ordinary code tha
 
 ## Faults
 
-There are 12 prepared faults. The published pilot repairs three of them from start to end: F01, F04 and F06. The separate experiment version `faults-v3` covers all 12:
+There are 12 prepared faults. The published pilot repairs three of them from start to end: F01, F04 and F06. The separate experiment version `faults-v4` covers all 12:
 
 ```powershell
-.\.venv\Scripts\python -m pipeline run --fault F08 --diag-mode rule --patch-mode scripted --experiment faults-v3
+.\.venv\Scripts\python -m pipeline run --fault F08 --diag-mode rule --patch-mode scripted --experiment faults-v4
 ```
 
-Its results go to `post_freeze/faults-v3/` and are never mixed with the pilot's. [Fault coverage](docs/upgrade/FAULT_EXPANSION_PLAN.md) shows how each fault is found and what each run gave.
+Its results go to `post_freeze/faults-v4/` and are never mixed with the pilot's. [Fault coverage](docs/upgrade/FAULT_EXPANSION_PLAN.md) shows how each fault is found and what each run gave.
 
 ## Results of the pilot
 
@@ -63,9 +63,9 @@ The figures come from `results/pilot_report.md`, which `python analyse.py` build
 | ... and were wrong | **2 of 5** | **11 of 18** |
 
 - The hand-built patches test the checks. Most are wrong on purpose, so the two columns are never added together.
-- "Wrong" is decided afterwards by hidden tests that the pipeline never sees. A second person hasn't confirmed these labels yet.
+- "Wrong" is decided afterwards by hidden tests that the pipeline never sees. No person has checked these labels yet. For F02, F05 and F07 (15 of the hand-built patches, 4 of the 11 wrong ones) no record of such a test run exists; [the integrity report](docs/upgrade/RESEARCH_INTEGRITY_REPORT.md#labels-without-a-record) explains it.
 - The 5 patches came from `openai/gpt-oss-120b` (15 attempts). None of the 37 attempts by two small local models passed gate V1.
-- One AI-written repair of F06 was deployed and promoted without a person, and the hidden tests confirm it.
+- Three AI-written repairs were deployed and promoted without a person. The hidden tests confirm the one for F06 and reject the ones for F01 and F04.
 - Three rollbacks are recorded. All were planned demonstrations with a slow patch, not real incidents.
 - Four times a person decided about a patch, always about the same hand-built one for F04.
 - The sample is small: six faults in one service. It shows that the problem exists, not how often it happens.
@@ -121,8 +121,8 @@ The pilot used an older version of the service's libraries. [experiments/pilot-v
 | [docs/upgrade/](docs/upgrade/) | **Current** (December 2026): guides, tests, security, performance, limits, audit and scorecard |
 | [docs/PROJECT_REPORT.md](docs/PROJECT_REPORT.md), [docs/research/](docs/research/) | The report and the research documents |
 | [experiments/](experiments/) | Experiment versions, one folder each |
-| [docs/TRACEABILITY.md](docs/TRACEABILITY.md) | Which code and test covers which requirement |
-| `docs/PHASE*.md`, `docs/PLAN.md`, `docs/RUNBOOK.md`, `docs/READINESS_MATRIX.md`, `docs/audit/`, `docs/final_upgrade/` | A record of earlier work. Commands, counts and status in them are out of date |
+| `docs/PHASE*.md`, `docs/PLAN.md`, `docs/RUNBOOK.md`, `docs/READINESS_MATRIX.md`, `docs/TRACEABILITY.md`, `docs/audit/`, `docs/final_upgrade/` | A record of earlier work. Commands, counts and status in them are out of date |
+| `docs/production/` | A design for a Kubernetes installation that was never built. The notes at the top say what differs from the real system |
 
 ## Team
 

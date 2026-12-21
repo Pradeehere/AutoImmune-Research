@@ -21,7 +21,7 @@ The project has its own command. It lists first and removes only when asked.
 .\.venv\Scripts\python -m pipeline cleanup --apply    # removes exactly that list
 ```
 
-- **Goes:** images named `order-service:…` that no container uses, at least one day old, and `autoimmune-*` folders in the temporary directory.
+- **Goes:** images named `order-service:…` that no container uses, at least one day old, and the pipeline's own scratch folders in the temporary directory (`autoimmune-run-`, `-sbx-`, `-release-`, `-apply-` and `-orders-death-…`).
 - **Stays:** `order-service:baseline`, every image that a waiting, running or unverified release needs for a rollback, all containers, volumes and other images, `runs/`, `results/`, `cache/` and `post_freeze/`.
 - **Why it is safe:** each image is built from a recorded patch and can be built again. The records themselves aren't touched.
 - Docker lists every image with 478 MB, but the 44 images share almost everything. Removing all of them frees about 0.4 GB.

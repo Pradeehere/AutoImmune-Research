@@ -10,7 +10,7 @@
 |---|---|---|
 | Tokens | Random 48 bytes, stored as SHA-256 only, end after 30 days with `platform.ps1`, 90 days with `admin token-create` (`--days` changes it) | `tests/test_platform_api.py` |
 | Revoking | `admin token-revoke` works at once and ends the browser sessions; no restart | same, and the running platform |
-| Failed sign-ins | From the 10th in a row a client gets 429 with a waiting time | running platform over HTTPS |
+| Failed sign-ins | From the 10th within a minute a client gets 429 with a waiting time | running platform over HTTPS |
 | Browser session | Cookie `HttpOnly`, `Secure`, `SameSite=Strict`; ends after 1 hour without use and after 8 hours at the latest; nothing secret in browser storage | browser test reads cookies and storage |
 | Request forgery | Changes need the session's `X-CSRF-Token`, else 403 | running platform |
 | Sign-out | The session ends on the server; the old cookie gets 401 | running platform |

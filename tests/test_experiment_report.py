@@ -55,6 +55,23 @@ def test_runs_of_two_versions_of_the_method_are_never_one_result(tmp_path, capsy
     assert "`none` (1 runs)" in experiment_report.markdown("faults-v3", experiment_report.collect(tmp_path, []))
 
 
+def test_a_run_that_the_pilots_analysis_excludes_is_no_comparison(tmp_path, monkeypatch, capsys):
+    (tmp_path / "results").mkdir()
+    (tmp_path / "config").mkdir()
+    rows = [{**row(cid, "correct", ("pass",) * 4, "AUTO_APPLY"), "run_id": run} for cid, run in (("c1", "bad"), ("c2", "good"))]
+    (tmp_path / "results" / "evidence.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    (tmp_path / "config" / "analysis_exclusions.json").write_text(json.dumps({"schema_version": 1, "excluded_runs": [
+        {"run_id": "bad", "classification": "invalid_detection", "reason": "another check raised the incident"}]}), encoding="utf-8")
+    make_run(tmp_path / "new" / "runs" / "a", {"fault_id": "F08", "outcome": "completed", "error": None},
+             [row("c1", "one", ("pass",) * 4, "ESCALATE"), row("c2", "two", ("pass",) * 4, "ESCALATE")])
+    monkeypatch.setattr(experiment_report, "REPO", tmp_path)
+    assert experiment_report.main(["faults-v3", "--data-dir", str(tmp_path / "new")]) == 0
+    text = capsys.readouterr().out
+    assert "| F08 | one | pass pass pass pass | ESCALATE | no row | no row |" in text
+    assert "| F08 | two | pass pass pass pass | ESCALATE | pass pass pass pass | AUTO_APPLY |" in text
+    assert "2 candidates; 1 with another" in text
+
+
 def test_missing_runs_are_an_error(tmp_path, capsys):
     assert experiment_report.main(["faults-v3", "--data-dir", str(tmp_path)]) == 1
     assert "no runs in" in capsys.readouterr().err

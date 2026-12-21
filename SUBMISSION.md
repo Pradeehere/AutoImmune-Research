@@ -22,7 +22,7 @@
 | `tests/` | Automated tests. In the 2026-12-17 final runs on commit `6df41ae`, 2,250 passed without Docker (1 skipped) and all 39 Docker-marked tests passed (`docs/final_upgrade/evidence/FINAL_VERIFICATION.md`) |
 | `results/` | Not tracked in git. Generated tables (`*.csv`, `pilot_report.md` from `analyse.py`), the dashboard (`tools/make_dashboard.py`) and oracle labels (`oracle_report.jsonl` from `tools/oracle.py`). `evidence.jsonl` holds one raw row per candidate in each recorded run; the gate results of four incomplete or pre-S0 runs exist only in `runs/` (see `results/runs.csv`) |
 | `runs/<run_id>/` | Not tracked in git. Raw artifacts of every pipeline run (incident, diagnosis, patches, gate logs, decisions, approvals, deployments, rollbacks) |
-| `cache/` | Recorded LLM requests and responses (40 entries: qwen2.5-coder:7b 16, qwen2.5-coder:1.5b 12, openai/gpt-oss-120b 12), kept as an audit record. Only the 12 gpt-oss-120b entries use the current cache-key version; no replay-mode run has completed |
+| `cache/` | Recorded LLM requests and responses (40 entries: qwen2.5-coder:7b 16, qwen2.5-coder:1.5b 12, openai/gpt-oss-120b 12), kept as an audit record. Only the 12 gpt-oss-120b entries use the current cache-key version. One replay run completed, without a deployment (`runs/f06-replay-replay-20261110t050659z`, gates only) |
 | `docs/` | Project report, audit (`audit/`), demo script, experiment protocol and data split, fault catalog, label-adjudication sheet, phase notes, runbook, plans |
 | `tools/` | Independent oracle (`oracle.py`), dashboard generator (`make_dashboard.py`), healthy-load watch (`healthy_watch.py`) and load generator (`load.py`), audit manifest tool (`audit_baseline.py`), and helpers: deployment demo, candidate gating, diff generation, LLM smoke test, CRA research prototype (`research/`) |
 
@@ -50,8 +50,9 @@
 ## Run it (Windows)
 Needs Python 3.12 (the `py` launcher), Git, Docker Desktop, and network access for first setup. The gates run Maven
 offline (`--network none`), so they also need the images `maven:3.9-eclipse-temurin-17` and `semgrep/semgrep:1.100.0`
-(the Docker tests also use `alpine`), and the Docker volume `autoimmune-m2` filled once with a Maven repository at
-`/m2/repository` by a networked `mvn` run; no script in the repo does this. Without that volume the gates end in tool errors and the Docker tests are skipped.
+(the Docker tests also use `alpine`), and the Docker volume `autoimmune-m2` filled once with a Maven repository. The
+command for it is in the README under "Setup". Without that volume `run` stops before it changes anything, and the
+Docker tests are skipped.
 
 > **Phase 1 notice (2026-11-19).** `analyse.py --check` currently reports STALE on purpose: the analysis code is
 > now `analyse-v2` and the published `results/` were built by v1 from older evidence. Regenerating replaces

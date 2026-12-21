@@ -76,7 +76,7 @@ The Java code of the service, the faults and the tests are the same with the new
 |---|---|
 | In this pilot, passing every gate did not guarantee a correct patch: 2 of the 5 AI patches that the policy would apply automatically were wrong | How often this happens in general |
 | Each gate stopped some bad patches that the earlier gates let through | That the gates are complete |
-| One AI-written fix for F06 was deployed, promoted and labelled correct by the independent check | That the system repairs faults reliably |
+| Three AI-written fixes were deployed and promoted. The independent check labels the one for F06 correct and the ones for F01 and F04 wrong | That the system repairs faults reliably |
 | Rollback works on a planted slow patch | That a real bad release has been caught: all 3 recorded rollbacks were staged |
 | Hidden tests were never shown to the pipeline | That the labels are final: the second reviewer's check is still open |
 

@@ -67,7 +67,7 @@ Open http://127.0.0.1:8080/operations and sign in with a token that `setup` prin
 | `.\platform.ps1 token --role reviewer --subject rita` | Issues a sign-in token |
 | `.\platform.ps1 backup` | Writes one backup file and proves that it restores. Until then its name ends in `.partial`; such a file is not a backup |
 | `.\platform.ps1 restore <file> --yes` | Puts a backup in place; the replaced database is kept. If anything fails before the last step, nothing has changed. Tokens revoked since then stay revoked, and everybody has to sign in again |
-| `.\platform.ps1 stop` | Lets the worker finish its job, then stops; data is kept |
+| `.\platform.ps1 stop` | Stops the services and the worker; data is kept. If the worker is still busy after 30 seconds, it says so and everything else stays up: run it again later, or wait longer with `--wait 600` |
 
 Roles: `reader` looks, `operator` uploads, validates and requests releases, `reviewer` approves or rejects, `admin` registers projects and can also do an operator's work. Nobody can approve their own request.
 
@@ -105,7 +105,7 @@ Plain HTTP then only redirects. `--address 0.0.0.0` opens the console to the net
 
 ## Settings
 
-`setup` writes all of these for you. They matter only if you install by hand.
+`setup` writes the ones that are needed: the database addresses and passwords, the folders, the ports and the group. The optional ones you set yourself in the window before `start` or `watch`; the table says so.
 
 | Setting | Meaning |
 |---|---|
@@ -113,13 +113,13 @@ Plain HTTP then only redirects. `--address 0.0.0.0` opens the console to the net
 | `AUTOIMMUNE_MIGRATION_URL`, `AUTOIMMUNE_RUNTIME_PASSWORD` | Used only by `admin setup-db` |
 | `AUTOIMMUNE_REGISTRY` | The `targets.json` file |
 | `AUTOIMMUNE_ARTIFACT_ROOT` | Folder with patches and release records |
-| `AUTOIMMUNE_COOKIE_SECURE` | `1` by default. Chrome and Edge accept the cookie on `127.0.0.1` without HTTPS |
+| `AUTOIMMUNE_COOKIE_SECURE` | `1` by default. Chrome and Edge accept the cookie on `127.0.0.1` without HTTPS. Only for an API started without Compose |
 | `AUTOIMMUNE_TRUST_PROXY` | `1` only when nothing but the web server can reach the API |
-| `AUTOIMMUNE_API_DOCS` | `1` shows the API documentation on the API port; off by default |
-| `AUTOIMMUNE_DATABASE_POOL` | Database connections per process, 10 by default |
-| `AUTOIMMUNE_RELEASE_PAUSE_FILE` | While this file exists, the worker deploys nothing |
+| `AUTOIMMUNE_API_DOCS` | Optional. `1` shows the API documentation on the API port; off by default |
+| `AUTOIMMUNE_DATABASE_POOL` | Database connections per process, 10 by default. In Compose only for the worker |
+| `AUTOIMMUNE_RELEASE_PAUSE_FILE` | Optional. While the file with this path exists, the worker deploys nothing |
 | `AUTOIMMUNE_GID` | Linux only: the group through which the containers read the private files |
-| `AUTOIMMUNE_ALERT_URL` | Where `watch` sends alerts. Whoever knows the address can post there, so keep it private |
+| `AUTOIMMUNE_ALERT_URL` | Optional. Where `watch` sends alerts. Whoever knows the address can post there, so keep it private |
 | `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | Only for live AI runs; kept in `.env` |
 
 The first three can come from a file instead: add `_FILE` to the name and give the path.

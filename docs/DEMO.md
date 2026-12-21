@@ -99,7 +99,7 @@ Open a file quickly: `notepad runs\f06-rule-scripted-20261108t201808z\F06-script
 
 Common fixes:
 - `failed to connect to the docker API`: Docker Desktop isn't running. Start it and wait for "Engine running".
-- `No Python at ...`: run `py -3.12 -m venv .venv` then `.\.venv\Scripts\pip install -r requirements.lock`.
+- `No Python at ...`: run `py -3.12 -m venv .venv` then `.\.venv\Scripts\pip install -r requirements-dev.txt`.
 - The run stops at step 2 or 3: open `lab\runs\<run_id>\error.json` for the real cause. The recorded step 2 stops were
   Docker build errors: restart Docker Desktop, wait for "Engine running", then rerun. The pipeline removes an old
   `autoimmune-app` container by itself, so use `docker ps` only to check that no other container holds port 18080 or 18081.
@@ -127,7 +127,8 @@ succeeds, which proves the test can detect access (`docs/audit/isolation_test.tx
 
 **How do you know a patch is really correct?**
 An independent oracle (`tools/oracle.py`) runs hidden tests the pipeline never sees, plus a performance test and a
-security check, and labels every patch. Its labels are machine labels; a two-person human review is still pending.
+security check. It labelled 32 of the 52 AI patches; the others were never tested by it. The hand-built patches of F02,
+F05 and F07 carry labels without a record of such a run. All are machine labels; a two-person human review is still pending.
 
 **How do you know rollback works?**
 In `f06-rule-scripted-20261108t201808z` a planted slow patch passed every gate and a side-by-side smoke test, was

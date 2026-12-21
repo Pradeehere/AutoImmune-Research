@@ -36,6 +36,6 @@ State on 21 December 2026, after the final round of work. For everyone who runs,
 
 ## What the system can't promise
 
-- **A promoted patch isn't proven correct.** In the pilot, 2 of 5 AI patches that passed everything were wrong.
+- **A promoted patch isn't proven correct.** In the pilot, 7 AI patches passed every gate. The rules would deploy 5 of them automatically, and 2 of those were wrong.
 - The overfitting check finds patches that test for the exact value used in a test. It doesn't find partial fixes.
 - The health check watches for 30 seconds. A slow leak outside the watched route would be missed.
