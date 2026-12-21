@@ -2,6 +2,16 @@
 
 Generated: 2026-10-20 · Source of truth: `docs/masterPlan.md`
 
+> **Historical record of Phase 5 (note of 2026-12-22).** The statuses below are those of 2026-10-20. Later:
+>
+> - Live and replay runs exist (Sections A3 and A4); see `results/pilot_report.md`.
+> - The bootstrap by fault is implemented in `analyse.py`.
+> - 12 faults have packages, and the pilot evaluated six of them.
+> - The overfitting check, the platform and the experiment versions `faults-v2` to `faults-v4` were added.
+>
+> For the current state, see [IMPLEMENTATION_REPORT.md](upgrade/IMPLEMENTATION_REPORT.md) and
+> [FAULT_EXPANSION_PLAN.md](upgrade/FAULT_EXPANSION_PLAN.md).
+
 **Status key**
 | Symbol | Meaning |
 |--------|---------|

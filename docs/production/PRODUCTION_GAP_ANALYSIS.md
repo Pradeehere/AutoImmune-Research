@@ -1,5 +1,16 @@
 # AutoImmune: Production Deployment Gap Analysis & Architecture Roadmap
 
+> **Written before the platform existed (note of 2026-12-22).** The "Current Prototype" columns describe the
+> command-line pipeline of that time. Since then:
+>
+> - A platform with an API, a worker, a database, tenants, roles, expiring tokens and a web console was added, see the [deployment guide](../upgrade/DEPLOYMENT_GUIDE.md).
+> - The platform writes structured logs and offers Prometheus metrics and alerts.
+> - A patch to `pom.xml` is rejected at gate V0. A patch to `application.properties` goes to a person.
+> - The key of the AI provider is `LLM_API_KEY`, not `GROQ_API_KEY`.
+>
+> The rest of the target (Kubernetes operator, gradual traffic shift, signed images, outside sign-in) is still not
+> built. The current gaps are in [KNOWN_LIMITATIONS.md](../upgrade/KNOWN_LIMITATIONS.md).
+
 > **Author:** AutoImmune DevSecOps & Reliability Engineering Team  
 > **Document Version:** 1.0.0  
 > **Target Standard:** Enterprise Kubernetes Microservice Reliability, CIS Benchmark for Container Security, NIST SP 800-218 (Secure Software Development Framework).

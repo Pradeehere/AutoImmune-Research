@@ -1,5 +1,14 @@
 # AutoImmune: Production Security Threat Model & Attack Surface Analysis
 
+> **This is a target design, not a description of the code (note of 2026-12-22).** The words "Engineered Mitigation" and
+> "Security Check Implemented" below state the intention. What is in place, and how it was tested, is in the
+> [security audit](../upgrade/SECURITY_AUDIT.md). The differences:
+>
+> - **Approvals:** there are no signed tokens and no outside identity provider. The platform uses its own expiring tokens with roles, and the person who asks for a release can't approve it. A command-line run asks in its own terminal.
+> - **Gate V0:** a patch may only change files below `app/src/main/`, so a change to `pom.xml` or a `Dockerfile` is rejected. `application.properties` lies below that folder: it is accepted there and goes to a person (ESCALATE). V0 doesn't scan for secrets and doesn't inspect the syntax tree.
+> - **Gate V3:** the pilot's rules find SQL injection, command execution, hard-coded secrets, weak hashes and printed stack traces. The later rules in `config/semgrep-v2.yml` add unsafe deserialisation and dynamically loaded code. No rule finds path traversal.
+> - **Evidence:** the pilot's `evidence.jsonl` is an ordinary file without a hash chain. The platform's history is a database table that its own login can't change or delete.
+
 > **Document Version:** 1.0.0  
 > **Security Standard:** NIST SP 800-218 (SSDF), OWASP Top 10 for Large Language Model Applications (LLM01-LLM10), CIS Docker & Kubernetes Benchmark  
 > **Target Status:** DevSecOps Security Specification

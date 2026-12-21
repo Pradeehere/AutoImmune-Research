@@ -5,7 +5,8 @@
 #                                                                        # previous outputs in results\archive\ first)
 #   powershell -ExecutionPolicy Bypass -File reproduce.ps1 -Oracle       # also re-run the offline oracle (Docker, ~30+ min) into
 #                                                                        # results\oracle_rerun\ (never over the published report/labels)
-#   powershell -ExecutionPolicy Bypass -File reproduce.ps1 -Tests        # also run the full test suite (Docker, ~10 min)
+#   powershell -ExecutionPolicy Bypass -File reproduce.ps1 -Tests        # also run the full test suite (Docker, ~50 min). It replaces the
+#                                                                        # running container autoimmune-app: stop a demo first
 #
 # Order (P01, TESTS-TOOLING-11): tests; analyse.py --check BEFORE anything is regenerated, so stale or altered tables make
 # the script fail instead of being silently replaced; results/ is rewritten only with -Regenerate; then the dashboard and

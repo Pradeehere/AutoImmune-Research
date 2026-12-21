@@ -1,5 +1,17 @@
 # AutoImmune: Production Operations & Incident Response Runbook
 
+> **This is a design that was never built (note of 2026-12-22).** Do not follow its commands. To run the real system,
+> use the [deployment guide](../upgrade/DEPLOYMENT_GUIDE.md) and the [crash recovery guide](../upgrade/CRASH_RECOVERY_GUIDE.md).
+>
+> | In this document | What exists |
+> | :--- | :--- |
+> | `python -m pipeline.observe status` | `python -m pipeline status` |
+> | `python -m pipeline approve …`, "signed decision" | Typing `approve` in the run's own terminal, or a reviewer's approval on the platform's Operations page. It is tied to a checksum of the patch and the build; it is not a cryptographic signature |
+> | 5 %, 25 %, 50 % and 100 % traffic stages | One container is swapped for another and watched for 30 seconds. The first breach swaps it back. Traffic is never split |
+> | `touch /etc/autoimmune/DISABLE_AUTO_APPLY` | The file named by `AUTOIMMUNE_RELEASE_PAUSE_FILE`: while it exists, the platform deploys nothing |
+> | `/var/log/autoimmune/orchestrator.log` | The terminal output and the run's folder under `lab/runs/` |
+> | Rollout in a Kubernetes cluster | The manifests in `deploy/kubernetes/` were checked with dry runs, never used for a deployment |
+
 ## 1. System Operational Architecture
 
 AutoImmune operates as a dual-plane autonomous self-healing control loop for Java microservices:

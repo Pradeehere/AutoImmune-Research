@@ -140,6 +140,8 @@ service ──► detector ──► diagnose (LLM | rule) ──► draft patch
   samples disagree, but it needs `diag_samples` > 1. The configured value is now 1, and the rule never fired in any
   run.
 - **AUTO_APPLY** otherwise.
+- *Added 2026-12-22: since `decide-v3` a patch that passes all gates is also **escalated** when the overfitting check
+  flags it or could not be completed. The runs reported here were made before that check existed.*
 - By default, when several candidates are AUTO_APPLY, the one with the fewest diff lines is deployed (ties broken by
   candidate id); an ESCALATE goes to a human only when no AUTO_APPLY exists. An operator override (`--candidate`) can
   pick another candidate; both staged-rollback runs used it to deploy the 7-line slow patch. *Corrected 2026-12-17:
@@ -196,8 +198,9 @@ The tables in 5.2–5.5 and the rollback times in 5.1 came from `results/` as of
 AI-patch labels in `results/oracle_report.jsonl` and the `runs/` directories, and checked by `python analyse.py
 --check` at that date. Most of them no longer match the regenerated `results/` (see the correction note at the top). The other 5.1
 values (detection times, latencies, smoke-test time, healthy-watch load) are read from each run's `runs/<run_id>/`
-artifacts. `reproduce.ps1` regenerates every table, the dashboard and the manifest from this stored evidence; it does
-not rerun the pipeline, deployments or live AI runs.
+artifacts. `reproduce.ps1` checks every table against this stored evidence and rebuilds the dashboard and the manifest;
+it rewrites the tables only with `-Regenerate`. It does not rerun the pipeline, deployments or live AI runs.
+*(Corrected 2026-12-22.)*
 
 ### 5.1 The full loop (scripted candidates; provenance in each run.json, 5 of 7 runs from an uncommitted tree)
 | Run | Fault | Detected after | Outcome |
@@ -369,10 +372,10 @@ both were among the 3 actually deployed and promoted.
 py -3.12 -m venv .venv
 .\.venv\Scripts\pip install -r requirements-platform.txt   # requirements.lock plus the platform packages the tests import
 .\.venv\Scripts\python tools\oracle.py --only-new                       # oracle labels first (Docker; needs faults/*/hidden_tests/)
-powershell -ExecutionPolicy Bypass -File reproduce.ps1 -Tests          # full test suite (Docker) + rebuild all tables, dashboard and manifest from recorded evidence
+powershell -ExecutionPolicy Bypass -File reproduce.ps1 -Tests          # full test suite (Docker, about 50 min) + check all tables, rebuild dashboard and manifest
 ```
-`reproduce.ps1 -Tests -Oracle` does both in one step (full oracle relabel, about 30+ min). Neither reruns the
-pipeline experiments.
+`reproduce.ps1 -Tests -Oracle` does both in one step (full oracle re-run, about 30+ min). It writes the new labels to
+`results\oracle_rerun\` and leaves the published ones alone. Neither reruns the pipeline experiments. *(Corrected 2026-12-22.)*
 
 ## Appendix B: Evidence map
 Every table and count came from the generated files in `results/` as of 2026-11-09 (see the correction note at the
