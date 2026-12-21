@@ -5,7 +5,7 @@ import { SiteHeader } from './components/layout/SiteHeader';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { LoadError, PageLoading } from './components/common/PageStates';
 import { linkTo, useLocation } from './lib/router';
-import { matchRoute, operationsPath, type OperationsView } from './lib/routes';
+import { OPERATIONS_LABEL, matchRoute, operationsPath, type OperationsView } from './lib/routes';
 import { api, ApiError, OperationsContext, setCsrf, setSessionEnd, useEventStream, type Connection } from './pages/Operations/client';
 import { ActionError, field, link, primary, Saved, useAction } from './pages/Operations/parts';
 import { currentNotice, type Notice, type Release, type Session } from './pages/Operations/model';
@@ -15,12 +15,10 @@ import { ApprovalsView, ReleasesView, ReleaseView } from './pages/Operations/Rel
 
 export { TERMINAL_RELEASE_STATES, actionAllowed, currentNotice, type Notice, type Release, type Session } from './pages/Operations/model';
 
-const VIEWS: Array<{ view: OperationsView; label: string; Icon: LucideIcon }> = [
-  { view: 'overview', label: 'Overview', Icon: LayoutDashboard }, { view: 'approvals', label: 'Approvals', Icon: ShieldCheck },
-  { view: 'jobs', label: 'Jobs', Icon: ListChecks }, { view: 'patches', label: 'Patches', Icon: FileDiff },
-  { view: 'releases', label: 'Releases', Icon: Rocket }, { view: 'incidents', label: 'Incidents', Icon: CircleAlert },
-  { view: 'projects', label: 'Projects', Icon: Boxes }, { view: 'events', label: 'Live events', Icon: Radio },
-  { view: 'audit', label: 'Audit history', Icon: History },
+const VIEWS: Array<{ view: OperationsView; Icon: LucideIcon }> = [
+  { view: 'overview', Icon: LayoutDashboard }, { view: 'approvals', Icon: ShieldCheck }, { view: 'jobs', Icon: ListChecks },
+  { view: 'patches', Icon: FileDiff }, { view: 'releases', Icon: Rocket }, { view: 'incidents', Icon: CircleAlert },
+  { view: 'projects', Icon: Boxes }, { view: 'events', Icon: Radio }, { view: 'audit', Icon: History },
 ];
 const OUTSIDE = [{ label: 'Research Console', href: '/console' }, { label: 'Project Home', href: '/' }];
 
@@ -134,7 +132,7 @@ const Console: React.FC<{ session: Session; onSignedOut: () => void }> = ({ sess
     <OperationsContext.Provider value={context}>
       <div className="flex min-h-[100dvh] flex-col bg-page text-text">
         <SiteHeader area="Operations Console" menuHidden="lg:hidden"
-          menu={[...VIEWS.map((item) => ({ label: item.label, href: operationsPath(item.view), current: item.view === view })), ...OUTSIDE]}
+          menu={[...VIEWS.map((item) => ({ label: OPERATIONS_LABEL[item.view], href: operationsPath(item.view), current: item.view === view })), ...OUTSIDE]}
           controls={(
             <>
               <span role="status" className="flex items-center gap-2 text-text-2" title="Connection to the event stream">
@@ -150,11 +148,11 @@ const Console: React.FC<{ session: Session; onSignedOut: () => void }> = ({ sess
         <div className="flex flex-1">
           <nav aria-label="Operations" className="sticky top-14 hidden h-[calc(100dvh-56px)] w-56 flex-shrink-0 flex-col justify-between overflow-y-auto border-r border-line bg-surface p-3 text-sm lg:flex">
             <ul role="list" className="flex flex-col gap-0.5">
-              {VIEWS.map(({ view: to, label, Icon }) => (
+              {VIEWS.map(({ view: to, Icon }) => (
                 <li key={to}>
                   <a {...linkTo(operationsPath(to))} aria-current={to === view ? 'page' : undefined}
                     className={`flex min-h-10 items-center gap-3 rounded px-3 ${to === view ? 'bg-selected font-semibold text-text' : 'text-text-2 hover:bg-surface-2 hover:text-text'}`}>
-                    <Icon size={17} strokeWidth={1.75} aria-hidden="true" />{label}
+                    <Icon size={17} strokeWidth={1.75} aria-hidden="true" />{OPERATIONS_LABEL[to]}
                   </a>
                 </li>
               ))}

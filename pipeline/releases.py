@@ -32,12 +32,13 @@ import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import wraps
 from pathlib import Path
 from uuid import UUID, uuid4
 
 from pipeline import decide, deploy, sandbox
 from pipeline.artifacts import ArtifactError
-from pipeline.jobs import QueueFull
+from pipeline.jobs import QueueConflict, QueueFull
 from pipeline.persistence import Persistence, append_event
 from pipeline.targets import materialize, source_entries
 
@@ -85,6 +86,21 @@ def release_decision(report: dict, diff: str, config: dict) -> dict:
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _again_after_a_deadlock(operation):
+    """Lock order of every transaction here: requests, queue, release row, job row, events. Kept to, no two of them
+    can wait for each other. Should one still be picked as a deadlock victim, PostgreSQL undid all of it, so it is
+    run once more."""
+    @wraps(operation)
+    def attempt(*args, **kwargs):
+        from psycopg.errors import DeadlockDetected
+
+        try:
+            return operation(*args, **kwargs)
+        except DeadlockDetected:
+            return operation(*args, **kwargs)
+    return attempt
 
 
 def _event(conn, tenant: UUID, kind: str, release: UUID, body: dict) -> None:
@@ -185,6 +201,7 @@ def list_releases(database: Persistence, tenant: UUID, limit: int = 50) -> list[
     return [public_view(row, row if row["verdict"] is not None else None) for row in rows]
 
 
+@_again_after_a_deadlock
 def request_release(database: Persistence, queue, tenant: UUID, subject: str, project: dict, registered,
                     manifest_sha256: str, validation_job: UUID, key: str, store, config: dict) -> dict:
     """Create (or return, for the same idempotency key) a release request. registered is a worker RegisteredTarget
@@ -235,6 +252,8 @@ def request_release(database: Persistence, queue, tenant: UUID, subject: str, pr
                    "policy_version": decision["policy_version"], "decision": decision["decision"],
                    "environment": registered.release.environment}
         auto = decision["decision"] == "AUTO_APPLY" and registered.release.auto_apply
+        if auto:
+            queue.lock(conn, tenant)
         release = uuid4()
         from psycopg.types.json import Jsonb
         try:
@@ -273,9 +292,13 @@ def _queue_release(conn, queue, tenant: UUID, release: UUID, binding: dict, basi
             from exc
     except QueueFull as exc:                     # the same limit /v1/jobs reports as 429; never an HTTP 500
         raise ReleaseError(429, "queue_full", "the tenant job queue is full; try again later") from exc
+    except QueueConflict as exc:                 # a job queued before the API reserved the prefix release:
+        raise ReleaseError(409, "queue_conflict", "another job already uses this release's idempotency key; abort this "
+                                                  "release and request it again") from exc
     _event(conn, tenant, "release.queued", release, {"basis": basis, "job_id": str(job)})
 
 
+@_again_after_a_deadlock
 def decide_approval(database: Persistence, queue, tenant: UUID, subject: str | None, role: str, release: UUID,
                     verdict: str, seen: str, comment: str = "") -> dict:
     if role != "reviewer":                       # P02 approveCandidate/rejectCandidate: reviewers only
@@ -286,6 +309,8 @@ def decide_approval(database: Persistence, queue, tenant: UUID, subject: str | N
         raise ReleaseError(422, "invalid_verdict", "verdict must be approve or reject")
     mismatch = None
     with database.transaction(tenant) as conn:
+        if verdict == "approve":
+            queue.lock(conn, tenant)
         row = _load(conn, tenant, release, lock=True)
         if row is None:
             raise ReleaseError(404, "not_found", "release does not exist")
@@ -323,6 +348,7 @@ def _evidence_unchanged(conn, tenant: UUID, row: dict) -> bool:
     return job is not None and canonical_sha256(job["report"]) == row["binding"].get("report_sha256")
 
 
+@_again_after_a_deadlock
 def request_abort(database: Persistence, queue, tenant: UUID, subject: str | None, release: UUID) -> dict:
     with database.transaction(tenant) as conn:
         row = _load(conn, tenant, release, lock=True)
@@ -332,11 +358,12 @@ def request_abort(database: Persistence, queue, tenant: UUID, subject: str | Non
             raise ReleaseError(409, "illegal_transition", f"release is already {row['state']}")
         conn.execute("UPDATE release_request SET abort_requested_at=now(), updated_at=now() "
                      "WHERE tenant_id=%s AND id=%s AND abort_requested_at IS NULL", (tenant, release))
+        waiting = row["state"] in ("awaiting_approval", "queued")
+        if waiting and row["release_job_id"] is not None:          # before any event: a worker claims in this order too
+            conn.execute("UPDATE job SET state='cancelled', finished_at=now() "
+                         "WHERE tenant_id=%s AND id=%s AND state='queued'", (tenant, row["release_job_id"]))
         _event(conn, tenant, "release.abort_requested", release, {"by": subject})
-        if row["state"] in ("awaiting_approval", "queued"):
-            if row["release_job_id"] is not None:
-                conn.execute("UPDATE job SET state='cancelled', finished_at=now() "
-                             "WHERE tenant_id=%s AND id=%s AND state='queued'", (tenant, row["release_job_id"]))
+        if waiting:
             _set_state(conn, tenant, release, row["state"], "aborted",
                        outcome={"outcome": "aborted", "reason": f"abort requested by {subject} before the release "
                                                                  "started"})
@@ -365,7 +392,7 @@ def _preflight(conn, tenant: UUID, row: dict, registered, manifest_sha256: str, 
     if canonical_sha256(binding) != row["binding_sha256"]:
         problems.append("stored binding does not match its digest")
     if registered is None or registered.release is None:
-        return problems + ["project is not release-enabled in the worker registry"]
+        return problems + ["project is not release-enabled for this tenant in the worker registry"]
     spec = registered.spec
     if (binding.get("revision"), binding.get("manifest_sha256"), binding.get("environment")) != (
             spec.revision, manifest_sha256, registered.release.environment):
@@ -644,12 +671,12 @@ def release_handler(database: Persistence, tenant: UUID, registry: dict, store, 
 
 _ORPHANED = """SELECT r.id, j.state AS job_state FROM release_request r
                LEFT JOIN job j ON j.tenant_id = r.tenant_id AND j.id = r.release_job_id
-               WHERE r.tenant_id=%s AND r.state = 'running' AND (j.id IS NULL OR j.state = 'dead')"""
+               WHERE r.tenant_id=%s AND r.state = 'running' AND (j.id IS NULL OR j.state IN ('dead','cancelled'))"""
 
 
 def sweep_orphaned(database: Persistence, tenant: UUID, artifact_root: Path) -> list[dict]:
     """Reconcile running releases that no job will ever process again: their target.release job is dead (for example
-    a worker killed after the cutover on its last attempt) or missing. Nothing else moves such a release (abort only
+    a worker killed after the cutover on its last attempt), cancelled or missing. Nothing else moves such a release (abort only
     marks a running one), and release_one_active keeps the environment blocked. A queued release whose job is dead is
     left alone: nothing ran, and an operator can abort it.
 

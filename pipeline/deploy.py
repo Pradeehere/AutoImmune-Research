@@ -87,6 +87,7 @@ LAB_LIMITS = ("--memory", "1g", "--memory-swap", "1g", "--pids-limit", "512", "-
 HEALTH_WINDOW_VERSION = "health-window-v2"
 LABEL_RUN = "autoimmune.run_id"
 LABEL_ROLE = "autoimmune.role"
+LABEL_SOURCE = "autoimmune.source_sha256"
 LAB_LOCK_ENV = "AUTOIMMUNE_LAB_LOCK"
 LAB_LOCK_PATH = Path(os.environ.get(LAB_LOCK_ENV) or Path(tempfile.gettempdir()) / "autoimmune-lab.lock")
 # One docker inspect for everything prepare()/ownership checks need. Fields are tab-separated (JSON has no raw tab).
@@ -376,6 +377,22 @@ def smoke_test(tag: str, cfg: dict, timeout: float = STARTUP_TIMEOUT_S) -> dict:
         _docker(["rm", "-f", CANDIDATE_CONTAINER])
 
 
+def source_sha256(source_dir: Path) -> str:
+    """One hash over the name and content (line endings as LF) of everything a build of source_dir reads."""
+    h = hashlib.sha256()
+    root = Path(source_dir)
+    for p in sorted(p for p in root.rglob("*") if p.is_file() and p.relative_to(root).parts[0] != "target"):
+        h.update(p.relative_to(root).as_posix().encode() + b"\0" + p.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return h.hexdigest()
+
+
+def baseline_is_current(repo: Path = REPO) -> bool:
+    """Was order-service:baseline built from app/ as it is now? An image without the label (built before 21 December
+    2026) counts as outdated: rebuilding an unchanged source takes seconds, testing against old code is worse."""
+    r = _docker(["image", "inspect", "--format", f'{{{{index .Config.Labels "{LABEL_SOURCE}"}}}}', BASELINE_TAG])
+    return r.returncode == 0 and r.stdout.strip() == source_sha256(Path(repo) / "app")
+
+
 def build_image(source_dir: Path, tag: str) -> float:
     """docker build with a time limit. A transient registry error is retried a bounded number of times (see
     pipeline.docker_health); a compile error, a refused login or a full disk is reported at once with its cause."""
@@ -384,7 +401,8 @@ def build_image(source_dir: Path, tag: str) -> float:
     limit = docker_health.build_timeout_s()
     try:
         r, cause, used = docker_health.with_retries(
-            lambda: _docker(["build", "-t", tag, str(source_dir)], timeout=limit))
+            lambda: _docker(["build", "-t", tag, "--label", f"{LABEL_SOURCE}={source_sha256(source_dir)}",
+                             str(source_dir)], timeout=limit))
     except subprocess.TimeoutExpired:
         raise DeployError(f"docker build of {tag} failed (timeout): no result within {limit:.0f}s. "
                           f"{docker_health.ADVICE['timeout']}") from None
@@ -510,10 +528,10 @@ def check_once(cfg: dict, probes: list[dict], http_get=None, clock=time.monotoni
         try:
             r = http_get(base_url(cfg) + p["path"], timeout=request_timeout_s(cfg))
             ms = round((clock() - start) * 1000)
-            body_ok = r.status_code == p["expect_status"] and (
+            body_ok = observe.status_ok(p, r.status_code) and (
                 p.get("expect_body") is None or _same_body(p["expect_body"], r.text))
             res = {"probe": p["name"], "http": r.status_code, "ms": ms, "body_ok": body_ok,
-                   "latency_ok": ms < limit, "body": r.text[:200]}
+                   "latency_ok": ms < limit, "body": r.text[:200] if p.get("record_body", True) else None}
         except requests.RequestException as e:
             ms = round((clock() - start) * 1000)
             res = {"probe": p["name"], "http": None, "ms": ms, "body_ok": False, "latency_ok": False,
@@ -529,23 +547,45 @@ def check_once(cfg: dict, probes: list[dict], http_get=None, clock=time.monotoni
 
 
 def health_window(cfg: dict | None = None, probes: list[dict] | None = None, *, http_get=None,
-                  clock=time.monotonic, sleep=time.sleep) -> dict:
+                  clock=time.monotonic, sleep=time.sleep, exercise=None) -> dict:
     """Check every check_interval_s for health_window_s; stop at the first breach. Every check is recorded.
     If the observer itself was frozen (observe.suspension), the window is invalid: neither passed nor breached.
     http_get=None: observe.bounded_get, whose total deadline keeps a slow service from looking like a frozen
-    observer."""
+    observer.
+    exercise() (an experiment's Monitor.exercise, health-window-v3) runs with the first and the last check; its
+    findings are breaches, and its time is added to the window, so the plain checks stay as far apart as without it.
+    v3 also retries a missing first metrics scrape; v2 records that p95 was not judged."""
     cfg = cfg or load_config()
     probes = load_probes() if probes is None else probes
     window, interval = cfg["health_window_s"], cfg["check_interval_s"]
     start = clock()
+    schedule = start                      # start plus the time spent in exercise()
     checks = []
     k, prev_end = 0, None
     base = observe.scrape(cfg, http_get, clock) if "metrics" in cfg else None
     base_snap = base.get("snapshot") if base else None
     while True:
-        begin = clock()
+        begin, frozen = clock(), None
+        gap = None if prev_end is None else begin - prev_end
         c = check_once(cfg, probes, http_get, clock)
-        if base_snap is not None:
+        last = (k + 1) * interval > window
+        if exercise is not None and c["ok"] and (k == 0 or last):
+            began = clock()
+            c["exercise"] = exercise()
+            spent = clock() - began
+            schedule += spent
+            if spent > detector.MONITOR_LIMIT_S:
+                frozen = {"invalid": "observer_suspended", "sign": "the active monitor outlasted its time limits",
+                          "gap_s": round(spent, 1), "limit_s": detector.MONITOR_LIMIT_S}
+            c["breaches"] += [f["evidence"] for f in c["exercise"]["findings"]]
+            c["breaches"] += [f"could not be measured, so not a pass: {u}" for u in c["exercise"]["unmeasured"]]
+            c["ok"] = not c["breaches"]
+        if base_snap is None and base is not None:
+            c["window_p95"] = {"p95_ms": None, "requests": 0, "note": f"p95 not judged, no first scrape: {base.get('error')}"}
+            if exercise is not None:
+                base = observe.scrape(cfg, http_get, clock)
+                base_snap = base.get("snapshot")
+        elif base_snap is not None:
             wp = _window_p95(cfg, base_snap, clock() - start, http_get, clock)
             c["window_p95"] = wp
             over = (wp.get("p95_ms") is not None and wp["requests"] >= cfg["metrics"].get("min_requests", 20)
@@ -554,10 +594,10 @@ def health_window(cfg: dict | None = None, probes: list[dict] | None = None, *, 
                 c["ok"] = False
                 c["breaches"].append(f"window p95 {wp['p95_ms']:.0f} ms over {wp['requests']} requests, "
                                      f"limit {cfg['latency_limit_ms']} ms")
-        prev_end, gap = clock(), None if prev_end is None else begin - prev_end
+        prev_end = clock()
         c["t_s"] = round(prev_end - start, 1)
         checks.append(c)
-        stalled = suspension(gap, c, interval, cfg)
+        stalled = frozen or suspension(gap, c, interval, cfg)
         if stalled:
             return {"passed": None, "invalid": stalled, "checks": checks, "breach": None, "breach_clock": None}
         if not c["ok"]:
@@ -565,7 +605,7 @@ def health_window(cfg: dict | None = None, probes: list[dict] | None = None, *, 
         k += 1
         if k * interval > window:
             return {"passed": True, "checks": checks, "breach": None, "breach_clock": None}
-        sleep(max(0.0, start + k * interval - clock()))
+        sleep(max(0.0, schedule + k * interval - clock()))
 
 
 def _window_p95(cfg: dict, base_snap: dict, seconds: float, http_get, clock) -> dict:
@@ -621,7 +661,7 @@ def start_baseline(repo: Path | None = None, cfg: dict | None = None) -> dict:
         cfg, repo = repo, REPO
     repo = repo or REPO
     cfg = cfg or load_config(repo)
-    if is_baseline_running() and _health(cfg)["ok"]:
+    if is_baseline_running() and baseline_is_current(repo) and _health(cfg)["ok"]:
         return {"image": BASELINE_TAG, "container": APP_CONTAINER, "url": base_url(cfg),
                 "build_s": 0.0, "startup_s": 0.0, "already_running": True}
     _assert_replaceable(APP_CONTAINER)                     # before a long build: refuse early if not ours
@@ -892,13 +932,15 @@ def _release_paused() -> bool:
 
 def release(decision, patched_source_dir: Path, run_id: str, *, approval: dict | None = None,
             run_dir: Path | None = None, cfg: dict | None = None, candidate_id: str | None = None,
-            patch_sha256: str | None = None, probes: list[dict] | None = None, before_cutover=None) -> dict:
+            patch_sha256: str | None = None, probes: list[dict] | None = None, before_cutover=None,
+            monitor=None) -> dict:
     """Approval gate, probes check, deploy, health window, then promote or roll back. Returns
     {deployed, awaiting_review, rolled_back, outcome (record.DEPLOY_OUTCOMES), reason, recovery_s,
      promotion_verified, rollback_verified, invalid, image_id, ...}. Every refusal happens before any cutover; every
     exception after the cutover triggers a rollback attempt and is recorded in deploy.json, then re-raised.
     before_cutover(prep) runs after the last pause check and immediately before the cutover: it durably records the
-    cutover intent and returns None, or returns a reason that cancels the release with nothing changed."""
+    cutover intent and returns None, or returns a reason that cancels the release with nothing changed.
+    monitor (an experiment's pipeline.monitor.Monitor): its probes and active checks judge the health window."""
     cfg = cfg or load_config()
     run_dir = Path(run_dir) if run_dir else data_paths(default_root=REPO)[1] / run_id   # AUTOIMMUNE_DATA_DIR
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -909,9 +951,15 @@ def release(decision, patched_source_dir: Path, run_id: str, *, approval: dict |
     if _release_paused():
         return _not_deployed("not_deployed", "release paused by the lab operator", False)
 
-    probes = load_validated_probes(cfg) if probes is None else validate_probes(probes, cfg)   # before any cutover
+    if monitor is not None:
+        probes = monitor.exp.probes                       # checked by experiments.load
+    else:
+        probes = load_validated_probes(cfg) if probes is None else validate_probes(probes, cfg)   # before any cutover
     prep = prepare(patched_source_dir, run_id, cfg)       # raises before the cutover: nothing was changed
-    record = {"health_window_version": HEALTH_WINDOW_VERSION, "observer_version": observe.OBSERVER_VERSION,
+    versions = monitor.exp.spec if monitor else {}
+    record = {"health_window_version": versions.get("health_window_version", HEALTH_WINDOW_VERSION),
+              "observer_version": versions.get("observer_version", observe.OBSERVER_VERSION),
+              **({"experiment": monitor.exp.record()} if monitor else {}),
               "lab_limits": list(LAB_LIMITS), "candidate_id": candidate_id,
               "patch_sha256": patch_sha256, **prep, "authorised_by": why, "decision": d, "approval": approval,
               "probes": probes}
@@ -933,7 +981,8 @@ def release(decision, patched_source_dir: Path, run_id: str, *, approval: dict |
         cut = cutover(prep, cfg, role="candidate")
         record.update({k: v for k, v in cut.items() if k != "swap_clock"})
         if cut["answered"]:
-            window = health_window(cfg, probes)
+            window = health_window(cfg, probes, **({"exercise": lambda: monitor.exercise(prep.get("new_image_id"))}
+                                                   if monitor else {}))
         else:
             breach = {"at": _now(), "ok": False,
                       "breaches": [f"new container did not answer within {STARTUP_TIMEOUT_S}s"]}

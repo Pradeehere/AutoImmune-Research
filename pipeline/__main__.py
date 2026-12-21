@@ -121,6 +121,9 @@ def main(argv=None) -> int:
     r.add_argument("--data-dir", default=None,
                    help="write runs/ and results/evidence.jsonl under this directory instead of the repository "
                         "(default: $AUTOIMMUNE_DATA_DIR, else the repository)")
+    r.add_argument("--experiment", default=None, metavar="NAME",
+                   help="run a separately versioned method, e.g. faults-v2 (all 12 faults); results go to "
+                        "post_freeze/NAME/ unless --data-dir says otherwise, never into the published pilot")
     r.add_argument("--approval-source", choices=["human_relayed", "scripted_test"], default=None,
                    help="where a piped (non-TTY) approve/reject answer comes from; without it, an answer read from "
                         "a non-interactive stdin is recorded as stdin_noninteractive and never deploys")
@@ -214,7 +217,7 @@ def main(argv=None) -> int:
     try:
         run(args.fault, args.diag_mode, args.patch_mode, candidate=args.candidate, deploy_each=args.deploy_each,
             run_id=args.run_id, diag_samples=args.diag_samples, gates_only=args.gates_only,
-            data_dir=args.data_dir, approval_source=args.approval_source)
+            data_dir=args.data_dir, approval_source=args.approval_source, experiment=args.experiment)
     except StepError as e:
         traceback.print_exception(e.cause)
         print(f"\n{style.BOLD_RED}FAILED:{style.RESET} {e}", file=sys.stderr)

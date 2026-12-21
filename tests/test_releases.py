@@ -11,6 +11,9 @@ import hashlib
 import json
 import subprocess
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,10 +24,10 @@ import pytest
 from pipeline import deploy, releases
 from pipeline.artifacts import ArtifactStore
 from pipeline.jobs import Queue, work_once
-from pipeline.persistence import Persistence
+from pipeline.persistence import Persistence, append_event
 from pipeline.releases import ReleaseConfig, release_handler
 from pipeline.targets import Target
-from pipeline.worker import RegisteredTarget, manifest_digest
+from pipeline.worker import RegisteredTarget, TenantRegistry, manifest_digest
 
 pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
@@ -182,7 +185,7 @@ def world(database, java_checkout, tmp_path, monkeypatch):
         "schema_version": 1, "slug": "stock-lab", "adapter": "java-maven", "revision": revision,
         "runner": "sha256:" + "b" * 64, "license": "MIT", "consent_ref": "synthetic-test", "source_dir": ".",
         "production_roots": ["src/main/java/demo/"], "test": "demo.StockTest"}).encode())
-    registry = {spec.slug: RegisteredTarget(spec, root, ReleaseConfig(releases.ENVIRONMENT))}
+    registry = {spec.slug: RegisteredTarget(spec, root, ReleaseConfig(releases.ENVIRONMENT), (str(left), str(right)))}
     artifacts = tmp_path / "artifacts"
     tokens = {"admin": (left, "admin", "alice"), "operator": (left, "operator", "olivia"),
               "reviewer": (left, "reviewer", "rita"), "anonymous-reviewer": (left, "reviewer", None),
@@ -354,7 +357,7 @@ def test_reject_decision_never_creates_a_release(world):
 def test_unregistered_or_release_disabled_project_is_refused(world):
     w = world
     job = w.validated()
-    w.registry[w.spec.slug] = RegisteredTarget(w.spec, w.registry[w.spec.slug].root, None)
+    w.registry[w.spec.slug] = replace(w.registry[w.spec.slug], release=None)
     assert request(w, job).status_code == 422
     missing = w.client.post("/v1/releases", headers=w.headers("operator", "k"),
                             json={"project": "not-registered", "validation_job_id": str(job)})
@@ -518,6 +521,131 @@ def test_abort_and_reject_before_start(world):
     assert approve(w, rejected, verdict="reject").json()["state"] == "rejected"
     assert approve(w, rejected).status_code == 409
     assert w.lab.calls == []
+
+
+def test_a_release_job_cannot_be_cancelled_behind_its_release(world):
+    """That left the release queued for good, and with it the only environment blocked."""
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    job = w.status(release).json()["release_job_id"]
+    refused = w.client.post(f"/v1/jobs/{job}/cancel", headers=w.headers("operator"))
+    assert refused.status_code == 409 and "validation" in refused.json()["detail"]
+    assert w.work() and w.status(release).json()["state"] == "promoted"
+
+
+def test_a_running_release_with_a_cancelled_job_is_swept(world, tmp_path):
+    """Its worker died, the job was requeued and then cancelled by an installation from before the check above."""
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    with w.db.transaction(w.left) as conn:
+        conn.execute("UPDATE release_request SET state='running' WHERE tenant_id=%s AND id=%s", (w.left, release))
+        conn.execute("UPDATE job SET state='cancelled', finished_at=now() WHERE tenant_id=%s AND id=%s",
+                     (w.left, w.status(release).json()["release_job_id"]))
+    swept = releases.sweep_orphaned(w.db, w.left, tmp_path / "artifacts")
+    assert [r["state"] for r in swept] == ["aborted"] and w.status(release).json()["state"] == "aborted"
+
+
+# --------------------------------------------------------------------------- locks
+
+def while_another_transaction_holds(w, lock, action):
+    """Run action in a thread while a transaction holds `lock`; that transaction then writes an event, as every
+    transaction of the queue does. Lock orders that cross end here as a deadlock."""
+    with ThreadPoolExecutor(1) as pool:
+        with w.db.transaction(w.left) as conn:
+            lock(conn)
+            result = pool.submit(action)
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline:                # until the action waits for this transaction
+                with w.db.transaction(w.left) as look:
+                    if look.execute("SELECT count(*) AS n FROM pg_stat_activity WHERE wait_event_type='Lock' "
+                                    "AND %s = ANY(pg_blocking_pids(pid))", (conn.info.backend_pid,)).fetchone()["n"]:
+                        break
+                time.sleep(0.05)
+            else:
+                pytest.fail("the action never waited for the lock")
+            append_event(conn, w.left, "job.queued", uuid4(), {"kind": "example"})
+        return result.result(timeout=15)
+
+
+def test_an_approval_and_a_new_job_cannot_deadlock(world):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    seen = w.status(release).json()["binding_sha256"]
+    answer = while_another_transaction_holds(w, lambda conn: conn.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 1))", (str(w.left),)), lambda: approve(w, release, seen=seen))
+    assert answer.status_code == 200 and answer.json()["state"] == "queued"
+
+
+def test_an_abort_and_a_worker_that_claims_the_job_cannot_deadlock(world):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    job = approve(w, release).json()["release_job_id"]
+    answer = while_another_transaction_holds(
+        w, lambda conn: conn.execute("SELECT id FROM job WHERE tenant_id=%s AND id=%s FOR UPDATE", (w.left, job)),
+        lambda: w.client.post(f"/v1/releases/{release}/abort", headers=w.headers("operator")))
+    assert answer.status_code == 200 and answer.json()["state"] == "aborted"
+
+
+def test_a_deadlock_victim_is_run_once_more(world, monkeypatch):
+    from psycopg.errors import DeadlockDetected
+
+    w, load, failures = world, releases._load, [DeadlockDetected("deadlock detected")]
+    release = request(w, w.validated()).json()["id"]
+    monkeypatch.setattr(releases, "_load", lambda *a, **k: (_ for _ in ()).throw(failures.pop()) if failures
+                        else load(*a, **k))
+    aborted = w.client.post(f"/v1/releases/{release}/abort", headers=w.headers("operator"))
+    assert aborted.status_code == 200 and aborted.json()["state"] == "aborted"
+
+
+def test_a_job_cannot_take_the_key_of_a_release(world):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    taken = w.client.post("/v1/jobs", headers=w.headers("operator", f"release:{release}"),
+                          json={"project": w.spec.slug, "patch_sha256": "0" * 64})
+    assert taken.status_code == 422 and "release:" in taken.json()["detail"]
+    w.queue.enqueue(w.left, "target.validate", f"release:{release}", {"from": "before the check"})
+    answer = approve(w, release)
+    assert answer.status_code == 409 and answer.json()["code"] == "queue_conflict"
+    assert w.status(release).json()["state"] == "awaiting_approval" and w.status(release).json()["approval"] is None
+
+
+# --------------------------------------------------------------------------- registry and tenants
+
+def test_the_worker_never_releases_a_target_that_is_not_offered_to_its_tenant(world, tmp_path):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    registry = {w.spec.slug: replace(w.registry[w.spec.slug], tenants=(str(w.right),))}
+    handler = release_handler(w.db, w.left, TenantRegistry(w.db, w.left, registry), None, tmp_path / "artifacts",
+                              manifest_digest, lab_wait_s=0)
+    assert work_once(w.queue, w.left, {"target.release": handler})
+    final = w.status(release).json()
+    assert final["state"] == "aborted" and "not release-enabled for this tenant" in final["outcome"]["reason"]
+    assert w.lab.calls == [] and w.lab.running == BASELINE
+
+
+# --------------------------------------------------------------------------- cleanup
+
+def test_cleanup_keeps_the_images_of_every_release_that_is_not_finished(world, monkeypatch):
+    from psycopg.types.json import Jsonb
+
+    from pipeline import cleanup
+
+    w = world
+    finished = request(w, w.validated()).json()["id"]
+    assert approve(w, finished).status_code == 200 and w.work()
+    waiting = request(w, w.validated()).json()["id"]
+    running = request(w, w.validated()).json()["id"]
+    intent = {"previous_image_id": f"sha256:{'1' * 64}", "new_image_id": f"sha256:{'2' * 64}"}
+    with w.db.transaction(w.left) as conn:
+        conn.execute("UPDATE release_request SET state='running', cutover_intent=%s WHERE tenant_id=%s AND id=%s",
+                     (Jsonb(intent), w.left, running))
+    monkeypatch.setenv("AUTOIMMUNE_DATABASE_URL", w.db.dsn)
+    needed, source = cleanup.needed_images()
+    assert {*intent.values(), deploy.image_tag(f"release-{waiting}"), deploy.image_tag(f"release-{running}")} <= set(needed)
+    assert deploy.image_tag(f"release-{finished}") not in needed and "database" in source
 
 
 def test_probe_failure_outcome_is_recorded_as_rollback_never_success(world):

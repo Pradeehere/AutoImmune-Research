@@ -194,6 +194,25 @@ def test_R4_healthy_watch_refuses_a_container_that_is_not_the_current_baseline(l
     assert rec["result"] == "invalid" and FakePopen.instances == []
 
 
+def test_healthy_watch_with_an_experiment_keeps_every_measurement_and_counts_single_alarms(lab, monkeypatch):
+    from pipeline import monitor
+    seen = {}
+
+    def watch(seconds, **k):
+        seen.update(k)
+        k["on_check"]({"exercise": k["exercise"]()}, [])
+        k["on_check"]({}, [{"rule": "resource_growth"}])             # one bad check alone is no incident
+    _healthy_watch_env(monkeypatch, lab, watch)
+    monkeypatch.setattr(monitor.Monitor, "measure_reference", lambda self: {"order-total": {"ms": 5.0}})
+    monkeypatch.setattr(monitor.Monitor, "exercise", lambda self, image: {"image": image, "findings": []})
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1", "--experiment", "faults-v2"]) == 0
+    rec = json.loads(next((lab / "data" / "runs").glob("healthy-watch-*/healthy_watch.json")).read_text(encoding="utf-8"))
+    assert rec["experiment"]["name"] == "faults-v2" and rec["reference"] == {"order-total": {"ms": 5.0}}
+    assert (rec["result"], rec["checks"], rec["checks_fired"]) == ("no_incident", 2, 1)
+    assert rec["check_list"][0]["exercise"]["image"] == "sha256:base" and len(seen["probes"]) == 8
+    assert rec["observer_version"] == seen["observer_version"] == "observer-v3"
+
+
 def test_R9_deploy_demo_records_whether_decide_received_the_source_files(lab, monkeypatch):
     import inspect
     from pipeline import orchestrator

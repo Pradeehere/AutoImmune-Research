@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
@@ -25,10 +26,12 @@ from pipeline.api import COOKIE, Principal, create_app  # noqa: E402
 from pipeline.credentials import FailureLimiter, TokenFile  # noqa: E402
 from pipeline.jobs import Queue, report_progress, work_once  # noqa: E402
 from pipeline.persistence import Persistence, append_event  # noqa: E402
+from pipeline.projects import NotOffered, check_offered, register_project  # noqa: E402
 from pipeline.releases import ReleaseConfig  # noqa: E402
 from pipeline.streams import EventFeed  # noqa: E402
 from pipeline.targets import Target  # noqa: E402
-from pipeline.worker import Presence, RegisteredTarget  # noqa: E402
+from pipeline.worker import (Presence, RegisteredTarget, TenantRegistry, manifest_digest, read_registry,  # noqa: E402
+                             validation_handler)
 
 STOCK = "package demo;\npublic class Stock {\n    public static int remaining() { return 0; }\n}\n"
 
@@ -66,8 +69,8 @@ def w(tmp_path_factory):
         "schema_version": 1, "slug": "stock-lab", "adapter": "java-maven", "revision": git(root, "rev-parse", "HEAD"),
         "runner": "sha256:" + "b" * 64, "license": "MIT", "consent_ref": "synthetic-test", "source_dir": ".",
         "production_roots": ["src/main/java/demo/"], "test": "demo.StockTest"}).encode())
-    registry = {spec.slug: RegisteredTarget(spec, root, ReleaseConfig(releases.ENVIRONMENT))}
     a, b = (admin.create_tenant(db, f"t-{uuid4().hex[:12]}") for _ in range(2))
+    registry = {spec.slug: RegisteredTarget(spec, root, ReleaseConfig(releases.ENVIRONMENT), (a["slug"], b["slug"]))}
     from uuid import UUID
     left, right = UUID(a["id"]), UUID(b["id"])
     tokens = {name: credentials.create_credential(db, tenant, role, name, "test", 1)
@@ -189,6 +192,17 @@ def test_failed_sign_ins_are_limited_per_client_and_do_not_lock_out_others(w):
                        headers={"X-Real-IP": "10.0.0.2"}).status_code == 200
 
 
+def test_one_client_cannot_lock_out_the_others_behind_the_same_gateway(w):
+    app = create_app(w.db, w.registry, w.tmp, {}, limiter=FailureLimiter(limit=3), trust_proxy=True)
+    client, gateway = TestClient(app, base_url="https://testserver"), {"X-Real-IP": "10.0.0.9"}
+
+    def sign_in(token):
+        return client.post("/v1/session", json={"token": token}, headers=gateway).status_code
+    assert [sign_in(f"guess-{n}".ljust(40, "x")) for n in range(6)] == [401, 401, 429, 429, 429, 429]
+    assert sign_in(w.tokens["ray"]["token"]) == 200                 # another person, the same address
+    assert sign_in("guess-9".ljust(40, "x")) == 429                 # and a success frees nobody who guesses
+
+
 def test_the_token_file_is_reread_so_removal_and_expiry_need_no_restart(tmp_path):
     entry = {"tenant_id": str(uuid4()), "role": "reader", "token_sha256": "a" * 64}
     path = tmp_path / "tokens.json"
@@ -203,7 +217,77 @@ def test_the_token_file_is_reread_so_removal_and_expiry_need_no_restart(tmp_path
     assert tokens.get("a" * 64) is None
 
 
+# --------------------------------------------------------------------------- which tenant may use a target
+
+def app_with(w, **changes):
+    registry = {"stock-lab": replace(w.registry["stock-lab"], **changes)}
+    return registry, TestClient(create_app(w.db, registry, w.tmp / "artifacts", {}), base_url="https://testserver")
+
+
+def test_a_target_of_one_tenant_does_not_exist_for_the_others(w):
+    left_only = [t["slug"] for t in admin.list_tenants(w.db) if t["id"] == w.left]
+    registry, client = app_with(w, tenants=tuple(left_only))
+    patch = {"project": "stock-lab", "filename": "f.diff", "content": diff(77), "sha256": "0" * 64}
+    for path, body in (("/v1/projects/stock-lab", None), ("/v1/projects/stock-lab/incidents", {"attempt_id": str(uuid4())}),
+                       ("/v1/patches", patch)):                     # its admin registered the project before the list
+        answer = client.post(path, headers=w.auth("bea"), json=body)
+        assert answer.status_code == 404, (path, answer.text)
+    [theirs] = client.get("/v1/projects", headers=w.auth("bea")).json()
+    [ours] = client.get("/v1/projects", headers=w.auth("ada")).json()
+    assert theirs["configured"] is False and "revision" not in theirs and ours["configured"] is True
+    assert client.post("/v1/projects/stock-lab", headers=w.auth("ada")).status_code == 200
+
+
+def test_a_target_without_tenants_is_only_for_an_installation_with_one_tenant(w):
+    registry, client = app_with(w, tenants=None)
+    answer = client.post("/v1/projects/stock-lab", headers=w.auth("ada"))
+    assert answer.status_code == 409 and '"tenants"' in answer.json()["detail"]
+    with pytest.raises(NotOffered, match="several tenants"):
+        register_project(w.db, w.left, registry["stock-lab"])       # the admin command takes this way
+
+    class OneTenant:                                                # a database with a single tenant
+        def execute(self, *_):
+            return SimpleNamespace(fetchone=lambda: {"slug": "only", "tenants": 1})
+    check_offered(OneTenant(), w.left, registry["stock-lab"])
+
+
+def test_the_worker_asks_for_every_job_whether_its_tenant_may_use_the_target(w):
+    registry = {"stock-lab": replace(w.registry["stock-lab"], tenants=("somebody-else",))}
+    offered = TenantRegistry(w.db, w.left, registry)
+    assert offered.get("stock-lab") is None and offered.get("unknown") is None
+    payload = {"project": "stock-lab", "revision": w.spec.revision, "manifest_sha256": manifest_digest(w.spec),
+               "patch_sha256": "0" * 64}
+    with pytest.raises(NotOffered):
+        validation_handler(offered, None)(payload)
+
+
+@pytest.mark.parametrize("tenants, ok", [(["local"], True), (["local", "acme"], True), ([], False), ("local", False),
+                                         (["Not A Slug"], False), ([1], False), (None, False)])
+def test_registry_tenants_are_a_list_of_slugs(w, tmp_path, tenants, ok):
+    manifest = {**asdict(w.spec), "schema_version": 1, "production_roots": list(w.spec.production_roots)}
+    (tmp_path / "m.json").write_text(json.dumps(manifest))
+    entry = {"manifest": "m.json", "approved_root": str(w.registry["stock-lab"].root), "tenants": tenants}
+    (tmp_path / "targets.json").write_text(json.dumps([entry]))
+    if ok:
+        assert read_registry(tmp_path / "targets.json")["stock-lab"].tenants == tuple(tenants)
+    else:
+        with pytest.raises(ValueError, match="tenant slugs"):
+            read_registry(tmp_path / "targets.json")
+
+
 # --------------------------------------------------------------------------- errors
+
+@pytest.mark.parametrize("path, who, body", [
+    ("/v1/session", None, r'{"token": "%s\ud800"}' % ("x" * 40)),
+    ("/v1/session", None, r'{"token": "x", "\ud800": 1}'),
+    ("/v1/releases/%s/approve" % uuid4(), "rita", r'{"binding_sha256_seen": "%s", "comment": "\udfff"}' % ("0" * 64)),
+    ("/v1/patches", "omar", r'{"project": "stock-lab", "filename": "a.diff", "sha256": "%s", "content": "\ud83d"}' % ("0" * 64)),
+])
+def test_half_a_character_is_refused_not_an_internal_error(w, path, who, body):
+    client = TestClient(w.app, base_url="https://testserver", raise_server_exceptions=False)
+    headers = {"Content-Type": "application/json", **(w.auth(who) if who else {})}
+    answer = client.post(path, content=body, headers=headers)
+    assert answer.status_code == 422 and answer.json()["code"] == "invalid_request", answer.text
 
 def test_every_error_has_the_same_shape_and_never_echoes_input(w):
     marker = "secret-value-that-must-not-come-back"

@@ -13,10 +13,34 @@ class RevisionConflict(ValueError):
     """The revision is already registered with a different manifest."""
 
 
+class NotOffered(ValueError):
+    """The operator registry does not give this target to this tenant. named: the entry lists other tenants."""
+
+    def __init__(self, message: str, named: bool):
+        super().__init__(message)
+        self.named = named
+
+
+def check_offered(conn, tenant: UUID, target) -> None:
+    """Refuse a target that the operator registry does not give to this tenant. An entry names its tenants by slug
+    ("tenants"). Without that list the target belongs to everybody, which is only meant while there is one tenant."""
+    found = conn.execute("SELECT slug, (SELECT count(*) FROM tenant) AS tenants FROM tenant WHERE id=%s",
+                         (tenant,)).fetchone()
+    slug = target.spec.slug
+    if target.tenants is not None:
+        if found is None or found["slug"] not in target.tenants:
+            raise NotOffered(f"target {slug!r} is not offered to this tenant in the operator registry", True)
+    elif found is None or found["tenants"] != 1:
+        raise NotOffered(f"the installation has several tenants and the operator registry does not say which of them "
+                         f"may use target {slug!r}; add \"tenants\": [\"<tenant slug>\"] to its entry", False)
+
+
 def register_project(database: Persistence, tenant: UUID, target) -> dict:
     """Check the pinned source, then record the project and its revision. Repeating it changes nothing."""
     from psycopg.types.json import Jsonb
 
+    with database.transaction(tenant) as conn:
+        check_offered(conn, tenant, target)
     spec, report = target.spec, check_target(target.spec, target.root)
     manifest = {key: list(value) if isinstance(value, tuple) else value for key, value in asdict(spec).items()}
     with database.transaction(tenant) as conn:

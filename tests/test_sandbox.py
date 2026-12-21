@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from pipeline import sandbox
+from pipeline import overfit, sandbox
 from pipeline.decide import decide, patch_meta
 from pipeline.providers import get_provider
 from pipeline.sandbox import Exec
@@ -945,3 +945,57 @@ def test_a_crash_of_the_check_is_an_error_never_a_pass(tmp_path, monkeypatch, is
     assert of["status"] == "error" and "RuntimeError: parser bug" in of["error"]
     d = f06_decision(res, F06_CORRECT)
     assert d.decision == "ESCALATE" and d.reasons == ("overfitting check hit a tool error, which is not a pass",)
+
+
+# ----------------------------------------------- an experiment version (faults-v2): gates-v5 and its visible tests
+
+def _exp():
+    from pipeline import experiments
+    return experiments.load("faults-v2")
+
+
+def _target_reports(**counts):
+    def reports(gate, tree, args):
+        return {c: (counts if gate == "V1" else {}) for c in default_reports(gate, tree, args)}
+    return reports
+
+
+@pytest.mark.parametrize("fake, status, why", [
+    (FakeDocker(lambda gate: Exec(1, 0.1, "[ERROR] There are test failures. BUILD FAILURE", ""),
+                reports=_target_reports(tests=2, failures=1)), "confirmed", "1 of 2 target test(s) fail"),
+    (FakeDocker(), "not_reproduced", "passes on the faulty code"),
+    (FakeDocker(lambda gate: Exec(1, 0.1, "[ERROR] COMPILATION ERROR", ""), reports=None), "error", "could not be judged"),
+    (FakeDocker(lambda gate: Exec(None, 9.0, "", "", timed_out=True)), "error", "could not be judged"),
+])
+def test_only_a_target_test_that_ran_and_failed_confirms_the_fault(monkeypatch, isolated_tmp, fake, status, why):
+    monkeypatch.setattr(sandbox, "run_container", fake)
+    res = sandbox.reproduce_fault("F08", experiment=_exp())
+    assert (res["status"], why in res["evidence"]) == (status, True), res["evidence"]
+    assert not any("hidden" in f for call in fake.calls for f in call["files"])
+    [name] = res["target_test_files"]
+    assert name == "F08TargetTest.java" and len(res["target_test_files"][name]) == 64
+
+
+@pytest.mark.parametrize("reproduction", [None, {"status": "not_reproduced", "evidence": "passes there"},
+                                          {"status": "error", "evidence": "timeout"}])
+def test_v1_of_gates_v5_is_an_error_without_proof_that_the_test_fails_on_the_faulty_code(tmp_path, monkeypatch,
+                                                                                        isolated_tmp, reproduction):
+    fake = FakeDocker()
+    res = run_f06(tmp_path, monkeypatch, fake, experiment=_exp(), reproduction=reproduction)
+    assert statuses(res) == ("pass", "error", "not_run", "not_run") and res["passed_all"] is False
+    assert "not reproduced" in res["gates"]["V1"]["test_evidence"]
+    assert [c["gate"] for c in fake.calls] == ["V0"]
+
+
+def test_a_confirmed_fault_runs_all_gates_with_the_versions_of_the_experiment(tmp_path, monkeypatch, isolated_tmp):
+    fake, proof = FakeDocker(), {"status": "confirmed", "evidence": "1 of 3 fail"}
+    res = run_f06(tmp_path, monkeypatch, fake, experiment=_exp(), reproduction=proof)
+    assert statuses(res) == ("pass",) * 4
+    assert res["gates_version"] == "gates-v5" and res["experiment"]["name"] == "faults-v2"
+    assert res["reproduction"] == proof and res["overfit"]["check_version"] == "overfit-v2"
+
+
+def test_a_published_run_keeps_its_versions_and_has_no_new_fields(tmp_path, monkeypatch, isolated_tmp):
+    res = run_f06(tmp_path, monkeypatch, FakeDocker())
+    assert res["gates_version"] == "gates-v4" and not {"experiment", "reproduction"} & set(res)
+    assert res["overfit"]["check_version"] == overfit.OVERFIT_VERSION

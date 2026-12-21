@@ -93,6 +93,7 @@ def faked(tmp_path, monkeypatch):
     # in this fake lab an image's ID is its reference (review fixup R4: the baseline is recognised by image ID)
     monkeypatch.setattr(deploy, "image_id", lambda ref: ref)
     monkeypatch.setattr(deploy, "_health", lambda cfg: {"ok": state["image"] == "order-service:baseline"})
+    monkeypatch.setattr(deploy, "baseline_is_current", lambda repo: True)     # the image label is tested in test_deploy
     monkeypatch.setattr(provenance, "docker_server_version", lambda: None)
     monkeypatch.setattr(provenance, "image_digests", lambda images, run=None: {}, raising=False)
     original_append = record.append_row          # pre-P01 code appended row by row to the default path
@@ -678,3 +679,85 @@ def test_p01_integration_GATES_R2_unknown_diff_size_sorts_last_and_never_breaks_
     assert [e["candidate_id"] for e in orchestrator.choose(entries).chosen] == ["a"]
     only_unknown = [{"candidate_id": "b", "decision": "ESCALATE", "diff_lines": None}]
     assert [e["candidate_id"] for e in orchestrator.choose(only_unknown).chosen] == ["b"]
+
+
+# ------------------------------------------------------------------ --experiment (a separately versioned method)
+
+@pytest.fixture
+def faked_v2(faked, monkeypatch):
+    """faked, plus the shipped faults-v2 and stand-ins for its two measuring steps."""
+    from pipeline import monitor, observe, sandbox
+    calls, watch_kwargs, tmp = faked
+    shutil.copytree(ROOT / "experiments" / "faults-v2", tmp / "experiments" / "faults-v2")
+    seen = {"gates": [], "exercised": [], "obs": {"health": {"ok": True, "http": 200, "status": "UP"}, "probes": []}, "findings": [],
+            "reproduction": {"status": "confirmed", "evidence": "1 of 3 target test(s) fail"}}
+    monkeypatch.setattr(observe, "check", lambda cfg, probes, **k: dict(seen["obs"]))
+
+    def measure(self):
+        self.reference = {"order-total": {"ms": 5.0, "control_ms": 4.0}}
+        return self.reference
+
+    def exercise(self, image):
+        seen["exercised"].append(image)
+        return {"findings": list(seen["findings"]), "unmeasured": [], "loads": [], "leaks": [], "concurrency": []}
+    monkeypatch.setattr(monitor.Monitor, "measure_reference", measure)
+    monkeypatch.setattr(monitor.Monitor, "exercise", exercise)
+    monkeypatch.setattr(sandbox, "reproduce_fault", lambda fault, **k: dict(seen["reproduction"]))
+    plain = sandbox.run_gates
+    monkeypatch.setattr(sandbox, "run_gates", lambda *a, **k: seen["gates"].append(k) or plain(*a, **k))
+    return calls, watch_kwargs, tmp, seen
+
+
+def test_an_experiment_run_is_label_free_versioned_and_kept_apart(faked_v2):
+    calls, watch_kwargs, tmp, seen = faked_v2
+    orchestrator.run("F06", "rule", "scripted", run_id="t_v2", experiment="faults-v2")
+    root = tmp / "post_freeze" / "faults-v2"
+    rows, own = evidence(tmp, "t_v2", root)
+    assert rows and rows == own and evidence(tmp, "t_v2") == ([], [])                  # nothing in results/ or runs/
+    meta = json.loads((root / "runs" / "t_v2" / "run.json").read_text(encoding="utf-8"))
+    assert meta["experiment"]["name"] == "faults-v2" and meta["detection_probes_selected_by_fault"] is False
+    assert (meta["observer_version"], meta["health_window_version"]) == ("observer-v3", "health-window-v3")
+    [kw] = watch_kwargs
+    assert len(kw["probes"]) == 8 and kw["observer_version"] == "observer-v3"
+    assert kw["annotations"]["detection_probes_selected_by_fault"] is False
+    kw["exercise"]()                                                                    # the faulty image, by ID
+    assert seen["exercised"] == ["order-service:baseline", "order-service:faulty"]
+    assert all(k["experiment"].name == "faults-v2" and k["reproduction"]["status"] == "confirmed" for k in seen["gates"])
+    for name in ("reference.json", "reproduction.json"):
+        assert (root / "runs" / "t_v2" / name).is_file()
+
+
+def test_every_fault_of_an_experiment_is_watched_the_same_way(faked_v2):
+    _, watch_kwargs, _, _ = faked_v2
+    for fault in ("F03", "F08", "F09"):
+        orchestrator.run(fault, "rule", "scripted", run_id=f"t_{fault.lower()}", experiment="faults-v2", gates_only=True)
+    assert len({json.dumps(k["probes"]) for k in watch_kwargs}) == 1
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"obs": {"health": {"ok": False, "http": 503, "status": "DOWN"}, "probes": []}}, "does not pass the experiment's probes"),
+    ({"findings": [{"evidence": "open files grew by 40"}]}, "does not pass the active monitor: open files grew by 40"),
+])
+def test_a_baseline_that_fires_a_rule_stops_the_run_before_the_fault(faked_v2, change, message):
+    calls, _, tmp, seen = faked_v2
+    seen.update(change)
+    with pytest.raises(RuntimeError, match=message):
+        orchestrator.run("F08", "rule", "scripted", run_id="t_bad", experiment="faults-v2")
+    assert not [c for c in calls if c[0] == "deploy_faulty"]
+
+
+def test_an_experiment_never_writes_into_the_published_pilot(faked_v2):
+    calls, _, tmp, _ = faked_v2
+    with pytest.raises(orchestrator.RunArgumentError, match="published pilot"):
+        orchestrator.run("F08", "rule", "scripted", run_id="t_no", experiment="faults-v2", data_dir=tmp)
+    with pytest.raises(orchestrator.RunArgumentError, match="there is no experiments/"):
+        orchestrator.run("F08", "rule", "scripted", run_id="t_no", experiment="faults-v9")
+    assert calls == [] and not (tmp / "runs" / "t_no").exists()
+
+
+def test_a_published_run_is_unchanged_by_experiments(faked):
+    _, watch_kwargs, tmp = faked
+    orchestrator.run("F06", "rule", "scripted", run_id="t_v1")
+    meta = json.loads((tmp / "runs" / "t_v1" / "run.json").read_text(encoding="utf-8"))
+    assert "experiment" not in meta and meta["detection_probes_selected_by_fault"] is True
+    assert "exercise" not in watch_kwargs[0]

@@ -34,9 +34,14 @@ from pipeline.record import data_paths
 
 REPO = Path(__file__).resolve().parents[1]
 APP_CONTAINER = "autoimmune-app"
-RULE_PRIORITY = ["health_down", "probe_5xx", "metrics_5xx_share", "probe_mismatch", "probe_latency", "metrics_p95"]
+RULE_PRIORITY = ["health_down", "probe_5xx", "metrics_5xx_share", "probe_mismatch", "load_mismatch",
+                 "concurrency_mismatch", "resource_growth", "probe_latency", "metrics_p95", "load_slowdown"]
 KIND = {"health_down": "health_down", "probe_5xx": "exception", "metrics_5xx_share": "exception",
-        "probe_mismatch": "probe_mismatch", "probe_latency": "latency", "metrics_p95": "latency"}
+        "probe_mismatch": "probe_mismatch", "probe_latency": "latency", "metrics_p95": "latency",
+        # rules of an experiment's active monitor (pipeline/monitor.py); a published run never fires them
+        "load_mismatch": "wrong_answer_under_load", "concurrency_mismatch": "concurrency",
+        "resource_growth": "resource_leak", "load_slowdown": "latency"}
+MONITOR_LIMIT_S = 600           # an exercise that took longer was frozen: each of its parts has its own time limit
 METRICS_TARGET = "http.server.requests"
 LOG_LINE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}")
 
@@ -51,10 +56,11 @@ def evaluate(obs: dict, cfg: dict) -> list[dict]:
                                   f"{h.get('error') or h.get('error_body') or ''}".strip()})
     limit = cfg["latency_limit_ms"]
     for p in obs["probes"]:
-        if p["http"] is None or p["http"] >= 500:
+        expected = observe.status_ok(p, p["http"])
+        if p["http"] is None or (p["http"] >= 500 and not expected):
             fired.append({"rule": "probe_5xx", "target": p["path"],
                           "evidence": f"{p['path']} http={p['http']} {p.get('error_body') or p.get('error') or ''}".strip()})
-        elif p["http"] != p["expect_status"] or (
+        elif not expected or (
                 p.get("expect_body") is not None and not observe.same_value(p["expect_body"], p["value"])):
             fired.append({"rule": "probe_mismatch", "target": p["path"],
                           "evidence": f"{p['path']} returned http={p['http']} value={p['value']!r}, expected "
@@ -62,6 +68,7 @@ def evaluate(obs: dict, cfg: dict) -> list[dict]:
                                       + (f" value={p['expect_body']!r}" if p.get("expect_body") is not None else "")})
         if p["ms"] >= limit:
             fired.append({"rule": "probe_latency", "target": p["path"],
+                          "expected": f"an answer in under {limit} ms", "actual": f"an answer after {p['ms']} ms",
                           "evidence": f"{p['path']} took {p['ms']} ms, limit {limit} ms"})
     return fired
 
@@ -187,14 +194,18 @@ def _stack(obs: dict, logs_fn) -> tuple[str | None, str | None]:
 # --------------------------------------------------------------------------- incident
 
 def build_incident(bad: list[tuple[dict, list[dict]]], cfg: dict, run_id: str, fault_id: str | None,
-                   logs_fn=docker_logs, annotations: dict | None = None) -> dict:
+                   logs_fn=docker_logs, annotations: dict | None = None,
+                   observer_version: str = observe.OBSERVER_VERSION) -> dict:
     obs, fired = bad[-1]
     rules = sorted({f["rule"] for f in fired}, key=RULE_PRIORITY.index)
     primary = next(f for f in fired if f["rule"] == rules[0])
     stack, source = _stack(obs, logs_fn)
     probe = next((p for p in obs["probes"] if p["path"] == primary["target"]), None)
     window = obs.get("metrics_window") or {}
-    if primary["target"] == METRICS_TARGET:
+    if "actual" in primary:                     # the rule says itself what it expected (a time, a trend, a comparison)
+        endpoint, expected, actual = primary["target"], primary["expected"], primary["actual"]
+        status = probe["http"] if probe else None
+    elif primary["target"] == METRICS_TARGET:
         top = (window.get("top_5xx") or [{}])[0]
         m = cfg["metrics"]
         endpoint = top.get("uri") or METRICS_TARGET
@@ -208,6 +219,8 @@ def build_incident(bad: list[tuple[dict, list[dict]]], cfg: dict, run_id: str, f
         status = probe["http"] if probe else obs["health"]["http"]
         expected = (probe.get("expect_body") or probe["expect_status"]) if probe else "UP"
         actual = probe["value"] if probe else obs["health"].get("status")
+        if probe and actual is None and probe["http"] is not None:
+            actual = "an answer whose text is not recorded"
     incident = {
         "run_id": run_id,
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -223,7 +236,7 @@ def build_incident(bad: list[tuple[dict, list[dict]]], cfg: dict, run_id: str, f
         "evidence": [f["evidence"] for f in fired],
         "stack_trace": stack,
         "stack_trace_source": source,
-        "observer_version": observe.OBSERVER_VERSION,
+        "observer_version": observer_version,
     }
     if fault_id:
         incident["fault_id"] = fault_id     # experiment bookkeeping; providers strip it from prompts
@@ -235,9 +248,12 @@ def build_incident(bad: list[tuple[dict, list[dict]]], cfg: dict, run_id: str, f
 def watch(timeout_s: float, *, run_id: str | None = None, fault_id: str | None = None, cfg: dict | None = None,
           probes: list[dict] | None = None, http_get=None, clock=time.monotonic, sleep=time.sleep,
           logs_fn=docker_logs, runs_dir: Path | None = None, on_check=None,
-          annotations: dict | None = None) -> dict | None:
+          annotations: dict | None = None, exercise=None,
+          observer_version: str = observe.OBSERVER_VERSION) -> dict | None:
     """on_check(obs, fired) is called after every poll (progress output); it cannot change the result.
-    http_get=None: observe.bounded_get (total deadline per request)."""
+    http_get=None: observe.bounded_get (total deadline per request).
+    exercise() (an experiment's Monitor.exercise) runs after each check that fired nothing; its findings count like
+    fired rules, so an incident still needs consecutive_failures bad checks in a row."""
     cfg = cfg or observe.load_config()
     probes = observe.load_probes() if probes is None else probes
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -256,7 +272,7 @@ def watch(timeout_s: float, *, run_id: str | None = None, fault_id: str | None =
             obs.get("metrics", {}).pop("snapshot", None)
             result = {"run_id": run_id, "status": "invalid", **stalled, "last_check": obs,
                       "bad_checks_before": len(bad), "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                      "observer_version": observe.OBSERVER_VERSION}
+                      "observer_version": observer_version}
             out.mkdir(parents=True, exist_ok=True)
             (out / "detector.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
             return result
@@ -273,11 +289,17 @@ def watch(timeout_s: float, *, run_id: str | None = None, fault_id: str | None =
                 obs["metrics_window"] = stats
                 fired += evaluate_metrics(stats, cfg)
                 history = [(t, s) for t, s in history if t >= base_t]
+        if exercise is not None and not fired:
+            obs["exercise"] = active = exercise()
+            fired += active["findings"]
+            prev_end = clock()                             # the time spent here is work, not a frozen observer ...
+            if prev_end - begin > MONITOR_LIMIT_S:         # ... unless it is longer than all of it can take
+                raise RuntimeError(f"the active monitor took {prev_end - begin:.0f}s; the computer was suspended")
         if on_check:
             on_check(obs, fired)
         bad = bad + [(obs, fired)] if fired else []
         if len(bad) >= needed:
-            incident = build_incident(bad, cfg, run_id, fault_id, logs_fn, annotations)
+            incident = build_incident(bad, cfg, run_id, fault_id, logs_fn, annotations, observer_version)
             out.mkdir(parents=True, exist_ok=True)
             (out / "incident.json").write_text(json.dumps(incident, indent=2), encoding="utf-8")
             return incident

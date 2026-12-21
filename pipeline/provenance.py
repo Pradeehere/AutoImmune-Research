@@ -13,6 +13,8 @@ Recorded so every evidence row can be traced (through run_id) to an exact code s
     in the hash, not only in git_dirty_files (P00 finding W3).
     decision_config_sha256 is the provenance_version 1 "config_sha256" (hash of the parsed decision.yaml dict),
     kept under its own name so old and new runs stay comparable;
+  - service_pom_sha256: app/pom.xml, i.e. which libraries the service was built with. The published pilot used the file
+    kept as experiments/pilot-v1/pom.xml; app/pom.xml was updated on 21 December 2026 (security fixes);
   - the LLM endpoint and model names (never the API key);
   - python, OS and Docker server versions, and the local image IDs and repo digests of the base and tool images
     (app/Dockerfile FROM lines, the Maven and Semgrep sandbox images); an image that is not present is null.
@@ -154,6 +156,7 @@ def collect(cfg: dict, repo: Path = REPO, env: dict | None = None, *, docker_ima
         "config_sha256": combined,
         "config_files_sha256": per_file,
         "decision_config_sha256": config_sha256(cfg),
+        "service_pom_sha256": config_files_sha256(repo, ("app/pom.xml",))[1]["app/pom.xml"],
         "llm_base_url": env.get("LLM_BASE_URL") or None,
         "llm_model": env.get("LLM_MODEL") or None,
         "python": platform.python_version(),

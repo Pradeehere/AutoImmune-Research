@@ -7,7 +7,6 @@ import { FirstStopNotice } from '../../components/common/FirstStopNotice';
 import {
   COHORT_NAME,
   COHORT_ORDER,
-  RUN_MODE_LABEL,
   UNKNOWN,
   analyseCheck,
   caseStudyHeading,
@@ -24,7 +23,8 @@ import {
   rollbackSummary,
   rows,
   runFaultName,
-  runMode,
+  researchQuestion,
+  runModeLabel,
   runOutcome,
   runOutcomeOptions,
   runOutcomeTone,
@@ -76,7 +76,7 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
     <div className="flex-1 flex flex-col bg-page text-text">
       <div className="flex flex-col gap-4 px-4 pb-3 pt-6 sm:px-8 sm:pt-8 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-[24px] font-bold leading-tight tracking-tight sm:text-[28px]">Research overview</h1>
+          <h1 className="text-[24px] font-bold leading-tight tracking-tight sm:text-[28px]">Research Overview</h1>
           <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-text-3">
             Recorded evidence, exported {exportedAt ? `on ${exportedAt.slice(0, 10)}` : 'at an unknown date'}. Nothing on this page is live;
             running jobs, approvals and service health are in the operations console.
@@ -180,7 +180,7 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
         <section aria-labelledby="recent-runs" className="min-w-0 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
             <h2 id="recent-runs" className="text-[20px] font-semibold">Latest recorded runs</h2>
-            <a {...linkTo('/console/explorer?sort=newest')} className="flex min-h-11 items-center text-sm font-medium text-lead-ink underline underline-offset-4">All runs</a>
+            <a {...linkTo('/console/explorer')} className="flex min-h-11 items-center text-sm font-medium text-lead-ink underline underline-offset-4">All runs</a>
           </div>
           {recent.length === 0 ? <p className="py-4 text-sm text-text-3">No run in this snapshot records a start time.</p> : (
             <ul role="list" className="divide-y divide-line">
@@ -189,7 +189,7 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
                   <a {...linkTo(`/console/explorer?run=${encodeURIComponent(r.run_id)}`)}
                     className="grid min-h-14 grid-cols-1 items-center gap-x-4 gap-y-0.5 py-2 text-sm hover:bg-surface-2 sm:grid-cols-[9.5rem_minmax(0,1fr)_auto] sm:px-2">
                     <span className="tabular-nums text-text-3">{r.started_at!.slice(0, 16).replace('T', ' ')}</span>
-                    <span className="min-w-0"><span className="block truncate font-medium">{runFaultName(r) ?? r.fault_id ?? 'No fault recorded'}</span><span className="block text-text-3">{RUN_MODE_LABEL[runMode(r)]}</span></span>
+                    <span className="min-w-0"><span className="block break-words font-medium">{runFaultName(r) ?? r.fault_id ?? 'No fault recorded'}</span><span className="block text-text-3">{runModeLabel(r)}</span></span>
                     <span className={`font-medium sm:text-right ${runOutcomeTone(r) === 'pass' ? 'text-success-ink' : runOutcomeTone(r) === 'warning' ? 'text-warning-ink' : 'text-text-2'}`}>{runOutcome(r)}</span>
                   </a>
                 </li>
@@ -204,9 +204,9 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
             <ul role="list" className="mt-3 flex flex-col gap-1">
               {outcomes.map((o) => (
                 <li key={o.value}>
-                  <a {...linkTo(`/console/explorer?outcome=${encodeURIComponent(o.value)}`)} className="grid min-h-9 grid-cols-[minmax(0,1fr)_2.5rem] items-center gap-x-3 rounded py-1 text-sm hover:bg-surface-2">
-                    <span className="min-w-0"><span className="block truncate" title={o.value}>{o.value}</span>
-                      <span className="mt-1 block h-1.5 rounded bg-surface-2"><span className="block h-full rounded bg-[var(--series-1)]" style={{ width: `${(o.count / Math.max(1, runs.length)) * 100}%` }} /></span></span>
+                  <a {...linkTo(`/console/explorer?outcome=${encodeURIComponent(o.value)}`)} className="grid min-h-11 lg:min-h-9 grid-cols-[minmax(0,1fr)_2.5rem] items-center gap-x-3 rounded py-1 text-sm hover:bg-surface-2">
+                    <span className="min-w-0"><span className="block break-words">{o.value}</span>
+                      <span className="mt-1 block h-1.5 rounded bg-surface-2"><span className="block h-full rounded bg-line-strong" style={{ width: `${(o.count / Math.max(1, runs.length)) * 100}%` }} /></span></span>
                     <span className="text-right font-semibold tabular-nums">{o.count}</span>
                   </a>
                 </li>
@@ -230,11 +230,16 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
           {/* Research Hypothesis & Pipeline Sequencing */}
           <div>
             <h2 className="text-[20px] font-semibold text-text mb-2">
-              Research Question &amp; Fixed Pipeline Flow
+              Research Questions &amp; Fixed Pipeline Flow
             </h2>
-            <p className="text-base text-text-2 leading-relaxed">
-              <strong>Core Research Question:</strong> How much execution evidence lets an AI-generated software patch deploy without human review, and what does each sequential validation gate catch?
-            </p>
+            <dl className="flex flex-col gap-2 text-base leading-relaxed text-text-2">
+              {['RQ1', 'RQ2', 'RQ3'].map((id) => (
+                <div key={id} className="flex gap-3">
+                  <dt className="font-semibold text-text">{id}</dt>
+                  <dd>{researchQuestion(snapshot, id)?.question ?? 'not in this snapshot (unknown)'}</dd>
+                </div>
+              ))}
+            </dl>
             <p className="text-sm text-text-3 mt-2 leading-relaxed">
               AutoImmune uses a strictly deterministic orchestrator. A language model is used only in <code>diagnose()</code> and <code>draft_patches()</code>; all validation, gating, risk tiering, deployment and rollback are deterministic code.
             </p>
@@ -335,7 +340,7 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
               <div className="flex flex-col gap-1">
                 <dt className="text-sm font-semibold text-success-ink">AUTO_APPLY (Low Tier)</dt>
                 <dd className="text-sm text-text-2 leading-relaxed">
-                  All gates pass, zero new findings, diff inside diagnosed file and within strict size threshold. Unattended deployment permitted.
+                  All gates and the overfitting check pass, no new findings, diff inside diagnosed file and within strict size threshold. Unattended deployment permitted.
                 </dd>
               </div>
             </dl>
@@ -372,7 +377,7 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
                           <code>{f.id}</code>
                         </td>
                         <td className="p-3 text-text">
-                          {f.name}
+                          {f.short}
                           {f.description && <span className="block text-text-3 text-sm">{f.description}</span>}
                         </td>
                         <td className="p-3 text-right tabular-nums text-text-2">

@@ -8,6 +8,8 @@ Only two kinds of item are ever considered, both recreated by the next run:
   - order-service:* images that no container uses, that are not the baseline, and that no release still waiting for
     approval, running, or needed for a rollback refers to;
   - autoimmune-* folders in the system temp directory that the pipeline created with its own prefixes.
+The releases are read from the platform's database (AUTOIMMUNE_DATABASE_URL, or the installation platform.ps1 set up). When
+it is configured but cannot be read, no image is offered. Without one the records on disk are used, and the report says so.
 Never touched: containers, volumes, other images, runs/, results/, cache/, artifacts and every other file.
 The lab lock is held while removing, so nothing a running pipeline uses can disappear under it.
 """
@@ -15,6 +17,7 @@ The lab lock is held while removing, so nothing a running pipeline uses can disa
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import tempfile
 import time
@@ -35,8 +38,56 @@ def _age_days(created: str) -> float | None:
         return None
 
 
-def images(older_than_days: float) -> tuple[list[dict], list[dict]]:
-    """(removable, kept with a reason) among the order-service images."""
+def _open_releases() -> tuple[list[dict], str]:
+    """Every release that is not finished, or whose end was never verified, and where that was read. Raises when the
+    platform's database is configured but cannot be read."""
+    home = Path(os.environ.get("AUTOIMMUNE_HOME", deploy.REPO / ".autoimmune"))
+    named = os.environ.get("AUTOIMMUNE_DATABASE_URL") or os.environ.get("AUTOIMMUNE_DATABASE_URL_FILE")
+    if named or (home / "platform.env").exists():
+        from pipeline.admin import list_tenants
+        from pipeline.persistence import Persistence, setting
+
+        if named:
+            database = Persistence(setting("AUTOIMMUNE_DATABASE_URL"))
+        else:
+            from tools.platform_ctl import Home
+            database = Persistence(Home(home).runtime_url())
+        found = []
+        for tenant in list_tenants(database):
+            with database.transaction(tenant["id"]) as conn:
+                found += conn.execute(
+                    """SELECT id, state, cutover_intent, outcome FROM release_request WHERE tenant_id=%s
+                       AND state NOT IN ('promoted','rolled_back','aborted','rejected')""", (tenant["id"],)).fetchall()
+        return found, "the platform's database"
+    root, found = Path(os.environ.get("AUTOIMMUNE_ARTIFACT_ROOT", home / "artifacts")), []
+    for folder in sorted(root.glob("*/releases/*")):
+        try:
+            record = json.loads((folder / "deploy.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            record = {}                                        # killed before it wrote one: not finished
+        if (record.get("outcome") not in ("promoted", "rolled_back", "not_deployed", "smoke_failed")
+                and record.get("rollback_verified") is not True):
+            found.append({"id": folder.name, "state": record.get("outcome") or "no result", "cutover_intent": record,
+                          "outcome": None})
+    return found, (f"the files under {root} only. No platform database is configured here, so release records were not "
+                   "consulted: a release waiting for approval or running elsewhere is not known")
+
+
+def needed_images() -> tuple[dict[str, str], str]:
+    """({image id or tag: why it is needed}, where the releases were read)."""
+    found, source = _open_releases()
+    needed = {}
+    for release in found:
+        intent, outcome = release["cutover_intent"] or {}, release["outcome"] or {}
+        for image in (deploy.image_tag(f"release-{release['id']}"), intent.get("previous_image_id"), intent.get("new_image_id"),
+                      outcome.get("previous_image_id"), outcome.get("image_id")):
+            if image:
+                needed[image] = f"release {release['id']} needs it ({release['state']})"
+    return needed, source
+
+
+def images(older_than_days: float, needed: dict[str, str]) -> tuple[list[dict], list[dict]]:
+    """(removable, kept with a reason) among the order-service images. needed: see needed_images()."""
     repository = deploy.BASELINE_TAG.rsplit(":", 1)[0]
     listed = deploy._docker(["image", "ls", "--no-trunc", "--format", "{{.Repository}}:{{.Tag}}\t{{.ID}}", repository])
     if listed.returncode != 0:
@@ -59,6 +110,8 @@ def images(older_than_days: float) -> tuple[list[dict], list[dict]]:
             keep.append({**item, "reason": "it is the baseline"})
         elif image in in_use:
             keep.append({**item, "reason": "a container uses it"})
+        elif image in needed or tag in needed:
+            keep.append({**item, "reason": needed.get(image) or needed[tag]})
         elif age is None or age < older_than_days:
             keep.append({**item, "reason": f"younger than {older_than_days:g} day(s)"})
         else:
@@ -88,14 +141,20 @@ def cleanup(*, apply: bool = False, older_than_days: float = 1.0, temp_root: Pat
     if older_than_days < 0:
         raise ValueError("--older-than-days must not be negative")
     with deploy.LabLock("cleanup"):
+        removable, kept, docker_note, source = [], [], None, None
         try:
-            removable, kept = images(older_than_days)
-            docker_note = None
-        except (OSError, deploy.DeployError) as exc:
-            removable, kept, docker_note = [], [], str(exc)
+            needed, source = needed_images()
+        except Exception as exc:                               # no image is offered while a release might need it
+            docker_note = (f"the platform's database is configured but its releases could not be read ({type(exc).__name__}). "
+                           "Start it (.\\platform.ps1 start) and repeat")
+        else:
+            try:
+                removable, kept = images(older_than_days, needed)
+            except (OSError, deploy.DeployError) as exc:
+                docker_note = str(exc)
         items = removable + temp_folders(older_than_days, temp_root)
         result = {"applied": apply, "older_than_days": older_than_days, "remove": items, "keep": kept,
-                  "docker_note": docker_note, "removed": [], "failed": []}
+                  "docker_note": docker_note, "releases_from": source, "removed": [], "failed": []}
         if not apply:
             return result
         for item in items:
@@ -116,6 +175,8 @@ def format_report(result: dict) -> str:
     lines = []
     if result["docker_note"]:
         lines.append(f"Images were not checked: {result['docker_note']}")
+    if result["releases_from"]:
+        lines.append(f"Releases were read from {result['releases_from']}.")
     for item in result["remove"]:
         size = f", {item['bytes'] / 1e6:.1f} MB" if "bytes" in item else ""
         lines.append(f"{item['kind']:6}  {item['name']}  ({item['age_days']} days{size})")

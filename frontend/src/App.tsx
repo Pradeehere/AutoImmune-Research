@@ -4,11 +4,11 @@ import { SiteHeader } from './components/layout/SiteHeader';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { LoadError, NotFound, OfflineBanner, PageLoading } from './components/common/PageStates';
 import type { EvidenceSnapshot } from './types/evidence';
-import { candidateKey, featuredRunId, type CandidateRef } from './lib/evidence';
+import { candidateKey, featuredCandidate, featuredRunId, type CandidateRef } from './lib/evidence';
 import { prefetchSnapshot, takeSnapshot } from './lib/data';
 import { onDemand } from './lib/pages';
 import { navigate, useLocation } from './lib/router';
-import { consolePath, matchRoute, type NavTab } from './lib/routes';
+import { consolePath, matchRoute, operationsTitle, type NavTab } from './lib/routes';
 
 // One chunk per route: a visitor downloads the code of the page they open.
 const LandingPage = onDemand(() => import('./pages/Landing/LandingPage').then((m) => m.LandingPage));
@@ -71,16 +71,15 @@ export const App: React.FC = () => {
   const { snapshot, error, retry } = useSnapshot(route.page === 'landing' || route.page === 'console');
   useOldAddresses();
 
-  const tab = route.page === 'console' ? route.tab : null;
   const title = route.page === 'landing' ? 'AutoImmune' : route.page === 'missing' ? 'Page not found · AutoImmune'
-    : `${tab ? TITLES[tab] : 'Operations'} · AutoImmune`;
+    : route.page === 'operations' ? `${operationsTitle(route.view, route.id)} · Operations · AutoImmune` : `${TITLES[route.tab]} · AutoImmune`;
   const first = useRef(true);
   useEffect(() => {
     document.title = title;
     // A new page starts at its content for keyboard and screen-reader users; the first page keeps the browser's own start.
     if (!first.current) document.getElementById('content')?.focus({ preventScroll: true });
     first.current = false;
-  }, [title]);
+  }, [title, path]);
 
   if (route.page === 'missing') {
     return (
@@ -135,7 +134,7 @@ export interface ConsoleShellProps {
   activeTab: NavTab;
   /** The run the explorer opens when the address names none; null opens the featured run. */
   explorerRunId: string | null;
-  /** The record the inspector opens when the address names none. */
+  /** The record the inspector opens when the address names none; null opens the candidate of the featured run. */
   inspectorRef: CandidateRef | null;
   onNavigate: (route: AppRoute, tab?: NavTab) => void;
   onOpenInExplorer: (runId: string) => void;
@@ -186,13 +185,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
             {activeTab === 'explorer' && <ExplorerPage snapshot={snapshot} runId={explorerRunId} onSelectCandidate={onOpenInInspector} />}
 
             {activeTab === 'inspector' && (
-              <PatchInspector
-                key={inspectorRef ? candidateKey(inspectorRef) : 'default'}
-                candidates={snapshot.candidates}
-                runs={snapshot.runs}
-                initialCandidate={inspectorRef}
-                onSelectRun={onOpenInExplorer}
-              />
+              <InspectorPage key={inspectorRef ? candidateKey(inspectorRef) : 'default'} snapshot={snapshot} record={inspectorRef} onSelectRun={onOpenInExplorer} />
             )}
 
             {activeTab === 'results' && (
@@ -210,8 +203,8 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
 };
 
 /**
- * The explorer page with the run it opens first. `featuredRunId` reads the runs of the snapshot, so it
- * is called here, in a component rendered inside the per-page error boundary, and not in the frame.
+ * The explorer page with the run, and the inspector page with the record, it opens first. Both read the snapshot, so they
+ * are chosen here, in components rendered inside the per-page error boundary, and not in the frame.
  */
 const ExplorerPage: React.FC<{
   snapshot: EvidenceSnapshot;
@@ -219,4 +212,12 @@ const ExplorerPage: React.FC<{
   onSelectCandidate: (ref: CandidateRef) => void;
 }> = ({ snapshot, runId, onSelectCandidate }) => (
   <PipelineExplorer runs={snapshot.runs} initialRunId={runId ?? featuredRunId(snapshot)} onSelectCandidate={onSelectCandidate} />
+);
+
+const InspectorPage: React.FC<{
+  snapshot: EvidenceSnapshot;
+  record: CandidateRef | null;
+  onSelectRun: (runId: string) => void;
+}> = ({ snapshot, record, onSelectRun }) => (
+  <PatchInspector candidates={snapshot.candidates} runs={snapshot.runs} initialCandidate={record ?? featuredCandidate(snapshot)} onSelectRun={onSelectRun} />
 );

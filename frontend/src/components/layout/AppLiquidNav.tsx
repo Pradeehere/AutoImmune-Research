@@ -6,6 +6,8 @@ import { useResolvedTheme } from '../common/ThemeToggle';
 export interface AppNavItem {
   label: string;
   icon: LucideIcon;
+  /** The address of the item, so that it can be opened in a new tab or copied. */
+  href: string;
 }
 
 function useMinWidth(px: number): boolean {
@@ -40,12 +42,13 @@ export const AppLiquidNav: React.FC<{
     () =>
       items.map((it) => ({
         label: it.label,
+        href: it.href,
         icon: wide ? undefined : <it.icon size={18} strokeWidth={1.8} aria-hidden="true" />,
         fx: wide ? 'none' : 'pop',
       })),
     [items, wide],
   );
-  // Icon-only buttons already carry the label as aria-label; add it as a tooltip for pointer users too.
+  // Icon-only items already carry the label as aria-label; add it as a tooltip for pointer users too.
   const wrap = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     wrap.current?.querySelectorAll<HTMLElement>('.nimbus-item').forEach((el, i) => {

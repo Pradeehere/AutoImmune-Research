@@ -46,8 +46,13 @@ def _now() -> str:
 
 def process_started_at(pid: int) -> float | None:
     """Start time (Unix seconds) of a live process; None when it does not exist or cannot be read."""
+    return _process(pid)[1]
+
+
+def _process(pid: int) -> tuple[bool | None, float | None]:
+    """(exists, start time). exists is None for a process this account may not inspect: it can be the run."""
     if not isinstance(pid, int) or pid <= 0:
-        return None
+        return False, None
     if sys.platform == "win32":
         import ctypes
         from ctypes import wintypes
@@ -58,27 +63,34 @@ def process_started_at(pid: int) -> float | None:
         kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
         handle = kernel.OpenProcess(0x1000, False, pid)             # PROCESS_QUERY_LIMITED_INFORMATION
         if not handle:
-            return None
+            return (None if ctypes.get_last_error() == 5 else False), None                       # 5: ACCESS_DENIED
         try:
             times = [wintypes.FILETIME() for _ in range(4)]
             code = wintypes.DWORD()
             kernel.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
             if kernel.GetExitCodeProcess(handle, ctypes.byref(code)) and code.value != 259:       # 259: STILL_ACTIVE
-                return None
+                return False, None
             kernel.GetProcessTimes.argtypes = (wintypes.HANDLE, *[ctypes.POINTER(wintypes.FILETIME)] * 4)
             if not kernel.GetProcessTimes(handle, *[ctypes.byref(t) for t in times]):
-                return None
+                return None, None
             ticks = (times[0].dwHighDateTime << 32) + times[0].dwLowDateTime
-            return ticks / 1e7 - 11644473600
+            return True, ticks / 1e7 - 11644473600
         finally:
             kernel.CloseHandle(handle)
     try:
         fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
         boot = next(int(line.split()[1]) for line in Path("/proc/stat").read_text().splitlines()
                     if line.startswith("btime "))
-        return boot + int(fields[19]) / os.sysconf("SC_CLK_TCK")
+        return True, boot + int(fields[19]) / os.sysconf("SC_CLK_TCK")
     except (OSError, ValueError, IndexError, StopIteration):
-        return None
+        pass
+    try:                                                            # /proc can hide the processes of other users
+        os.kill(pid, 0)                                             # signal 0 only asks; never done on Windows
+    except (ProcessLookupError, OverflowError):
+        return False, None
+    except OSError:
+        pass
+    return None, None
 
 
 def owner_record() -> dict:
@@ -88,12 +100,13 @@ def owner_record() -> dict:
 
 
 def _owner_alive(owner: dict) -> bool | None:
-    """True or False when it can be decided, None when it cannot (another host, no recorded start time)."""
+    """True or False when it can be decided, None when it cannot (another host, no recorded start time, a process that
+    may not be inspected)."""
     if owner.get("host") != socket.gethostname():
         return None
-    started = process_started_at(owner.get("pid"))
+    exists, started = _process(owner.get("pid"))
     if started is None:
-        return False
+        return exists
     if not isinstance(owner.get("process_started_at"), (int, float)):
         return None
     return abs(started - owner["process_started_at"]) <= START_TOLERANCE_S
@@ -111,8 +124,11 @@ def _read_json(path: Path) -> dict | None:
 
 def _write_atomic(path: Path, value: dict) -> None:
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    temporary.write_text(json.dumps(value, indent=2, default=str), encoding="utf-8")
-    os.replace(temporary, path)
+    try:
+        temporary.write_text(json.dumps(value, indent=2, default=str), encoding="utf-8")
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def run_state(run_dir: Path, *, lock_is_ours: bool) -> dict:
@@ -138,6 +154,9 @@ def run_state(run_dir: Path, *, lock_is_ours: bool) -> dict:
         return {**out, "state": "abandoned", "reason": f"process {owner.get('pid')} no longer exists"}
     if alive:
         return {**out, "state": "active", "reason": f"process {owner.get('pid')} is running"}
+    if owner.get("host") == socket.gethostname():
+        return {**out, "state": "unknown", "reason": f"process {owner.get('pid')} exists but cannot be identified; it may "
+                                                     "be the run"}
     return {**out, "state": "unknown", "reason": f"recorded on host {owner.get('host')!r}; it cannot be judged here"}
 
 
@@ -198,15 +217,30 @@ def inspect_lab(data_dir=None, *, lock_is_ours: bool) -> dict:
     runs = open_runs(runs_root, lock_is_ours=lock_is_ours)
     leftover = [c for c in containers if c["state"] == "recoverable"]
     # A run from before recovery-v1 is a historical record: it is only written to when its container is still here.
+    # Any other abandoned run is pending until its run.json is closed: recovery.json alone does not close it.
     owned = {c["run_id"] for c in leftover}
-    pending = [r for r in runs if r["state"] == "abandoned" and not r["recovered"]
-               and (not r.get("legacy") or r["run_id"] in owned)]
+    pending = [r for r in runs if r["state"] == "abandoned"
+               and (not r.get("legacy") or (not r["recovered"] and r["run_id"] in owned))]
     blocked = [c for c in containers if c["state"] == "foreign"]
+    down = _app_down(containers) if lock_is_ours else None          # an active run may be in the middle of a swap
     return {"version": RECOVERY_VERSION, "checked_at": _now(), "runs_root": str(runs_root),
             "docker": {"available": available, "detail": detail}, "containers": containers, "open_runs": runs,
             "abandoned_runs": [r["run_id"] for r in pending],
             "leftover_containers": [c["name"] for c in leftover], "refused_containers": [c["name"] for c in blocked],
-            "recovery_needed": bool(leftover), "recovery_possible": available and not blocked}
+            "app_down": down, "recovery_needed": bool(leftover or down), "recovery_possible": available and not blocked}
+
+
+def _app_down(containers: list[dict]) -> str | None:
+    """Why the baseline has to be started again although no container is left over. A lab that never ran has neither
+    container; the first run starts the baseline itself."""
+    if not containers:
+        return None
+    app, previous = containers[:2]
+    if app["state"] == "absent" and previous["state"] in ("baseline", "recoverable"):
+        return f"{app['name']} is missing and {previous['name']} is still there: a swap was cut in half"
+    if app["state"] == "baseline" and app["running"] is False:
+        return f"{app['name']} is stopped"
+    return None
 
 
 def status(data_dir=None) -> dict:
@@ -229,8 +263,10 @@ def recover(data_dir=None, *, apply: bool = False, cfg: dict | None = None) -> d
         before = inspect_lab(data_dir, lock_is_ours=True)
         result = {**before, "applied": False, "actions": [], "recovery_id": owner}
         plan = [f"record run {run} as interrupted" for run in before["abandoned_runs"]]
-        if before["recovery_needed"]:
+        if before["leftover_containers"]:
             plan.append(f"replace {', '.join(before['leftover_containers'])} and restore {deploy.BASELINE_TAG}")
+        elif before["app_down"]:
+            plan.append(f"start {deploy.BASELINE_TAG}: {before['app_down']}")
         result["plan"] = plan
         if not apply:
             return result
@@ -239,8 +275,12 @@ def recover(data_dir=None, *, apply: bool = False, cfg: dict | None = None) -> d
             raise deploy.ForeignContainer("recovery refused, nothing was changed: "
                                           + "; ".join(f"{c['name']}: {c['reason']}" for c in foreign))
         for run_id in before["abandoned_runs"]:
-            _close_run(runs_root / run_id, owner, before)
-            result["actions"].append(f"recorded run {run_id} as interrupted")
+            try:
+                _close_run(runs_root / run_id, owner, before)
+                result["actions"].append(f"recorded run {run_id} as interrupted")
+            except OSError as exc:                     # a file somebody holds open must not keep the lab down
+                result["actions"].append(f"run {run_id} is NOT recorded as interrupted ({type(exc).__name__}); it stays "
+                                         "open, repeat the recovery")
         if before["recovery_needed"]:
             if not before["docker"]["available"]:
                 raise deploy.DeployError(f"Docker is not available: {before['docker']['detail']}")
@@ -288,8 +328,10 @@ def _close_run(run_dir: Path, owner: str, seen: dict) -> None:
     evidence = {"last_artifact": None if last is None else last.relative_to(run_dir).as_posix(),
                 "last_artifact_at": None if last is None else
                 datetime.fromtimestamp(last.stat().st_mtime, timezone.utc).isoformat(timespec="seconds")}
-    _append(run_dir, {"action": "marked_interrupted", "at": _now(), "by": owner, "reason": state["reason"], **evidence,
-                      "containers": seen["containers"], "docker": seen["docker"]})
+    recorded = (_read_json(run_dir / "recovery.json") or {}).get("events", [])
+    if not any(event.get("action") == "marked_interrupted" for event in recorded):   # an earlier try got no further
+        _append(run_dir, {"action": "marked_interrupted", "at": _now(), "by": owner, "reason": state["reason"],
+                          **evidence, "containers": seen["containers"], "docker": seen["docker"]})
     if state.get("legacy"):
         return
     meta = _read_json(run_dir / "run.json")
@@ -325,7 +367,7 @@ def format_status(lab: dict) -> str:
     elif lab["refused_containers"]:
         lines.append("Next step:  a container this checkout does not own is in the way. It will not be touched.")
     elif lab["recovery_needed"]:
-        lines.append("Next step:  python -m pipeline recover --apply")
+        lines.append("Next step:  python -m pipeline recover --apply" + (f"  ({lab['app_down']})" if lab["app_down"] else ""))
     elif lab["abandoned_runs"]:
         lines.append("Next step:  optional: python -m pipeline recover --apply records the open runs as interrupted")
     else:

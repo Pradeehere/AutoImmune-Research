@@ -31,6 +31,49 @@ function niceMax(v: number): number {
   return 10 * p;
 }
 
+/* ─── Labels of points ──────────────────────────────────────────────────────────────────────────── */
+
+const LINE_H = 13;
+/** Width of an 11 px label, estimated on the wide side so that it also holds for another system font. */
+const labelWidth = (text: string) => text.length * 6.4;
+
+export interface LabelAnchor { x: number; y: number; r: number; text: string }
+export interface PlacedLabel { left: number; top: number; width: number; height: number; /** Not beside its point: a line leads to it. */ away: boolean }
+
+/** A place for the label of every point: inside the area, and on no point and no other label as long as there is room. */
+export function placeLabels(points: LabelAnchor[], area: { left: number; top: number; right: number; bottom: number }): PlacedLabel[] {
+  const taken = points.map((p) => ({ left: p.x - p.r, top: p.y - p.r, width: p.r * 2, height: p.r * 2 }));
+  return points.map((p) => {
+    const size = { width: labelWidth(p.text), height: LINE_H };
+    let best: PlacedLabel | undefined;
+    let least = Infinity;
+    for (const d of [0, 12, 24, 36, 48]) {
+      for (const [dx, dy] of [[1, 0], [1, -1], [1, 1], [-1, -1], [-1, 1], [-1, 0], [0, -1], [0, 1]]) {
+        const left = p.x + (dx === 1 ? p.r + 4 : dx === -1 ? -p.r - 4 - size.width : -size.width / 2) + (dy === 0 ? dx * d : 0);
+        const top = p.y - LINE_H / 2 + dy * (p.r + LINE_H / 2 + 1 + d);
+        const inside = Math.max(0, Math.min(left + size.width, area.right) - Math.max(left, area.left)) * Math.max(0, Math.min(top + size.height, area.bottom) - Math.max(top, area.top));
+        const covered = taken.reduce((sum, t) => sum
+          + Math.max(0, Math.min(left + size.width, t.left + t.width) - Math.max(left, t.left)) * Math.max(0, Math.min(top + size.height, t.top + t.height) - Math.max(top, t.top)), 0);
+        const cost = (size.width * size.height - inside) * 10 + covered;
+        if (cost < least - 0.01) { least = cost; best = { left, top, ...size, away: d > 0 }; }
+      }
+    }
+    taken.push(best!);
+    return best!;
+  });
+}
+
+const PointLabels: React.FC<{ points: LabelAnchor[]; area: Parameters<typeof placeLabels>[1] }> = ({ points, area }) => (
+  <>
+    {placeLabels(points, area).map((at, i) => (
+      <g key={i}>
+        {at.away && <line x1={points[i].x} y1={points[i].y} x2={at.left + at.width / 2} y2={at.top + LINE_H / 2} stroke={TEXT3} />}
+        <text x={at.left} y={at.top + LINE_H - 3} fontSize={11} fill={TEXT2} stroke="var(--page)" strokeWidth={3} paintOrder="stroke">{points[i].text}</text>
+      </g>
+    ))}
+  </>
+);
+
 /* ─── Interval on a 0–100% scale (one group rate and its 95% interval) ──────────────────────────── */
 
 export const IntervalScale: React.FC<{
@@ -85,6 +128,7 @@ export const ReliabilityChart: React.FC<{ points: ReliabilityPoint[]; label: str
   const x = (v: number) => m.l + v * pw;
   const y = (v: number) => m.t + (1 - v) * ph;
   const ticks = [0, 0.2, 0.4, 0.6, 0.8, 1];
+  const radius = (n: number) => 4 + Math.sqrt(n) * 1.6;
   return (
     <div ref={ref} className="w-full">
       {size > 0 && (
@@ -98,19 +142,15 @@ export const ReliabilityChart: React.FC<{ points: ReliabilityPoint[]; label: str
             </g>
           ))}
           <line x1={x(0)} y1={y(0)} x2={x(1)} y2={y(1)} stroke={AXIS} strokeDasharray="4 4" />
-          <text x={x(0.98)} y={y(0.98) + 16} textAnchor="end" fontSize={11} fill={TEXT3}>perfect calibration</text>
           <text x={m.l + pw / 2} y={size - 4} textAnchor="middle" fontSize={11} fill={TEXT2}>Mean predicted probability</text>
           <text transform={`translate(12 ${m.t + ph / 2}) rotate(-90)`} textAnchor="middle" fontSize={11} fill={TEXT2}>
             Observed unsafe share
           </text>
           {points.map((p, i) => (
-            <g key={i}>
-              <circle cx={x(p.predicted)} cy={y(p.observed)} r={4 + Math.sqrt(p.n) * 1.6} fill={p.color} fillOpacity={0.25} stroke={p.color} strokeWidth={1.5} />
-              <text x={x(p.predicted) + 8 + Math.sqrt(p.n) * 1.6} y={y(p.observed) + 4} fontSize={11} fill={TEXT2}>
-                n={p.n}
-              </text>
-            </g>
+            <circle key={i} cx={x(p.predicted)} cy={y(p.observed)} r={radius(p.n)} fill={p.color} fillOpacity={0.25} stroke={p.color} strokeWidth={1.5} />
           ))}
+          <PointLabels area={{ left: m.l, top: 0, right: size, bottom: y(0) }}
+            points={points.map((p) => ({ x: x(p.predicted), y: y(p.observed), r: radius(p.n), text: `n=${p.n}` }))} />
         </svg>
       )}
     </div>
@@ -140,13 +180,18 @@ export const GroupedBars: React.FC<{
   const bar = 14;
   const gap = 4;
   const groupGap = 16;
-  const m = { l: 36, r: 96, t: 4, b: 28 };
-  const groupH = series.length * bar + (series.length - 1) * gap;
-  const h = m.t + categories.length * groupH + (categories.length - 1) * groupGap + m.b;
   const all = series.flatMap((s) => [...s.values, ...(s.markers ?? [])]).filter((v): v is number => v != null);
   const max = niceMax(Math.max(0, ...all));
-  const pw = Math.max(0, w - m.l - m.r);
-  const x = (v: number) => m.l + (v / max) * pw;
+  const textOf = (s: BarSeries, ci: number) => s.labels?.[ci] ?? (s.values[ci] == null ? 'not run' : String(s.values[ci]));
+  // A label stands after its bar and marker. Where one of them has no room there, as on a phone, every label stands above its bar.
+  const beside = { l: 36, r: 96, t: 4, b: 28 };
+  const at = (v: number, m: typeof beside) => m.l + (v / max) * Math.max(0, w - m.l - m.r);
+  const above = series.some((s) => categories.some((_, ci) => at(Math.max(s.values[ci] ?? 0, s.markers?.[ci] ?? 0), beside) + 6 + labelWidth(textOf(s, ci)) > w));
+  const m = above ? { ...beside, r: 16 } : beside;
+  const lead = above ? LINE_H + 1 : 0;
+  const groupH = series.length * (bar + lead) + (series.length - 1) * gap;
+  const h = m.t + categories.length * groupH + (categories.length - 1) * groupGap + m.b;
+  const x = (v: number) => at(v, m);
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * max);
   return (
     <div ref={ref} className="w-full">
@@ -160,7 +205,7 @@ export const GroupedBars: React.FC<{
               </text>
             </g>
           ))}
-          <text x={w - 4} y={h - m.b + 16} textAnchor="end" fontSize={11} fill={TEXT3}>{unit}</text>
+          {!above && <text x={w - 4} y={h - m.b + 16} textAnchor="end" fontSize={11} fill={TEXT3}>{unit}</text>}
           {categories.map((c, ci) => {
             const gy = m.t + ci * (groupH + groupGap);
             return (
@@ -169,19 +214,13 @@ export const GroupedBars: React.FC<{
                 {series.map((s, si) => {
                   const v = s.values[ci];
                   const mk = s.markers?.[ci];
-                  const y = gy + si * (bar + gap);
-                  const text = s.labels?.[ci] ?? (v == null ? 'not run' : String(v));
-                  // Label after the bar and marker; if that runs off the chart, put it between the bar and marker.
-                  const est = text.length * 6.2;
-                  const after = Math.max(x(v ?? 0), mk != null ? x(mk) : 0) + 6;
-                  const fits = after + est <= w - 2;
-                  const lx = fits ? after : mk != null ? x(mk) - 6 : w - 2;
+                  const y = gy + lead + si * (bar + lead + gap);
                   return (
                     <g key={s.name}>
                       {v != null && <rect x={x(0)} y={y} width={Math.max(1, x(v) - x(0))} height={bar} fill={s.color} />}
                       {mk != null && <line x1={x(mk)} x2={x(mk)} y1={y - 2} y2={y + bar + 2} stroke="var(--text)" strokeWidth={2} />}
-                      <text x={lx} y={y + bar - 3} textAnchor={fits ? 'start' : 'end'} fontSize={11} fill={TEXT2}>
-                        {text}
+                      <text x={above ? x(0) : Math.max(x(v ?? 0), x(mk ?? 0)) + 6} y={above ? y - 4 : y + bar - 3} fontSize={11} fill={TEXT2}>
+                        {textOf(s, ci)}
                       </text>
                     </g>
                   );
@@ -243,7 +282,7 @@ export const CumulativeChart: React.FC<{
           ))}
           <text x={m.l + pw / 2} y={h - 6} textAnchor="middle" fontSize={11} fill={TEXT2}>{xLabel}</text>
           <text transform={`translate(12 ${m.t + ph / 2}) rotate(-90)`} textAnchor="middle" fontSize={11} fill={TEXT2}>{yLabel}</text>
-          {series.map((s, si) => {
+          {series.map((s) => {
             const pts = [{ x: 0, y: 0, label: '' }, ...s.points];
             return (
               <g key={s.name}>
@@ -254,15 +293,12 @@ export const CumulativeChart: React.FC<{
                   strokeWidth={2}
                   strokeDasharray={s.dash}
                 />
-                {s.points.map((p, i) => (
-                  <g key={i}>
-                    <circle cx={x(p.x)} cy={y(p.y)} r={4} fill={s.color} stroke="var(--page)" strokeWidth={1.5} />
-                    <text x={x(p.x) + 6} y={y(p.y) + (si === 0 ? -8 : 16)} fontSize={11} fill={TEXT2}>{p.label}</text>
-                  </g>
-                ))}
+                {s.points.map((p, i) => <circle key={i} cx={x(p.x)} cy={y(p.y)} r={4} fill={s.color} stroke="var(--page)" strokeWidth={1.5} />)}
               </g>
             );
           })}
+          <PointLabels area={{ left: m.l, top: 0, right: w, bottom: y(0) }}
+            points={series.flatMap((s) => s.points.map((p) => ({ x: x(p.x), y: y(p.y), r: 4, text: p.label })))} />
         </svg>
       )}
     </div>

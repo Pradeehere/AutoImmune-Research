@@ -43,6 +43,7 @@ services:
       AUTOIMMUNE_MIGRATION_URL_FILE: /run/secrets/migration_url
       AUTOIMMUNE_RUNTIME_PASSWORD_FILE: /run/secrets/runtime_password
     secrets: [migration_url, runtime_password]
+    group_add: ["${AUTOIMMUNE_GID:-10001}"]                    # Linux: the operator's group, which may read these files
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -63,6 +64,7 @@ services:
       AUTOIMMUNE_TRUST_PROXY: "1"                              # only the web container can reach it
       AUTOIMMUNE_API_DOCS: ${AUTOIMMUNE_API_DOCS:-0}
     secrets: [runtime_url]
+    group_add: ["${AUTOIMMUNE_GID:-10001}"]
     tmpfs: [/tmp]
     mem_limit: 512m
     pids_limit: 256
@@ -107,12 +109,16 @@ services:
       interval: 10s
       timeout: 3s
       retries: 6
-    networks: [console]
+    networks: [console, edge]
 
+# The API is only in internal networks, so nothing in it can open a connection to the outside. A port can only be
+# published from a network that is not internal: "edge" is there for the console's port, "worker" for the database's.
 networks:
   backend:
     internal: true
   console:
+    internal: true
+  edge:
   worker:
 
 volumes:

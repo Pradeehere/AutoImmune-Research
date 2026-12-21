@@ -1,0 +1,16 @@
+# Advisories in the service's libraries that do not apply to it. Everything else fails the scan:
+#   osv-scanner scan source --config config/osv-scanner.toml --lockfile app/pom.xml
+# All three are fixed for free only in Spring Framework 7 (Spring Boot 4), which moves the test classes that the
+# published hidden tests import. tests/test_java_dependencies.py fails as soon as the service uses one of the features.
+
+[[IgnoredVulns]]
+id = "GHSA-pc63-qcmh-9cmg"        # CVE-2026-47884, XsltView
+reason = "Needs an XsltView and a mapping that renders views; the service only has a @RestController returning JSON."
+
+[[IgnoredVulns]]
+id = "GHSA-j9f9-w8pj-32f8"        # CVE-2026-47890, server-sent events
+reason = "Needs view fragments sent as server-sent events; the service has neither views nor event streams."
+
+[[IgnoredVulns]]
+id = "GHSA-549f-4rpc-3rw9"        # CVE-2026-59281, EscapedErrors
+reason = "Needs a page that prints bound form errors; the service binds no forms and renders no pages."

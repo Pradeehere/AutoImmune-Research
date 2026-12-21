@@ -72,6 +72,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 import xml.etree.ElementTree as ET
@@ -82,7 +83,7 @@ from pathlib import Path
 
 import yaml
 
-from pipeline import overfit
+from pipeline import overfit, overfit_v2
 from pipeline.decide import allowed_roots, is_high_severity, normalise_path, parse_diff, strip_component
 
 GATES_VERSION = "gates-v4"
@@ -116,6 +117,14 @@ TOOL_ERROR_MARKERS = (
     "Unable to find image", "Error response from daemon", "OCI runtime", "Cannot connect to the Docker daemon",
     "Could not create local repository", "LocalRepositoryNotAccessibleException",
 )
+# The container user may not write to its own copy of the source (tree owned by root, for example).
+UNWRITABLE_WORK = re.compile(r"Cannot create resource output directory: /work/|/work/[^\n]{0,300}Permission denied"
+                             r"|(?:Permission denied|AccessDeniedException)[^\n]{0,20}/work/")
+# What untrusted code may write before its container is stopped. A stopped container is an error, never a pass.
+OUTPUT_KEEP = 4 * 1024 * 1024               # bytes kept of each stream from its start, and as many from its end
+OUTPUT_CAP = 64 * 1024 * 1024               # both streams together
+WORKSPACE_CAP = 1024 * 1024 * 1024          # the writable folders of the container together
+WORKSPACE_CHECK_S = 5
 
 
 class SandboxError(RuntimeError):
@@ -123,10 +132,32 @@ class SandboxError(RuntimeError):
 
 
 def sandbox_user() -> str:
-    """Host uid:gid on Linux/macOS (so the host can delete what the container writes), else 1000:1000; never root."""
+    """Host uid:gid on Linux/macOS (so the host can delete what the container writes), else 1000:1000; never root.
+    Where the host user is root, run_container() gives the container's folders to 1000:1000."""
     if hasattr(os, "getuid") and os.getuid() != 0:
         return f"{os.getuid()}:{os.getgid()}"
     return "1000:1000"
+
+
+def _host_folders(args: list[str], mode: str | None = None) -> list[Path]:
+    """The host folders that `docker run` arguments mount (with this mode only), named volumes left out."""
+    mounts = [value.rsplit(":", 2) for flag, value in zip(args, args[1:]) if flag == "-v"]
+    return [Path(m[0]) for m in mounts if len(m) == 3 and mode in (None, m[2]) and os.path.isabs(m[0]) and os.path.isdir(m[0])]
+
+
+def _give_to_sandbox_user(args: list[str]) -> None:
+    """Host user root (a CI container, for example): the sandbox does not run as root, so it could not write to a tree
+    that root copied. Only throwaway copies under the temp folder change their owner, and no link is followed."""
+    if not hasattr(os, "getuid") or os.getuid() != 0:
+        return
+    uid, gid = map(int, sandbox_user().split(":"))
+    temporary = Path(tempfile.gettempdir()).resolve()
+    for folder in _host_folders(args):
+        if folder.resolve().is_relative_to(temporary) and folder.resolve() != temporary:
+            os.chown(folder, uid, gid)
+            for path, folders, files in os.walk(folder, followlinks=False):
+                for name in folders + files:
+                    os.chown(os.path.join(path, name), uid, gid, follow_symlinks=False)
 
 
 def load_config(repo: Path = REPO) -> dict:
@@ -166,18 +197,103 @@ def _decode(data) -> str:
     return data.decode("utf-8", "replace") if isinstance(data, bytes) else data
 
 
+class _Stream:
+    """One output stream of a container. A thread empties the pipe and keeps the start and the end of what came, so
+    untrusted code cannot fill this computer's memory. seen(n) is told about every chunk."""
+
+    def __init__(self, seen):
+        self.first, self.last, self.cut, self.seen = bytearray(), bytearray(), 0, seen
+        reader, self.writer = os.pipe()
+        self.thread = threading.Thread(target=self._read, args=(reader,), daemon=True)
+        self.thread.start()
+
+    def _read(self, reader: int) -> None:
+        with open(reader, "rb", buffering=0) as pipe:
+            while chunk := pipe.read(1 << 16):
+                room = OUTPUT_KEEP - len(self.first)
+                self.first += chunk[:room]
+                self.last += chunk[room:]
+                if (extra := len(self.last) - OUTPUT_KEEP) > OUTPUT_KEEP:
+                    del self.last[:extra]
+                    self.cut += extra
+                self.seen(len(chunk))
+
+    def text(self) -> str:
+        """The output so far; the docker command has ended. A helper process it left behind can keep the pipe open."""
+        os.close(self.writer)
+        self.thread.join(10)
+        middle = f"\n[... {self.cut} bytes of output were cut here ...]\n".encode() if self.cut else b""
+        return _decode(bytes(self.first) + middle + bytes(self.last)).replace("\r\n", "\n").replace("\r", "\n")
+
+
+class _Limits:
+    """Stops a container that writes more than OUTPUT_CAP or WORKSPACE_CAP. reason says which."""
+
+    def __init__(self, name: str, folders: list[Path]):
+        self.name, self.folders, self.reason, self.bytes = name, folders, None, 0
+        self._lock, self._done = threading.Lock(), threading.Event()
+        self._thread = threading.Thread(target=self._watch, daemon=True)
+        self._thread.start()
+
+    def output(self, count: int) -> None:
+        with self._lock:
+            self.bytes += count
+        if self.bytes > OUTPUT_CAP:
+            self._stop(f"it wrote more than {OUTPUT_CAP // 2**20} MiB of output")
+
+    def _watch(self) -> None:
+        while self.folders and self.reason is None and not self._done.wait(WORKSPACE_CHECK_S):
+            if sum(_size(folder) for folder in self.folders) > WORKSPACE_CAP:
+                self._stop(f"its workspace grew beyond {WORKSPACE_CAP // 2**20} MiB")
+
+    def _stop(self, reason: str) -> None:
+        with self._lock:
+            if self.reason is not None:
+                return
+            self.reason = reason
+        try:
+            subprocess.run(["docker", "kill", self.name], capture_output=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            pass                                            # the time limit still ends it, and the result is an error
+
+    def end(self) -> None:
+        self._done.set()
+        self._thread.join(20)
+
+
+def _size(folder: Path) -> int:
+    total = 0
+    for path, _, files in os.walk(folder, followlinks=False):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(path, name)).st_size
+            except OSError:
+                pass                                        # removed meanwhile
+    return total
+
+
 def run_container(name: str, args: list[str], timeout: float) -> Exec:
     """Run `docker run --name <name> ...`; on any outcome force-remove the container."""
     start = time.monotonic()
     cleanup_error = None
+    limits = _Limits(name, _host_folders(args, "rw"))
+    out, err = _Stream(limits.output), _Stream(limits.output)
+    code, timed_out, problem = None, False, None
     try:
-        r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
-        execution = Exec(r.returncode, time.monotonic() - start, r.stdout, r.stderr)
-    except subprocess.TimeoutExpired as e:
-        execution = Exec(None, time.monotonic() - start, _decode(e.stdout), _decode(e.stderr), timed_out=True)
+        _give_to_sandbox_user(args)
+        code = subprocess.run(args, stdout=out.writer, stderr=err.writer, timeout=timeout).returncode
+    except subprocess.TimeoutExpired:
+        timed_out = True
     except OSError as e:
-        execution = Exec(None, time.monotonic() - start, "", f"could not start docker: {e}")
+        problem = f"could not start docker: {e}"
     finally:
+        seconds = time.monotonic() - start
+        execution = Exec(code, seconds, out.text(), err.text(), timed_out=timed_out)
+        limits.end()
+        if limits.reason:
+            execution.exit_code, problem = None, f"the container was stopped: {limits.reason}"
+        if problem:
+            execution.stderr = "\n".join(filter(None, (execution.stderr, problem)))
         try:
             cleanup = subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=15)
             if cleanup.returncode and "No such container" not in _decode(cleanup.stderr):
@@ -196,7 +312,7 @@ def classify(ex: Exec) -> str:
     if ex.exit_code == 0:
         return "pass"
     if ex.exit_code is None or ex.exit_code in (125, 126, 127, 137) \
-            or any(m in ex.output for m in TOOL_ERROR_MARKERS):
+            or any(m in ex.output for m in TOOL_ERROR_MARKERS) or UNWRITABLE_WORK.search(ex.output):
         return "error"
     return "fail"
 
@@ -709,14 +825,14 @@ def _v0(patched: Path, tmp: Path, diff: str, roots: list[str], timeout: float, l
                    host_seconds=round(max(total - ex.seconds, 0.0), 1), container_seconds=round(ex.seconds, 1))
 
 
-def _overfit_check(diff: str, target_files: list[Path], logs: dict) -> dict:
+def _overfit_check(diff: str, target_files: list[Path], logs: dict, v2: bool = False) -> dict:
     """The overfitting check on the host: overfit.check over the diff and the visible target test files. Not a gate;
     no container, no candidate code. A crash of the check is a tool error ("error"), never a pass."""
     start = time.monotonic()
     try:
-        res = overfit.check(diff, {f.name: f.read_text(encoding="utf-8") for f in target_files})
+        res = (overfit_v2 if v2 else overfit).check(diff, {f.name: f.read_text(encoding="utf-8") for f in target_files})
     except Exception as e:  # noqa: BLE001 - any failure of the check must be recorded, not mistaken for a pass
-        res = {"check": "overfit", "version": overfit.OVERFIT_VERSION, "status": "error", "hits": [],
+        res = {"check": "overfit", "version": overfit_v2.VERSION if v2 else overfit.OVERFIT_VERSION, "status": "error", "hits": [],
                "analysed_files": [], "skipped_files": [], "test_literals": None,
                "error": f"the overfitting check crashed: {type(e).__name__}: {e}"}
     status = {"flag": "fail", "pass": "pass", "not_applicable": "pass"}.get(res["status"], "error")
@@ -736,8 +852,56 @@ def _overfit_check(diff: str, target_files: list[Path], logs: dict) -> dict:
                    test_literals=res["test_literals"], error=res["error"])
 
 
+def _target_files(fault_id: str, repo: Path, experiment) -> list[Path]:
+    """The visible target test: the experiment's own version if it has one, else the published one in faults/."""
+    folder = (experiment.target_tests(fault_id) if experiment else None) or repo / "faults" / fault_id / "target_test"
+    files = sorted(folder.glob("*.java"))
+    if not files:
+        raise SandboxError(f"no target test in {folder}")
+    return files
+
+
+def _target_test(tree: Path, fault: dict, target_files: list[Path], gate: str, timeout: float) -> tuple:
+    """Copy the visible target test into tree and run it there: (Exec, status, evidence, reports)."""
+    dest = tree / _test_dir(fault).removeprefix("app/")
+    dest.mkdir(parents=True, exist_ok=True)
+    for f in target_files:
+        shutil.copy2(f, dest / f.name)
+    target = fault["target_test"]
+    ex = _maven(tree, gate, ["test", f"-Dtest={target.rsplit('.', 1)[-1]}", *MVN_TEST_FLAGS], timeout)
+    return (ex, *_judge_tests(ex, tree, target))
+
+
+def reproduce_fault(fault_id: str, *, experiment=None, repo: Path = REPO, config: dict | None = None) -> dict:
+    """Does the visible target test fail on the faulty code? A test that passes there proves nothing about a patch.
+    {"status": "confirmed" | "not_reproduced" | "error", "evidence", ...}; confirmed needs a surefire report in which
+    the target class ran and at least one of its tests failed (a compile error or a dead container is no proof)."""
+    repo = Path(repo)
+    cfg = config or load_config(repo)
+    fault = json.loads((repo / "faults" / fault_id / "fault.json").read_text(encoding="utf-8"))
+    files = _target_files(fault_id, repo, experiment)
+    with tempfile.TemporaryDirectory(prefix="autoimmune-sbx-") as tmp:
+        tree = prepare_patched_app(fault_id, None, Path(tmp) / "faulty", repo)
+        ex, status, evidence, reports = _target_test(tree, fault, files, "V1", cfg["gate_timeouts_s"]["V1"])
+    target = (reports or {}).get("target") or {}
+    failed = target.get("failures", 0) + target.get("errors", 0)
+    if status == "fail" and failed:
+        verdict, why = "confirmed", f"{failed} of {target['tests']} target test(s) fail on the faulty code"
+    elif status == "pass":
+        verdict, why = "not_reproduced", "the target test passes on the faulty code, so passing it proves nothing"
+    else:
+        verdict, why = "error", f"the target test could not be judged on the faulty code ({status}): {evidence or _tail(ex.output, 3)}"
+    return {"status": verdict, "evidence": why, "seconds": round(ex.seconds, 1), "test_reports": reports,
+            "target_test_files": {f.name: hashlib.sha256(f.read_bytes().replace(b"\r\n", b"\n")).hexdigest() for f in files},
+            "log_tail": _tail(ex.output)}
+
+
 def run_gates(fault_id: str, patch, run_id: str | None = None, *, repo: Path = REPO,
-              runs_dir: Path | None = None, config: dict | None = None) -> dict:
+              runs_dir: Path | None = None, config: dict | None = None, experiment=None,
+              reproduction: dict | None = None) -> dict:
+    """experiment (pipeline/experiments.py): its target tests, gate version and overfitting check instead of the
+    published ones, and V1 is an error unless `reproduction` (reproduce_fault) confirmed that the target test fails
+    on the faulty code."""
     repo = Path(repo)
     cfg = config or load_config(repo)
     timeouts = cfg["gate_timeouts_s"]
@@ -750,9 +914,7 @@ def run_gates(fault_id: str, patch, run_id: str | None = None, *, repo: Path = R
     target_fqn = fault["target_test"]
     target_class = target_fqn.rsplit(".", 1)[-1]
     test_dir = _test_dir(fault)
-    target_files = sorted((fault_dir / "target_test").glob("*.java"))
-    if not target_files:
-        raise SandboxError(f"no target test in {fault_dir / 'target_test'}")
+    target_files = _target_files(fault_id, repo, experiment)
 
     out_dir = Path(runs_dir or repo / "runs") / run_id / candidate_id
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -761,7 +923,7 @@ def run_gates(fault_id: str, patch, run_id: str | None = None, *, repo: Path = R
     result = {
         "run_id": run_id, "fault_id": fault_id, "candidate_id": candidate_id,
         "provider_mode": _get(patch, "provider_mode") if not isinstance(patch, dict) else patch.get("provider_mode"),
-        "gates_version": GATES_VERSION,
+        "gates_version": experiment.spec["gates_version"] if experiment else GATES_VERSION,
         "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "sandbox": {"maven_image": MAVEN_IMAGE, "semgrep_image": SEMGREP_IMAGE, "network": "none",
                     "memory": "2g", "cpus": "2", "user": sandbox_user(), "m2_volume": f"{M2_VOLUME} (read-only)",
@@ -770,6 +932,9 @@ def run_gates(fault_id: str, patch, run_id: str | None = None, *, repo: Path = R
         "test_dir": test_dir,
         "gates": {},
     }
+    if experiment:
+        result |= {"experiment": experiment.record(),
+                   "reproduction": reproduction or {"status": "error", "evidence": "not checked"}}
     gates = result["gates"]
     logs: dict[str, str] = {}
 
@@ -784,15 +949,14 @@ def run_gates(fault_id: str, patch, run_id: str | None = None, *, repo: Path = R
         gates["V0"] = _v0(patched, tmp, diff, roots, timeouts["V0"], logs)
 
         # V1: target test only
-        if gates["V0"]["status"] == "pass":
+        if gates["V0"]["status"] == "pass" and experiment and result["reproduction"]["status"] != "confirmed":
+            logs["V1"] = "the fault was not reproduced: " + result["reproduction"]["evidence"]
+            gates["V1"] = _record("error", 0.0, None, logs["V1"], test_class=target_class, test_evidence=logs["V1"],
+                                  test_reports=None)
+        elif gates["V0"]["status"] == "pass":
             tree = _copy_tree(patched / "app", tmp / "v1" / "app")
-            dest = tree / test_dir.removeprefix("app/")
-            dest.mkdir(parents=True, exist_ok=True)
-            for f in target_files:
-                shutil.copy2(f, dest / f.name)
-            ex = _maven(tree, "V1", ["test", f"-Dtest={target_class}", *MVN_TEST_FLAGS], timeouts["V1"])
+            ex, status, evidence, reports = _target_test(tree, fault, target_files, "V1", timeouts["V1"])
             logs["V1"] = ex.output
-            status, evidence, reports = _judge_tests(ex, tree, target_fqn)
             gates["V1"] = _record(status, ex.seconds, ex.exit_code, ex.output, test_class=target_class,
                                   test_evidence=evidence, test_reports=reports)
 
@@ -829,7 +993,8 @@ def run_gates(fault_id: str, patch, run_id: str | None = None, *, repo: Path = R
     result["passed_all"] = all(gates[g]["status"] == "pass" for g in GATES)
     # Overfitting check on the host, beside the gates (not one of them): the diff and the visible target test only
     passed_v3 = gates["V3"]["status"] == "pass"
-    result["overfit"] = _overfit_check(diff, target_files, logs) if passed_v3 else dict(NOT_RUN)
+    v2 = bool(experiment and experiment.spec["overfit_version"] == overfit_v2.VERSION)
+    result["overfit"] = _overfit_check(diff, target_files, logs, v2) if passed_v3 else dict(NOT_RUN)
     result["finished_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for g, text in logs.items():
         (out_dir / f"{g.lower()}.log").write_text(text, encoding="utf-8")

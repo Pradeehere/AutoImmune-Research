@@ -8,12 +8,14 @@ import {
   FlaskConical,
   ShieldAlert,
   Timer,
+  Activity,
   type LucideIcon,
 } from 'lucide-react';
 import { AppLiquidNav } from './AppLiquidNav';
 import { SiteHeader } from './SiteHeader';
 import { Dialog } from '../common/Dialog';
 import { UNKNOWN, analyseCheck, gitInfo, snapshotCurrency, str } from '../../lib/evidence';
+import { linkTo } from '../../lib/router';
 import { consolePath, type NavTab } from '../../lib/routes';
 
 export type { NavTab };
@@ -49,14 +51,14 @@ export const TopNav: React.FC<TopNavProps> = ({
 }) => {
   const [showAnalyseModal, setShowAnalyseModal] = useState(initialAnalyseOpen);
 
-  const tabs: Array<{ id: NavTab; label: string; icon: LucideIcon }> = [
+  const tabs = ([
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'explorer', label: 'Pipeline Explorer', icon: Workflow },
     { id: 'inspector', label: 'Patch Inspector', icon: FileDiff },
     { id: 'results', label: 'Research Results', icon: FlaskConical },
     { id: 'risk-estimation', label: 'Risk Estimation', icon: ShieldAlert },
     { id: 'validation-cost', label: 'Validation Cost', icon: Timer },
-  ];
+  ] satisfies Array<{ id: NavTab; label: string; icon: LucideIcon }>).map((t) => ({ ...t, href: consolePath(t.id) }));
 
   const check = analyseCheck(metadata);
   const analyseStatus = check.status;
@@ -76,8 +78,9 @@ export const TopNav: React.FC<TopNavProps> = ({
       <SiteHeader
         area="Research Console"
         onHome={onNavigateHome}
+        menuHidden="min-[1340px]:hidden"
         menu={[
-          ...tabs.map((t) => ({ label: t.label, href: consolePath(t.id), current: t.id === activeTab })),
+          ...tabs.map((t) => ({ label: t.label, href: t.href, current: t.id === activeTab })),
           { label: 'Operations Console', href: '/operations' },
           { label: 'Project Home', href: '/' },
         ]}
@@ -90,6 +93,10 @@ export const TopNav: React.FC<TopNavProps> = ({
                 <code>({git.head === UNKNOWN ? UNKNOWN : git.head.slice(0, 7)})</code>
               </div>
             )}
+            <a {...linkTo('/operations')} aria-label="Operations Console" title="Operations Console"
+              className="hidden h-9 items-center gap-1.5 rounded px-2 font-medium text-text-2 hover:bg-surface-2 hover:text-text min-[1340px]:flex">
+              <Activity size={16} strokeWidth={1.75} aria-hidden="true" /><span className="hidden 2xl:inline">Operations</span>
+            </a>
             <button
               type="button"
               onClick={() => setShowAnalyseModal(true)}

@@ -30,5 +30,12 @@ export function matchRoute(path: string): Route {
 }
 
 export const consolePath = (tab: NavTab) => (tab === 'overview' ? '/console' : `/console/${tab}`);
+/** The names of the operations views, for the navigation and the title of the browser tab. */
+export const OPERATIONS_LABEL: Record<OperationsView, string> = {
+  overview: 'Overview', projects: 'Projects', incidents: 'Incidents', jobs: 'Jobs', patches: 'Patches', approvals: 'Approvals', releases: 'Releases',
+  events: 'Live events', audit: 'Audit history',
+};
+const ITEM: Partial<Record<OperationsView, string>> = { jobs: 'Job', patches: 'Patch', releases: 'Release' };
+export const operationsTitle = (view: OperationsView, id: string | null) => (id ? `${ITEM[view]} ${id.slice(0, 8)}` : OPERATIONS_LABEL[view]);
 export const operationsPath = (view: OperationsView, id?: string) =>
   `/operations${view === 'overview' ? '' : `/${view}`}${id ? `/${encodeURIComponent(id)}` : ''}`;

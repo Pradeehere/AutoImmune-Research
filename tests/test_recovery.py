@@ -223,6 +223,81 @@ def test_run_with_recover_restores_the_baseline_and_then_starts(lab, monkeypatch
     assert started and lab.containers[deploy.APP_CONTAINER]["image_id"] == BASE_ID
 
 
+@pytest.mark.parametrize("containers", [
+    {deploy.PREVIOUS_CONTAINER: dict(run_id="f06-x", role="baseline", image_id=BASE_ID)},      # killed between rename and run
+    {deploy.PREVIOUS_CONTAINER: dict(run_id=RUN, role="faulty")},
+    {deploy.APP_CONTAINER: dict(run_id="f06-x", role="baseline", image_id=BASE_ID)},           # stopped, e.g. by a restart
+])
+def test_a_missing_or_stopped_app_is_not_a_ready_lab(lab, containers):
+    write_run(lab, owner=dead_owner())
+    for name, box in containers.items():
+        lab.add(name, **box, running=False)
+    before = recovery.status(lab.data)
+    assert before["recovery_needed"] and "recover --apply" in recovery.format_status(before)
+    assert any(deploy.BASELINE_TAG in step for step in recovery.recover(lab.data)["plan"]) and not lab.changes
+    recovery.recover(lab.data, apply=True)
+    app = lab.containers[deploy.APP_CONTAINER]
+    assert app["image_id"] == BASE_ID and app["running"] and deploy.PREVIOUS_CONTAINER not in lab.containers
+    after = recovery.status(lab.data)
+    assert not after["recovery_needed"] and "the lab is ready" in recovery.format_status(after)
+
+
+def test_a_swap_of_an_active_run_is_not_taken_for_a_broken_lab(lab):
+    lab.add(deploy.PREVIOUS_CONTAINER, "f06-x", "baseline", image_id=BASE_ID)
+    assert recovery.inspect_lab(lab.data, lock_is_ours=False)["recovery_needed"] is False
+    lab.containers.clear()                                                  # a lab that never ran is ready too
+    assert recovery.status(lab.data)["recovery_needed"] is False
+
+
+def test_a_run_json_that_could_not_be_written_is_closed_by_the_next_recovery(lab, monkeypatch):
+    folder = write_run(lab, owner=dead_owner())
+    lab.add(deploy.APP_CONTAINER, RUN, "faulty")
+    replace = os.replace
+
+    def busy(source, target):
+        if str(target).endswith("run.json"):
+            raise PermissionError(13, "another program has the file open")
+        replace(source, target)
+    monkeypatch.setattr(recovery.os, "replace", busy)
+    first = recovery.recover(lab.data, apply=True)
+    assert "NOT recorded" in first["actions"][0] and lab.containers[deploy.APP_CONTAINER]["image_id"] == BASE_ID
+    assert json.loads((folder / "run.json").read_text())["outcome"] == "running"
+    assert not list(folder.glob(".*.tmp"))
+    monkeypatch.setattr(recovery.os, "replace", replace)
+    assert recovery.status(lab.data)["abandoned_runs"] == [RUN]
+    recovery.recover(lab.data, apply=True)
+    assert json.loads((folder / "run.json").read_text())["outcome"] == "interrupted"
+    events = json.loads((folder / "recovery.json").read_text())["events"]
+    assert [e["action"] for e in events].count("marked_interrupted") == 1
+
+
+def test_a_process_that_may_not_be_inspected_can_be_the_run(lab):
+    """The first process of the system: always there, and not to be opened by a normal account."""
+    pid = 4 if sys.platform == "win32" else 1
+    exists, started = recovery._process(pid)
+    if started is not None:
+        pytest.skip("this account may inspect the system's first process")
+    assert exists is None and recovery._process(4_000_000) == (False, None)
+    write_run(lab, owner=dead_owner(pid=pid, lab_lock="other"))
+    lab.add(deploy.APP_CONTAINER, RUN, "app", running=True)
+    assert recovery.status(lab.data)["open_runs"][0]["state"] == "unknown"
+    with pytest.raises(deploy.ForeignContainer):
+        recovery.recover(lab.data, apply=True)
+    assert not lab.changes
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="signal 0 is a question on POSIX only")
+@pytest.mark.parametrize("answer, exists", [(None, None), (PermissionError(1, "no"), None), (ProcessLookupError(3, "no"), False)])
+def test_a_hidden_proc_entry_does_not_mean_that_the_process_ended(monkeypatch, answer, exists):
+    def kill(pid, signal):
+        assert signal == 0
+        if answer:
+            raise answer
+    monkeypatch.setattr(recovery.os, "kill", kill)
+    monkeypatch.setattr(recovery.Path, "read_text", lambda self, *a, **k: (_ for _ in ()).throw(FileNotFoundError(2, "hidden")))
+    assert recovery._process(12345) == (exists, None)
+
+
 def test_a_new_run_records_who_owns_it():
     owner = recovery.owner_record()
     assert owner["pid"] == os.getpid() and abs(owner["process_started_at"] - recovery.process_started_at(os.getpid())) < 1
@@ -269,8 +344,9 @@ def test_only_network_errors_are_retried_with_a_growing_wait(monkeypatch):
 def test_a_build_failure_names_its_cause(lab, monkeypatch, tmp_path):
     monkeypatch.setattr(deploy, "_docker", lambda args, timeout: subprocess.CompletedProcess(
         args, 1, "", "ERROR: denied: requested access to the resource is denied"))
+    (tmp_path / "source").mkdir()                       # the lab lock is in tmp_path itself
     with deploy.LabLock("test"), pytest.raises(deploy.DeployError, match=r"authentication, 1 attempt"):
-        deploy.build_image(tmp_path, "order-service:x")
+        deploy.build_image(tmp_path / "source", "order-service:x")
 
 
 def test_base_images_come_from_the_dockerfile_without_build_stages(tmp_path):

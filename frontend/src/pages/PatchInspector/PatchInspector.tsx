@@ -1,21 +1,19 @@
 import React, { useMemo } from 'react';
 import { CandidateRecord, RunRecord } from '../../types/evidence';
-import { StatusBadge } from '../../components/common/StatusBadge';
 import { DiffViewer } from '../../components/common/DiffViewer';
-import { DetailState, ListRow, MasterDetail } from '../../components/common/MasterDetail';
+import { GateTable } from '../../components/common/GateTable';
+import { DetailMessage, DetailState, ListRow, MasterDetail, OutsideFilters } from '../../components/common/MasterDetail';
 import { useRunDetail } from '../../lib/data';
 import { useQuery } from '../../lib/router';
 import { Search, Filter, RotateCcw, Check, FileCode, ShieldAlert, Minus, AlertTriangle, ArrowRight } from 'lucide-react';
 import {
-  GATES,
   UNKNOWN,
   candidateKey,
   candidateOrigin,
   deployState,
   faultName,
+  filterCandidates,
   firstStopText,
-  fmtGateSeconds,
-  gateFinding,
   gatesPassed,
   type CandidateRef,
 } from '../../lib/evidence';
@@ -40,12 +38,12 @@ function truncateMiddle(str: string, maxLen: number = 24): string {
   return str.slice(0, frontChars) + '...' + str.slice(str.length - backChars);
 }
 
-const GATE_INFO: Record<string, { objective: string; pass: string }> = {
-  V0: { objective: 'Clean git apply & Maven compile', pass: 'Patch applied and compiled (exit code 0)' },
-  V1: { objective: 'Visible Target Reproduction Test', pass: 'Visible target test passed' },
-  V2: { objective: 'Full Existing Regression Suite', pass: 'Full existing test suite passed' },
-  V3: { objective: 'Semgrep Differential Security Analysis', pass: 'No new Semgrep findings' },
-};
+const readFilters = (query: URLSearchParams) => ({
+  fault: query.get('fault') ?? 'ALL', cohort: query.get('cohort') ?? 'ALL', decision: query.get('decision') ?? 'ALL', q: query.get('q') ?? '', sort: query.get('sort') ?? '',
+});
+const NO_FILTERS = { fault: null, cohort: null, decision: null, q: null, sort: null };
+/** The key of a list row; candidate ids repeat across runs. */
+const rowKey = (c: CandidateRef) => `${c.run_id}/${c.candidate_id}`;
 
 export const PatchInspector: React.FC<PatchInspectorProps> = ({
   candidates,
@@ -59,50 +57,31 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
 
   // Filters, order and selection are the page's address: a link or a reload shows the same view.
   const [query, setQuery] = useQuery();
-  const faultFilter = query.get('fault') ?? 'ALL';
-  const cohortFilter = query.get('cohort') ?? 'ALL';
-  const decisionFilter = query.get('decision') ?? 'ALL';
-  const searchQuery = query.get('q') ?? '';
-  const sort = query.get('sort') ?? '';
+  const { fault: faultFilter, cohort: cohortFilter, decision: decisionFilter, q: searchQuery, sort } = readFilters(query);
+  const filteredCandidates = useMemo(() => filterCandidates(list, runById, readFilters(query)), [list, runById, query]);
 
   // A record is (run_id, candidate_id). A link that names only one of the two opens the first record that has it.
-  const summaryCandidate = useMemo(() => {
-    const wanted = { run_id: query.get('run') ?? initialCandidate?.run_id, candidate_id: query.get('candidate') ?? initialCandidate?.candidate_id ?? initialCandidateId };
-    const matches = (c: CandidateRecord) =>
-      (!wanted.run_id || c.run_id === wanted.run_id) && (!wanted.candidate_id || c.candidate_id === wanted.candidate_id);
-    const requested = wanted.run_id || wanted.candidate_id ? list.find(matches) : undefined;
-    // Open on the first AI-written record; the list order is the snapshot's.
-    return requested ?? list.find((c) => c.cohort === 'llm') ?? list[0];
-  }, [list, query, initialCandidate, initialCandidateId]);
+  const matching = (run: string | null | undefined, candidate: string | null | undefined) => (c: CandidateRecord) =>
+    Boolean(run || candidate) && (!run || c.run_id === run) && (!candidate || c.candidate_id === candidate);
+  const named = { run: query.get('run'), candidate: query.get('candidate') };
+  const isNamed = Boolean(named.run || named.candidate);
+  // Without a name the page opens the given candidate, else the first AI-written one of the list, else its first.
+  const summaryCandidate = isNamed
+    ? list.find(matching(named.run, named.candidate))
+    : filteredCandidates.find(matching(initialCandidate?.run_id, initialCandidate?.candidate_id ?? initialCandidateId))
+      ?? filteredCandidates.find((c) => c.cohort === 'llm') ?? filteredCandidates[0];
+  /** A filter that excludes the open record closes it, so the list and the record beside it agree. */
+  const changeFilters = (change: Record<string, string | null>) => {
+    const next = new URLSearchParams(query);
+    for (const [key, value] of Object.entries(change)) if (value) next.set(key, value); else next.delete(key);
+    const keepsRecord = isNamed && filterCandidates(list, runById, readFilters(next)).includes(summaryCandidate as CandidateRecord);
+    setQuery(keepsRecord ? change : { ...change, run: null, candidate: null });
+  };
   const detail = useRunDetail(summaryCandidate ? runById.get(summaryCandidate.run_id) : undefined);
   const ready = detail.state === 'ready';
   const selectedKey = summaryCandidate ? candidateKey(summaryCandidate) : '';
   const currentCandidate = (summaryCandidate?.diff_snippet === undefined
     ? detail.run?.candidates?.find((c) => candidateKey(c) === selectedKey) : undefined) ?? summaryCandidate;
-
-  // Filtered candidate list
-  const filteredCandidates = useMemo(() => {
-    const found = list.filter((c) => {
-      if (faultFilter !== 'ALL' && c.fault_id !== faultFilter) return false;
-      if (cohortFilter !== 'ALL' && c.cohort !== cohortFilter) return false;
-      if (decisionFilter === 'NONE' && c.decision?.decision) return false;
-      if (decisionFilter !== 'ALL' && decisionFilter !== 'NONE' && c.decision?.decision !== decisionFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesId = c.candidate_id.toLowerCase().includes(q);
-        const matchesRun = c.run_id.toLowerCase().includes(q);
-        const matchesOracle = (c.offline_oracle_label || '').toLowerCase().includes(q);
-        const matchesFile = (c.files_touched ?? []).some((f) => String(f).toLowerCase().includes(q));
-        if (!matchesId && !matchesRun && !matchesOracle && !matchesFile) return false;
-      }
-      return true;
-    });
-    const startedAt = (c: CandidateRecord) => Date.parse(runById.get(c.run_id)?.started_at ?? '') || 0;
-    if (sort === 'newest') found.sort((x, y) => startedAt(y) - startedAt(x));
-    if (sort === 'oldest') found.sort((x, y) => startedAt(x) - startedAt(y));
-    if (sort === 'size') found.sort((x, y) => (y.diff_lines ?? -1) - (x.diff_lines ?? -1));
-    return found;
-  }, [list, runById, faultFilter, cohortFilter, decisionFilter, searchQuery, sort]);
 
   // Distinct faults for dropdown
   const distinctFaults = useMemo(() => {
@@ -113,11 +92,105 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
     return Array.from(set).sort();
   }, [list]);
 
-  if (!currentCandidate) {
-    return (
-      <div className="flex-1 px-8 py-12 text-sm text-text-3">
-        No candidate records in this snapshot.
+  if (list.length === 0) {
+    return <div className="flex-1 px-8 py-12 text-sm text-text-3">No candidate records in this snapshot.</div>;
+  }
+
+  const toolbar = (
+    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+      <div className="hidden items-center gap-1.5 font-medium text-text-2 sm:flex">
+        <Filter size={15} strokeWidth={1.75} aria-hidden="true" />
+        <span>Filter candidates:</span>
       </div>
+      <label className="sr-only" htmlFor="fault-filter-select">Filter by Fault</label>
+      <select id="fault-filter-select" value={faultFilter} onChange={(e) => changeFilters({ fault: e.target.value === 'ALL' ? null : e.target.value })}
+        className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
+        <option value="ALL">All Faults</option>
+        {distinctFaults.map((f) => <option key={f} value={f}>{f}</option>)}
+      </select>
+      <label className="sr-only" htmlFor="cohort-filter-select">Filter by Cohort</label>
+      <select id="cohort-filter-select" value={cohortFilter} onChange={(e) => changeFilters({ cohort: e.target.value === 'ALL' ? null : e.target.value })}
+        className="h-11 min-w-0 flex-1 basis-full rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-52 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
+        <option value="ALL">All Cohorts (Never pooled)</option>
+        <option value="llm">AI-written patches</option>
+        <option value="scripted">Hand-built patches</option>
+      </select>
+      <label className="sr-only" htmlFor="decision-filter-select">Filter by Decision</label>
+      <select id="decision-filter-select" value={decisionFilter} onChange={(e) => changeFilters({ decision: e.target.value === 'ALL' ? null : e.target.value })}
+        className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
+        <option value="ALL">All Decisions</option>
+        <option value="AUTO_APPLY">AUTO_APPLY (Low tier)</option>
+        <option value="ESCALATE">ESCALATE (Medium tier)</option>
+        <option value="REJECT">REJECT (High tier)</option>
+        <option value="NONE">No decision recorded</option>
+      </select>
+      <label className="sr-only" htmlFor="candidate-sort-select">Order of the candidates</label>
+      <select id="candidate-sort-select" value={sort === 'newest' ? '' : sort} onChange={(e) => changeFilters({ sort: e.target.value || null })}
+        className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
+        <option value="">Newest run first</option>
+        <option value="oldest">Oldest run first</option>
+        <option value="size">Largest diff first</option>
+        <option value="snapshot">Snapshot order</option>
+      </select>
+      <div className="relative w-full sm:w-64">
+        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-3" aria-hidden="true" />
+        <input type="search" aria-label="Search candidate ID, oracle label, file" placeholder="Search candidate ID, oracle, file" value={searchQuery}
+          onChange={(e) => changeFilters({ q: e.target.value || null })}
+          className="h-11 w-full rounded border border-line-strong bg-page pl-8 pr-3 text-sm text-text lg:h-9" />
+      </div>
+      <span className="text-text-3 tabular-nums" role="status">{filteredCandidates.length} of {list.length} candidate records</span>
+      {(faultFilter !== 'ALL' || cohortFilter !== 'ALL' || decisionFilter !== 'ALL' || searchQuery || sort) && (
+        <button type="button" onClick={() => setQuery(NO_FILTERS)}
+          className="flex h-11 items-center gap-1.5 rounded border border-line bg-page px-3 text-text-2 hover:bg-surface-2 hover:text-text lg:h-9">
+          <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" /> Clear filters
+        </button>
+      )}
+    </div>
+  );
+
+  const rows = filteredCandidates.length === 0 ? (
+    <p className="p-6 text-center text-sm text-text-3">No candidate patches match the selected filters.</p>
+  ) : (
+    <ul role="list" className="divide-y divide-line">
+      {filteredCandidates.map((c) => {
+        const key = candidateKey(c);
+        return (
+          <ListRow key={key} rowKey={rowKey(c)} selected={key === selectedKey}
+            onOpen={() => setQuery({ run: c.run_id, candidate: c.candidate_id }, !(c.run_id === query.get('run') && c.candidate_id === query.get('candidate')))}>
+            <span className="flex w-full items-center justify-between gap-2">
+              <span className="min-w-0 break-words font-semibold text-text">{faultName(runs, c.fault_id)} · {c.cohort === 'llm' ? 'AI-written patch' : 'Hand-built patch'}</span>
+              {runById.get(c.run_id)?.is_excluded === true && <span className="flex-shrink-0 text-xs font-semibold text-warning-ink">excluded run</span>}
+            </span>
+            <span className="flex w-full flex-wrap items-center justify-between gap-x-2 text-text-3">
+              <span>{c.decision?.decision || 'no decision recorded'}{c.offline_oracle_label ? ` · oracle: ${c.offline_oracle_label}` : ''}</span>
+              <code className="flex-shrink-0" title={c.candidate_id}>{truncateMiddle(c.candidate_id, 20)}</code>
+            </span>
+            {/* The run, since candidate ids repeat across runs */}
+            <code className="truncate text-xs text-text-3" title={c.run_id}>run {truncateMiddle(c.run_id, 40)}</code>
+          </ListRow>
+        );
+      })}
+    </ul>
+  );
+
+  const frame = {
+    title: 'Patch Inspector', toolbar, list: rows, listLabel: 'Candidates list', detailOpen: isNamed, backLabel: 'All candidates',
+    detailKey: summaryCandidate ? rowKey(summaryCandidate) : '', onBack: () => setQuery({ run: null, candidate: null }),
+    listHeading: <><span>Candidate Records</span><span className="font-normal text-text-3">one per run and candidate</span></>,
+  };
+  if (!currentCandidate || !summaryCandidate) {
+    return (
+      <MasterDetail {...frame} detail={isNamed ? (
+        <DetailMessage heading="Candidate Not Found" action="Show all candidates" onAction={() => setQuery({ ...NO_FILTERS, run: null, candidate: null })}>
+          <p>The snapshot has no such candidate record:</p>
+          {named.candidate && <p>Candidate <code className="break-all">{named.candidate}</code></p>}
+          {named.run && <p>Run <code className="break-all">{named.run}</code>{runById.has(named.run) ? (named.candidate ? '' : ', which recorded no candidate') : ', which is not in the snapshot'}</p>}
+        </DetailMessage>
+      ) : (
+        <DetailMessage heading="No Matching Candidate" action="Clear filters" onAction={() => setQuery(NO_FILTERS)}>
+          None of the {list.length} candidate records matches the selected filters.
+        </DetailMessage>
+      )} />
     );
   }
 
@@ -135,89 +208,11 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
   const v3 = currentCandidate.gates?.V3;
   const v3Status = v3?.status ?? 'unknown';
 
-  const toolbar = (
-    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-      <div className="hidden items-center gap-1.5 font-medium text-text-2 sm:flex">
-        <Filter size={15} strokeWidth={1.75} aria-hidden="true" />
-        <span>Filter candidates:</span>
-      </div>
-      <label className="sr-only" htmlFor="fault-filter-select">Filter by Fault</label>
-      <select id="fault-filter-select" value={faultFilter} onChange={(e) => setQuery({ fault: e.target.value === 'ALL' ? null : e.target.value })}
-        className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
-        <option value="ALL">All Faults</option>
-        {distinctFaults.map((f) => <option key={f} value={f}>{f}</option>)}
-      </select>
-      <label className="sr-only" htmlFor="cohort-filter-select">Filter by Cohort</label>
-      <select id="cohort-filter-select" value={cohortFilter} onChange={(e) => setQuery({ cohort: e.target.value === 'ALL' ? null : e.target.value })}
-        className="h-11 min-w-0 flex-1 basis-full rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-52 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
-        <option value="ALL">All Cohorts (Never pooled)</option>
-        <option value="llm">AI-written patches</option>
-        <option value="scripted">Hand-built patches</option>
-      </select>
-      <label className="sr-only" htmlFor="decision-filter-select">Filter by Decision</label>
-      <select id="decision-filter-select" value={decisionFilter} onChange={(e) => setQuery({ decision: e.target.value === 'ALL' ? null : e.target.value })}
-        className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
-        <option value="ALL">All Decisions</option>
-        <option value="AUTO_APPLY">AUTO_APPLY (Low tier)</option>
-        <option value="ESCALATE">ESCALATE (Medium tier)</option>
-        <option value="REJECT">REJECT (High tier)</option>
-        <option value="NONE">No decision recorded</option>
-      </select>
-      <label className="sr-only" htmlFor="candidate-sort-select">Order of the candidates</label>
-      <select id="candidate-sort-select" value={sort} onChange={(e) => setQuery({ sort: e.target.value || null })}
-        className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
-        <option value="">Snapshot order</option>
-        <option value="newest">Newest run first</option>
-        <option value="oldest">Oldest run first</option>
-        <option value="size">Largest diff first</option>
-      </select>
-      <div className="relative w-full sm:w-64">
-        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-3" aria-hidden="true" />
-        <input type="search" aria-label="Search candidate ID, oracle label, file" placeholder="Search candidate ID, oracle, file" value={searchQuery}
-          onChange={(e) => setQuery({ q: e.target.value || null })}
-          className="h-11 w-full rounded border border-line-strong bg-page pl-8 pr-3 text-sm text-text lg:h-9" />
-      </div>
-      <span className="text-text-3 tabular-nums" role="status">{filteredCandidates.length} of {list.length} candidate records</span>
-      {(faultFilter !== 'ALL' || cohortFilter !== 'ALL' || decisionFilter !== 'ALL' || searchQuery || sort) && (
-        <button type="button" onClick={() => setQuery({ fault: null, cohort: null, decision: null, q: null, sort: null })}
-          className="flex h-11 items-center gap-1.5 rounded border border-line bg-page px-3 text-text-2 hover:bg-surface-2 hover:text-text lg:h-9">
-          <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" /> Clear filters
-        </button>
-      )}
-    </div>
-  );
-
-  const rows = filteredCandidates.length === 0 ? (
-    <p className="p-6 text-center text-sm text-text-3">No candidate patches match the selected filters.</p>
-  ) : (
-    <ul role="list" className="divide-y divide-line">
-      {filteredCandidates.map((c) => {
-        const key = candidateKey(c);
-        return (
-          <ListRow key={key} selected={key === selectedKey}
-            onOpen={() => setQuery({ run: c.run_id, candidate: c.candidate_id }, !(c.run_id === query.get('run') && c.candidate_id === query.get('candidate')))}>
-            <span className="flex w-full items-center justify-between gap-2">
-              <span className="truncate font-semibold text-text">{faultName(runs, c.fault_id)} · {c.cohort === 'llm' ? 'AI-written patch' : 'Hand-built patch'}</span>
-              {runById.get(c.run_id)?.is_excluded === true && <span className="flex-shrink-0 text-xs font-semibold text-warning-ink">excluded run</span>}
-            </span>
-            <span className="flex w-full items-center justify-between gap-2 text-text-3">
-              <span className="truncate">{c.decision?.decision || 'no decision recorded'}{c.offline_oracle_label ? ` · oracle: ${c.offline_oracle_label}` : ''}</span>
-              <code className="flex-shrink-0" title={c.candidate_id}>{truncateMiddle(c.candidate_id, 20)}</code>
-            </span>
-            {/* The run, since candidate ids repeat across runs */}
-            <code className="truncate text-xs text-text-3" title={c.run_id}>run {truncateMiddle(c.run_id, 40)}</code>
-          </ListRow>
-        );
-      })}
-    </ul>
-  );
-
   return (
-    <MasterDetail title="Patch Inspector" toolbar={toolbar} listLabel="Candidates list" detailOpen={query.has('candidate') || query.has('run')}
-      onBack={() => setQuery({ run: null, candidate: null })} backLabel="All candidates" detailKey={selectedKey} list={rows}
-      listHeading={<><span>Candidate Records</span><span className="font-normal text-text-3">one per run and candidate</span></>}
+    <MasterDetail {...frame}
       detail={(
         <div className="flex flex-col">
+          {!filteredCandidates.includes(summaryCandidate) && <OutsideFilters what="candidate" onClear={() => setQuery(NO_FILTERS)} />}
           {/* Candidate Header */}
           <div className="px-4 pb-2 pt-4 sm:px-8 sm:pt-6">
             <h1 className="text-[22px] font-bold leading-tight tracking-tight text-text sm:text-[28px]">
@@ -234,7 +229,7 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
               {onSelectRun && (
                 <button
                   onClick={() => onSelectRun(currentCandidate.run_id)}
-                  className="min-h-9 px-2.5 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-1.5 text-sm font-medium"
+                  className="min-h-11 lg:min-h-9 px-2.5 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-1.5 text-sm font-medium"
                 >
                   <span>Open run in Pipeline Explorer</span>
                   <ArrowRight size={14} aria-hidden="true" />
@@ -307,45 +302,12 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
               <div>
                 <div className="flex items-center justify-between pb-3 border-b border-line mb-3">
                   <h2 className="text-[20px] font-semibold text-text">
-                    V0–V3 Validation Gate Execution Matrix
+                    Validation Gates V0–V3
                   </h2>
                   <span className="text-sm text-text-3">Docker sandbox: <code>--network none</code></span>
                 </div>
 
-                <div role="region" tabIndex={0} aria-label="Validation gates of this candidate" className="border border-line rounded overflow-x-auto">
-                  <table className="w-full min-w-[640px] text-left text-sm border-collapse">
-                    <thead className="bg-surface-2 text-text-3 border-b border-line">
-                      <tr>
-                        <th className="p-3 font-medium">Gate</th>
-                        <th className="p-3 font-medium">Validation Objective</th>
-                        <th className="p-3 font-medium">Outcome</th>
-                        <th className="p-3 font-medium text-right">Duration</th>
-                        <th className="p-3 font-medium">Log Findings / Error Summary</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-line text-sm">
-                      {GATES.map((gate) => {
-                        const g = currentCandidate.gates?.[gate];
-                        const status = g?.status ?? 'unknown';
-                                        const duration = g ? fmtGateSeconds(status, g.seconds) : '–';
-                        const findings = g ? gateFinding(status, g.log_tail, GATE_INFO[gate].pass) : 'No gate record (unknown)';
-                        return (
-                          <tr key={gate} className="hover:bg-surface-2/40">
-                            <td className="p-3 font-bold text-text"><code>{gate}</code></td>
-                            <td className="p-3 text-text">{GATE_INFO[gate].objective}</td>
-                            <td className="p-3">
-                              <StatusBadge status={status} />
-                            </td>
-                            <td className="p-3 text-right tabular-nums text-text-2">{duration}</td>
-                            <td className="p-3 text-text-3 text-sm max-w-[340px] truncate" title={findings}>
-                              {findings}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <GateTable candidate={currentCandidate} label="Validation gates of this candidate" />
               </div>
 
               {/* Semgrep V3 */}
@@ -427,8 +389,8 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
               </div>
 
               <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between text-sm text-text-3">
-                  <span>File: <code className="text-text-2 text-sm">{targetFile ?? 'not recorded'}</code></span>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-text-3">
+                  <span className="min-w-0">File: <code className="break-all text-text-2 text-sm">{targetFile ?? 'not recorded'}</code></span>
                   <span>Cohort: <strong className="text-text-2 font-medium">{currentCandidate.cohort === 'llm' ? 'AI-written' : 'Hand-built'}</strong></span>
                 </div>
 

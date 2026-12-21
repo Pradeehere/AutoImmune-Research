@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from typing import Callable
 from uuid import UUID, uuid4
 
+from psycopg import OperationalError
+
 from pipeline.persistence import Persistence, append_event
 
 LOG = logging.getLogger(__name__)
@@ -43,6 +45,12 @@ class Queue:
         with self.database.transaction(tenant) as conn:
             return self.enqueue_in(conn, tenant, kind, key, payload, attempts, requested_by)
 
+    @staticmethod
+    def lock(conn, tenant: UUID) -> None:
+        """Serialise enqueueing for one tenant until the transaction ends. A transaction that writes events before it
+        enqueues takes this lock first: enqueue_in() needs it before the event lock, and the other order deadlocks."""
+        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 1))", (str(tenant),))
+
     def enqueue_in(self, conn, tenant: UUID, kind: str, key: str, payload: dict, attempts: int = 3,
                    requested_by: str | None = None) -> UUID:
         """enqueue() inside the caller's transaction, so a job commits together with the change that requires it."""
@@ -50,7 +58,7 @@ class Queue:
 
         if not (0 < len(key) <= 128 and 0 < len(kind) <= 64 and 1 <= attempts <= 10):
             raise ValueError("invalid job metadata")
-        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 1))", (str(tenant),))
+        self.lock(conn, tenant)
         prior = conn.execute("SELECT id, kind, payload, max_attempts FROM job WHERE tenant_id=%s AND idempotency_key=%s",
                              (tenant, key)).fetchone()
         if prior:
@@ -138,9 +146,11 @@ class Queue:
             return held
 
     def cancel(self, tenant: UUID, job: UUID) -> bool:
+        """Cancel a queued validation. A release job is only ended through its release (releases.request_abort):
+        without it the release would stay queued or running, and block its environment, for good."""
         with self.database.transaction(tenant) as conn:
-            changed = conn.execute("UPDATE job SET state='cancelled', finished_at=now() "
-                                   "WHERE tenant_id=%s AND id=%s AND state='queued'", (tenant, job)).rowcount == 1
+            changed = conn.execute("UPDATE job SET state='cancelled', finished_at=now() WHERE tenant_id=%s AND id=%s "
+                                   "AND state='queued' AND kind='target.validate'", (tenant, job)).rowcount == 1
             if changed:
                 append_event(conn, tenant, "job.cancelled", job, {})
             return changed
@@ -190,7 +200,13 @@ def work_once(queue: Queue, tenant: UUID, handlers: dict[str, Callable[[dict], d
     except Exception as exc:
         recorded = queue.finish(tenant, claim, None, type(exc).__name__)
     else:
-        recorded = queue.finish(tenant, claim, report)
+        try:
+            recorded = queue.finish(tenant, claim, report)
+        except OperationalError:
+            raise                                          # the database is away, not the report's fault: the worker retries
+        except Exception:                                  # a report from untrusted code that cannot be stored as JSON
+            LOG.exception("job report cannot be stored: %s", claim.id)
+            recorded = queue.finish(tenant, claim, None, "ReportNotStorable")
     finally:
         _REPORTER.reset(reporter)
         finished.set()

@@ -26,16 +26,16 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from pipeline import history, releases
 from pipeline.artifacts import ArtifactError, ArtifactStore
 from pipeline.credentials import (SESSION_MAX_S, SUBJECT, Credentials, FailureLimiter, Principal, TokenFile,
-                                  csrf_token)
+                                  csrf_token, digest)
 from pipeline.deploy import load_config
 from pipeline.incidents import record_failed_test
 from pipeline.jobs import Queue, QueueConflict, QueueFull
 from pipeline.patches import FILENAME, MAX_PATCH, PatchRefused, PatchSource, summary, upload
 from pipeline.persistence import Persistence
-from pipeline.projects import RevisionConflict, register_project
+from pipeline.projects import NotOffered, RevisionConflict, check_offered, register_project
 from pipeline.streams import EventFeed
 from pipeline.targets import TargetError
-from pipeline.worker import RegisteredTarget, manifest_digest, read_registry
+from pipeline.worker import RegisteredTarget, TenantRegistry, manifest_digest, read_registry
 
 LOG = logging.getLogger(__name__)
 ACCESS_LOG = logging.getLogger("autoimmune.access")
@@ -46,15 +46,17 @@ STREAM_S = 25                                         # a stream ends after this
 __all__ = ["Principal", "SUBJECT", "create_app", "from_environment"]
 
 
-def _no_nul(value: str) -> str:
+def _storable(value: str) -> str:
     if "\0" in value:                                 # PostgreSQL text cannot hold NUL
         raise ValueError("NUL characters are not allowed")
+    if any("\ud800" <= ch <= "\udfff" for ch in value):       # JSON can carry half a character pair, UTF-8 cannot
+        raise ValueError("unpaired surrogates are not allowed")
     return value
 
 
 Slug = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{2,39}$")]
 Hash = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
-Text = Annotated[str, AfterValidator(_no_nul)]
+Text = Annotated[str, AfterValidator(_storable)]
 Key = Annotated[str, Header(min_length=1, max_length=128, pattern=r"^[\x20-\x7e]+$")]
 PageSize = Annotated[int, Query(ge=1, le=100)]
 
@@ -121,13 +123,19 @@ def _install_errors(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):                     # field names and reasons only: a value may be a credential
-        problems = [{"field": ".".join(str(part) for part in e["loc"]), "message": e["msg"]} for e in exc.errors()]
+        problems = [{"field": ".".join(str(part) for part in e["loc"]).encode("utf-8", "replace").decode(),
+                     "message": e["msg"]} for e in exc.errors()]
         return _error(request, 422, "the request is not valid: " + "; ".join(
             f"{p['field']}: {p['message']}" for p in problems[:3]), errors=problems[:20])
 
     @app.exception_handler(DataError)
     async def unusable_value(request, exc):
         return _error(request, 422, "a value in the request cannot be stored")
+
+    @app.exception_handler(NotOffered)
+    async def not_offered(request, exc: NotOffered):     # another tenant's target looks like one that does not exist
+        return _error(request, 404, "registered local target does not exist") if exc.named else _error(
+            request, 409, str(exc), "tenants_not_named")
 
     @app.exception_handler(history.BadCursor)
     async def bad_cursor(request, exc):
@@ -170,14 +178,27 @@ def _identifier(credentials: Credentials, limiter: FailureLimiter, trust_proxy: 
         forwarded = request.headers.get("x-real-ip") if trust_proxy else None
         return forwarded or (request.client.host if request.client else "unknown")
 
-    def refuse(request: Request):
+    # Failures are counted per address, and per address and credential. Everybody behind one gateway shares an address,
+    # so the address alone never stops a credential before it was looked at: that would let one client lock out all
+    # others. It only turns the answer to a further failure into 429, whichever credential is tried. A sign-in with a
+    # credential that itself failed too often from this address is refused before the database is asked. Guessing gains
+    # nothing from this: a valid credential always worked as a bearer token here, and issued ones have 384 random bits.
+    def guess(request: Request, token: str) -> str:
+        return f"{client(request)} {digest(token)[:16]}"
+
+    def refuse(request: Request, token: str | None = None):
         """A refused credential: counted, and answered with 429 once the client has failed too often."""
+        if token is not None and limiter.retry_after(client(request)) is None:       # so one address adds few entries
+            limiter.failed(guess(request, token))
         limiter.failed(client(request))
-        throttle(request)
+        over(client(request))
         raise HTTPException(401, "valid bearer credentials required", headers={"WWW-Authenticate": "Bearer"})
 
-    def throttle(request: Request):
-        wait = limiter.retry_after(client(request))
+    def throttle(request: Request, token: str):
+        over(guess(request, token))
+
+    def over(counted: str):
+        wait = limiter.retry_after(counted)
         if wait is not None:
             raise HTTPException(429, "too many failed sign-ins; try again later", headers={"Retry-After": str(wait)})
 
@@ -236,8 +257,9 @@ def create_app(database: Persistence, registry: dict[str, RegisteredTarget], art
             row = conn.execute(
                 "SELECT id,slug FROM project WHERE tenant_id=%s AND slug=%s", (tenant, slug),
             ).fetchone()
-        if row is None or slug not in registry:
-            raise HTTPException(404, "registered local target does not exist")
+            if row is None or slug not in registry:
+                raise HTTPException(404, "registered local target does not exist")
+            check_offered(conn, tenant, registry[slug])
         return row
 
     @app.get("/health")
@@ -252,10 +274,10 @@ def create_app(database: Persistence, registry: dict[str, RegisteredTarget], art
 
     @app.post("/v1/session")
     def sign_in(request: Request, body: LoginRequest, response: Response):
-        throttle(request)
+        throttle(request, body.token)
         found = credentials.login(body.token)
         if found is None:
-            refuse(request)
+            refuse(request, body.token)
         principal, secret, expires = found
         response.set_cookie(COOKIE, secret, max_age=SESSION_MAX_S, httponly=True, secure=secure_cookie,
                             samesite="strict", path="/v1")
@@ -286,10 +308,12 @@ def create_app(database: Persistence, registry: dict[str, RegisteredTarget], art
                 "SELECT id,slug FROM project WHERE tenant_id=%s AND slug>%s ORDER BY slug LIMIT %s",
                 (principal.tenant, after, limit),
             ).fetchall()
-        return [{**row, "configured": row["slug"] in registry,
-                 **({"adapter": registry[row["slug"]].spec.adapter, "revision": registry[row["slug"]].spec.revision,
-                     "releasable": registry[row["slug"]].release is not None} if row["slug"] in registry else {})}
-                for row in rows]
+        offered = TenantRegistry(database, principal.tenant, registry)
+        found = [(row, offered.get(row["slug"])) for row in rows]
+        return [{**row, "configured": target is not None,
+                 **({"adapter": target.spec.adapter, "revision": target.spec.revision,
+                     "releasable": target.release is not None} if target is not None else {})}
+                for row, target in found]
 
     @app.post("/v1/projects/{slug}")
     def register(slug: Slug, principal: Caller):
@@ -356,6 +380,8 @@ def create_app(database: Persistence, registry: dict[str, RegisteredTarget], art
     def enqueue(body: JobRequest, principal: Caller,
                 idempotency_key: Key):
         require_writer(principal)
+        if idempotency_key.startswith("release:"):           # releases queue their own jobs under these keys
+            raise HTTPException(422, "an Idempotency-Key must not start with release:")
         project = project_row(principal.tenant, body.project)
         spec = registry[body.project].spec
         with database.transaction(principal.tenant) as conn:
@@ -385,7 +411,8 @@ def create_app(database: Persistence, registry: dict[str, RegisteredTarget], art
         if found is None:
             raise HTTPException(404, "job does not exist")
         writer = principal.role in ("admin", "operator")
-        target = registry.get(found["project"])
+        target = TenantRegistry(database, principal.tenant, registry).get(found["project"]) \
+            if writer and found["result"] == "passed" else None
         found["actions"] = [name for name, allowed in (
             ("cancel", writer and found["state"] == "queued" and found["kind"] == "target.validate"),
             ("request_release", writer and principal.subject and found["result"] == "passed" and target is not None

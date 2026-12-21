@@ -89,9 +89,11 @@ def _labels(run_id="test-run", role="candidate"):
 
 class FakeDocker:
     """A tiny in-memory Docker CLI: containers {name: {image, image_id, running, labels}}, images {ref: id}.
-    fail_run: stderr text every `docker run` fails with (None: runs succeed)."""
+    fail_run: stderr text every `docker run` fails with (None: runs succeed).
+    source: what every image's autoimmune.source_sha256 label says ("" = built before that label existed)."""
 
-    def __init__(self, containers=None, images=None, fail_run=None):
+    def __init__(self, containers=None, images=None, fail_run=None, source=""):
+        self.source = source
         self.containers = containers if containers is not None else {}
         self.images = images if images is not None else {}
         self.fail_run = fail_run
@@ -118,6 +120,8 @@ class FakeDocker:
         if cmd == "image":
             ref = args[-1]
             iid = self.images.get(ref) or (ref if ref in self.images.values() else None)
+            if iid and deploy.LABEL_SOURCE in " ".join(args):
+                return self._r(0, self.source + "\n")
             return self._r(0, iid + "\n") if iid else self._r(1, "", f"No such image: {ref}")
         if cmd == "rm":
             self.containers.pop(args[-1], None)
@@ -514,7 +518,9 @@ def test_window_p95_with_too_few_requests_is_not_judged():
 
 def test_missing_metrics_are_neither_pass_nor_breach():
     res = window(fake_http({**HEALTHY, "/actuator/prometheus": (503, "down")}), cfg=METRICS_CFG)
-    assert res["passed"] is True and "window_p95" not in res["checks"][0]   # no baseline snapshot: p95 not used
+    # no baseline snapshot: p95 is not used, and every check says so instead of leaving it out
+    assert res["passed"] is True
+    assert all(c["window_p95"]["p95_ms"] is None and "p95 not judged" in c["window_p95"]["note"] for c in res["checks"])
 
 
 RUNNING_BASELINE = {"labels": {"autoimmune.run_id": "x", "autoimmune.role": "baseline"},
@@ -1131,7 +1137,7 @@ def test_R4_a_baseline_restored_by_image_id_is_recognised_as_the_baseline(tmp_pa
     """After a rollback or an invalid-window restore, the baseline runs BY IMAGE ID (.Config.Image 'sha256:...')."""
     fake = FakeDocker(containers={deploy.APP_CONTAINER: {"labels": _labels(role="baseline"), "image": "sha256:base",
                                                          "image_id": "sha256:base", "running": True}},
-                      images={"order-service:baseline": "sha256:base"})
+                      images={"order-service:baseline": "sha256:base"}, source=_app_source(tmp_path))
     monkeypatch.setattr(deploy, "_docker", fake)
     monkeypatch.setattr(deploy, "_health", lambda cfg, *a, **k: {"ok": True, "http": 200, "status": "UP", "ms": 1})
     monkeypatch.setattr(deploy, "build_image", lambda *a, **k: pytest.fail("the running baseline must be reused"))
@@ -1140,6 +1146,106 @@ def test_R4_a_baseline_restored_by_image_id_is_recognised_as_the_baseline(tmp_pa
     (tmp_path / "config").mkdir()
     deploy.record_probes(tmp_path, CFG, http_get=lambda url, timeout=None: SimpleNamespace(status_code=200, text="1"))
     assert fake.runs() == [] and (tmp_path / "config" / "probes.yaml").is_file()
+
+
+def _app_source(repo, text="class Healthy {}"):
+    """A one-file service in <repo>/app; returns the digest a current baseline image carries."""
+    (repo / "app").mkdir(exist_ok=True)
+    (repo / "app" / "pom.xml").write_text(text, encoding="utf-8")
+    return deploy.source_sha256(repo / "app")
+
+
+@pytest.mark.parametrize("label", ["", "0" * 64])
+def test_a_baseline_built_from_older_service_code_is_rebuilt(tmp_path, monkeypatch, owned_lab, label):
+    """After app/ (or its libraries) changed, the running baseline is an old build even though its image ID matches
+    the tag. Reusing it would compare every repair with a service that no longer exists."""
+    fake = FakeDocker(containers={deploy.APP_CONTAINER: dict(RUNNING_BASELINE)},
+                      images={"order-service:baseline": "sha256:base"}, source=label)
+    _app_source(tmp_path)
+    built = []
+    monkeypatch.setattr(deploy, "_docker", fake)
+    monkeypatch.setattr(deploy, "_health", lambda cfg, *a, **k: {"ok": True, "http": 200, "status": "UP", "ms": 1})
+    monkeypatch.setattr(deploy, "build_image", lambda src, tag: built.append((Path(src).name, tag)) or 1.0)
+    assert deploy.is_baseline_running() is True and deploy.baseline_is_current(tmp_path) is False
+    deploy.start_baseline(tmp_path, CFG)
+    assert built == [("app", deploy.BASELINE_TAG)]
+    fake.source = _app_source(tmp_path)
+    assert deploy.baseline_is_current(tmp_path) is True
+    _app_source(tmp_path, "class Changed {}")
+    assert deploy.baseline_is_current(tmp_path) is False
+
+
+def test_source_digest_ignores_build_output(tmp_path):
+    before = _app_source(tmp_path)
+    (tmp_path / "app" / "target").mkdir()
+    (tmp_path / "app" / "target" / "x.class").write_bytes(b"1")
+    assert deploy.source_sha256(tmp_path / "app") == before
+    package = tmp_path / "app" / "src" / "target"                # only the build folder at the top is output
+    package.mkdir(parents=True)
+    (package / "X.java").write_bytes(b"1")
+    assert deploy.source_sha256(tmp_path / "app") != before
+
+
+# ------------------------------------------------- the health window of an experiment (health-window-v3)
+
+def _exercise(findings=(), unmeasured=(), calls=None):
+    def run():
+        if calls is not None:
+            calls.append(1)
+        return {"findings": [{"rule": "resource_growth", "evidence": e} for e in findings],
+                "unmeasured": list(unmeasured), "loads": [], "leaks": [], "concurrency": []}
+    return run
+
+
+def _window_with(exercise, http=None, cfg=CFG):
+    clock = FakeClock()
+    return deploy.health_window(cfg, PROBES, http_get=http or fake_http(HEALTHY), clock=clock, sleep=clock.sleep,
+                                exercise=exercise)
+
+
+def test_the_active_monitor_runs_at_the_start_and_the_end_of_the_window():
+    calls = []
+    w = _window_with(_exercise(calls=calls))
+    assert w["passed"] is True and len(calls) == 2
+    assert "exercise" in w["checks"][0] and "exercise" in w["checks"][-1]
+    assert not any("exercise" in c for c in w["checks"][1:-1])
+
+
+@pytest.mark.parametrize("bad, text", [
+    ({"findings": ["41 more open files"]}, "41 more open files"),
+    ({"unmeasured": ["order-lookup: timeout"]}, "could not be measured, so not a pass: order-lookup: timeout"),
+])
+def test_a_finding_or_a_missing_measurement_is_a_breach(bad, text):
+    w = _window_with(_exercise(**bad))
+    assert w["passed"] is False and len(w["checks"]) == 1 and text in w["breach"]["breaches"][0]
+
+
+def _slow_window(seconds):
+    clock = FakeClock()
+
+    def slow():
+        clock.t += seconds
+        return _exercise()()
+    return deploy.health_window(CFG, PROBES, http_get=fake_http(HEALTHY), clock=clock, sleep=clock.sleep, exercise=slow)
+
+
+def test_the_time_of_the_active_monitor_neither_looks_frozen_nor_shortens_the_window():
+    w = _slow_window(90)
+    assert w["passed"] is True and not w.get("invalid")
+    times = [c["t_s"] for c in w["checks"]]
+    assert len(times) == 11 and times[0] == 90.0 and times[1:4] == [93.0, 96.0, 99.0] and times[-1] == 210.0
+
+
+def test_an_active_monitor_that_was_frozen_makes_the_window_invalid():
+    w = _slow_window(5000)
+    assert w["passed"] is None and w["invalid"]["sign"] == "the active monitor outlasted its time limits"
+
+
+def test_a_probe_with_several_right_statuses_and_an_unrecorded_body():
+    probe = {"name": "closed", "path": "/closed", "expect_status": [403, 500], "record_body": False}
+    for status, ok in ((403, True), (500, True), (200, False)):
+        c = deploy.check_once(CFG, [probe], fake_http({**HEALTHY, "/closed": (status, "db.password=x")}), FakeClock())
+        assert c["ok"] is ok and c["probes"][0]["body"] is None and "password" not in json.dumps(c)
 
 
 def test_R4_an_older_baseline_build_is_not_taken_for_the_current_one(monkeypatch):

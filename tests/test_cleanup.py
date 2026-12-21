@@ -1,5 +1,6 @@
 """The cleanup command: a dry run by default, and it only ever offers what the pipeline itself created."""
 
+import json
 import os
 import subprocess
 import time
@@ -35,6 +36,9 @@ def docker(monkeypatch, tmp_path):
         return subprocess.CompletedProcess(args, code, out, "")
     monkeypatch.setattr(deploy, "_docker", fake)
     monkeypatch.setattr(deploy, "LAB_LOCK_PATH", tmp_path / "lab.lock")
+    for name in ("AUTOIMMUNE_DATABASE_URL", "AUTOIMMUNE_DATABASE_URL_FILE", "AUTOIMMUNE_ARTIFACT_ROOT"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AUTOIMMUNE_HOME", str(tmp_path / "home"))          # not the installation of this computer
     return calls
 
 
@@ -68,3 +72,42 @@ def test_apply_removes_exactly_the_listed_items(docker, tmp_path):
 def test_cleanup_is_refused_while_a_run_holds_the_lab(docker, tmp_path):
     with deploy.LabLock("a-run"), pytest.raises(deploy.LabBusy):
         cleanup.cleanup(apply=True, temp_root=tmp_path)
+
+
+def test_images_of_an_unfinished_release_are_kept_from_the_files_when_there_is_no_database(docker, tmp_path):
+    def record(name, **content):
+        folder = tmp_path / "home" / "artifacts" / "tenant" / "releases" / name
+        folder.mkdir(parents=True)
+        if content:
+            (folder / "deploy.json").write_text(json.dumps(content))
+    record("done", outcome="promoted", new_image_id="sha256:old")
+    result = cleanup.cleanup(temp_root=tmp_path)
+    assert [i["name"] for i in result["remove"]] == ["order-service:release-old"]
+    assert "release records were not consulted" in cleanup.format_report(result)
+    record("failed", outcome="rollback_unverified", previous_image_id="sha256:old", rollback_verified=False)
+    result = cleanup.cleanup(temp_root=tmp_path, apply=True)
+    assert not result["removed"] and "release failed needs it" in cleanup.format_report(result)
+    assert not [c for c in docker if c[:2] == ["image", "rm"]]
+
+
+def test_a_release_killed_before_it_wrote_a_record_keeps_its_image(docker, tmp_path):
+    (tmp_path / "home" / "artifacts" / "tenant" / "releases" / "old").mkdir(parents=True)
+    result = cleanup.cleanup(temp_root=tmp_path)
+    assert result["remove"] == [] and "release old needs it (no result)" in cleanup.format_report(result)
+
+
+@pytest.mark.parametrize("configure", ["variable", "installation"])
+def test_without_an_answer_from_the_configured_database_no_image_is_offered(docker, tmp_path, monkeypatch, configure):
+    unreachable = "postgresql://nobody:nothing@127.0.0.1:1/none"
+    if configure == "variable":
+        monkeypatch.setenv("AUTOIMMUNE_DATABASE_URL", unreachable)
+    else:
+        (tmp_path / "home" / "secrets").mkdir(parents=True)
+        (tmp_path / "home" / "platform.env").write_text("AUTOIMMUNE_POSTGRES_PORT=1\n")
+        (tmp_path / "home" / "secrets" / "runtime_password").write_text("nothing")
+    root = folders(tmp_path / "temp")
+    result = cleanup.cleanup(temp_root=root, apply=True)
+    assert [i["name"] for i in result["removed"]] == [str(root / "autoimmune-sbx-old")]
+    report = cleanup.format_report(result)
+    assert "Images were not checked" in report and "releases could not be read" in report and "nothing@" not in report
+    assert not [c for c in docker if c[:2] == ["image", "rm"]]

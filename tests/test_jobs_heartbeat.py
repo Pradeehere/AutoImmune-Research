@@ -55,3 +55,17 @@ def test_a_lost_lease_stops_renewals_and_an_unrecorded_result_is_reported(caplog
     messages = [r.getMessage() for r in caplog.records]
     assert any("lease lost" in m for m in messages)
     assert any("result not recorded" in m for m in messages)
+
+
+def test_a_report_that_cannot_be_stored_fails_the_job_and_the_worker_goes_on(caplog):
+    class Strict(FakeQueue):
+        def finish(self, tenant, claim, report, failure=None):
+            super().finish(tenant, claim, report, failure)
+            if report is not None:
+                raise ValueError("Exceeds the limit (4300 digits) for integer string conversion")
+            return True
+    queue = Strict([])
+    with caplog.at_level(logging.ERROR, logger="pipeline.jobs"):
+        assert work_once(queue, uuid4(), {"example": lambda data: {"tests": 1}})
+    assert queue.finished == [({"tests": 1}, None), (None, "ReportNotStorable")]
+    assert "cannot be stored" in caplog.text

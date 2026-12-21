@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import socket
 import threading
 import time
@@ -20,6 +21,7 @@ from pipeline.artifacts import ArtifactStore
 from pipeline.jobs import Queue, report_progress, work_once
 from pipeline.patches import PatchSource
 from pipeline.persistence import Persistence
+from pipeline.projects import NotOffered, check_offered
 from pipeline.releases import ReleaseConfig, release_handler, sweep_orphaned
 from pipeline.targets import Target, validate_target
 
@@ -34,6 +36,7 @@ class RegisteredTarget:
     spec: Target
     root: Path
     release: ReleaseConfig | None = None
+    tenants: tuple[str, ...] | None = None             # slugs that may use it; None: everybody, while there is one tenant
 
 
 def manifest_digest(spec: Target) -> str:
@@ -47,19 +50,43 @@ def read_registry(path: Path) -> dict[str, RegisteredTarget]:
     targets = {}
     for entry in data:
         if (not isinstance(entry, dict) or not {"manifest", "approved_root"} <= set(entry)
-                or not set(entry) <= {"manifest", "approved_root", "release"}):
-            raise ValueError("worker registry entries require manifest and approved_root, and allow release")
+                or not set(entry) <= {"manifest", "approved_root", "release", "tenants"}):
+            raise ValueError("worker registry entries require manifest and approved_root, and allow release and tenants")
+        tenants = entry.get("tenants")
+        if "tenants" in entry and (not isinstance(tenants, list) or not tenants or not all(
+                isinstance(slug, str) and re.fullmatch(r"[a-z][a-z0-9-]{2,39}", slug) for slug in tenants)):
+            raise ValueError("worker registry tenants must be a list of one or more tenant slugs")
         manifest = (path.parent / entry["manifest"]).resolve(strict=True)
         spec = Target.from_json(manifest.read_bytes())
         if spec.slug in targets:
             raise ValueError(f"worker registry has duplicate target slug {spec.slug}")
         release = ReleaseConfig.from_registry(entry["release"], spec.adapter) if "release" in entry else None
         targets[spec.slug] = RegisteredTarget(spec, (path.parent / entry["approved_root"]).resolve(strict=True),
-                                              release)
+                                              release, None if tenants is None else tuple(tenants))
     return targets
 
 
-def validation_handler(registry: dict[str, RegisteredTarget], store: ArtifactStore | PatchSource):
+class TenantRegistry:
+    """The registry as the worker's tenant may use it. Asked again for every job: a tenant added while the worker runs
+    can end the use of an entry that names none."""
+
+    def __init__(self, database: Persistence, tenant: UUID, registry: dict[str, RegisteredTarget]):
+        self.database, self.tenant, self.registry = database, tenant, registry
+
+    def __getitem__(self, slug: str) -> RegisteredTarget:
+        target = self.registry[slug]
+        with self.database.transaction(self.tenant) as conn:
+            check_offered(conn, self.tenant, target)
+        return target
+
+    def get(self, slug: str | None) -> RegisteredTarget | None:
+        try:
+            return self[slug]
+        except (KeyError, NotOffered):
+            return None
+
+
+def validation_handler(registry: dict[str, RegisteredTarget] | TenantRegistry, store: ArtifactStore | PatchSource):
     def validate(payload: dict) -> dict:
         if set(payload) != {"project", "revision", "manifest_sha256", "patch_sha256"}:
             raise ValueError("invalid target validation payload")
@@ -120,10 +147,11 @@ def main() -> int:
     queue = Queue(database)
     registry = read_registry(args.registry)
     store = PatchSource(database, args.tenant, ArtifactStore(args.artifact_root / str(args.tenant) / "runtime"))
-    handlers = {"target.validate": validation_handler(registry, store)}
+    offered = TenantRegistry(database, args.tenant, registry)
+    handlers = {"target.validate": validation_handler(offered, store)}
     releasing = any(target.release is not None for target in registry.values())
     if releasing:
-        handlers["target.release"] = release_handler(database, args.tenant, registry, store, args.artifact_root,
+        handlers["target.release"] = release_handler(database, args.tenant, offered, store, args.artifact_root,
                                                      manifest_digest)
     with Presence(database, args.tenant, sorted(handlers)):
         return _loop(args, database, queue, handlers, releasing)

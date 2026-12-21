@@ -111,6 +111,27 @@ def test_queue_fences_recovered_jobs_and_orders_events(database):
     assert db.events(left, after=events[2]["sequence"]) == events[3:]
 
 
+@pytest.mark.parametrize("report", [{"tests": 10 ** 4300}, {"log": "a\0b"}, {"log": "\ud800"}, {"log": object()}])
+def test_a_report_that_cannot_be_stored_fails_its_job_and_not_the_worker(database, report):
+    """Reports carry text and numbers from untrusted test runs. Python refuses to print a number that long, and jsonb
+    refuses NUL and half a character pair."""
+    db, left, _ = database
+    queue = Queue(db)
+    job = queue.enqueue(left, "example", "key", {}, attempts=1)
+    assert work_once(queue, left, {"example": lambda payload: report})
+    row = queue.get(left, job)
+    assert (row["state"], row["failure"], row["report"]) == ("dead", "ReportNotStorable", None)
+
+
+def test_only_a_validation_can_be_cancelled_through_the_queue(database):
+    db, left, _ = database
+    queue = Queue(db)
+    release = queue.enqueue(left, "target.release", "release:1", {})
+    validation = queue.enqueue(left, "target.validate", "key", {})
+    assert queue.cancel(left, release) is False and queue.get(left, release)["state"] == "queued"
+    assert queue.cancel(left, validation) is True
+
+
 def test_private_api_tenant_checks_idempotency_and_sse(database, checkout, tmp_path):  # noqa: F811
     pytest.importorskip("fastapi")
     pytest.importorskip("httpx")
@@ -124,7 +145,7 @@ def test_private_api_tenant_checks_idempotency_and_sse(database, checkout, tmp_p
     spec = Target.from_json(json.dumps(manifest(revision)).encode())
     tokens = {"a" * 32: Principal(left, "admin"), "b" * 32: Principal(right, "reader")}
     credentials = {hashlib.sha256(token.encode()).hexdigest(): source for token, source in tokens.items()}
-    app = create_app(db, {spec.slug: RegisteredTarget(spec, root)}, tmp_path, credentials)
+    app = create_app(db, {spec.slug: RegisteredTarget(spec, root, tenants=(str(left),))}, tmp_path, credentials)
     client = TestClient(app)
     admin = {"Authorization": "Bearer " + "a" * 32, "Idempotency-Key": "submission"}
     reader = {"Authorization": "Bearer " + "b" * 32}

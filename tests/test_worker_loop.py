@@ -108,6 +108,18 @@ def test_a_database_error_while_saving_a_result_does_not_end_the_worker(monkeypa
     assert "server closed the connection unexpectedly" in str(record.exc_info[1])
 
 
+def test_every_job_sees_the_registry_as_its_tenant_may_use_it(monkeypatch, tmp_path):
+    seen = []
+    main, calls, sleeps = run_main(monkeypatch, tmp_path, [True], "--once")
+    monkeypatch.setattr(worker, "read_registry", lambda path: {"stock-lab": SimpleNamespace(release="lab")})
+    monkeypatch.setattr(worker, "sweep_orphaned", lambda *a: [])
+    monkeypatch.setattr(worker, "validation_handler", lambda registry, store: seen.append(registry))
+    monkeypatch.setattr(worker, "release_handler", lambda database, tenant, registry, *a: seen.append(registry))
+    assert main() == 0
+    assert len(seen) == 2 and all(isinstance(registry, worker.TenantRegistry) for registry in seen)
+    assert {registry.tenant for registry in seen} == set(calls)
+
+
 def test_with_once_a_database_error_still_ends_the_worker(monkeypatch, tmp_path):
     main, calls, sleeps = run_main(monkeypatch, tmp_path, [OperationalError("connection timeout expired")], "--once")
     with pytest.raises(OperationalError):

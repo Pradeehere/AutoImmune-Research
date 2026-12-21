@@ -2,15 +2,17 @@ import React from 'react';
 import { EvidenceSnapshot } from '../../types/evidence';
 import { SiteHeader } from '../../components/layout/SiteHeader';
 import { linkTo } from '../../lib/router';
+import { consolePath } from '../../lib/routes';
 import { ACTOR_LABEL, GATES_EXPLAINED, PIPELINE_STAGES } from '../../lib/stages';
 import { AppLiquidNav, AppNavItem } from '../../components/layout/AppLiquidNav';
 import { House, Workflow, ClipboardCheck, LayoutDashboard, Users } from 'lucide-react';
 import { Cohort } from '../../types/evidence';
 import { FirstStopNotice } from '../../components/common/FirstStopNotice';
+import { PolicyTable } from '../../components/research/PolicyTable';
+import { COHORT_SERIES } from '../../components/research/format';
 import {
   COHORT_NAME,
   COHORT_ORDER,
-  RUN_MODE_LABEL,
   UNKNOWN,
   analyseCheck,
   candidateDeploy,
@@ -24,15 +26,15 @@ import {
   faultCatalog,
   fmtNum,
   funnel,
-  fmtGateTiming,
+  judgedPatches,
   gateTiming,
   gatesPassed,
   healthWindowText,
   labelReviewStatus,
   meta,
   policyKofN,
-  rows,
-  runMode,
+  researchQuestion,
+  runModeLabel,
   runOutcome,
   runOutcomeTone,
   schemaVersion,
@@ -54,11 +56,11 @@ import {
 } from 'lucide-react';
 
 const LANDING_NAV: Array<AppNavItem & { sectionId: string | null }> = [
-  { label: 'Introduction', icon: House, sectionId: null },
-  { label: 'How It Works', icon: Workflow, sectionId: 'how-it-works' },
-  { label: 'Results', icon: ClipboardCheck, sectionId: 'results' },
-  { label: 'Consoles', icon: LayoutDashboard, sectionId: 'consoles' },
-  { label: 'Project Team', icon: Users, sectionId: 'team' },
+  { label: 'Introduction', icon: House, sectionId: null, href: '/' },
+  { label: 'How It Works', icon: Workflow, sectionId: 'how-it-works', href: '#how-it-works' },
+  { label: 'Results', icon: ClipboardCheck, sectionId: 'results', href: '#results' },
+  { label: 'Consoles', icon: LayoutDashboard, sectionId: 'consoles', href: '#consoles' },
+  { label: 'Project Team', icon: Users, sectionId: 'team', href: '#team' },
 ];
 
 const TEAM = [
@@ -127,7 +129,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ snapshot, snapshotErro
   return (
     <div className="flex min-h-[100dvh] flex-col bg-page font-sans text-text">
       <SiteHeader area="Research Prototype" menu={[
-        ...LANDING_NAV.filter((item) => item.sectionId).map((item) => ({ label: item.label, href: `#${item.sectionId}` })),
+        ...LANDING_NAV.filter((item) => item.sectionId).map(({ label, href }) => ({ label, href })),
         { label: 'Research Console', href: '/console' }, { label: 'Operations Console', href: '/operations' }]}>
         <div className="hidden md:block">
           <AppLiquidNav items={LANDING_NAV} active={activeNav} onSelect={goToSection} labelsFrom={1024} />
@@ -165,7 +167,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ snapshot, snapshotErro
               </p>
             </div>
             <div className="lg:col-span-5">
-              {snapshot ? <EvidenceCard snapshot={snapshot} onEnterConsole={onEnterConsole} />
+              {snapshot ? <EvidenceCard snapshot={snapshot} />
                 : <EvidencePending error={snapshotError} onRetry={onRetry} tall />}
             </div>
           </div>
@@ -298,7 +300,7 @@ const EvidencePending: React.FC<{ error?: string; onRetry?: () => void; tall?: b
 
 type DataProps = { snapshot: EvidenceSnapshot; onEnterConsole: LandingPageProps['onEnterConsole'] };
 
-const EvidenceCard: React.FC<DataProps> = ({ snapshot, onEnterConsole }) => {
+const EvidenceCard: React.FC<{ snapshot: EvidenceSnapshot }> = ({ snapshot }) => {
   const metadata = meta(snapshot);
   const isAnalyseStale = analyseCheck(metadata).status === 'STALE';
   const fs = firstStops(snapshot);
@@ -329,11 +331,11 @@ const EvidenceCard: React.FC<DataProps> = ({ snapshot, onEnterConsole }) => {
           <div className="bg-page p-3.5 rounded border border-line flex flex-col gap-1.5">
             {featured ? (
               <>
-                <div className="flex items-center justify-between text-sm text-text-3 gap-2">
-                  <span>Featured run · {RUN_MODE_LABEL[runMode(featured)]}</span>
-                  <code className="text-sm truncate">{faultName(snapshot.runs, featured.fault_id)}</code>
+                <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-text-3">
+                  <span>Featured run · {runModeLabel(featured)}</span>
+                  <code className="text-sm">{faultName(snapshot.runs, featured.fault_id)}</code>
                 </div>
-                <code className="text-sm text-text font-semibold truncate">{featured.run_id}</code>
+                <code className="break-all text-sm font-semibold text-text">{featured.run_id}</code>
                 <div className="flex items-center gap-2 mt-1 flex-wrap">
                   <span
                     data-outcome-tone={featuredTone}
@@ -368,7 +370,7 @@ const EvidenceCard: React.FC<DataProps> = ({ snapshot, onEnterConsole }) => {
                     return (
                       <div key={c} className="flex items-center gap-2">
                         <div className="flex-1 bg-surface-2 h-2 rounded overflow-hidden">
-                          {p != null && p > 0 && <div className="bg-danger-ink h-full rounded" style={{ width: `${Math.max(p, 1)}%` }} />}
+                          {p != null && p > 0 && <div className="h-full rounded" style={{ width: `${Math.max(p, 1)}%`, background: COHORT_SERIES[c] }} />}
                         </div>
                         <span className="w-[190px] flex-shrink-0 text-right sm:w-[230px] text-text-2 tabular-nums">
                           {COHORT_NAME[c]}: {known ? `${r!.stopped} stopped of ${r!.reached} reached` : UNKNOWN}
@@ -381,13 +383,15 @@ const EvidenceCard: React.FC<DataProps> = ({ snapshot, onEnterConsole }) => {
             </div>
           </div>
 
-          <button
-            onClick={() => onEnterConsole('explorer')}
-            className="w-full mt-2 min-h-11 px-3 rounded border border-line bg-page hover:bg-surface-2 text-text text-sm font-medium transition-colors flex items-center justify-center gap-1.5"
-          >
-            <span>Inspect this run in the Pipeline Explorer</span>
-            <ArrowRight size={14} aria-hidden="true" />
-          </button>
+          {featured && (
+            <a
+              {...linkTo(`${consolePath('explorer')}?${new URLSearchParams({ run: featured.run_id })}`)}
+              className="w-full mt-2 min-h-11 px-3 rounded border border-line bg-page hover:bg-surface-2 text-text text-sm font-medium transition-colors flex items-center justify-center gap-1.5"
+            >
+              <span>Inspect this run in the Pipeline Explorer</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </a>
+          )}
         </div>
       </div>
 
@@ -414,10 +418,21 @@ const RecordedResults: React.FC<DataProps> = ({ snapshot, onEnterConsole }) => {
   const escapeDeploy = escape ? candidateDeploy(snapshot, escape.cand) : null;
   const review = labelReviewStatus(snapshot);
   const unsafe = unsafeByLabel(snapshot);
-  const policyRows = rows(snapshot, 'policies') ?? [];
-  const policyDesc = (p: string) => str(policyRows.find((r) => r.policy === p)?.description) ?? 'description not recorded';
   const evidenceRows = toNum(metadata.total_evidence_rows);
   const faults = faultCatalog(snapshot);
+  const judged = COHORT_ORDER.map((c) => judgedPatches(snapshot, c));
+  const perCohort = (text: (c: Cohort) => string) => COHORT_ORDER.map((c) => `${COHORT_NAME[c]} ${text(c)}`).join(' · ');
+  const gateMedians = (c: Cohort) => (['V0', 'V1', 'V2', 'V3'] as const).map((g) => {
+    const median = gateTiming(snapshot, c, g)?.median;
+    return `${g} ${median == null ? UNKNOWN : `${median.toFixed(1)} s`}`;
+  }).join(', ');
+  const questions: Array<[string, string]> = [
+    ['RQ1', `Recorded under policy B3: auto-applied ${perCohort((c) => policyKofN(snapshot, c, 'B3', 'auto_applied'))}; escalated to a person ${perCohort((c) => policyKofN(snapshot, c, 'B3', 'hir_escalated'))}.`],
+    ['RQ2', `Recorded: ${unsafe && unsafe.length > 0
+      ? unsafe.map((u) => `${u.label} (${COHORT_NAME[u.cohort]}): ${u.gateStopped} of ${u.total} stopped by V0–V3`).join('; ')
+      : 'unsafe first-stop table not in this snapshot (unknown)'}.`],
+    ['RQ3', `Recorded: median time of each gate, ${perCohort(gateMedians)} (validation cost analysis).`],
+  ];
   return (
     <section id="results" className={`${SECTION} scroll-mt-14`}>
       <h2 className={H2}>What has been demonstrated</h2>
@@ -436,108 +451,30 @@ const RecordedResults: React.FC<DataProps> = ({ snapshot, onEnterConsole }) => {
         {faults.map((f) => (
           <li key={f.id} className="flex items-baseline gap-3 border-b border-line py-2.5">
             <code className="font-bold">{f.id}</code>
-            <span className="min-w-0 flex-1">{f.name}</span>
+            <span className="min-w-0 flex-1">{f.short}</span>
             <span className="flex-shrink-0 tabular-nums text-text-3">{f.runs} {f.runs === 1 ? 'run' : 'runs'}{f.excludedRuns > 0 ? ` (${f.excludedRuns} excluded run${f.excludedRuns > 1 ? 's' : ''})` : ''}</span>
           </li>
         ))}
       </ul>
-      {/* Three Research Questions Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
-        <div className="border-t-2 border-line-strong pt-4 flex flex-col gap-3">
-          <span className="text-sm font-bold text-lead-ink">Research Question 1</span>
-          <h3 className="text-lg font-bold text-text leading-snug">
-            Gate Catch Effectiveness
-          </h3>
-          <p className="text-sm text-text-2 leading-relaxed">
-            What classes of defects are caught by successive validation gates (syntax, reproduction, regression, static security), and what execution time does each gate introduce?
-          </p>
-          <div className="mt-auto pt-3 border-t border-line text-sm text-text-3">
-            Recorded: median V0 execution time, {COHORT_ORDER.map((c) => `${COHORT_NAME[c]} ${fmtGateTiming(gateTiming(snapshot, c, 'V0'))}`).join(' · ')} (validation cost analysis).
+      <h3 className="mb-4 text-xl font-semibold">Research questions</h3>
+      <div className="mb-12 grid grid-cols-1 gap-6 md:grid-cols-3">
+        {questions.map(([id, recorded]) => (
+          <div key={id} className="flex flex-col gap-2 border-t-2 border-line-strong pt-4">
+            <span className="text-sm font-bold text-lead-ink">Research Question {id.slice(2)}</span>
+            <h4 className="mb-1 text-lg font-bold leading-snug">{researchQuestion(snapshot, id)?.question ?? 'The question is not in this snapshot (unknown).'}</h4>
+            <p className="mt-auto border-t border-line pt-3 text-sm leading-relaxed text-text-3">{recorded}</p>
           </div>
-        </div>
-
-        <div className="border-t-2 border-line-strong pt-4 flex flex-col gap-3">
-          <span className="text-sm font-bold text-lead-ink">Research Question 2</span>
-          <h3 className="text-lg font-bold text-text leading-snug">
-            Unattended Deployment Safety
-          </h3>
-          <p className="text-sm text-text-2 leading-relaxed">
-            How effectively can recorded execution evidence and post-deployment health windows identify unsafe repairs before production damage occurs?
-          </p>
-          <div className="mt-auto pt-3 border-t border-line text-sm text-text-3">
-            Recorded:{' '}
-            {unsafe && unsafe.length > 0
-              ? unsafe.map((u) => `${u.label} (${COHORT_NAME[u.cohort]}): ${u.gateStopped} of ${u.total} stopped by V0–V3`).join('; ')
-              : 'unsafe first-stop table not in this snapshot (unknown)'}
-            .
-          </div>
-        </div>
-
-        <div className="border-t-2 border-line-strong pt-4 flex flex-col gap-3">
-          <span className="text-sm font-bold text-lead-ink">Research Question 3</span>
-          <h3 className="text-lg font-bold text-text leading-snug">
-            Human Review Trade-off
-          </h3>
-          <p className="text-sm text-text-2 leading-relaxed">
-            Under what conditions can validation evidence support autonomous auto-application, reducing human review burden without compromising safety?
-          </p>
-          <div className="mt-auto pt-3 border-t border-line text-sm text-text-3">
-            Recorded under policy B3: auto-applied{' '}
-            {COHORT_ORDER.map((c) => `${COHORT_NAME[c]} ${policyKofN(snapshot, c, 'B3', 'auto_applied')}`).join(' · ')}; escalated to a
-            person {COHORT_ORDER.map((c) => `${COHORT_NAME[c]} ${policyKofN(snapshot, c, 'B3', 'hir_escalated')}`).join(' · ')}.
-          </div>
-        </div>
+        ))}
       </div>
 
-      {/* Policy Comparison Table (B0 - B3) */}
-      <div className="border border-line rounded-lg overflow-hidden bg-surface mb-8">
-        <div className="p-4 bg-surface-2 border-b border-line flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span className="font-semibold text-text">Policy Gating Strategy Comparison (B0–B3)</span>
-          <span className="text-text-3 text-sm">
-            {fmtNum(units.total)} research units; cohorts reported separately (analyse.py policies)
-          </span>
-        </div>
-
-        <div className="overflow-x-auto" role="region" aria-label="Policy comparison" tabIndex={0}>
-          <table className="w-full min-w-[640px] text-left text-sm border-collapse">
-            <thead className="bg-surface-2 text-text-3 border-b border-line text-sm">
-              <tr>
-                <th className="p-3 font-medium">Policy</th>
-                <th className="p-3 font-medium">Deployment Rule</th>
-                <th className="p-3 font-medium">Human Review Rate (HIR)</th>
-                <th className="p-3 font-medium">Unsafe Escape Rate</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line text-sm">
-              {(['B0', 'B1', 'B2', 'B3'] as const).map((p) => (
-                <tr key={p} className={`hover:bg-page transition-colors align-top ${p === 'B3' ? 'bg-lead-tint/15' : ''}`}>
-                  <td className={`p-3 font-bold ${p === 'B3' ? 'text-lead-ink' : 'text-text'}`}>
-                    <code>{p}</code>
-                  </td>
-                  <td className="p-3 text-text">{policyDesc(p)}</td>
-                  {(['hir_escalated', 'unsafe_escape'] as const).map((metric) => (
-                    <td key={metric} className="p-3 tabular-nums text-text">
-                      {COHORT_ORDER.map((c) => (
-                        <span key={c} className="block">
-                          <span className="text-text-3">{COHORT_NAME[c]}: </span>
-                          <span className="font-semibold">{policyKofN(snapshot, c, p, metric)}</span>
-                        </span>
-                      ))}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <div className="mb-8"><PolicyTable snapshot={snapshot} /></div>
 
       <div className="flex justify-start">
         <button
           onClick={() => onEnterConsole('results')}
           className="min-h-11 px-4 rounded border border-line bg-surface hover:bg-surface-2 text-text text-sm font-medium transition-colors flex items-center gap-2"
         >
-          <span>View Detailed Statistical Results &amp; Charts</span>
+          <span>All results and case studies</span>
           <ArrowRight size={15} aria-hidden="true" />
         </button>
       </div>
@@ -545,8 +482,10 @@ const RecordedResults: React.FC<DataProps> = ({ snapshot, onEnterConsole }) => {
         <div className="flex flex-col gap-4">
           <h3 className="text-xl font-semibold">Passing every gate is not proof of a correct fix</h3>
           <p className="text-base leading-relaxed text-text-2">
-            A patch can satisfy all visible tests by special-casing their inputs. Each recorded patch was therefore also run
-            against hidden tests that the pipeline never sees.{escape ? ' This one passed every gate and was still wrong.' : ''}
+            A patch can satisfy all visible tests by special-casing their inputs. Patches that could be judged were therefore also
+            run against hidden tests that the pipeline never sees{judged.every((n) => n != null)
+              ? ` (${COHORT_ORDER.map((c, i) => `${judged[i]} ${COHORT_NAME[c].replace(/^H/, 'h')}`).join(', ')})` : ''}.
+            {escape ? ' This one passed every gate and was still wrong.' : ''}
           </p>
         </div>
         {/* Case study selected from the snapshot: every gate passed, AUTO_APPLY, unsafe oracle label */}

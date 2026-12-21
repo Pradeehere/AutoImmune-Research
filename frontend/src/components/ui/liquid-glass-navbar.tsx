@@ -7,7 +7,8 @@
  * without WebGL it falls back to a CSS drop. No dependencies besides React.
  * by guglielmogiannattasio.it
  *
- * Local change: the Next.js "use client" directive was removed (this is a Vite app).
+ * Local changes: the Next.js "use client" directive was removed (this is a Vite app); an item with an address keeps the
+ * browser's own behaviour for modified clicks; the water comes to rest five seconds after the last use of the bar.
  * App-specific sizing and colours live in src/components/layout/AppLiquidNav.tsx.
  */
 
@@ -185,6 +186,7 @@ function makeState() {
     reduce: false,
     raf: 0,
     last: 0,
+    woken: 0,
     time: 0,
     glc: null as null | { gl: WebGLRenderingContext; u: Record<string, WebGLUniformLocation | null> },
   }
@@ -379,8 +381,10 @@ export function LiquidNavbar({
       step(dt, now)
       draw()
       const busy = s.moving || s.rips.length || s.sats.length || s.mouse.s > 0.01
-      // ambient water keeps moving while visible; without it, or with reduced motion, only changes are animated
-      if (s.visible && ((s.glc && !s.reduce) || busy)) s.raf = requestAnimationFrame(tick)
+      if (busy) s.woken = now
+      // the water keeps moving for a moment after the last change, then rests: motion that never ends distracts and costs
+      // power (WCAG 2.2.2). Without water, or with reduced motion, only changes are animated.
+      if (s.visible && ((s.glc && !s.reduce && now - s.woken < 5000) || busy)) s.raf = requestAnimationFrame(tick)
       else s.raf = 0
     }
     s.raf = requestAnimationFrame(tick)
@@ -432,7 +436,7 @@ export function LiquidNavbar({
     const start = () => {
       if (s.glc || !cv || !navRef.current?.offsetWidth) return           // hidden, as on phones: nothing to draw
       s.glc = initGL(cv)
-      if (s.glc) { setGl("on"); loop() }
+      if (s.glc) { setGl("on"); s.woken = performance.now(); loop() }
     }
     const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 1500))
     const stopIdle = window.cancelIdleCallback ?? window.clearTimeout
@@ -572,7 +576,13 @@ export function LiquidNavbar({
           ref: (el: HTMLElement | null) => { itemRefs.current[i] = el },
           className: "nimbus-item",
           "aria-current": i === current ? ("page" as const) : undefined,
-          onClick: () => select(i),
+          onClick: (e: React.MouseEvent) => {
+            if (it.href) {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+              if (onChange) e.preventDefault()
+            }
+            select(i)
+          },
         }
         const content = (
           <>

@@ -86,7 +86,7 @@ export const ThemeToggle: React.FC = () => {
       onClick={toggle}
       aria-label={label}
       title={label}
-      className="h-8 w-8 rounded flex items-center justify-center text-text-2 hover:text-text hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      className="h-11 w-11 lg:h-9 lg:w-9 rounded flex items-center justify-center text-text-2 hover:text-text hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
     >
       {isDark ? <Sun size={16} strokeWidth={1.75} aria-hidden="true" /> : <Moon size={16} strokeWidth={1.75} aria-hidden="true" />}
     </button>

@@ -8,6 +8,7 @@
 
     python -m pipeline run --fault F06 --diag-mode rule --patch-mode scripted [--candidate ID] [--deploy-each]
                            [--run-id ID] [--data-dir DIR] [--approval-source human_relayed|scripted_test]
+                           [--experiment faults-v2]
 
 Before anything is touched the arguments are validated (fault package exists, run id is a safe new directory name,
 diag samples >= 1) and the fault's detection probes are resolved, so a bad request fails without a container change.
@@ -18,7 +19,10 @@ interrupt (Ctrl+C, SystemExit, SIGTERM on POSIX) is recorded as error.json type 
 "interrupted". In every case the baseline is restored, best effort, when the running container is ours (the deploy
 layer never replaces a container another run owns).
 Detection probes are selected by fault id (config/fault_probes.yaml); run.json and incident.json say so
-(detection_probes_selected_by_fault: true) so analysis can flag it. Label-free detection is deferred to P07.
+(detection_probes_selected_by_fault: true) so analysis can flag it.
+--experiment NAME (pipeline/experiments.py) runs a separately versioned method instead of the published one. faults-v2
+watches every signal for every fault (no selection by fault id), measures a reference on the healthy baseline first,
+and proves that the target test fails on the faulty code before V1 may pass. Its results never go into results/.
 """
 from __future__ import annotations
 
@@ -38,8 +42,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from pipeline import deploy, detector, observe, provenance, record, recovery, sandbox, terminal
+from pipeline import deploy, detector, experiments, observe, provenance, record, recovery, sandbox, terminal
 from pipeline.decide import decide, patch_meta
+from pipeline.monitor import Monitor
 from pipeline.providers import get_provider
 
 REPO = Path(__file__).resolve().parents[1]
@@ -286,15 +291,26 @@ def print_table(rows: list[dict]) -> None:
 
 def run(fault: str, diag_mode: str, patch_mode: str, *, candidate: str | None = None, deploy_each: bool = False,
         run_id: str | None = None, input_fn=input, approval_source: str | None = None,
-        diag_samples: int | None = None, gates_only: bool = False, data_dir: Path | str | None = None) -> dict:
+        diag_samples: int | None = None, gates_only: bool = False, data_dir: Path | str | None = None,
+        experiment: str | None = None) -> dict:
     """approval_source: None = a person answers approve_cli at the terminal (recorded "human_cli" only when stdin is
     a TTY, else "stdin_noninteractive", which release refuses); callers that feed the answer through input_fn must
     pass "scripted_test" (a script) or "human_relayed" (a person's decision relayed by a tool).
     diag_samples: override config diag_samples (number of diagnosis samples for H1; None = use config).
     gates_only: stop after step 6 (gates + decisions + choice); do not deploy; rows carry gates_only=true.
-    data_dir: where runs/ and results/evidence.jsonl go (default: AUTOIMMUNE_DATA_DIR, else the repository)."""
+    data_dir: where runs/ and results/evidence.jsonl go (default: AUTOIMMUNE_DATA_DIR, else the repository).
+    experiment: name of a versioned method (experiments/<name>/); its results go to post_freeze/<name>/ by default and
+    are refused in the repository's own runs/ and results/, which hold the published pilot."""
     validate_run_args(fault, diag_mode, patch_mode, run_id, diag_samples, REPO)
-    detection = detection_probes(fault, REPO)          # fail fast, before any container change (PR1)
+    exp = None
+    if experiment is not None:
+        try:
+            exp = experiments.load(experiment, REPO)
+        except experiments.ExperimentError as exc:
+            raise RunArgumentError(str(exc)) from None
+        if not data_dir and not os.environ.get(record.DATA_DIR_ENV, "").strip():
+            data_dir = REPO / "post_freeze" / exp.name
+    detection = exp.probes if exp else detection_probes(fault, REPO)     # fail fast, before any container change (PR1)
     cfg = deploy.load_config()
     # Resolve n_samples: CLI flag > config value > default 1
     n_samples = diag_samples if diag_samples is not None else int(cfg.get("diag_samples", 1))
@@ -303,6 +319,9 @@ def run(fault: str, diag_mode: str, patch_mode: str, *, candidate: str | None = 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run_id = validate_run_id((run_id or f"{fault}-{diag_mode}-{patch_mode}-{stamp}").lower())
     root, runs_root, evidence_file = record.data_paths(data_dir, REPO)
+    if exp and Path(root).resolve() == Path(REPO).resolve():
+        raise RunArgumentError(f"--experiment {exp.name}: choose another --data-dir; the repository's runs/ and results/ "
+                               "hold the published pilot")
     run_dir = runs_root / run_id
     if run_dir.exists():
         raise RunArgumentError(f"run directory {run_dir} already exists: choose another --run-id "
@@ -312,15 +331,18 @@ def run(fault: str, diag_mode: str, patch_mode: str, *, candidate: str | None = 
         return _run(fault, diag_mode, patch_mode, candidate=candidate, deploy_each=deploy_each, run_id=run_id,
                     input_fn=input_fn, approval_source=approval_source, n_samples=n_samples, gates_only=gates_only,
                     cfg=cfg, stamp=stamp, run_dir=run_dir, runs_root=runs_root, evidence_file=evidence_file,
-                    data_root=root, detection=detection)
+                    data_root=root, detection=detection, exp=exp)
 
 
 def _run(fault, diag_mode, patch_mode, *, candidate, deploy_each, run_id, input_fn, approval_source, n_samples,
          gates_only, cfg, stamp, run_dir: Path, runs_root: Path, evidence_file: Path, data_root: Path,
-         detection: list[dict]) -> dict:
+         detection: list[dict], exp=None) -> dict:
     t0 = time.monotonic()
     state = {"step": 1, "title": "BASELINE INITIALIZATION"}
     detection_names = [p["name"] for p in detection]
+    monitor = Monitor(exp, cfg) if exp else None
+    versions = exp.spec if exp else {"health_window_version": deploy.HEALTH_WINDOW_VERSION,
+                                     "observer_version": observe.OBSERVER_VERSION}
     # run.json is written first, before anything that can block or fail (provenance makes Docker/git calls), so
     # every failure or interrupt from here on ends in error.json and a closed run.json (P01 review fixup R5).
     run_meta = {"run_id": run_id, "fault_id": fault, "diag_mode": diag_mode,
@@ -330,9 +352,10 @@ def _run(fault, diag_mode, patch_mode, *, candidate, deploy_each, run_id, input_
                 "owner": recovery.owner_record(), "config": cfg,
                 "data_dir": str(data_root), "evidence_file": str(evidence_file),
                 "approval_source_option": approval_source,
-                "detection_probes": detection_names, "detection_probes_selected_by_fault": True,
-                "health_window_version": deploy.HEALTH_WINDOW_VERSION,
-                "observer_version": observe.OBSERVER_VERSION,
+                "detection_probes": detection_names, "detection_probes_selected_by_fault": exp is None,
+                "health_window_version": versions["health_window_version"],
+                "observer_version": versions["observer_version"],
+                **({"experiment": exp.record()} if exp else {}),
                 "evidence_schema_version": record.SCHEMA_VERSION,
                 "decide_source_files_passed": None,
                 "provenance": None}                    # filled in below; stays null if collecting it failed
@@ -389,29 +412,37 @@ def _run(fault, diag_mode, patch_mode, *, candidate, deploy_each, run_id, input_
         step(1, "BASELINE INITIALIZATION")
         with tempfile.TemporaryDirectory(prefix="autoimmune-run-") as tmp:
             step(2, "HEALTH CHECK")
-            if deploy.is_baseline_running() and deploy._health(cfg)["ok"]:     # by image ID (R4)
+            if deploy.is_baseline_running() and deploy.baseline_is_current(REPO) and deploy._health(cfg)["ok"]:  # by image ID (R4)
                 info = {"image": deploy.BASELINE_TAG, "image_id": deploy.running_image_id(), "already_running": True}
             else:
                 info = deploy.start_baseline(cfg=cfg)
             _write(run_dir / "baseline.json", info)
             print(f"  {info}")
+            if monitor:
+                _write(run_dir / "reference.json", _reference(monitor, detection, cfg))
+                print(f"  the healthy baseline passes all {len(detection)} probes; reference: {monitor.reference}")
 
             step(3, "FAULT INJECTION & INCIDENT DETECTION")
             faulty_src = sandbox.prepare_patched_app(fault, None, Path(tmp) / "faulty")
             faulty = deploy.deploy(faulty_src, f"{run_id}-faulty", cfg, smoke=False)   # injected fault: no smoke test
             _write(run_dir / "faulty_deploy.json", {k: v for k, v in faulty.items() if k != "swap_clock"})
             print(f"  running {faulty['new_image']} (answering after {faulty['swap_to_answer_s']}s)", flush=True)
-            print(f"  detection probes (selected by fault id): {detection_names or 'none (health/metrics only)'}")
+            print(f"  detection probes ({'the same for every fault' if exp else 'selected by fault id'}): "
+                  f"{detection_names or 'none (health/metrics only)'}")
+            detect_s = exp.spec["detect_timeout_s"] if exp else cfg.get("detect_timeout_s", 60)
             incident = detector.watch(
-                cfg.get("detect_timeout_s", 60),
+                detect_s,
                 run_id=run_id,
                 fault_id=fault,
                 probes=detection,
                 runs_dir=runs_root,
-                annotations={"detection_probes_selected_by_fault": True, "detection_probes": detection_names},
+                annotations={"detection_probes_selected_by_fault": exp is None, "detection_probes": detection_names,
+                             **({"experiment": exp.name} if exp else {})},
+                **({"exercise": lambda: monitor.exercise(faulty.get("new_image_id")),
+                    "observer_version": versions["observer_version"]} if exp else {}),
             )
             if incident is None:
-                raise RuntimeError(f"no incident within {cfg.get('detect_timeout_s', 60)}s")
+                raise RuntimeError(f"no incident within {detect_s}s")
             if incident.get("status") == "invalid":
                 raise RuntimeError(f"detector invalid: {incident['invalid']} ({incident['sign']})")
             print(f"  incident: rule={incident['rule']} endpoint={incident['endpoint']} "
@@ -445,8 +476,14 @@ def _run(fault, diag_mode, patch_mode, *, candidate, deploy_each, run_id, input_
             print(f"  {len(patches)} candidates: {', '.join(p.candidate_id for p in patches)}")
 
             step(5, "SANDBOX VALIDATION — V0 TO V3")
+            versioned = {}
+            if exp:
+                reproduction = sandbox.reproduce_fault(fault, experiment=exp, repo=REPO, config=cfg)
+                _write(run_dir / "reproduction.json", reproduction)
+                print(f"  target test on the faulty code: {reproduction['status']} ({reproduction['evidence']})")
+                versioned = {"experiment": exp, "reproduction": reproduction}
             for p in patches:
-                gates = sandbox.run_gates(fault, p, run_id, runs_dir=runs_root)
+                gates = sandbox.run_gates(fault, p, run_id, runs_dir=runs_root, **versioned)
                 meta = patch_meta(p.diff)
                 trace: dict = {}
                 dec = decide_with_sources(gates, diagnosis, meta, cfg, sources, trace=trace)
@@ -490,7 +527,8 @@ def _run(fault, diag_mode, patch_mode, *, candidate, deploy_each, run_id, input_
                     print(f"  {cid}: deploying ({dec.decision})", flush=True)
                     src = sandbox.prepare_patched_app(fault, c["patch"].diff, Path(tmp) / cid)
                     rel = deploy.release(dec, src, f"{run_id}-{cid}", approval=approval, run_dir=run_dir / cid,
-                                         cfg=cfg, candidate_id=cid, patch_sha256=record.patch_sha256(c["patch"].diff))
+                                         cfg=cfg, candidate_id=cid, patch_sha256=record.patch_sha256(c["patch"].diff),
+                                         **({"monitor": monitor} if monitor else {}))
                     releases[cid] = rel
                     if rel.get("deployed"):
                         last_deployed = cid
@@ -575,6 +613,22 @@ def _run(fault, diag_mode, patch_mode, *, candidate, deploy_each, run_id, input_
     if not restored:
         raise StepError(9, "BASELINE RESTORATION", RuntimeError(baseline_state))
     return summary
+
+
+def _reference(monitor: Monitor, probes: list[dict], cfg: dict) -> dict:
+    """What the monitor sees on the healthy baseline. A baseline that fires a rule would make every later incident
+    meaningless, so the run stops there."""
+    obs = observe.check(cfg, probes)
+    obs.get("metrics", {}).pop("snapshot", None)
+    fired = detector.evaluate(obs, cfg)
+    if fired:
+        raise RuntimeError(f"the healthy baseline does not pass the experiment's probes: {fired[0]['evidence']}")
+    loads = monitor.measure_reference()
+    active = monitor.exercise(deploy.running_image_id())
+    if active["findings"] or active["unmeasured"]:
+        raise RuntimeError("the healthy baseline does not pass the active monitor: "
+                           f"{(active['findings'][0]['evidence'] if active['findings'] else active['unmeasured'][0])}")
+    return {"check": obs, "loads": loads, "exercise": active}
 
 
 def _restore_faulty(faulty: dict, cfg: dict, releases: dict, last_deployed: str | None, run_dir: Path) -> None:

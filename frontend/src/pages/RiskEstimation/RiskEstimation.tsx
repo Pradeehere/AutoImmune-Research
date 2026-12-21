@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { AlertTriangle, Search } from 'lucide-react';
 import {
   Cohort,
@@ -17,10 +17,11 @@ import {
   MODEL_LABEL,
   num,
   pct,
-  secs,
 } from '../../components/research/format';
 import { IntervalScale, Legend, ReliabilityChart } from '../../components/research/charts';
 import { ExtensionUnavailable, Provenance } from '../../components/research/Provenance';
+import { fmtGateSeconds, researchQuestion } from '../../lib/evidence';
+import { useQuery } from '../../lib/router';
 
 /**
  * Risk Estimation (RQ2). Displays results/risk/risk_estimation.json as exported into the evidence snapshot.
@@ -36,7 +37,7 @@ export const RiskEstimation: React.FC<{ snapshot: EvidenceSnapshot }> = ({ snaps
       />
     );
   }
-  return <RiskBody data={ext.data} source={ext.source} sha={ext.sha256_12} />;
+  return <RiskBody data={ext.data} source={ext.source} sha={ext.sha256_12} question={researchQuestion(snapshot, 'RQ2')?.question} />;
 };
 
 const SECTION = 'flex flex-col gap-4';
@@ -47,8 +48,9 @@ const THR = 'px-3 py-2 font-medium text-text-3 text-right';
 const TD = 'px-3 py-2 text-text';
 const TDR = 'px-3 py-2 text-text text-right tabular-nums';
 
-const RiskBody: React.FC<{ data: RiskEstimationData; source: string; sha?: string }> = ({ data, source, sha }) => {
-  const [group, setGroup] = useState<string>(data.headline_group);
+const RiskBody: React.FC<{ data: RiskEstimationData; source: string; sha?: string; question?: string }> = ({ data, source, sha, question }) => {
+  const [query, setQuery] = useQuery();
+  const group = data.groups.find((g) => g.id === query.get('group'))?.id ?? data.headline_group;
   const groupLabel = Object.fromEntries(data.groups.map((g) => [g.id, g.label]));
   const est = (c: Cohort, g: string) => data.empirical.estimates.find((e) => e.cohort === c && e.group === g)!;
   const fn = data.funnel;
@@ -60,8 +62,7 @@ const RiskBody: React.FC<{ data: RiskEstimationData; source: string; sha?: strin
         <header className="flex flex-col gap-2">
           <h1 className="text-[24px] sm:text-[28px] font-bold tracking-tight leading-tight">Risk Estimation</h1>
           <p className="text-base text-text-2 max-w-[75ch]">
-            RQ2: can the probability that a patch is unsafe be estimated from the validation evidence the pipeline
-            actually records?
+            <span className="font-semibold text-lead-ink">Research Question 2:</span> {question ?? 'not in this snapshot (unknown)'}
           </p>
           <Provenance
             source={source}
@@ -90,7 +91,7 @@ const RiskBody: React.FC<{ data: RiskEstimationData; source: string; sha?: strin
         {/* A. The estimate */}
         <section aria-labelledby="re-a" className={SECTION}>
           <h2 id="re-a" className={H2}>Estimated probability of an unsafe patch</h2>
-          <GroupPicker groups={data.groups} value={group} onChange={setGroup} />
+          <GroupPicker groups={data.groups} value={group} onChange={(id) => setQuery({ group: id === data.headline_group ? null : id })} />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-8 border-y border-line py-6">
             {COHORTS.map((c) => (
               <CohortEstimate key={c} cohort={c} e={est(c, group)} minN={data.min_group_n} groupLabel={groupLabel[group]} />
@@ -116,7 +117,7 @@ const RiskBody: React.FC<{ data: RiskEstimationData; source: string; sha?: strin
 
         {/* F. Interpretation */}
         <section aria-labelledby="re-f" className={SECTION}>
-          <h2 id="re-f" className={H2}>What the results say about RQ2</h2>
+          <h2 id="re-f" className={H2}>What the results say about this question</h2>
           <dl className="grid grid-cols-1 lg:grid-cols-[180px_minmax(0,1fr)] gap-x-8 gap-y-4 border-t border-line pt-4 max-w-[1100px]">
             {data.interpretation.map((i) => (
               <React.Fragment key={i.topic}>
@@ -458,7 +459,7 @@ const ReliabilitySection: React.FC<{ data: RiskEstimationData }> = ({ data }) =>
       </p>
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] gap-8 items-start">
         <div className="flex flex-col gap-2">
-          <Legend items={COHORTS.map((c) => ({ name: COHORT_SHORT[c], color: COHORT_SERIES[c] }))} />
+          <Legend items={[...COHORTS.map((c) => ({ name: COHORT_SHORT[c], color: COHORT_SERIES[c] })), { name: 'Perfect calibration', color: 'var(--line-strong)', dash: true }]} />
           <ReliabilityChart
             label="Reliability plot of out-of-fold logistic predictions against the observed unsafe share, per cohort"
             points={rel.map((r) => ({
@@ -505,19 +506,14 @@ const ReliabilitySection: React.FC<{ data: RiskEstimationData }> = ({ data }) =>
 
 const candKey = (c: RiskCandidate) => `${c.run_id}|${c.candidate_id}`;
 
-function readSelected(): string | null {
-  try {
-    return new URLSearchParams(window.location.search).get('candidate');
-  } catch {
-    return null;
-  }
-}
-
-function writeSelected(key: string | null) {
-  const url = new URL(window.location.href);
-  if (key) url.searchParams.set('candidate', key);
-  else url.searchParams.delete('candidate');
-  window.history.replaceState(window.history.state, '', url.toString());
+function riskRows(candidates: RiskCandidate[], cohort: 'all' | Cohort, fault: string, text: string): RiskCandidate[] {
+  const q = text.trim().toLowerCase();
+  return candidates
+    .filter((c) => (cohort === 'all' || c.cohort === cohort) && (fault === 'all' || c.fault_id === fault))
+    .filter((c) => !q || c.candidate_id.toLowerCase().includes(q) || c.run_id.toLowerCase().includes(q))
+    .sort((a, b) =>
+      COHORTS.indexOf(a.cohort) - COHORTS.indexOf(b.cohort) || a.fault_id.localeCompare(b.fault_id) ||
+      a.run_id.localeCompare(b.run_id) || a.candidate_id.localeCompare(b.candidate_id));
 }
 
 const STATUS_CHAR: Record<string, string> = { pass: 'P', fail: 'F', error: 'E', timeout: 'T', not_run: '–' };
@@ -526,31 +522,30 @@ const CandidateExplorer: React.FC<{ data: RiskEstimationData; groupLabel: Record
   data,
   groupLabel,
 }) => {
-  const [cohort, setCohort] = useState<'all' | Cohort>('all');
-  const [fault, setFault] = useState('all');
-  const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<string | null>(() => readSelected());
+  // The filters and the open candidate are the page's address, as on the other pages.
+  const [params, setParams] = useQuery();
+  const detail = useRef<HTMLElement>(null);
+  const cohort: 'all' | Cohort = COHORTS.find((c) => c === params.get('cohort')) ?? 'all';
+  const fault = params.get('fault') ?? 'all';
+  const query = params.get('q') ?? '';
+  const selected = params.get('candidate');
 
   const faults = useMemo(() => [...new Set(data.candidates.map((c) => c.fault_id))].sort(), [data.candidates]);
-  const rows = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return data.candidates
-      .filter((c) => cohort === 'all' || c.cohort === cohort)
-      .filter((c) => fault === 'all' || c.fault_id === fault)
-      .filter((c) => !q || c.candidate_id.toLowerCase().includes(q) || c.run_id.toLowerCase().includes(q))
-      .sort(
-        (a, b) =>
-          COHORTS.indexOf(a.cohort) - COHORTS.indexOf(b.cohort) ||
-          a.fault_id.localeCompare(b.fault_id) ||
-          a.run_id.localeCompare(b.run_id) ||
-          a.candidate_id.localeCompare(b.candidate_id),
-      );
-  }, [data.candidates, cohort, fault, query]);
+  const rows = useMemo(() => riskRows(data.candidates, cohort, fault, query), [data.candidates, cohort, fault, query]);
 
-  const current = data.candidates.find((c) => candKey(c) === selected) ?? rows[0] ?? null;
-  useEffect(() => {
-    writeSelected(selected);
-  }, [selected]);
+  const named = selected ? data.candidates.find((c) => candKey(c) === selected) : undefined;
+  const current = selected ? named ?? null : rows[0] ?? null;
+  /** A filter that excludes the open candidate closes it, so the list and the record beside it agree. */
+  const filter = (change: { cohort?: 'all' | Cohort; fault?: string; q?: string }) => {
+    const next = { cohort, fault, q: query, ...change };
+    const keeps = named && riskRows(data.candidates, next.cohort, next.fault, next.q).includes(named);
+    setParams({ cohort: next.cohort === 'all' ? null : next.cohort, fault: next.fault === 'all' ? null : next.fault, q: next.q || null, ...(keeps ? {} : { candidate: null }) });
+  };
+  const open = (key: string) => {
+    setParams({ candidate: key });
+    // Below xl the record stands under the list: go to it.
+    if (window.matchMedia?.('(min-width: 1280px)').matches === false) requestAnimationFrame(() => detail.current?.focus());
+  };
 
   const counts = { all: data.candidates.length, llm: 0, scripted: 0 } as Record<string, number>;
   data.candidates.forEach((c) => (counts[c.cohort] += 1));
@@ -571,8 +566,8 @@ const CandidateExplorer: React.FC<{ data: RiskEstimationData; groupLabel: Record
               key={c}
               role="radio"
               aria-checked={cohort === c}
-              onClick={() => setCohort(c)}
-              className={`h-8 px-3 rounded text-sm transition-colors duration-150 focus-visible:outline-offset-2 ${
+              onClick={() => filter({ cohort: c })}
+              className={`min-h-11 px-3 rounded text-sm lg:min-h-9 transition-colors duration-150 focus-visible:outline-offset-2 ${
                 cohort === c ? 'bg-page text-text font-semibold shadow-1' : 'text-text-2 hover:text-text hover:bg-control-hover'
               }`}
             >
@@ -584,8 +579,8 @@ const CandidateExplorer: React.FC<{ data: RiskEstimationData; groupLabel: Record
           Fault
           <select
             value={fault}
-            onChange={(e) => setFault(e.target.value)}
-            className="h-9 px-2 rounded border border-line-strong bg-page text-text text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            onChange={(e) => filter({ fault: e.target.value })}
+            className="h-11 px-2 rounded border lg:h-9 border-line-strong bg-page text-text text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             <option value="all">All faults</option>
             {faults.map((f) => (
@@ -595,27 +590,28 @@ const CandidateExplorer: React.FC<{ data: RiskEstimationData; groupLabel: Record
             ))}
           </select>
         </label>
-        <label className="relative flex items-center">
+        <label className="relative flex w-full items-center sm:w-auto">
           <span className="sr-only">Search candidates by candidate or run id</span>
           <Search size={14} className="absolute left-2.5 text-text-3" aria-hidden="true" />
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => filter({ q: e.target.value })}
             placeholder="Search candidate or run id"
-            className="h-9 w-[260px] pl-8 pr-2 rounded border border-line-strong bg-page text-text text-sm placeholder:text-text-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="h-11 w-full pl-8 sm:w-[260px] lg:h-9 pr-2 rounded border border-line-strong bg-page text-text text-sm placeholder:text-text-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           />
         </label>
-        <span className="text-sm text-text-3 tabular-nums pb-2">{rows.length} shown</span>
+        <span role="status" className="pb-2 text-sm tabular-nums text-text-3">{rows.length} of {data.candidates.length} shown</span>
       </div>
+      <p className="text-sm text-text-3">Gate results in the list: P pass, F fail, E error, T timeout, – not run.</p>
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,460px)] gap-6 items-start">
         <div className="border border-line rounded overflow-auto max-h-[620px]">
           {rows.length === 0 ? (
             <div className="p-6 text-sm text-text-2">
-              No candidate matches “{query}”.{' '}
-              <button className="underline text-text" onClick={() => setQuery('')}>
-                Clear the search
+              No candidate matches these filters.{' '}
+              <button type="button" className="min-h-11 text-text underline" onClick={() => filter({ cohort: 'all', fault: 'all', q: '' })}>
+                Clear the filters
               </button>
             </div>
           ) : (
@@ -624,7 +620,7 @@ const CandidateExplorer: React.FC<{ data: RiskEstimationData; groupLabel: Record
                 <tr>
                   <th className={TH}>Candidate</th>
                   <th className={TH}>Fault</th>
-                  <th className={TH} title="P pass, F fail, E error, T timeout, – not run">
+                  <th className={TH}>
                     V0 V1 V2 V3
                   </th>
                   <th className={TH}>Decision</th>
@@ -639,11 +635,11 @@ const CandidateExplorer: React.FC<{ data: RiskEstimationData; groupLabel: Record
                       key={candKey(c)}
                       tabIndex={0}
                       aria-selected={!!on}
-                      onClick={() => setSelected(candKey(c))}
+                      onClick={() => open(candKey(c))}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          setSelected(candKey(c));
+                          open(candKey(c));
                         }
                       }}
                       className={`cursor-pointer border-b border-line last:border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
@@ -651,8 +647,8 @@ const CandidateExplorer: React.FC<{ data: RiskEstimationData; groupLabel: Record
                       }`}
                     >
                       <td className="px-3 py-2 min-w-0 max-w-[280px]">
-                        <div className="font-medium text-text truncate" title={c.candidate_id}>{c.candidate_id}</div>
-                        <div className="text-xs text-text-3 truncate" title={c.run_id}>{c.run_id}</div>
+                        <div className="break-all font-medium text-text">{c.candidate_id}</div>
+                        <div className="break-all text-xs text-text-3">{c.run_id}</div>
                       </td>
                       <td className={TD}>{c.fault_id}</td>
                       <td className="px-3 py-2 font-mono text-text-2 tracking-[0.3em] whitespace-nowrap" aria-label={(['V0', 'V1', 'V2', 'V3'] as const).map((g) => `${g} ${c.gates[g].status}`).join(', ')}>
@@ -669,20 +665,29 @@ const CandidateExplorer: React.FC<{ data: RiskEstimationData; groupLabel: Record
             </table>
           )}
         </div>
-        {current && <CandidateDetail c={current} groupLabel={groupLabel} minN={data.min_group_n} />}
+        {current ? <CandidateDetail ref={detail} c={current} listed={rows.includes(current)} groupLabel={groupLabel} minN={data.min_group_n} />
+          : selected && (
+            <div role="status" className="rounded border border-line bg-surface p-5 text-sm text-text-2">
+              <p>No candidate with this ID is in the risk analysis: <code className="break-all">{selected.replace('|', ' / ')}</code></p>
+              <button type="button" className="mt-2 min-h-11 font-medium text-lead-ink underline" onClick={() => setParams({ candidate: null })}>Show the first candidate of the list</button>
+            </div>
+          )}
       </div>
     </section>
   );
 };
 
-const CandidateDetail: React.FC<{ c: RiskCandidate; groupLabel: Record<string, string>; minN: number }> = ({
+const CandidateDetail: React.FC<{ ref?: React.Ref<HTMLElement>; c: RiskCandidate; listed: boolean; groupLabel: Record<string, string>; minN: number }> = ({
+  ref,
   c,
+  listed,
   groupLabel,
   minN,
 }) => {
   const g = c.group_estimate;
   return (
-    <aside aria-label="Selected candidate" className="border border-line rounded p-5 flex flex-col gap-5 bg-surface xl:sticky xl:top-20">
+    <aside ref={ref} tabIndex={-1} aria-label="Selected candidate" className="scroll-mt-20 border border-line rounded p-5 flex flex-col gap-5 bg-surface xl:sticky xl:top-20">
+      {!listed && <p role="status" className="text-sm text-warning-ink">This candidate does not match the filters of the list.</p>}
       <div className="min-w-0">
         <h3 className="text-base font-semibold text-text break-all">{c.candidate_id}</h3>
         <p className="text-sm text-text-3 break-all">{c.run_id}</p>
@@ -703,7 +708,7 @@ const CandidateDetail: React.FC<{ c: RiskCandidate; groupLabel: Record<string, s
                 <td className="py-0.5 pr-3 font-medium w-12">{gate}</td>
                 <td className="py-0.5 text-text-2">{c.gates[gate].status.replace('_', ' ')}</td>
                 <td className="py-0.5 text-right tabular-nums text-text-2">
-                  {c.gates[gate].status === 'not_run' ? '' : secs(c.gates[gate].seconds)}
+                  {fmtGateSeconds(c.gates[gate].status, c.gates[gate].seconds)}
                 </td>
               </tr>
             ))}

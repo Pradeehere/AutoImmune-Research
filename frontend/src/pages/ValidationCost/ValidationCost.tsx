@@ -3,6 +3,7 @@ import { Cohort, EvidenceSnapshot, GateBenefit, GateTiming, ValidationCostData }
 import { COHORT_LABEL, COHORT_SERIES, COHORT_SHORT, COHORTS, minutes } from '../../components/research/format';
 import { CumulativeChart, GroupedBars, Legend } from '../../components/research/charts';
 import { ExtensionUnavailable, Provenance } from '../../components/research/Provenance';
+import { researchQuestion } from '../../lib/evidence';
 
 /**
  * Validation Cost (RQ3). Displays results/cost/validation_cost.json as exported into the evidence snapshot.
@@ -18,7 +19,7 @@ export const ValidationCost: React.FC<{ snapshot: EvidenceSnapshot }> = ({ snaps
       />
     );
   }
-  return <CostBody data={ext.data} source={ext.source} sha={ext.sha256_12} />;
+  return <CostBody data={ext.data} source={ext.source} sha={ext.sha256_12} question={researchQuestion(snapshot, 'RQ3')?.question} />;
 };
 
 const H2 = 'text-[20px] font-semibold text-text tracking-tight';
@@ -36,7 +37,7 @@ const GATE_NAME: Record<string, string> = {
 
 const f1 = (x: number | null | undefined) => (x == null ? '–' : x.toFixed(1));
 
-const CostBody: React.FC<{ data: ValidationCostData; source: string; sha?: string }> = ({ data, source, sha }) => {
+const CostBody: React.FC<{ data: ValidationCostData; source: string; sha?: string; question?: string }> = ({ data, source, sha, question }) => {
   const timing = (c: Cohort) => data.cohorts[c].timing;
   const benefit = (c: Cohort) => data.cohorts[c].benefit;
 
@@ -46,7 +47,7 @@ const CostBody: React.FC<{ data: ValidationCostData; source: string; sha?: strin
         <header className="flex flex-col gap-2">
           <h1 className="text-[24px] sm:text-[28px] font-bold tracking-tight leading-tight">Validation Cost</h1>
           <p className="text-base text-text-2 max-w-[80ch]">
-            RQ3: which validation gates stop the most unsafe patches for the execution time they cost?
+            <span className="font-semibold text-lead-ink">Research Question 3:</span> {question ?? 'not in this snapshot (unknown)'}
           </p>
           <Provenance
             source={source}
@@ -97,7 +98,7 @@ const CostBody: React.FC<{ data: ValidationCostData; source: string; sha?: strin
             <div className="flex flex-col gap-2 min-w-0">
               <h3 className="text-base font-semibold">Gate duration per execution</h3>
               <p className="text-sm text-text-2">
-                Bar: median seconds. Black tick: p95. All eligible executions with a recorded duration.
+                Bar: median seconds. Tick: p95. All eligible executions with a recorded duration.
               </p>
               <GroupedBars
                 categories={[...GATES]}

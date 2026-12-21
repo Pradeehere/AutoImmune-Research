@@ -37,7 +37,7 @@ jobs:
           python -m tools.platform_ctl setup --demo > setup.txt
           sed '/^Sign-in tokens/,$d' setup.txt                     # the log must not show the tokens
           python -m tools.platform_ctl start --no-worker
-          python -m tools.platform_ctl status
+          python -m tools.platform_ctl status --no-worker          # every other check still has to pass
       - name: Console against the running platform
         working-directory: frontend
         run: |
@@ -56,7 +56,7 @@ jobs:
           python -m tools.platform_ctl backup
           python -m tools.platform_ctl restore .autoimmune/backups/*.tar --yes
           python -m tools.platform_ctl start --no-worker
-          python -m tools.platform_ctl status
+          python -m tools.platform_ctl status --no-worker
           python -m tools.platform_ctl stop
       - if: failure()
         run: python -m tools.platform_ctl logs --lines 80

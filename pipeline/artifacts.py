@@ -25,7 +25,10 @@ class ArtifactStore:
     def put(self, data: bytes) -> str:
         digest = hashlib.sha256(data).hexdigest()
         destination = self._path(digest)
+        created = [d for d in (destination.parent, *destination.parent.parents) if not d.exists()]
         destination.parent.mkdir(parents=True, exist_ok=True)
+        for directory in created:                          # the API container reads the store through the owner's group
+            directory.chmod(0o750)
         if destination.parent.is_symlink():
             raise ArtifactError("symbolic links are invalid artifact directories")
         with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".writing-", delete=False) as file:
@@ -35,6 +38,7 @@ class ArtifactStore:
                 file.flush()
                 os.fsync(file.fileno())
                 file.close()
+                temporary.chmod(0o640)                     # a temporary file starts as 0600
                 try:
                     os.link(temporary, destination)
                 except FileExistsError:

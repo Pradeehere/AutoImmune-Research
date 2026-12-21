@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import tarfile
 import time
 from pathlib import Path
@@ -15,6 +16,7 @@ import pytest
 import yaml
 
 from pipeline import worker
+from pipeline.artifacts import ArtifactStore
 from pipeline.persistence import setting
 from tools import platform_ctl
 
@@ -48,6 +50,23 @@ def test_ports_are_loopback_only_and_the_api_publishes_none(compose):
 def test_the_api_reads_the_registry_and_the_artifacts_but_writes_neither(compose):
     mounts = compose["services"]["api"]["volumes"]
     assert {m["target"] for m in mounts} == {"/installation", "/artifacts"} and all(m["read_only"] for m in mounts)
+
+
+def test_the_api_has_no_way_out_and_only_a_network_with_a_way_out_publishes_a_port(compose):
+    internal = {name for name, network in compose["networks"].items() if (network or {}).get("internal")}
+    assert set(compose["services"]["api"]["networks"]) <= internal
+    for name, service in compose["services"].items():
+        assert bool(service.get("ports")) == bool(set(service["networks"]) - internal), name
+
+
+def test_containers_with_their_own_user_read_the_private_files_through_the_operators_group(compose):
+    """Every secret but PostgreSQL's (read there as root) is 0640, and the services that read files join that group."""
+    tls = yaml.load((REPO / "deploy/compose.tls.yaml").read_text(encoding="utf-8").replace("!override", ""), yaml.SafeLoader)
+    readers = {"api": compose["services"]["api"], "migrate": compose["services"]["migrate"], "web": tls["services"]["web"]}
+    for name, service in readers.items():
+        assert len(service["group_add"]) == 1 and service["group_add"][0].startswith("${AUTOIMMUNE_GID:-"), name
+        assert all(platform_ctl.SECRETS.get(secret, 0o640) == 0o640 for secret in service["secrets"]), name
+    assert set(platform_ctl.SECRETS) == set(compose["secrets"]) and platform_ctl.SECRETS["postgres_password"] == 0o600
 
 
 def test_passwords_reach_the_containers_as_files_only(compose):
@@ -85,6 +104,20 @@ def test_tls_serves_nothing_in_the_clear():
     plain, secure = conf.split("server {")[1:]
     assert "return 308 https://" in plain and "include" not in plain
     assert "listen 8443 ssl" in secure and "TLSv1.2 TLSv1.3" in secure
+    # The redirect names the port this host publishes, which only the start of the container knows.
+    assert "https://$host$https_port$request_uri" in plain
+    tls = (REPO / "deploy/compose.tls.yaml").read_text(encoding="utf-8")
+    assert "$$https_port { default :$$AUTOIMMUNE_HTTPS_PORT; }" in tls and "AUTOIMMUNE_HTTPS_PORT: ${AUTOIMMUNE_HTTPS_PORT" in tls
+    written = re.search(r"> (/run/\S+)", tls)[1]
+    assert f"include {written};" in conf.split("server {")[0]
+
+
+def test_the_installation_check_in_ci_skips_only_the_worker_it_did_not_start():
+    jobs = yaml.safe_load((REPO / ".github/workflows/docker-checks.yml").read_text(encoding="utf-8"))["jobs"]
+    commands = [line.strip().split("  #")[0].strip() for step in jobs["platform"]["steps"] for line in step.get("run", "").splitlines()]
+    started = [n for n, line in enumerate(commands) if line.endswith("platform_ctl start --no-worker")]
+    assert len(started) == 2 and all(commands[n + 1].endswith("platform_ctl status --no-worker") for n in started)
+    assert not any("|| true" in line for line in commands)
 
 
 # --------------------------------------------------------------------------- settings and the worker
@@ -137,6 +170,86 @@ def test_setup_keeps_existing_passwords_and_writes_no_password_into_the_settings
     assert needed <= set(home.settings)
 
 
+def docker_with(monkeypatch, pull, present=False):
+    """`docker image inspect` finds an image once it was pulled; pull is the outcome of `docker pull`."""
+    calls, there = [], [present]
+
+    def run(command, *, check=True, **_):
+        calls.append(command[1])
+        if command[1] == "pull":
+            there[0] = pull[0] == 0
+            return subprocess.CompletedProcess(command, *pull)
+        if there[0]:
+            return subprocess.CompletedProcess(command, 0, "postgres@sha256:" + "a" * 64 + "\n", "")
+        assert not check
+        return subprocess.CompletedProcess(command, 1, "", "Error: No such image: postgres:17")
+    monkeypatch.setattr(platform_ctl, "run", run)
+    monkeypatch.setenv("AUTOIMMUNE_DOCKER_BACKOFF_S", "0")
+    return calls
+
+
+def test_an_image_that_is_not_here_is_downloaded_first(monkeypatch):
+    calls = docker_with(monkeypatch, (0, "postgres:17\n", ""))
+    assert platform_ctl._digest("postgres:17") == "postgres@sha256:" + "a" * 64
+    assert calls == ["image", "pull", "image"]
+
+
+@pytest.mark.parametrize("error, advice, pulls", [
+    ("net/http: TLS handshake timeout", "The registry could not be reached", 3),
+    ("toomanyrequests: You have reached your pull rate limit", "pull limit was reached", 1),
+])
+def test_a_failed_download_says_what_to_do(monkeypatch, error, advice, pulls):
+    calls = docker_with(monkeypatch, (1, "", error))
+    with pytest.raises(platform_ctl.Stop) as stopped:
+        platform_ctl._digest("postgres:17")
+    assert error in str(stopped.value) and advice in str(stopped.value) and "postgres:17" in str(stopped.value)
+    assert calls.count("pull") == pulls
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows has no such modes; Docker Desktop does not look at them")
+def test_only_the_operator_and_the_containers_can_read_the_private_files(home, monkeypatch):
+    monkeypatch.setattr(platform_ctl, "_digest", lambda image: image)
+    monkeypatch.setattr(platform_ctl, "_group", lambda: 4321)
+    mode = lambda path: path.stat().st_mode & 0o777  # noqa: E731
+    before = os.umask(0o022)
+    try:
+        platform_ctl.write_settings(home, options())
+        (home.installation / "orders").mkdir()
+        (home.installation / "orders" / "gradlew").write_text("#!/bin/sh\n")
+        (home.installation / "orders" / "gradlew").chmod(0o755)
+        os.umask(0o077)                                                # the strictest account
+        ArtifactStore(home.artifacts / "tenant" / "runtime").put(b"patch")
+        os.umask(0o022)
+        platform_ctl.share(home)
+    finally:
+        os.umask(before)
+    assert {p.name: mode(p) for p in home.secrets.iterdir()} == platform_ctl.SECRETS
+    assert [mode(d) for d in (home.secrets, home.logs, home.backups)] == [0o700] * 3
+    assert mode(home.registry) == 0o640 and mode(home.installation / "orders" / "gradlew") == 0o750
+    assert home.settings["AUTOIMMUNE_GID"] == "4321"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows has no such modes; Docker Desktop does not look at them")
+@pytest.mark.parametrize("umask", [0o022, 0o077])
+def test_a_staged_patch_can_be_read_by_the_operators_group_whatever_the_umask(tmp_path, umask):
+    before = os.umask(umask)
+    try:
+        digest = ArtifactStore(tmp_path / "tenant" / "runtime").put(b"patch")
+    finally:
+        os.umask(before)
+    file = tmp_path / "tenant" / "runtime" / digest[:2] / digest
+    assert file.stat().st_mode & 0o777 == 0o640
+    assert all(d.stat().st_mode & 0o777 == 0o750 for d in (file.parent, file.parent.parent, tmp_path / "tenant"))
+
+
+@pytest.mark.skipif(os.name != "posix", reason="only used on POSIX")
+@pytest.mark.parametrize("daemon, group", [('Ubuntu 24.04 ["name=apparmor"]', None), ('Ubuntu 24.04 ["name=rootless"]', 0),
+                                           ('Docker Desktop ["name=seccomp"]', 0)])
+def test_the_group_number_fits_how_docker_runs(monkeypatch, daemon, group):
+    monkeypatch.setattr(platform_ctl, "run", lambda *a, **k: SimpleNamespace(stdout=daemon))
+    assert platform_ctl._group() == (os.getgid() if group is None else group)
+
+
 def test_half_a_tls_configuration_is_refused(home, tmp_path, monkeypatch):
     monkeypatch.setattr(platform_ctl, "_digest", lambda image: image)
     with pytest.raises(platform_ctl.Stop, match="both"):
@@ -171,6 +284,102 @@ def test_status_of_a_stopped_platform_says_so_and_asks_the_database_nothing(home
     assert "the platform is stopped" in out and ".\\platform.ps1 start" in out
 
 
+# --------------------------------------------------------------------------- the workspace
+
+def workspaces(monkeypatch, *slugs):
+    """The tenants in the database, in the order admin.list_tenants gives them: by name."""
+    found = [{"id": f"id-of-{slug}", "slug": slug} for slug in sorted(slugs)]
+    monkeypatch.setattr("pipeline.admin.list_tenants", lambda database: found)
+    monkeypatch.setattr("pipeline.admin.create_tenant", lambda database, slug: found.append({"id": f"id-of-{slug}", "slug": slug}))
+    monkeypatch.setattr(platform_ctl.Home, "database", lambda self: None)
+    return found
+
+
+def test_the_workspace_is_the_recorded_one_and_never_the_first_by_name(home, monkeypatch):
+    workspaces(monkeypatch, "local", "acme")
+    home.path.mkdir()
+    with pytest.raises(platform_ctl.Stop, match="several workspaces.*acme, local"):
+        platform_ctl.tenant(home)
+    home.workspace.write_text("id-of-local")
+    assert platform_ctl.tenant(home)["slug"] == "local" and platform_ctl.tenant(home, "acme")["slug"] == "acme"
+    with pytest.raises(platform_ctl.Stop, match="no workspace 'missing'"):
+        platform_ctl.tenant(home, "missing")
+    home.workspace.write_text("id-of-a-database-that-was-replaced")
+    with pytest.raises(platform_ctl.Stop, match="not in this database"):
+        platform_ctl.tenant(home)
+
+
+@pytest.mark.parametrize("existing, asked, chosen", [
+    ((), None, "local"), ((), "acme", "acme"), (("mine",), None, "mine"), (("acme", "mine"), "mine", "mine"),
+    (("acme",), "new", "new")])
+def test_setup_records_the_workspace_it_used(home, monkeypatch, capsys, existing, asked, chosen):
+    workspaces(monkeypatch, *existing)
+    monkeypatch.setattr(platform_ctl, "check", lambda h: [])
+    monkeypatch.setattr(platform_ctl, "_digest", lambda image: image)
+    monkeypatch.setattr(platform_ctl, "_group", lambda: 1)
+    monkeypatch.setattr(platform_ctl.Home, "compose", lambda *a, **k: SimpleNamespace(stdout=""))
+    assert platform_ctl.setup(home, options(workspace=asked, demo=False, days=30)) == 0
+    assert platform_ctl.tenant(home)["slug"] == chosen and f"Workspace: {chosen}." in capsys.readouterr().out
+
+
+def test_start_and_token_use_and_name_the_workspace(home, monkeypatch, capsys):
+    workspaces(monkeypatch, "local", "acme")
+    home.logs.mkdir(parents=True)
+    home.workspace.write_text("id-of-local")
+    home.secrets.mkdir()
+    (home.secrets / "runtime_password").write_text("x")
+    home.env.write_text("AUTOIMMUNE_POSTGRES_PORT=1\nAUTOIMMUNE_WEB_PORT=2\n")
+    started, issued = [], []
+    monkeypatch.setattr(platform_ctl.Home, "compose", lambda *a, **k: SimpleNamespace(stdout=""))
+    monkeypatch.setattr(platform_ctl, "answers", lambda url: 401)
+    monkeypatch.setattr(platform_ctl.time, "sleep", lambda s: None)
+    monkeypatch.setattr(platform_ctl.subprocess, "Popen",
+                        lambda command, **k: started.append(command) or SimpleNamespace(pid=7, poll=lambda: None))
+    monkeypatch.setattr("pipeline.credentials.create_credential", lambda database, tenant, **k: issued.append(tenant) or {
+        "token": "the-token", "expires_at": "2027-01-01T00:00:00"})
+    run = lambda *args: platform_ctl.main(["--home", str(home.path), *args])  # noqa: E731
+    assert run("start") == 0 and started[0][started[0].index("--tenant") + 1] == "id-of-local"
+    assert "for workspace local" in capsys.readouterr().out
+    monkeypatch.setattr(platform_ctl, "worker_alive", lambda h: 7)
+    assert run("start") == 0 and len(started) == 1                  # it already runs for this workspace
+    assert run("start", "--workspace", "acme") == 2 and "for workspace local" in capsys.readouterr().err
+    assert run("token", "--role", "reader", "--subject", "ray", "--workspace", "acme") == 0
+    out = capsys.readouterr().out
+    assert issued == ["id-of-acme"] and out.splitlines()[0] == "the-token" and "for workspace acme" in out
+
+
+@pytest.mark.parametrize("other_problem", [False, True])
+def test_status_without_a_worker_skips_only_that_check(home, monkeypatch, capsys, other_problem):
+    workspaces(monkeypatch, "local")
+    home.installation.mkdir(parents=True)
+    home.registry.write_text("[]")
+    home.env.write_text("AUTOIMMUNE_WEB_PORT=2\n")
+    checks = [{"name": "database", "ok": not other_problem, "detail": "d"}, {"name": "worker", "ok": False, "detail": "0 of 1"}]
+    monkeypatch.setattr("pipeline.admin.verify", lambda *a: {"ok": False, "checks": list(checks)})
+    monkeypatch.setattr(platform_ctl.Home, "compose",
+                        lambda *a, **k: SimpleNamespace(stdout='{"Service": "postgres", "State": "running"}\n'))
+    monkeypatch.setattr(platform_ctl, "answers", lambda url: 401)
+    run = lambda *args: platform_ctl.main(["--home", str(home.path), *args])  # noqa: E731
+    assert run("status") == 1 and "PROBLEM   worker: 0 of 1" in capsys.readouterr().out
+    assert run("status", "--no-worker") == int(other_problem)
+    out = capsys.readouterr().out
+    assert "skipped   worker" in out and "workspace local" in out
+    assert ("PROBLEM   database" in out) is other_problem
+
+
+def test_the_demonstration_target_names_the_workspaces_that_asked_for_it(home, monkeypatch):
+    from pipeline import deploy
+    monkeypatch.setattr(deploy, "image_id", lambda image: "sha256:" + "b" * 64)
+    home.installation.mkdir(parents=True)
+    home.registry.write_text('[{"manifest": "own.json", "approved_root": "own"}]')
+    platform_ctl.demo_project(home, "local")
+    platform_ctl.demo_project(home, "acme")
+    own, demo = json.loads(home.registry.read_text())
+    assert own == {"manifest": "own.json", "approved_root": "own"} and demo["tenants"] == ["acme", "local"]
+    home.registry.write_text(json.dumps([demo]))
+    assert worker.read_registry(home.registry)["orders-demo"].tenants == ("acme", "local")
+
+
 def test_a_process_with_a_reused_number_is_not_taken_for_the_worker(home):
     home.path.mkdir()
     home.worker.write_text(json.dumps({"pid": os.getpid()}))           # alive, but it is this test
@@ -187,10 +396,13 @@ def test_stop_waits_for_the_job_and_reports_when_it_still_runs(home, monkeypatch
     assert home.stop_file.exists() and home.worker.exists() and time.monotonic() - started < 5
 
 
-def archive(tmp_path, content=b"dump", digest=None):
+def archive(tmp_path, content=b"dump", digest=None, installation=None):
     root = tmp_path / "content"
     root.mkdir()
     (root / "database.dump").write_bytes(content)
+    for name, text in (installation or {}).items():
+        (root / "installation" / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / "installation" / name).write_text(text)
     (root / "manifest.json").write_text(json.dumps(
         {"rows": {"job": 1}, "sha256": {"database.dump": digest or hashlib.sha256(content).hexdigest()}}))
     with tarfile.open(tmp_path / "backup.tar", "w") as tar:
@@ -225,3 +437,53 @@ def test_restore_changes_nothing_without_yes(home, tmp_path, monkeypatch, capsys
     monkeypatch.setattr(platform_ctl.Home, "compose", lambda *a, **k: pytest.fail("restore touched the services"))
     assert platform_ctl.restore(home, SimpleNamespace(file=archive(tmp_path), yes=False)) == 0
     assert "nothing was changed" in capsys.readouterr().out
+
+
+def restorable(home, monkeypatch, answers):
+    """A home whose database is a recorder: `answers` maps a word of the SQL to what psql prints."""
+    done = []
+    for directory in (home.artifacts, home.installation):
+        directory.mkdir(parents=True)
+
+    def psql(h, sql, database=platform_ctl.DATABASE):
+        done.append((database.partition("_before_")[0] + "_before" * ("_before_" in database), " ".join(sql.split())))
+        return next((answer for word, answer in answers.items() if word in sql), "")
+    monkeypatch.setattr(platform_ctl, "psql", psql)
+    monkeypatch.setattr(platform_ctl, "_prove", lambda h, a: {"created_at": "2026-12-21T00:00:00"})
+    monkeypatch.setattr(platform_ctl, "_load", lambda h, dump, database: done.append((database, "LOAD")))
+    monkeypatch.setattr(platform_ctl.Home, "compose", lambda self, *a, **k: done.append(("compose", " ".join(a))))
+    return done
+
+
+def test_a_restore_does_not_bring_back_revoked_tokens_or_old_sessions(home, tmp_path, monkeypatch, capsys):
+    token = "0b7e2f5e-8a0e-4b0f-9d1b-3f6d5a4c2b1a"
+    done = restorable(home, monkeypatch, {"revoked_at IS NOT NULL": f"{token}|2026-12-20 10:00:00+00", "UPDATE credential": "1",
+                                          "UPDATE api_session": "3"})
+    assert platform_ctl.restore(home, SimpleNamespace(file=archive(tmp_path), yes=True)) == 0
+    steps = [(where, sql) for where, sql in done if sql == "LOAD" or "migrate" in sql or "revoked_at" in sql]
+    assert [where for where, _ in steps] == ["autoimmune", "compose", "autoimmune_before", "autoimmune", "autoimmune"]
+    assert f"('{token}'::uuid,'2026-12-20 10:00:00+00'::timestamptz)" in steps[3][1] and "UPDATE credential" in steps[3][1]
+    assert "UPDATE api_session SET revoked_at=now()" in steps[4][1]
+    out = capsys.readouterr().out
+    assert "1 token(s)" in out and "3 open session(s) ended" in out
+
+
+def test_a_restore_brings_missing_installation_files_back_and_overwrites_none(home, tmp_path, monkeypatch, capsys):
+    restorable(home, monkeypatch, {"count(*)": "0"})
+    (home.installation / "targets.json").write_text("mine")
+    (home.installation / "same.json").write_text("same")
+    file = archive(tmp_path, installation={"targets.json": "from the backup", "same.json": "same", "orders/pom.xml": "<project/>"})
+    assert platform_ctl.restore(home, SimpleNamespace(file=file, yes=True)) == 0
+    assert (home.installation / "targets.json").read_text() == "mine"
+    assert (home.installation / "orders" / "pom.xml").read_text() == "<project/>"
+    lines = capsys.readouterr().out.splitlines()
+    assert any(line.startswith("Brought back") and line.endswith("orders/pom.xml") for line in lines)
+    assert "Kept, although the backup has other content: targets.json" in lines
+
+
+def test_a_restore_that_cannot_close_access_puts_the_old_database_back(home, tmp_path, monkeypatch):
+    done = restorable(home, monkeypatch, {})
+    monkeypatch.setattr(platform_ctl, "_close_access", lambda h, kept: (_ for _ in ()).throw(platform_ctl.Stop("no answer")))
+    with pytest.raises(platform_ctl.Stop, match="no answer"):
+        platform_ctl.restore(home, SimpleNamespace(file=archive(tmp_path), yes=True))
+    assert done[-2][1].startswith('DROP DATABASE IF EXISTS "autoimmune"') and done[-1][1].endswith('RENAME TO "autoimmune"')

@@ -479,6 +479,8 @@ export function deployScopeNote(s: EvidenceSnapshot, n: number): string | null {
 export interface FaultInfo {
   id: string;
   name: string;
+  /** The name without the id in front, for places that show the id beside it. */
+  short: string;
   description: string | null;
   runs: number;
   excludedRuns: number;
@@ -517,7 +519,8 @@ export function faultCatalog(s: EvidenceSnapshot): FaultInfo[] {
     const fr = runs.filter((r) => r?.fault_id === id);
     const named = fr.map((r) => runFaultName(r)).find(Boolean) ?? null;
     const desc = fr.map((r) => sourcedFaultField(r, 'fault_description')).find(Boolean) ?? null;
-    return { id, name: named ?? unnamedFault(fr, id), description: desc, runs: fr.length, excludedRuns: fr.filter((r) => r.is_excluded).length };
+    const name = named ?? unnamedFault(fr, id);
+    return { id, name, short: name.startsWith(`${id} `) ? name.slice(id.length + 1) : name, description: desc, runs: fr.length, excludedRuns: fr.filter((r) => r.is_excluded).length };
   });
 }
 
@@ -599,16 +602,33 @@ function derivedRunOutcome(r: RunRecord): string {
 }
 
 /**
+ * Why a run ended without a candidate, in words, from its recorded outcome and detail only ("error at step 4
+ * (ProviderError)"). The exporter calls all of these "No candidates", which reads as a result although most are failures.
+ */
+function endedWithoutCandidates(o: Obj): string {
+  const outcome = str(o.outcome);
+  const detail = str(o.outcome_detail);
+  if (outcome === 'error') {
+    const type = detail?.match(/\((\w+)\)\s*$/)?.[1];
+    return type ? `Failed: ${type.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}` : 'Failed, cause not recorded';
+  }
+  if (outcome === 'interrupted' || outcome === 'running') return 'Interrupted';
+  if (outcome === 'healthy_watch' && /no_incident/.test(detail ?? '')) return 'Healthy watch, no incident';
+  return outcome === 'unknown' ? 'No candidates, cause not recorded' : 'No candidates';
+}
+
+/**
  * The outcome the run list shows and filters on.
  * Schema 2 (the run record lists its deployments): `plain_outcome` as the exporter derived it from the
- * per-candidate deploy outcomes, else the raw outcome, else unknown.
+ * per-candidate deploy outcomes, else the raw outcome, else unknown; a run without candidates says why it ended.
  * Schema 1: derived here from the run's records (see derivedRunOutcome); never its `plain_outcome`.
  */
 export function runOutcome(r: RunRecord): string {
   if (!isObj(r)) return UNKNOWN;
   const o = r as unknown as Obj;
-  if (!runOutcomeIsDerived(r)) return str(o.plain_outcome) ?? str(o.outcome) ?? UNKNOWN;
-  return derivedRunOutcome(r);
+  if (runOutcomeIsDerived(r)) return derivedRunOutcome(r);
+  const plain = str(o.plain_outcome) ?? str(o.outcome) ?? UNKNOWN;
+  return plain === 'No candidates' ? endedWithoutCandidates(o) : plain;
 }
 
 /**
@@ -647,7 +667,7 @@ export function runOutcomeTone(r: RunRecord): OutcomeTone {
   if (!isObj(r)) return 'neutral';
   const shownOutcome = runOutcome(r);
   const raw = str((r as unknown as Obj).outcome)?.toLowerCase();
-  if (raw === 'error' || /rolled[ _]back|rollback|reject|fail|error/i.test(shownOutcome)) return 'warning';
+  if (raw === 'error' || /rolled[ _]back|rollback|reject|fail|error|interrupted/i.test(shownOutcome)) return 'warning';
   return shownOutcome === 'Promoted' && hasRecordedPromotion(r) ? 'pass' : 'neutral';
 }
 
@@ -673,6 +693,18 @@ export const RUN_MODE_LABEL: Record<RunMode, string> = {
   unknown: 'Mode not recorded',
 };
 
+/** True when a model answer of this run came from the replay cache instead of a call made during the run. */
+export function isReplayed(r: RunRecord): boolean {
+  return isObj(r) && (str(r.patch_mode) === 'replay' || str(r.diag_mode) === 'replay');
+}
+
+/** The mode of a run as the pages name it. A replayed answer is AI-written too, but no model was called for this run. */
+export function runModeLabel(r: RunRecord): string {
+  const label = RUN_MODE_LABEL[runMode(r)];
+  if (!isReplayed(r)) return label;
+  return runMode(r) === 'llm_patch' ? `${label}, replayed` : label.replace('AI diagnosis', 'AI diagnosis, replayed');
+}
+
 export type StageStatusKind = 'pass' | 'fail' | 'warning' | 'skipped' | 'unknown';
 
 /**
@@ -696,6 +728,46 @@ export function stageStatusKind(status: unknown): StageStatusKind {
     default:
       return 'unknown';
   }
+}
+
+/** Every way the explorer can narrow the runs by who wrote the patches; the AI-written ones also apart by where the answer came from. */
+export const RUN_MODE_FILTERS: Array<{ value: string; label: string; matches: (r: RunRecord) => boolean }> = [
+  { value: 'llm_patch', label: RUN_MODE_LABEL.llm_patch, matches: (r) => runMode(r) === 'llm_patch' },
+  { value: 'llm_patch_live', label: 'AI-written patches, model called in the run', matches: (r) => runMode(r) === 'llm_patch' && !isReplayed(r) },
+  { value: 'llm_patch_replay', label: 'AI-written patches, replayed', matches: (r) => runMode(r) === 'llm_patch' && isReplayed(r) },
+  ...(['llm_diag_scripted_patch', 'rule', 'unknown'] as RunMode[]).map((mode) => ({ value: mode, label: RUN_MODE_LABEL[mode], matches: (r: RunRecord) => runMode(r) === mode })),
+];
+
+export interface RunFilters { fault: string; mode: string; outcome: string; q: string; sort: string }
+
+/** The runs a query of the explorer lists, in its order: newest first unless another order is named. */
+export function filterRuns(runs: RunRecord[], f: RunFilters): RunRecord[] {
+  const q = f.q.trim().toLowerCase();
+  const mode = RUN_MODE_FILTERS.find((x) => x.value === f.mode);
+  const found = runs.filter((r) =>
+    (f.fault === 'ALL' || r.fault_id === f.fault) && (f.mode === 'ALL' || mode?.matches(r) === true) && (f.outcome === 'ALL' || runOutcome(r) === f.outcome) &&
+    (!q || [r.run_id, r.fault_id, r.model].some((text) => (text ?? '').toLowerCase().includes(q))));
+  const startedAt = (r: RunRecord) => Date.parse(r.started_at ?? '') || 0;           // a run without a time sorts as oldest
+  if (f.sort === 'snapshot') return found;
+  if (f.sort === 'oldest') return found.sort((x, y) => startedAt(x) - startedAt(y));
+  if (f.sort === 'fault') return found.sort((x, y) => (x.fault_id ?? '~').localeCompare(y.fault_id ?? '~') || startedAt(y) - startedAt(x));
+  return found.sort((x, y) => startedAt(y) - startedAt(x));
+}
+
+export interface CandidateFilters { fault: string; cohort: string; decision: string; q: string; sort: string }
+
+/** The candidate records a query of the inspector lists; the order follows the start of their runs. */
+export function filterCandidates(list: CandidateRecord[], runById: Map<string, RunRecord>, f: CandidateFilters): CandidateRecord[] {
+  const q = f.q.trim().toLowerCase();
+  const found = list.filter((c) =>
+    (f.fault === 'ALL' || c.fault_id === f.fault) && (f.cohort === 'ALL' || c.cohort === f.cohort) &&
+    (f.decision === 'ALL' || (f.decision === 'NONE' ? !c.decision?.decision : c.decision?.decision === f.decision)) &&
+    (!q || [c.candidate_id, c.run_id, c.offline_oracle_label, ...(c.files_touched ?? [])].some((text) => String(text ?? '').toLowerCase().includes(q))));
+  const startedAt = (c: CandidateRecord) => Date.parse(runById.get(c.run_id)?.started_at ?? '') || 0;
+  if (f.sort === 'snapshot') return found;
+  if (f.sort === 'oldest') return found.sort((x, y) => startedAt(x) - startedAt(y));
+  if (f.sort === 'size') return found.sort((x, y) => (y.diff_lines ?? -1) - (x.diff_lines ?? -1));
+  return found.sort((x, y) => startedAt(y) - startedAt(x));
 }
 
 // ─── Candidates ──────────────────────────────────────────────────────────────
@@ -723,11 +795,15 @@ export function candidateOrigin(c: CandidateRecord): string {
   return `Hand-built patch (scripted, not AI-written)${diagNote}`;
 }
 
-/** Deployment state of a candidate: schema 2 deploy_outcome, else the schema 1 booleans; null deployed is unknown. */
+/**
+ * Deployment state of a candidate: schema 2 deploy_outcome, else the schema 1 booleans; null deployed is unknown.
+ * "awaiting_review" was true when the run ended. In a recorded run nobody is waiting any more, so it says what is on record.
+ */
 export function deployState(c: CandidateRecord): string {
   if (!isObj(c)) return UNKNOWN;
   const o = c as unknown as Obj;
   const outcome = str(o.deploy_outcome) ?? str(o.outcome);
+  if (outcome === 'awaiting_review') return `escalated, ${str(o.approval_source) ? 'approval answer not recorded' : 'no approval recorded'}`;
   if (outcome) return outcome.replace(/_/g, ' ');
   if (c.rolled_back === true) return 'rolled back';
   if (c.deployed === true) return 'deployed (outcome not recorded)';
@@ -767,22 +843,41 @@ export function fmtGateSeconds(status: string, seconds: unknown): string {
   return sec > 0 ? `${sec.toFixed(2)}s` : 'not timed';
 }
 
-/** A gate's findings line: the recorded log tail, or a plain statement of the recorded status. Never a pass for an error or timeout. */
+/** "11 tests run, 1 failure, 0 errors" from the last Maven summary line of a gate log, or null without one. */
+function testCounts(log: string): string | null {
+  const found = [...log.matchAll(/Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)\s*$/gm)].at(-1);
+  if (!found) return null;
+  const [run, failures, errors, skipped] = found.slice(1).map(Number);
+  const n = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  return `${n(run, 'test')} run, ${n(failures, 'failure')}, ${n(errors, 'error')}${skipped > 0 ? `, ${skipped} skipped` : ''}`;
+}
+
+/** The lines of a gate log that name the failure: Maven's failed tests, or git's "error:" lines; a one-line log is its own reason. */
+function failureLines(log: string): string[] {
+  const named = [...log.matchAll(/^(?:\[ERROR\] {2,}|error: )(\S.*)$/gm)].map((m) => m[1].trim());
+  return named.length > 0 ? named : log.includes('\n') ? [] : [log].filter(Boolean);
+}
+
+/**
+ * What a gate found, in one or two sentences: the recorded status, the test counts and the lines that name a failure.
+ * The complete log tail is shown next to it by the page. Never a pass for an error or timeout.
+ */
 export function gateFinding(status: string, logTail: string | null | undefined, passText: string): string {
-  const tail = logTail?.trim();
+  const log = logTail?.trim() ?? '';
+  const counts = testCounts(log);
   if (status === 'not_run') return 'Not executed (stopped by an earlier gate)';
-  if (tail) return tail;
+  if (status === 'pass') return counts ? `${passText}: ${counts}` : passText;
+  const what = [counts, ...failureLines(log).slice(0, 2)].filter(Boolean).join('. ');
+  const missing = log ? '' : '; no log tail recorded';
   switch (status) {
-    case 'pass':
-      return passText;
     case 'fail':
-      return 'Failed (no log tail recorded)';
+      return what || `Failed${log ? ', see the log' : ' (no log tail recorded)'}`;
     case 'error':
-      return 'Tool error (not a pass; no log tail recorded)';
+      return `Tool error (not a pass${missing})${what ? `. ${what}` : ''}`;
     case 'timeout':
-      return 'Timed out (not a pass; no log tail recorded)';
+      return `Timed out (not a pass${missing})${what ? `. ${what}` : ''}`;
     default:
-      return `Status ${status} (no log tail recorded)`;
+      return `Status ${status}${log ? '' : ' (no log tail recorded)'}${what ? `. ${what}` : ''}`;
   }
 }
 
@@ -864,20 +959,39 @@ export function healthWindowText(d: Obj | null): string {
   return `health window ${w != null ? `${w} s` : 'length not recorded'}: ${passed}`;
 }
 
-/**
- * The run the console opens first: the run of the first case study whose AI-written candidate was
- * promoted with a "correct" oracle label, else the first run with AI-written patches and a promoted
- * deployment, else the first run with candidates.
- */
-export function featuredRunId(s: EvidenceSnapshot): string | null {
-  const runs = runList(s);
+/** The first case study whose AI-written candidate was promoted with a "correct" oracle label. */
+export function featuredCandidate(s: EvidenceSnapshot): CandidateRecord | null {
   for (const cs of arr<Obj>((s as unknown as Obj).case_studies) ?? []) {
     if (!isObj(cs)) continue;
     const cand = findCandidate(s, { run_id: str(cs.run_id) ?? '', candidate_id: str(cs.candidate_id) ?? '' });
-    if (cand && cand.cohort === 'llm' && deployState(cand) === 'promoted' && cand.offline_oracle_label === 'correct') return cand.run_id;
+    if (cand && cand.cohort === 'llm' && deployState(cand) === 'promoted' && cand.offline_oracle_label === 'correct') return cand;
   }
+  return null;
+}
+
+/**
+ * The run the console opens first: the run of the featured candidate, else the first run with AI-written patches and a
+ * promoted deployment, else the first run with candidates.
+ */
+export function featuredRunId(s: EvidenceSnapshot): string | null {
+  const runs = runList(s);
   const promoted = runs.find((r) => runMode(r) === 'llm_patch' && (runCandidates(r) ?? []).some((c) => deployState(c) === 'promoted'));
-  return promoted?.run_id ?? runs.find((r) => (runCandidates(r) ?? []).length > 0)?.run_id ?? runs[0]?.run_id ?? null;
+  return featuredCandidate(s)?.run_id ?? promoted?.run_id ?? runs.find((r) => (runCandidates(r) ?? []).length > 0)?.run_id ?? runs[0]?.run_id ?? null;
+}
+
+/** How many distinct patches of each cohort have an oracle verdict on their correctness (risk analysis); null when not exported. */
+export function judgedPatches(s: EvidenceSnapshot, c: Cohort): number | null {
+  const risk = (s as unknown as Obj).risk_estimation;
+  const funnels = isObj(risk) && risk.available === true && isObj(risk.data) && isObj(risk.data.funnel) ? risk.data.funnel : null;
+  const own = funnels?.[c];
+  return isObj(own) ? toNum(own.distinct_judged_patches) : null;
+}
+
+/** A research question as the snapshot states it; every page that names one shows this text. */
+export function researchQuestion(s: EvidenceSnapshot, id: string): { question: string; summary: string | null } | null {
+  const found = (arr<Obj>((s as unknown as Obj).research_questions) ?? []).find((x) => isObj(x) && x.id === id);
+  const question = found && str(found.question);
+  return question ? { question, summary: str(found.summary) } : null;
 }
 
 /** Gates as "V0 pass (4.2 s), V1 pass (...)" from the candidate record. */
@@ -887,6 +1001,7 @@ export function gateSummary(c: CandidateRecord): string {
     const r = (c.gates as Obj)[g];
     if (!isObj(r)) return `${g} not recorded`;
     const sec = toNum(r.seconds);
-    return `${g} ${str(r.status) ?? UNKNOWN}${sec != null && r.status !== 'not_run' ? ` (${sec.toFixed(1)} s)` : ''}`;
+    const time = sec == null || r.status === 'not_run' ? '' : sec > 0 ? ` (${sec.toFixed(1)} s)` : ' (not timed)';
+    return `${g} ${str(r.status) ?? UNKNOWN}${time}`;
   }).join(', ');
 }

@@ -120,7 +120,13 @@ def same_value(expected: str, actual: str) -> bool:
         return expected.strip() == actual.strip()
 
 
-def _get(url: str, timeout: float, http_get, clock) -> dict:
+def status_ok(probe: dict, http: int | None) -> bool:
+    """Is this the status the probe expects? An experiment's probe may list several right ones (pipeline/experiments.py)."""
+    want = probe["expect_status"]
+    return http in want if isinstance(want, list) else http == want
+
+
+def _get(url: str, timeout: float, http_get, clock, record_body: bool = True) -> dict:
     start = clock()
     try:
         r = http_get(url, timeout=timeout)
@@ -128,7 +134,9 @@ def _get(url: str, timeout: float, http_get, clock) -> dict:
         return {"http": None, "value": None, "ms": round((clock() - start) * 1000),
                 "error": f"{type(e).__name__}: {e}"[:BODY_LIMIT]}
     out = {"http": r.status_code, "value": r.text[:BODY_LIMIT], "ms": round((clock() - start) * 1000)}
-    if r.status_code >= 400:
+    if not record_body:                               # e.g. an endpoint that shows configuration values when it is open
+        out["value"] = None
+    elif r.status_code >= 400:
         out["error_body"] = r.text[:BODY_LIMIT]
     return out
 
@@ -202,7 +210,8 @@ def check(cfg: dict | None = None, probes: list[dict] | None = None, *, http_get
         health["status"] = None
     results = []
     for p in probes:
-        res = {"probe": p["name"], "path": p["path"], **_get(base_url(cfg) + p["path"], timeout, http_get, clock),
+        res = {"probe": p["name"], "path": p["path"],
+               **_get(base_url(cfg) + p["path"], timeout, http_get, clock, p.get("record_body", True)),
                "expect_status": p["expect_status"], "expect_body": p.get("expect_body")}
         results.append(res)
     obs = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "health": health, "probes": results}

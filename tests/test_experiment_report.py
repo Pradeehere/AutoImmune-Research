@@ -1,0 +1,40 @@
+"""tools/experiment_report.py: every run is listed (also a failed one), and differences to the pilot are not hidden."""
+import json
+
+from tools import experiment_report
+
+
+def row(cid, kind, statuses, decision, outcome=None, approval=None):
+    return {"candidate_id": cid, "candidate_kind": kind, "fault_id": "F08", "decision": decision,
+            "deploy_outcome": outcome, "approval_source": approval,
+            **{g: {"status": s, "seconds": 1.0} for g, s in zip(experiment_report.GATES, statuses)}}
+
+
+def make_run(folder, run, rows=(), incident=None, reproduction=None):
+    folder.mkdir(parents=True)
+    (folder / "run.json").write_text(json.dumps(run), encoding="utf-8")
+    for name, value in (("incident", incident), ("reproduction", reproduction)):
+        if value:
+            (folder / f"{name}.json").write_text(json.dumps(value), encoding="utf-8")
+    (folder / "evidence.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def test_the_report_lists_failed_runs_and_differences(tmp_path):
+    ok, bad = ("pass",) * 4, ("pass", "fail", "not_run", "not_run")
+    base = {"fault_id": "F08", "diag_mode": "rule", "patch_mode": "scripted"}
+    make_run(tmp_path / "runs" / "a", {**base, "outcome": "completed", "error": None},
+             [row("c1", "correct", ok, "ESCALATE", "promoted", "scripted_test"), row("c2", "ineffective", bad, "REJECT")],
+             {"rule": "concurrency_mismatch", "endpoint": "OrderRepository.findById", "failing_check": {"t_s": 31.2}},
+             {"status": "confirmed"})
+    make_run(tmp_path / "runs" / "b", {**base, "outcome": "failed", "error": {"error": "no incident within 240s"}})
+    data = experiment_report.collect(tmp_path, [row("c1", "correct", ok, "ESCALATE"), row("c2", "ineffective", ok, "AUTO_APPLY")])
+    text = experiment_report.markdown("faults-v2", data)
+    assert "| concurrency_mismatch | 31 s | fails, as it must | correct: promoted * | completed |" in text
+    assert "| not found | - | - | none | failed: no incident within 240s |" in text
+    assert "| F08 | ineffective | pass FAIL - - | REJECT | pass pass pass pass | AUTO_APPLY |" in text
+    assert "2 candidates; 1 with another gate result or decision than in the pilot." in text and "scripted_test" in text
+
+
+def test_missing_runs_are_an_error(tmp_path, capsys):
+    assert experiment_report.main(["faults-v2", "--data-dir", str(tmp_path)]) == 1
+    assert "no runs in" in capsys.readouterr().err

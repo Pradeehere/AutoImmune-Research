@@ -32,6 +32,7 @@ _EXCLUDED = {"faults", "oracle", "results", "runs", "cache", *FORBIDDEN_PARTS}
 _MAX_BLOB = 1024 * 1024
 _MAX_SOURCE = 32 * _MAX_BLOB
 LOG_TAIL = 4000
+_MAX_TESTS = 1_000_000
 
 
 def source_path(name: str) -> PurePosixPath:
@@ -282,15 +283,22 @@ def _execute(target: Target, workspace: Path, command: tuple[str, ...]) -> sandb
     return sandbox.run_container(name, args, timeout=180)
 
 
+def _storable(text: str) -> str:
+    """Text from untrusted code without what jsonb cannot store: control characters and lone surrogates (a file name
+    that is not UTF-8 has them)."""
+    return "".join(ch for ch in text if ch in "\n\t" or (ch >= " " and not "\ud800" <= ch <= "\udfff"))
+
+
 def _log_tail(result: sandbox.Exec) -> dict:
-    """The end of the container's output, for the person who reads the record. Control characters are dropped:
-    the text comes from untrusted code, and jsonb cannot store NUL."""
-    text = "".join(ch for ch in result.output.strip()[-LOG_TAIL:] if ch in "\n\t" or ch >= " ")
+    """The end of the container's output, for the person who reads the record."""
+    text = _storable(result.output.strip()[-LOG_TAIL:])
     return {"log_tail": text} if text else {}
 
 
 def _tests(workspace: Path, pattern: str, result: sandbox.Exec) -> dict:
     suites, error = sandbox.parse_surefire_reports(workspace, report_glob=pattern)
+    if suites is not None and max(suite[key] for suite in suites for key in sandbox.COUNTS) > _MAX_TESTS:
+        suites, error = None, f"a test report claims more than {_MAX_TESTS} tests"
     totals = None if suites is None else {
         key: sum(suite[key] for suite in suites) for key in sandbox.COUNTS
     }
@@ -301,7 +309,7 @@ def _tests(workspace: Path, pattern: str, result: sandbox.Exec) -> dict:
         elif totals["errors"] or totals["failures"] or totals["skipped"]:
             status = "fail"
     return {"status": status, "exit_code": result.exit_code, "seconds": result.seconds,
-            "tests": totals, "error": error, **_log_tail(result)}
+            "tests": totals, "error": None if error is None else _storable(error), **_log_tail(result)}
 
 
 def validate_target(target: Target, approved_root: Path, diff: str, progress=lambda step, status: None) -> dict:

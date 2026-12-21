@@ -1,6 +1,6 @@
 """A2 false-alarm check: run the real detector against the HEALTHY baseline under steady load.
 
-    python tools/healthy_watch.py --seconds 300 --rps 20 [--data-dir DIR]
+    python tools/healthy_watch.py --seconds 300 --rps 20 [--data-dir DIR] [--experiment faults-v2]
 
 Starts tools/load.py (default mix: normal requests plus 10% customer-less searches that a healthy app answers 400) in the background, runs detector.watch() for --seconds,
 and writes <data dir>/runs/healthy-watch-<stamp>/healthy_watch.json (default data dir: $AUTOIMMUNE_DATA_DIR, else
@@ -18,6 +18,9 @@ A missing or failed check is never reported as "no_incident": "no false alarm" i
 which tools/load.py demonstrably sent requests and got at least one 2xx response (its last LOAD_SUMMARY line,
 tools/load.py). The lab lock is held for the whole watch (a concurrent run would change the container under
 observation), and the load generator is always stopped, even when the watch fails or is interrupted.
+--experiment NAME watches with that version's probes and active monitor (its reference is measured first, before the
+load starts). healthy_watch.json then also lists every check with its measurements. checks_fired counts single checks
+that fired a rule: the detector needs several in a row, but in a health window one is enough for a rollback.
 """
 from __future__ import annotations
 
@@ -31,7 +34,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
-from pipeline import deploy, detector, observe, provenance, record as evidence  # noqa: E402
+from pipeline import deploy, detector, experiments, observe, provenance, record as evidence  # noqa: E402
+from pipeline.monitor import Monitor  # noqa: E402
 from tools.load import parse_summary  # noqa: E402
 
 
@@ -92,8 +96,10 @@ def main(argv: list[str] | None = None, *, popen=None) -> int:
     ap.add_argument("--seconds", type=float, default=300)
     ap.add_argument("--rps", type=float, default=20)
     ap.add_argument("--data-dir", default=None, help="where runs/ goes (default: $AUTOIMMUNE_DATA_DIR, else the repo)")
+    ap.add_argument("--experiment", default=None, metavar="NAME", help="watch with this version's monitor")
     a = ap.parse_args(argv)
     popen = popen or subprocess.Popen
+    exp = experiments.load(a.experiment, REPO) if a.experiment else None
     if a.rps <= 0 or a.seconds <= 0:
         ap.error("--seconds and --rps must be positive")
     cfg = deploy.load_config()
@@ -116,7 +122,14 @@ def main(argv: list[str] | None = None, *, popen=None) -> int:
                   "window_s": a.seconds, "rps": a.rps,
                   "load": "tools/load.py default mix, incl. 10% searches without a customer (healthy answer: HTTP 400)",
                   "observer_version": observe.OBSERVER_VERSION, "provenance": provenance.collect(cfg)}
-        incident, load_out, checked = None, "", None
+        incident, load_out, checked, how = None, "", None, {}
+        checks = []
+        if exp and baseline_ok:
+            monitor = Monitor(exp, cfg)
+            record |= {"experiment": exp.record(), "observer_version": exp.spec["observer_version"],
+                       "reference": monitor.measure_reference()}
+            how = {"probes": exp.probes, "exercise": lambda: monitor.exercise(running_id),
+                   "observer_version": exp.spec["observer_version"]}
         if baseline_ok:
             try:
                 load = popen([sys.executable, str(REPO / "tools" / "load.py"), "--seconds", str(a.seconds + 20),
@@ -128,20 +141,27 @@ def main(argv: list[str] | None = None, *, popen=None) -> int:
                 try:
                     time.sleep(5)   # let traffic start before the first metrics window
                     t0 = time.monotonic()
-                    incident = detector.watch(a.seconds, run_id=run_id, runs_dir=runs_root,
-                                              on_check=lambda obs, fired: print(
-                                                  f"  +{time.monotonic() - t0:5.0f}s  "
-                                                  f"{'FIRED: ' + str(fired) if fired else 'ok'}", flush=True))
+
+                    def on_check(obs: dict, fired: list[dict]) -> None:
+                        t_s = round(time.monotonic() - t0)
+                        checks.append({"t_s": t_s, "fired": fired,
+                                       **({"exercise": obs["exercise"]} if "exercise" in obs else {})})
+                        print(f"  +{t_s:5d}s  {'FIRED: ' + str(fired) if fired else 'ok'}", flush=True)
+                    incident = detector.watch(a.seconds, run_id=run_id, runs_dir=runs_root, on_check=on_check, **how)
                     record["watched_s"] = round(time.monotonic() - t0, 1)
                 finally:
                     exit_before_stop = load.poll()     # None = still running, as it should be (it runs 20 s longer)
                     load_out = _stop(load)             # always, also on an exception or Ctrl+C (P00 finding C5)
                 checked = load_check(load_out, exit_before_stop)
+        record |= {"checks": len(checks), "checks_fired": sum(1 for c in checks if c["fired"])}
+        if exp:
+            record["check_list"] = checks
         record.update(result=verdict(incident, baseline_ok, checked), incident=incident, load_check=checked,
                       load_summary=load_out.strip().splitlines()[-3:] if load_out else [],
                       ended_at=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
         (out / "healthy_watch.json").write_text(json.dumps(record, indent=2, default=str), encoding="utf-8")
-        print(f"\nRESULT: {record['result']}  ({record.get('watched_s', 0)} s watched)  -> {out / 'healthy_watch.json'}")
+        print(f"\nRESULT: {record['result']}  ({record.get('watched_s', 0)} s watched, {len(checks)} checks, "
+              f"{record['checks_fired']} fired)  -> {out / 'healthy_watch.json'}")
         if checked is not None and not checked["ok"]:
             print(f"  load check: {checked['reason']}")
         return 0 if record["result"] == "no_incident" else 1
