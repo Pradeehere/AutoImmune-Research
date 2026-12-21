@@ -13,6 +13,7 @@ import { consolePath, matchRoute, operationsPath, OPERATIONS_VIEWS } from '../li
 import { parseDiff, sideBySide, tokenize } from '../lib/diff';
 import { PIPELINE_STAGES } from '../lib/stages';
 import { DiffViewer } from '../components/common/DiffViewer';
+import { LoadError } from '../components/common/PageStates';
 import { Overview } from '../pages/Overview/Overview';
 import { ResearchResults } from '../pages/ResearchResults/ResearchResults';
 import { RiskEstimation } from '../pages/RiskEstimation/RiskEstimation';
@@ -239,6 +240,17 @@ describe('a chosen patch file', () => {
   it('is refused when its name, size or encoding cannot be accepted', async () => {
     for (const bad of [file('fix.txt', utf8('a')), file('../x.diff', utf8('a')), file('a.diff', utf8('')), file('a.diff', new Uint8Array([0xff, 0xfe, 0x41])),
       file('a.diff', new Uint8Array(256 * 1024 + 1))]) assert.ok('problem' in await readPatchFile(bad), bad.name);
+  });
+});
+
+describe('an error in place of a page', () => {
+  it('has the main heading of the page, and only a section heading inside a page that has one', () => {
+    const title = 'The platform is not available';
+    for (const [page, tag] of [[true, 'h1'], [false, 'h2']] as const) {
+      const html = markup(<LoadError page={page} title={title} message="No answer" />);
+      assert.deepEqual(html.match(/<h[1-6]/g), [`<${tag}`]);
+      assert.ok(html.includes(`${title}</${tag}>`));
+    }
   });
 });
 

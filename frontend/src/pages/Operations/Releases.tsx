@@ -78,7 +78,7 @@ export const ReleaseView: React.FC<{ id: string }> = ({ id }) => {
   const [asking, setAsking] = useState<{ action: ReleaseAction; binding: string }>();
   const [comment, setComment] = useState('');
   return (
-    <Loaded from={evidence}>
+    <Loaded page from={evidence}>
       {({ release, validation, diff, changes, integrity_problems: problems, implications, timeline }) => {
         const { binding, decision, approval, outcome } = release;
         const may = (action: ReleaseAction) => actionAllowed(action, release, session);

@@ -42,7 +42,7 @@ export const JobView: React.FC<{ id: string }> = ({ id }) => {
   const [asking, setAsking] = useState<'cancel' | 'request_release'>();
   const ask = (action: 'cancel' | 'request_release') => { clear(); setAsking(action); };
   return (
-    <Loaded from={detail}>
+    <Loaded page from={detail}>
       {(job) => {
         const validation = job.kind === 'target.validate';
         return (
@@ -292,7 +292,7 @@ export const PatchView: React.FC<{ sha256: string }> = ({ sha256: digest }) => {
   const [asking, setAsking] = useState<string>();
   const mine = uploads.data?.filter((item) => item.sha256 === digest) ?? [];
   return (
-    <Loaded from={patch}>
+    <Loaded page from={patch}>
       {(found) => (
         <>
           <PageHead title={mine[0]?.filename ?? 'Patch'} back={{ label: 'Patches', href: operationsPath('patches') }} />

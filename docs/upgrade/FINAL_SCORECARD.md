@@ -44,7 +44,7 @@ For the project team and examiners. 21 December 2026. The same reviewer built th
 | Part | Points | Evidence | Why not more |
 |---|---|---|---|
 | Architecture | 4/4 | Same design and tools; new parts in small modules | |
-| Tests | 5/5 | 2,358 Python, 41 Docker, 125 component and 52 browser checks | |
+| Tests | 5/5 | 2,358 Python, 41 Docker, 126 component and 52 browser checks | |
 | Style and types | 2/3 | `ruff`, ESLint and TypeScript without findings | Python types aren't checked |
 | Documents and old parts | 3/3 | Twelve current documents, README | |
 

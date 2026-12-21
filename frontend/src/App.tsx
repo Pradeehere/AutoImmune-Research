@@ -109,7 +109,7 @@ export const App: React.FC = () => {
           <TopNav activeTab={route.tab} onTabChange={(to) => navigate(consolePath(to))} onNavigateHome={() => navigate('/')} metadata={null} />
           <main id="content" tabIndex={-1} className="flex flex-1 flex-col outline-none">
             {error ? (
-              <LoadError title="The research evidence could not be loaded" message={error} onRetry={retry}>
+              <LoadError page title="The research evidence could not be loaded" message={error} onRetry={retry}>
                 <p className="text-text-3">If this is your own copy, the snapshot is written by <code>python tools/export_ui_data.py</code>.</p>
               </LoadError>
             ) : <PageLoading what="Loading the evidence snapshot" />}

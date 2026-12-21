@@ -10,9 +10,10 @@ export const PageLoading: React.FC<{ what?: string }> = ({ what = 'Loading' }) =
   </div>
 );
 
-export const LoadError: React.FC<{ title: string; message: string; onRetry?: () => void; children?: React.ReactNode }> = ({ title, message, onRetry, children }) => (
+/** `page`: the error replaces the whole page, so its title is the page's main heading. */
+export const LoadError: React.FC<{ title: string; message: string; onRetry?: () => void; page?: boolean; children?: React.ReactNode }> = ({ title, message, onRetry, page, children }) => (
   <div role="alert" className="mx-4 my-8 flex max-w-xl flex-col gap-4 rounded border border-danger-line/50 bg-surface p-5 text-sm sm:mx-8">
-    <h2 className="flex items-center gap-2 text-base font-semibold text-danger-ink"><AlertCircle size={18} aria-hidden="true" /> {title}</h2>
+    {React.createElement(page ? 'h1' : 'h2', { className: 'flex items-center gap-2 text-base font-semibold text-danger-ink' }, <AlertCircle size={18} aria-hidden="true" />, ' ', title)}
     <p className="break-words leading-relaxed text-text-2">{message}</p>
     {children}
     {onRetry && (

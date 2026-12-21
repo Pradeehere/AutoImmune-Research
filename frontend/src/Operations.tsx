@@ -81,7 +81,7 @@ export const Operations: React.FC = () => {
       {state.kind === 'checking' ? <main id="content" tabIndex={-1} className="outline-none"><PageLoading what="Checking your session" /></main>
         : state.kind === 'signed-out' ? <SignIn ended={state.ended} onSignedIn={enter} /> : (
           <main id="content" tabIndex={-1} className="outline-none">
-            <LoadError title={state.error.code === 'no_platform' ? 'No platform is connected' : 'The platform is not available'} message={state.error.message} onRetry={() => setAttempt((n) => n + 1)}>
+            <LoadError page title={state.error.code === 'no_platform' ? 'No platform is connected' : 'The platform is not available'} message={state.error.message} onRetry={() => setAttempt((n) => n + 1)}>
               <p className="text-text-2">The recorded experiments do not need it: open the <a {...linkTo('/console')} className={link}>Research Console</a>.</p>
             </LoadError>
           </main>

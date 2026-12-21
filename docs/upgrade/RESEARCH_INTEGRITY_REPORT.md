@@ -22,7 +22,7 @@ For the project team and examiners. It says what this upgrade did to the researc
 
 **Done:** the two files were replaced and `python analyse.py --check` reports `OK: results/ matches the current inputs`. The previous 15 files are in `results/archive/02b636ff13b6/`.
 
-**One difference remains.** The console shows the export of 16 December, so it lists 75 runs and the tables list 76. `python tools/export_ui_data.py` would update the console; that changes a published file and needs its own approval.
+**The console's data was exported again on 21 December, with approval.** It now shows 76 runs, like the tables; before, it showed the export of 16 December with 75. The new file was compared with the old one: it adds the interrupted run and its 2 candidates (243 instead of 241), and the export time and commit changed. The other 75 runs and every table and rate are identical. The previous file is in the git history.
 
 ## What the console says now
 

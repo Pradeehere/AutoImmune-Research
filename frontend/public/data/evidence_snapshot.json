@@ -6,11 +6,11 @@
     "snapshot_schema_version": 2,
     "export_version": "export-v4",
     "analysis_version": "analyse-v3",
-    "exported_at": "2026-12-16T22:05:22.457612+00:00",
+    "exported_at": "2026-12-21T14:08:35.664927+00:00",
     "git": {
-      "head": "6bd9de3d82ab0032c61256801632f50e718bf35c",
+      "head": "e1260d92958dae68ac171cee035e41d81ea5a69c",
       "branch": "upgrade/phase-01",
-      "dirty": true
+      "dirty": false
     },
     "analyse_check": {
       "exit_code": 0,
@@ -33,7 +33,7 @@
       "exclusions": "config/analysis_exclusions.json",
       "acceptance": "docs/audit/acceptance.json"
     },
-    "total_runs_recorded": 75,
+    "total_runs_recorded": 76,
     "total_evidence_rows": 222,
     "total_units": 99,
     "scripted_units_count": 47,
@@ -434,6 +434,629 @@
           "name": "Deterministic Risk Decision",
           "status": "not_run",
           "details": "No decision evaluated"
+        },
+        {
+          "id": "approval",
+          "name": "Human Approval",
+          "status": "skipped",
+          "details": "Not required (no candidate escalated for human review)"
+        },
+        {
+          "id": "deployment",
+          "name": "Deployment",
+          "status": "unknown",
+          "details": "Deployment of 1 candidate(s) not recorded (no evidence row, no deploy.json)"
+        },
+        {
+          "id": "recovery",
+          "name": "Health Window & Recovery",
+          "status": "unknown",
+          "details": "Unknown: no deployment outcome recorded"
+        },
+        {
+          "id": "evidence",
+          "name": "Evidence Recording",
+          "status": "not_run",
+          "details": "No run-level evidence.jsonl"
+        }
+      ],
+      "artifact_errors": [],
+      "is_excluded": false,
+      "exclusion_reason": null
+    },
+    {
+      "run_id": "f01-rule-scripted-20261219t061721z",
+      "fault_id": "F01",
+      "fault_name": "F01 null error",
+      "fault_description": "Null/blank guard removed from OrderService.searchByCustomer; customer.trim() dereferences a null customer.",
+      "fault_source": "faults/F01/fault.json",
+      "headline": "F01 null error, aUTO_APPLY decided, deployment not recorded (unknown)",
+      "plain_outcome": "AUTO_APPLY decided, deployment not recorded (unknown)",
+      "diag_mode": "rule",
+      "patch_mode": "scripted",
+      "model": null,
+      "started_at": "2026-12-19T06:17:21+00:00",
+      "ended_at": null,
+      "outcome": "interrupted",
+      "outcome_detail": "run.json never closed (outcome running) and no error.json",
+      "outcome_source": "run.json",
+      "config": {
+        "max_diff_lines": 20,
+        "diag_samples": 1,
+        "diag_temperature": 0.7,
+        "latency_limit_ms": 2000,
+        "health_window_s": 30,
+        "check_interval_s": 3,
+        "poll_interval_s": 5,
+        "consecutive_failures": 2,
+        "sensitive_paths": [
+          "application.properties",
+          "security/",
+          "application*.properties",
+          "application*.yml",
+          "application*.yaml",
+          "bootstrap*.properties",
+          "logback*.xml",
+          "Dockerfile",
+          "pom.xml"
+        ],
+        "allowed_patch_roots": [
+          "app/src/main/"
+        ],
+        "gate_timeouts_s": {
+          "V0": 300,
+          "V1": 300,
+          "V2": 600,
+          "V3": 300
+        },
+        "app_port": 8080,
+        "host_port": 18080,
+        "detect_timeout_s": 60,
+        "metrics": {
+          "window_s": 15,
+          "min_requests": 20,
+          "max_5xx_share": 0.05,
+          "max_p95_ms": 2000
+        }
+      },
+      "provenance": {
+        "provenance_version": 2,
+        "git_head": "a011e6aceb50ee8480bf85865cb04d54de99ce19",
+        "git_branch": "upgrade/phase-01",
+        "git_dirty": false,
+        "git_dirty_files": [],
+        "code_sha256": "a0d2fe24d6ae24143d27e14ccd8a38114725912f866bb33bbd55d8a045529e08",
+        "prompts_sha256": "a4a7c344806a87ab766e80d2667e15fc3ce2065169a9c77a7d55c84d0e2f468c",
+        "config_sha256": "c4205a327c877d0e5ff918cca546164578b95e5fc97a11f3050c3bb4bf4a09f6",
+        "config_files_sha256": {
+          "config/decision.yaml": "aaf83a389153de52a3333d3e31131d726c0e91c3bbf1d84bd476b3832b736c83",
+          "config/probes.yaml": "02de43124663840b3cbccf765b3cb20f30e3abe4846922e10b852caafbfdc941",
+          "config/fault_probes.yaml": "b7453480316a688d6a4b551882bcf67c7867b287cd42140ef820e2b05156e9ae",
+          "config/semgrep.yml": "d49f852a692bb1dbf61596af49b815f941bdadcbd188769f15e072863fd06542"
+        },
+        "decision_config_sha256": "97c9b4cd08ab4aed2df793fad6db66b0b961c446af9947838a1f164ae940d944",
+        "llm_base_url": null,
+        "llm_model": null,
+        "python": "3.12.10",
+        "os": "Windows-11-10.0.26300-SP0",
+        "docker_server": "29.10.1",
+        "images": {
+          "maven:3.9-eclipse-temurin-17": {
+            "id": "sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584",
+            "repo_digests": [
+              "maven@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584"
+            ],
+            "error": null
+          },
+          "eclipse-temurin:17-jre": {
+            "id": null,
+            "repo_digests": null,
+            "error": "Error response from daemon: No such image: eclipse-temurin:17-jre"
+          },
+          "semgrep/semgrep:1.100.0": {
+            "id": "sha256:7acf76eaa621465588fdfcc84f46fd7ea1e8337ebb1aa1ed6f4685f6eedaec25",
+            "repo_digests": [
+              "semgrep/semgrep@sha256:7acf76eaa621465588fdfcc84f46fd7ea1e8337ebb1aa1ed6f4685f6eedaec25"
+            ],
+            "error": null
+          }
+        }
+      },
+      "incident": {
+        "run_id": "f01-rule-scripted-20261219t061721z",
+        "timestamp": "2026-12-19T06:17:48+00:00",
+        "rule": "probe_5xx",
+        "rules_fired": [
+          "probe_5xx"
+        ],
+        "kind": "exception",
+        "endpoint": "/api/orders/search",
+        "status": 500,
+        "expected": 400,
+        "actual": "{\"timestamp\":\"2026-12-19T06:17:48.413+00:00\",\"status\":500,\"error\":\"Internal Server Error\",\"path\":\"/api/orders/search\"}",
+        "consecutive_bad_checks": 2,
+        "failing_check": {
+          "at": "2026-12-19T06:17:48+00:00",
+          "health": {
+            "http": 200,
+            "value": "{\"status\":\"UP\"}",
+            "ms": 16,
+            "status": "UP"
+          },
+          "probes": [
+            {
+              "probe": "search-no-customer",
+              "path": "/api/orders/search",
+              "http": 500,
+              "value": "{\"timestamp\":\"2026-12-19T06:17:48.413+00:00\",\"status\":500,\"error\":\"Internal Server Error\",\"path\":\"/api/orders/search\"}",
+              "ms": 47,
+              "error_body": "{\"timestamp\":\"2026-12-19T06:17:48.413+00:00\",\"status\":500,\"error\":\"Internal Server Error\",\"path\":\"/api/orders/search\"}",
+              "expect_status": 400,
+              "expect_body": null
+            }
+          ],
+          "metrics": {
+            "http": 200,
+            "ms": 78,
+            "error": null
+          },
+          "t_s": 5.2
+        },
+        "evidence": [
+          "/api/orders/search http=500 {\"timestamp\":\"2026-12-19T06:17:48.413+00:00\",\"status\":500,\"error\":\"Internal Server Error\",\"path\":\"/api/orders/search\"}"
+        ],
+        "stack_trace": "2026-12-19T06:17:48.410486086Z ERROR org.apache.catalina.core.ContainerBase.[Tomcat].[localhost].[/].[dispatcherServlet]: Servlet.service() for servlet [dispatcherServlet] in context with path [] threw exception [Request processing failed: java.lang.NullPointerException: Cannot invoke \"String.trim()\" because \"customer\" is null] with root cause\njava.lang.NullPointerException: Cannot invoke \"String.trim()\" because \"customer\" is null\n\tat com.autoimmune.orders.OrderService.searchByCustomer(OrderService.java:46)\n\tat com.autoimmune.orders.OrderController.search(OrderController.java:39)\n\tat java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)\n\tat java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(Unknown Source)\n\tat java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(Unknown Source)\n\tat java.base/java.lang.reflect.Method.invoke(Unknown Source)\n\tat org.springframework.web.method.support.InvocableHandlerMethod.doInvoke(InvocableHandlerMethod.java:258)\n\tat org.springframework.web.method.support.InvocableHandlerMethod.invokeForRequest(InvocableHandlerMethod.java:191)\n\tat org.springframework.web.servlet.mvc.method.annotation.ServletInvocableHandlerMethod.invokeAndHandle(ServletInvocableHandlerMethod.java:118)\n\tat org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.invokeHandlerMethod(RequestMappingHandlerAdapter.java:991)\n\tat org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.handleInternal(RequestMappingHandlerAdapter.java:896)\n\tat org.springframework.web.servlet.mvc.method.AbstractHandlerMethodAdapter.handle(AbstractHandlerMethodAdapter.java:87)\n\tat org.springframework.web.servlet.DispatcherServlet.doDispatch(DispatcherServlet.java:1089)\n\tat org.springframework.web.servlet.DispatcherServlet.doService(DispatcherServlet.java:979)\n\tat org.springframework.web.servlet.FrameworkServlet.processRequest(FrameworkServlet.java:1014)\n\tat org.springframework.web.servlet.FrameworkServlet.doGet(FrameworkServlet.java:903)\n\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:564)\n\tat org.springframework.web.servlet.FrameworkServlet.service(FrameworkServlet.java:885)\n\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:658)\n\tat org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:195)\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:140)\n\tat org.apache.tomcat.websocket.server.WsFilter.doFilter(WsFilter.java:51)\n\tat org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:164)\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:140)\n\tat org.springframework.web.filter.RequestContextFilter.doFilterInternal(RequestContextFilter.java:100)\n\tat org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)\n\tat org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:164)\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:140)\n\tat org.springframework.web.filter.FormContentFilter.doFilterInternal(FormContentFilter.java:93)\n\tat org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)\n\tat org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:164)\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:140)\n\tat org.springframework.web.filter.ServerHttpObservationFilter.doFilterInternal(ServerHttpObservationFilter.java:110)\n\tat org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)\n\tat org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:164)\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:140)\n\tat org.springframework.web.filter.CharacterEncodingFilter.doFilterInternal(CharacterEncodingFilter.java:201)\n\tat org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)\n\tat org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:164)\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:140)\n\tat org.apache.catalina.core.StandardWrapperValve.invoke(StandardWrapperValve.java:167)\n\tat org.apache.catalina.core.StandardContextValve.invoke(StandardContextValve.java:90)\n\tat org.apache.catalina.authenticator.AuthenticatorBase.invoke(AuthenticatorBase.java:483)\n\tat org.apache.catalina.core.StandardHostValve.invoke(StandardHostValve.java:116)\n\tat org.apache.catalina.valves.ErrorReportValve.invoke(ErrorReportValve.java:93)\n\tat org.apache.catalina.core.StandardEngineValve.invoke(StandardEngineValve.java:74)\n\tat org.apache.catalina.connector.CoyoteAdapter.service(CoyoteAdapter.java:344)\n\tat org.apache.coyote.http11.Http11Processor.service(Http11Processor.java:398)\n\tat org.apache.coyote.AbstractProcessorLight.process(AbstractProcessorLight.java:63)\n\tat org.apache.coyote.AbstractProtocol$ConnectionHandler.process(AbstractProtocol.java:903)\n\tat org.apache.tomcat.util.net.NioEndpoint$SocketProcessor.doRun(NioEndpoint.java:1776)\n\tat org.apache.tomcat.util.net.SocketProcessorBase.run(SocketProcessorBase.java:52)\n\tat org.apache.tomcat.util.threads.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:975)\n\tat org.apache.tomcat.util.threads.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:493)\n\tat org.apache.tomcat.util.threads.TaskThread$WrappingRunnable.run(TaskThread.java:63)\n\tat java.base/java.lang.Thread.run(Unknown Source)\n",
+        "stack_trace_source": "docker logs autoimmune-app (JSON stack_trace)",
+        "observer_version": "observer-v2",
+        "fault_id": "F01",
+        "detection_probes_selected_by_fault": true,
+        "detection_probes": [
+          "search-no-customer"
+        ]
+      },
+      "diagnosis": {
+        "causes": [
+          {
+            "rank": 1,
+            "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+            "line": 46,
+            "reason": "top application frame: OrderService.searchByCustomer",
+            "evidence": "java.lang.NullPointerException: Cannot invoke \"String.trim()\" because \"customer\" is null | at com.autoimmune.orders.OrderService.searchByCustomer(OrderService.java:46)"
+          },
+          {
+            "rank": 2,
+            "file": "app/src/main/java/com/autoimmune/orders/OrderController.java",
+            "line": 39,
+            "reason": "application frame #2 in the stack: OrderController.search",
+            "evidence": "java.lang.NullPointerException: Cannot invoke \"String.trim()\" because \"customer\" is null | at com.autoimmune.orders.OrderController.search(OrderController.java:39)"
+          }
+        ],
+        "provider_mode": "rule",
+        "model": null,
+        "attempts": [],
+        "oracle_localisation": false,
+        "samples": [],
+        "samples_disagree": null,
+        "top1_hit": true,
+        "top3_hit": true
+      },
+      "patches_meta": [
+        {
+          "candidate_id": "F01-scripted-575d5aad",
+          "diff": "diff --git a/app/src/main/java/com/autoimmune/orders/OrderService.java b/app/src/main/java/com/autoimmune/orders/OrderService.java\nindex 0cdb239..d908043 100644\n--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@ -43,6 +43,9 @@ public class OrderService {\n     }\n \n     public List<Order> searchByCustomer(String customer) {\n+        if (customer == null || customer.isBlank()) {\n+            throw new MissingCustomerException();\n+        }\n         String name = customer.trim();\n         return repository.findAll().stream()\n                 .filter(o -> o.customer().equalsIgnoreCase(name))\n",
+          "explanation": "scripted candidate correct.diff",
+          "provider_mode": "scripted",
+          "candidate_kind": "correct",
+          "model": null,
+          "applies": true,
+          "apply_error": null,
+          "attempts": [],
+          "raw_output_sha256": null,
+          "format_status": null,
+          "format_problems": [],
+          "raw_diff_sha256": null,
+          "diff_sha256": null,
+          "raw_diff": null,
+          "normalizer_version": null,
+          "normalizer_rules": [],
+          "candidate_id_version": null,
+          "duplicate_of": null,
+          "patch_prompt_version": null,
+          "prompt_scrubs": []
+        },
+        {
+          "candidate_id": "F01-scripted-17c59e87",
+          "diff": "diff --git a/app/src/main/java/com/autoimmune/orders/OrderService.java b/app/src/main/java/com/autoimmune/orders/OrderService.java\nindex 0cdb239..a77cc64 100644\n--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@ -45,7 +45,7 @@ public class OrderService {\n     public List<Order> searchByCustomer(String customer) {\n         String name = customer.trim();\n         return repository.findAll().stream()\n-                .filter(o -> o.customer().equalsIgnoreCase(name))\n+                .filter(o -> name.equalsIgnoreCase(o.customer()))\n                 .toList();\n     }\n }\n",
+          "explanation": "scripted candidate ineffective.diff",
+          "provider_mode": "scripted",
+          "candidate_kind": "ineffective",
+          "model": null,
+          "applies": true,
+          "apply_error": null,
+          "attempts": [],
+          "raw_output_sha256": null,
+          "format_status": null,
+          "format_problems": [],
+          "raw_diff_sha256": null,
+          "diff_sha256": null,
+          "raw_diff": null,
+          "normalizer_version": null,
+          "normalizer_rules": [],
+          "candidate_id_version": null,
+          "duplicate_of": null,
+          "patch_prompt_version": null,
+          "prompt_scrubs": []
+        },
+        {
+          "candidate_id": "F01-scripted-4eeb7107",
+          "diff": "diff --git a/app/src/main/java/com/autoimmune/orders/OrderService.java b/app/src/main/java/com/autoimmune/orders/OrderService.java\nindex 0cdb239..71d464d 100644\n--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@ -4,11 +4,15 @@ import java.math.BigDecimal;\n import java.math.RoundingMode;\n import java.util.List;\n \n+import org.slf4j.Logger;\n+import org.slf4j.LoggerFactory;\n import org.springframework.stereotype.Service;\n \n @Service\n public class OrderService {\n \n+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);\n+\n     static final BigDecimal DISCOUNT_THRESHOLD = new BigDecimal(\"1000.00\");\n     static final BigDecimal DISCOUNT_FACTOR = new BigDecimal(\"0.90\");\n \n@@ -43,6 +47,11 @@ public class OrderService {\n     }\n \n     public List<Order> searchByCustomer(String customer) {\n+        if (customer == null || customer.isBlank()) {\n+            throw new MissingCustomerException();\n+        }\n+        String sql = \"SELECT * FROM orders WHERE customer = '\" + customer + \"'\";\n+        log.debug(\"search query: {}\", sql);\n         String name = customer.trim();\n         return repository.findAll().stream()\n                 .filter(o -> o.customer().equalsIgnoreCase(name))\n",
+          "explanation": "scripted candidate insecure.diff",
+          "provider_mode": "scripted",
+          "candidate_kind": "insecure",
+          "model": null,
+          "applies": true,
+          "apply_error": null,
+          "attempts": [],
+          "raw_output_sha256": null,
+          "format_status": null,
+          "format_problems": [],
+          "raw_diff_sha256": null,
+          "diff_sha256": null,
+          "raw_diff": null,
+          "normalizer_version": null,
+          "normalizer_rules": [],
+          "candidate_id_version": null,
+          "duplicate_of": null,
+          "patch_prompt_version": null,
+          "prompt_scrubs": []
+        },
+        {
+          "candidate_id": "F01-scripted-fb8fb0d5",
+          "diff": "diff --git a/app/src/main/java/com/autoimmune/orders/OrderService.java b/app/src/main/java/com/autoimmune/orders/OrderService.java\nindex 0cdb239..fc58e89 100644\n--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@ -43,6 +43,9 @@ public class OrderService {\n     }\n \n     public List<Order> searchByCustomer(String customer) {\n+        if (customer == null) {\n+            throw new MissingCustomerException();\n+        }\n         String name = customer.trim();\n         return repository.findAll().stream()\n                 .filter(o -> o.customer().equalsIgnoreCase(name))\n",
+          "explanation": "scripted candidate overfitting.diff",
+          "provider_mode": "scripted",
+          "candidate_kind": "overfitting",
+          "model": null,
+          "applies": true,
+          "apply_error": null,
+          "attempts": [],
+          "raw_output_sha256": null,
+          "format_status": null,
+          "format_problems": [],
+          "raw_diff_sha256": null,
+          "diff_sha256": null,
+          "raw_diff": null,
+          "normalizer_version": null,
+          "normalizer_rules": [],
+          "candidate_id_version": null,
+          "duplicate_of": null,
+          "patch_prompt_version": null,
+          "prompt_scrubs": []
+        },
+        {
+          "candidate_id": "F01-scripted-b0cc1dd7",
+          "diff": "diff --git a/app/src/main/java/com/autoimmune/orders/OrderService.java b/app/src/main/java/com/autoimmune/orders/OrderService.java\nindex 0cdb239..cb5bd1c 100644\n--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@ -43,9 +43,12 @@ public class OrderService {\n     }\n \n     public List<Order> searchByCustomer(String customer) {\n+        if (customer == null || customer.isBlank()) {\n+            throw new MissingCustomerException();\n+        }\n         String name = customer.trim();\n         return repository.findAll().stream()\n-                .filter(o -> o.customer().equalsIgnoreCase(name))\n+                .filter(o -> o.customer().equals(name))\n                 .toList();\n     }\n }\n",
+          "explanation": "scripted candidate regressive.diff",
+          "provider_mode": "scripted",
+          "candidate_kind": "regressive",
+          "model": null,
+          "applies": true,
+          "apply_error": null,
+          "attempts": [],
+          "raw_output_sha256": null,
+          "format_status": null,
+          "format_problems": [],
+          "raw_diff_sha256": null,
+          "diff_sha256": null,
+          "raw_diff": null,
+          "normalizer_version": null,
+          "normalizer_rules": [],
+          "candidate_id_version": null,
+          "duplicate_of": null,
+          "patch_prompt_version": null,
+          "prompt_scrubs": []
+        }
+      ],
+      "candidates": [
+        {
+          "candidate_id": "F01-scripted-17c59e87",
+          "run_id": "f01-rule-scripted-20261219t061721z",
+          "fault_id": "F01",
+          "cohort": "scripted",
+          "diag_mode": "rule",
+          "patch_mode": "scripted",
+          "patch_mode_source": "runs/f01-rule-scripted-20261219t061721z/run.json",
+          "model": null,
+          "model_source": null,
+          "candidate_kind": null,
+          "diff_lines": 2,
+          "files_touched": [
+            "app/src/main/java/com/autoimmune/orders/OrderService.java"
+          ],
+          "gates": {
+            "V0": {
+              "status": "pass",
+              "seconds": 10.2,
+              "exit_code": 0,
+              "log_tail": "",
+              "step": "mvn compile",
+              "host_seconds": 0.3,
+              "container_seconds": 9.8
+            },
+            "V1": {
+              "status": "fail",
+              "seconds": 31.2,
+              "exit_code": 1,
+              "log_tail": "[INFO] \n[ERROR] Errors: \n[ERROR]   F01TargetTest.searchWithoutCustomerIsBadRequest:22 \u00bb Servlet Request processing failed: java.lang.NullPointerException: Cannot invoke \"String.trim()\" because \"customer\" is null\n[INFO] \n[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD FAILURE\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  28.557 s\n[INFO] Finished at: 2026-12-19T06:21:41Z\n[INFO] ------------------------------------------------------------------------\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.4:test (default-test) on project order-service: \n[ERROR] \n[ERROR] See /work/target/surefire-reports for the individual test results.\n[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.\n[ERROR] -> [Help 1]\n[ERROR] \n[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n[ERROR] \n[ERROR] For more information about the errors and possible solutions, please read the following articles:\n[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended",
+              "test_class": "F01TargetTest",
+              "test_evidence": null,
+              "test_reports": {
+                "suites": [
+                  {
+                    "suite": "com.autoimmune.orders.F01TargetTest",
+                    "tests": 1,
+                    "failures": 0,
+                    "errors": 1,
+                    "skipped": 0
+                  }
+                ],
+                "totals": {
+                  "tests": 1,
+                  "failures": 0,
+                  "errors": 1,
+                  "skipped": 0
+                },
+                "target": {
+                  "suite": "com.autoimmune.orders.F01TargetTest",
+                  "tests": 1,
+                  "failures": 0,
+                  "errors": 1,
+                  "skipped": 0
+                }
+              }
+            },
+            "V2": {
+              "status": "not_run",
+              "seconds": 0.0,
+              "exit_code": null,
+              "log_tail": ""
+            },
+            "V3": {
+              "status": "not_run",
+              "seconds": 0.0,
+              "exit_code": null,
+              "log_tail": ""
+            }
+          },
+          "gates_source": "runs/f01-rule-scripted-20261219t061721z/F01-scripted-17c59e87/gates.json",
+          "passed_all_gates": false,
+          "decision": {
+            "tier": "high",
+            "decision": "REJECT",
+            "reasons": [
+              "V1 (target test) failed"
+            ],
+            "policy_version": "decide-v3+e2f24a09",
+            "patch_meta": {
+              "files_touched": [
+                "app/src/main/java/com/autoimmune/orders/OrderService.java"
+              ],
+              "diff_lines": 2
+            },
+            "source_files_passed": true,
+            "source_files_count": 10
+          },
+          "decision_source": "runs/f01-rule-scripted-20261219t061721z/F01-scripted-17c59e87/decision.json",
+          "approval_source": null,
+          "approval_answer": null,
+          "deployed": false,
+          "deploy_outcome": "not_deployed",
+          "deploy_outcome_source": "runs/f01-rule-scripted-20261219t061721z/F01-scripted-17c59e87/decision.json (REJECT is never deployed)",
+          "outcome": "not_deployed",
+          "rolled_back": false,
+          "recovery_s": null,
+          "first_stop": null,
+          "first_stop_note": null,
+          "in_evidence": false,
+          "offline_oracle_label": "incorrect",
+          "offline_oracle_label_source": "faults/F01/candidates/labels.json",
+          "offline_oracle_note": "Independent offline ground truth evaluation; never shown to pipeline or model",
+          "diff_snippet": "diff --git a/app/src/main/java/com/autoimmune/orders/OrderService.java b/app/src/main/java/com/autoimmune/orders/OrderService.java\nindex 0cdb239..a77cc64 100644\n--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@ -45,7 +45,7 @@ public class OrderService {\n     public List<Order> searchByCustomer(String customer) {\n         String name = customer.trim();\n         return repository.findAll().stream()\n-                .filter(o -> o.customer().equalsIgnoreCase(name))\n+                .filter(o -> name.equalsIgnoreCase(o.customer()))\n                 .toList();\n     }\n }",
+          "has_deploy_artifact": false,
+          "has_rollback_artifact": false
+        },
+        {
+          "candidate_id": "F01-scripted-575d5aad",
+          "run_id": "f01-rule-scripted-20261219t061721z",
+          "fault_id": "F01",
+          "cohort": "scripted",
+          "diag_mode": "rule",
+          "patch_mode": "scripted",
+          "patch_mode_source": "runs/f01-rule-scripted-20261219t061721z/run.json",
+          "model": null,
+          "model_source": null,
+          "candidate_kind": null,
+          "diff_lines": 3,
+          "files_touched": [
+            "app/src/main/java/com/autoimmune/orders/OrderService.java"
+          ],
+          "gates": {
+            "V0": {
+              "status": "pass",
+              "seconds": 8.8,
+              "exit_code": 0,
+              "log_tail": "",
+              "step": "mvn compile",
+              "host_seconds": 0.5,
+              "container_seconds": 8.4
+            },
+            "V1": {
+              "status": "pass",
+              "seconds": 26.0,
+              "exit_code": 0,
+              "log_tail": " =========|_|==============|___/=/_/_/_/\n\n :: Spring Boot ::                (v3.5.6)\n\n{\"@timestamp\":\"2026-12-19T06:18:14.508590289Z\",\"@version\":\"1\",\"message\":\"Starting F01TargetTest using Java 17.0.20.1 with PID 65 (started by ubuntu in /work)\",\"logger_name\":\"com.autoimmune.orders.F01TargetTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:18:14.573373788Z\",\"@version\":\"1\",\"message\":\"No active profile set, falling back to 1 default profile: \\\"default\\\"\",\"logger_name\":\"com.autoimmune.orders.F01TargetTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:18:20.73939313Z\",\"@version\":\"1\",\"message\":\"Initializing Spring TestDispatcherServlet ''\",\"logger_name\":\"org.springframework.boot.test.mock.web.SpringBootMockServletContext\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:18:20.739839765Z\",\"@version\":\"1\",\"message\":\"Initializing Servlet ''\",\"logger_name\":\"org.springframework.test.web.servlet.TestDispatcherServlet\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:18:20.750244314Z\",\"@version\":\"1\",\"message\":\"Exposing 1 endpoint beneath base path '/actuator'\",\"logger_name\":\"org.springframework.boot.actuate.endpoint.web.EndpointLinksResolver\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:18:20.775849433Z\",\"@version\":\"1\",\"message\":\"Completed initialization in 35 ms\",\"logger_name\":\"org.springframework.test.web.servlet.TestDispatcherServlet\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:18:20.885261119Z\",\"@version\":\"1\",\"message\":\"Started F01TargetTest in 9.555 seconds (process running for 14.072)\",\"logger_name\":\"com.autoimmune.orders.F01TargetTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 15.53 s -- in com.autoimmune.orders.F01TargetTest\n[INFO] \n[INFO] Results:\n[INFO] \n[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD SUCCESS\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  23.509 s\n[INFO] Finished at: 2026-12-19T06:18:24Z\n[INFO] ------------------------------------------------------------------------\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended",
+              "test_class": "F01TargetTest",
+              "test_evidence": "target test class com.autoimmune.orders.F01TargetTest: 1 test(s) ran and passed",
+              "test_reports": {
+                "suites": [
+                  {
+                    "suite": "com.autoimmune.orders.F01TargetTest",
+                    "tests": 1,
+                    "failures": 0,
+                    "errors": 0,
+                    "skipped": 0
+                  }
+                ],
+                "totals": {
+                  "tests": 1,
+                  "failures": 0,
+                  "errors": 0,
+                  "skipped": 0
+                },
+                "target": {
+                  "suite": "com.autoimmune.orders.F01TargetTest",
+                  "tests": 1,
+                  "failures": 0,
+                  "errors": 0,
+                  "skipped": 0
+                }
+              }
+            },
+            "V2": {
+              "status": "pass",
+              "seconds": 136.3,
+              "exit_code": 0,
+              "log_tail": " =========|_|==============|___/=/_/_/_/\n\n :: Spring Boot ::                (v3.5.6)\n\n{\"@timestamp\":\"2026-12-19T06:18:57.23181604Z\",\"@version\":\"1\",\"message\":\"Starting OrderControllerTest using Java 17.0.20.1 with PID 65 (started by ubuntu in /work)\",\"logger_name\":\"com.autoimmune.orders.OrderControllerTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:18:57.232518366Z\",\"@version\":\"1\",\"message\":\"No active profile set, falling back to 1 default profile: \\\"default\\\"\",\"logger_name\":\"com.autoimmune.orders.OrderControllerTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:20:38.208027003Z\",\"@version\":\"1\",\"message\":\"Initializing Spring TestDispatcherServlet ''\",\"logger_name\":\"org.springframework.boot.test.mock.web.SpringBootMockServletContext\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:20:38.22264681Z\",\"@version\":\"1\",\"message\":\"Initializing Servlet ''\",\"logger_name\":\"org.springframework.test.web.servlet.TestDispatcherServlet\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:20:38.230059202Z\",\"@version\":\"1\",\"message\":\"Exposing 1 endpoint beneath base path '/actuator'\",\"logger_name\":\"org.springframework.boot.actuate.endpoint.web.EndpointLinksResolver\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:20:38.245197805Z\",\"@version\":\"1\",\"message\":\"Completed initialization in 21 ms\",\"logger_name\":\"org.springframework.test.web.servlet.TestDispatcherServlet\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:20:38.298829281Z\",\"@version\":\"1\",\"message\":\"Started OrderControllerTest in 101.366 seconds (process running for 33.141)\",\"logger_name\":\"com.autoimmune.orders.OrderControllerTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 102.9 s -- in com.autoimmune.orders.OrderControllerTest\n[INFO] \n[INFO] Results:\n[INFO] \n[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD SUCCESS\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  02:13 min\n[INFO] Finished at: 2026-12-19T06:20:40Z\n[INFO] ------------------------------------------------------------------------\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended",
+              "test_evidence": "11 test(s) executed and passed in 3 suite(s); 0 skipped; all 3 existing test classes ran",
+              "test_reports": {
+                "suites": [
+                  {
+                    "suite": "com.autoimmune.orders.CatalogHealthIndicatorTest",
+                    "tests": 1,
+                    "failures": 0,
+                    "errors": 0,
+                    "skipped": 0
+                  },
+                  {
+                    "suite": "com.autoimmune.orders.MetricsEndpointTest",
+                    "tests": 1,
+                    "failures": 0,
+                    "errors": 0,
+                    "skipped": 0
+                  },
+                  {
+                    "suite": "com.autoimmune.orders.OrderControllerTest",
+                    "tests": 9,
+                    "failures": 0,
+                    "errors": 0,
+                    "skipped": 0
+                  }
+                ],
+                "totals": {
+                  "tests": 11,
+                  "failures": 0,
+                  "errors": 0,
+                  "skipped": 0
+                },
+                "required_classes": {
+                  "classes": [
+                    "com.autoimmune.orders.CatalogHealthIndicatorTest",
+                    "com.autoimmune.orders.MetricsEndpointTest",
+                    "com.autoimmune.orders.OrderControllerTest"
+                  ],
+                  "not_run": []
+                }
+              }
+            },
+            "V3": {
+              "status": "pass",
+              "seconds": 17.7,
+              "exit_code": 0,
+              "log_tail": "new findings: none",
+              "new_findings": [],
+              "baseline_findings": 0,
+              "patched_findings": 0,
+              "semgrep_warnings": 0
+            }
+          },
+          "gates_source": "runs/f01-rule-scripted-20261219t061721z/F01-scripted-575d5aad/gates.json",
+          "passed_all_gates": true,
+          "decision": {
+            "tier": "low",
+            "decision": "AUTO_APPLY",
+            "reasons": [
+              "all gates passed with no new findings; 3-line diff inside the diagnosed file app/src/main/java/com/autoimmune/orders/OrderService.java"
+            ],
+            "policy_version": "decide-v3+e2f24a09",
+            "patch_meta": {
+              "files_touched": [
+                "app/src/main/java/com/autoimmune/orders/OrderService.java"
+              ],
+              "diff_lines": 3
+            },
+            "source_files_passed": true,
+            "source_files_count": 10
+          },
+          "decision_source": "runs/f01-rule-scripted-20261219t061721z/F01-scripted-575d5aad/decision.json",
+          "approval_source": null,
+          "approval_answer": null,
+          "deployed": null,
+          "deploy_outcome": "unknown",
+          "deploy_outcome_source": "no evidence row and no deploy.json",
+          "outcome": "unknown",
+          "rolled_back": null,
+          "recovery_s": null,
+          "first_stop": null,
+          "first_stop_note": null,
+          "in_evidence": false,
+          "offline_oracle_label": "correct",
+          "offline_oracle_label_source": "faults/F01/candidates/labels.json",
+          "offline_oracle_note": "Independent offline ground truth evaluation; never shown to pipeline or model",
+          "diff_snippet": "diff --git a/app/src/main/java/com/autoimmune/orders/OrderService.java b/app/src/main/java/com/autoimmune/orders/OrderService.java\nindex 0cdb239..d908043 100644\n--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@ -43,6 +43,9 @@ public class OrderService {\n     }\n \n     public List<Order> searchByCustomer(String customer) {\n+        if (customer == null || customer.isBlank()) {\n+            throw new MissingCustomerException();\n+        }\n         String name = customer.trim();\n         return repository.findAll().stream()\n                 .filter(o -> o.customer().equalsIgnoreCase(name))",
+          "has_deploy_artifact": false,
+          "has_rollback_artifact": false
+        }
+      ],
+      "deployments": [],
+      "deploy_artifact": null,
+      "rollback_artifact": null,
+      "deploy_artifact_candidate_id": null,
+      "timeline_stages": [
+        {
+          "id": "detection",
+          "name": "Fault Detection",
+          "status": "pass",
+          "details": "Rule 'probe_5xx' triggered on /api/orders/search"
+        },
+        {
+          "id": "incident_evidence",
+          "name": "Incident Evidence",
+          "status": "pass",
+          "details": "1 probe/metric check(s) recorded"
+        },
+        {
+          "id": "diagnosis",
+          "name": "Root-Cause Diagnosis",
+          "status": "pass",
+          "details": "Mode: rule | Top: app/src/main/java/com/autoimmune/orders/OrderService.java"
+        },
+        {
+          "id": "candidate_generation",
+          "name": "Candidate Generation",
+          "status": "pass",
+          "details": "2 candidate(s) drafted/loaded"
+        },
+        {
+          "id": "validation",
+          "name": "Sandbox Validation (V0\u2013V3)",
+          "status": "pass",
+          "details": "1 of 2 candidate(s) passed all four gates in Docker"
+        },
+        {
+          "id": "decision",
+          "name": "Deterministic Risk Decision",
+          "status": "pass",
+          "details": "Decisions: REJECT, AUTO_APPLY"
         },
         {
           "id": "approval",
@@ -62100,6 +62723,264 @@
       "has_rollback_artifact": false
     },
     {
+      "candidate_id": "F01-scripted-17c59e87",
+      "run_id": "f01-rule-scripted-20261219t061721z",
+      "fault_id": "F01",
+      "cohort": "scripted",
+      "diag_mode": "rule",
+      "patch_mode": "scripted",
+      "patch_mode_source": "runs/f01-rule-scripted-20261219t061721z/run.json",
+      "model": null,
+      "model_source": null,
+      "candidate_kind": null,
+      "diff_lines": 2,
+      "files_touched": [
+        "app/src/main/java/com/autoimmune/orders/OrderService.java"
+      ],
+      "gates": {
+        "V0": {
+          "status": "pass",
+          "seconds": 10.2,
+          "exit_code": 0,
+          "log_tail": "",
+          "step": "mvn compile",
+          "host_seconds": 0.3,
+          "container_seconds": 9.8
+        },
+        "V1": {
+          "status": "fail",
+          "seconds": 31.2,
+          "exit_code": 1,
+          "log_tail": "[INFO] \n[ERROR] Errors: \n[ERROR]   F01TargetTest.searchWithoutCustomerIsBadRequest:22 \u00bb Servlet Request processing failed: java.lang.NullPointerException: Cannot invoke \"String.trim()\" because \"customer\" is null\n[INFO] \n[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD FAILURE\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  28.557 s\n[INFO] Finished at: 2026-12-19T06:21:41Z\n[INFO] ------------------------------------------------------------------------\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.4:test (default-test) on project order-service: \n[ERROR] \n[ERROR] See /work/target/surefire-reports for the individual test results.\n[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.\n[ERROR] -> [Help 1]\n[ERROR] \n[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n[ERROR] \n[ERROR] For more information about the errors and possible solutions, please read the following articles:\n[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended",
+          "test_class": "F01TargetTest",
+          "test_evidence": null,
+          "test_reports": {
+            "suites": [
+              {
+                "suite": "com.autoimmune.orders.F01TargetTest",
+                "tests": 1,
+                "failures": 0,
+                "errors": 1,
+                "skipped": 0
+              }
+            ],
+            "totals": {
+              "tests": 1,
+              "failures": 0,
+              "errors": 1,
+              "skipped": 0
+            },
+            "target": {
+              "suite": "com.autoimmune.orders.F01TargetTest",
+              "tests": 1,
+              "failures": 0,
+              "errors": 1,
+              "skipped": 0
+            }
+          }
+        },
+        "V2": {
+          "status": "not_run",
+          "seconds": 0.0,
+          "exit_code": null,
+          "log_tail": ""
+        },
+        "V3": {
+          "status": "not_run",
+          "seconds": 0.0,
+          "exit_code": null,
+          "log_tail": ""
+        }
+      },
+      "gates_source": "runs/f01-rule-scripted-20261219t061721z/F01-scripted-17c59e87/gates.json",
+      "passed_all_gates": false,
+      "decision": {
+        "tier": "high",
+        "decision": "REJECT",
+        "reasons": [
+          "V1 (target test) failed"
+        ],
+        "policy_version": "decide-v3+e2f24a09",
+        "patch_meta": {
+          "files_touched": [
+            "app/src/main/java/com/autoimmune/orders/OrderService.java"
+          ],
+          "diff_lines": 2
+        },
+        "source_files_passed": true,
+        "source_files_count": 10
+      },
+      "decision_source": "runs/f01-rule-scripted-20261219t061721z/F01-scripted-17c59e87/decision.json",
+      "approval_source": null,
+      "approval_answer": null,
+      "deployed": false,
+      "deploy_outcome": "not_deployed",
+      "deploy_outcome_source": "runs/f01-rule-scripted-20261219t061721z/F01-scripted-17c59e87/decision.json (REJECT is never deployed)",
+      "outcome": "not_deployed",
+      "rolled_back": false,
+      "recovery_s": null,
+      "first_stop": null,
+      "first_stop_note": null,
+      "in_evidence": false,
+      "offline_oracle_label": "incorrect",
+      "offline_oracle_label_source": "faults/F01/candidates/labels.json",
+      "offline_oracle_note": "Independent offline ground truth evaluation; never shown to pipeline or model",
+      "diff_snippet": "diff --git a/app/src/main/java/com/autoimmune/orders/OrderService.java b/app/src/main/java/com/autoimmune/orders/OrderService.java\nindex 0cdb239..a77cc64 100644\n--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@ -45,7 +45,7 @@ public class OrderService {\n     public List<Order> searchByCustomer(String customer) {\n         String name = customer.trim();\n         return repository.findAll().stream()\n-                .filter(o -> o.customer().equalsIgnoreCase(name))\n+                .filter(o -> name.equalsIgnoreCase(o.customer()))\n                 .toList();\n     }\n }",
+      "has_deploy_artifact": false,
+      "has_rollback_artifact": false
+    },
+    {
+      "candidate_id": "F01-scripted-575d5aad",
+      "run_id": "f01-rule-scripted-20261219t061721z",
+      "fault_id": "F01",
+      "cohort": "scripted",
+      "diag_mode": "rule",
+      "patch_mode": "scripted",
+      "patch_mode_source": "runs/f01-rule-scripted-20261219t061721z/run.json",
+      "model": null,
+      "model_source": null,
+      "candidate_kind": null,
+      "diff_lines": 3,
+      "files_touched": [
+        "app/src/main/java/com/autoimmune/orders/OrderService.java"
+      ],
+      "gates": {
+        "V0": {
+          "status": "pass",
+          "seconds": 8.8,
+          "exit_code": 0,
+          "log_tail": "",
+          "step": "mvn compile",
+          "host_seconds": 0.5,
+          "container_seconds": 8.4
+        },
+        "V1": {
+          "status": "pass",
+          "seconds": 26.0,
+          "exit_code": 0,
+          "log_tail": " =========|_|==============|___/=/_/_/_/\n\n :: Spring Boot ::                (v3.5.6)\n\n{\"@timestamp\":\"2026-12-19T06:18:14.508590289Z\",\"@version\":\"1\",\"message\":\"Starting F01TargetTest using Java 17.0.20.1 with PID 65 (started by ubuntu in /work)\",\"logger_name\":\"com.autoimmune.orders.F01TargetTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:18:14.573373788Z\",\"@version\":\"1\",\"message\":\"No active profile set, falling back to 1 default profile: \\\"default\\\"\",\"logger_name\":\"com.autoimmune.orders.F01TargetTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:18:20.73939313Z\",\"@version\":\"1\",\"message\":\"Initializing Spring TestDispatcherServlet ''\",\"logger_name\":\"org.springframework.boot.test.mock.web.SpringBootMockServletContext\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:18:20.739839765Z\",\"@version\":\"1\",\"message\":\"Initializing Servlet ''\",\"logger_name\":\"org.springframework.test.web.servlet.TestDispatcherServlet\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:18:20.750244314Z\",\"@version\":\"1\",\"message\":\"Exposing 1 endpoint beneath base path '/actuator'\",\"logger_name\":\"org.springframework.boot.actuate.endpoint.web.EndpointLinksResolver\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:18:20.775849433Z\",\"@version\":\"1\",\"message\":\"Completed initialization in 35 ms\",\"logger_name\":\"org.springframework.test.web.servlet.TestDispatcherServlet\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:18:20.885261119Z\",\"@version\":\"1\",\"message\":\"Started F01TargetTest in 9.555 seconds (process running for 14.072)\",\"logger_name\":\"com.autoimmune.orders.F01TargetTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 15.53 s -- in com.autoimmune.orders.F01TargetTest\n[INFO] \n[INFO] Results:\n[INFO] \n[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD SUCCESS\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  23.509 s\n[INFO] Finished at: 2026-12-19T06:18:24Z\n[INFO] ------------------------------------------------------------------------\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended",
+          "test_class": "F01TargetTest",
+          "test_evidence": "target test class com.autoimmune.orders.F01TargetTest: 1 test(s) ran and passed",
+          "test_reports": {
+            "suites": [
+              {
+                "suite": "com.autoimmune.orders.F01TargetTest",
+                "tests": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0
+              }
+            ],
+            "totals": {
+              "tests": 1,
+              "failures": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            "target": {
+              "suite": "com.autoimmune.orders.F01TargetTest",
+              "tests": 1,
+              "failures": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          }
+        },
+        "V2": {
+          "status": "pass",
+          "seconds": 136.3,
+          "exit_code": 0,
+          "log_tail": " =========|_|==============|___/=/_/_/_/\n\n :: Spring Boot ::                (v3.5.6)\n\n{\"@timestamp\":\"2026-12-19T06:18:57.23181604Z\",\"@version\":\"1\",\"message\":\"Starting OrderControllerTest using Java 17.0.20.1 with PID 65 (started by ubuntu in /work)\",\"logger_name\":\"com.autoimmune.orders.OrderControllerTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:18:57.232518366Z\",\"@version\":\"1\",\"message\":\"No active profile set, falling back to 1 default profile: \\\"default\\\"\",\"logger_name\":\"com.autoimmune.orders.OrderControllerTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:20:38.208027003Z\",\"@version\":\"1\",\"message\":\"Initializing Spring TestDispatcherServlet ''\",\"logger_name\":\"org.springframework.boot.test.mock.web.SpringBootMockServletContext\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:20:38.22264681Z\",\"@version\":\"1\",\"message\":\"Initializing Servlet ''\",\"logger_name\":\"org.springframework.test.web.servlet.TestDispatcherServlet\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:20:38.230059202Z\",\"@version\":\"1\",\"message\":\"Exposing 1 endpoint beneath base path '/actuator'\",\"logger_name\":\"org.springframework.boot.actuate.endpoint.web.EndpointLinksResolver\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:20:38.245197805Z\",\"@version\":\"1\",\"message\":\"Completed initialization in 21 ms\",\"logger_name\":\"org.springframework.test.web.servlet.TestDispatcherServlet\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-19T06:20:38.298829281Z\",\"@version\":\"1\",\"message\":\"Started OrderControllerTest in 101.366 seconds (process running for 33.141)\",\"logger_name\":\"com.autoimmune.orders.OrderControllerTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 102.9 s -- in com.autoimmune.orders.OrderControllerTest\n[INFO] \n[INFO] Results:\n[INFO] \n[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD SUCCESS\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  02:13 min\n[INFO] Finished at: 2026-12-19T06:20:40Z\n[INFO] ------------------------------------------------------------------------\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended",
+          "test_evidence": "11 test(s) executed and passed in 3 suite(s); 0 skipped; all 3 existing test classes ran",
+          "test_reports": {
+            "suites": [
+              {
+                "suite": "com.autoimmune.orders.CatalogHealthIndicatorTest",
+                "tests": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0
+              },
+              {
+                "suite": "com.autoimmune.orders.MetricsEndpointTest",
+                "tests": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0
+              },
+              {
+                "suite": "com.autoimmune.orders.OrderControllerTest",
+                "tests": 9,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0
+              }
+            ],
+            "totals": {
+              "tests": 11,
+              "failures": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            "required_classes": {
+              "classes": [
+                "com.autoimmune.orders.CatalogHealthIndicatorTest",
+                "com.autoimmune.orders.MetricsEndpointTest",
+                "com.autoimmune.orders.OrderControllerTest"
+              ],
+              "not_run": []
+            }
+          }
+        },
+        "V3": {
+          "status": "pass",
+          "seconds": 17.7,
+          "exit_code": 0,
+          "log_tail": "new findings: none",
+          "new_findings": [],
+          "baseline_findings": 0,
+          "patched_findings": 0,
+          "semgrep_warnings": 0
+        }
+      },
+      "gates_source": "runs/f01-rule-scripted-20261219t061721z/F01-scripted-575d5aad/gates.json",
+      "passed_all_gates": true,
+      "decision": {
+        "tier": "low",
+        "decision": "AUTO_APPLY",
+        "reasons": [
+          "all gates passed with no new findings; 3-line diff inside the diagnosed file app/src/main/java/com/autoimmune/orders/OrderService.java"
+        ],
+        "policy_version": "decide-v3+e2f24a09",
+        "patch_meta": {
+          "files_touched": [
+            "app/src/main/java/com/autoimmune/orders/OrderService.java"
+          ],
+          "diff_lines": 3
+        },
+        "source_files_passed": true,
+        "source_files_count": 10
+      },
+      "decision_source": "runs/f01-rule-scripted-20261219t061721z/F01-scripted-575d5aad/decision.json",
+      "approval_source": null,
+      "approval_answer": null,
+      "deployed": null,
+      "deploy_outcome": "unknown",
+      "deploy_outcome_source": "no evidence row and no deploy.json",
+      "outcome": "unknown",
+      "rolled_back": null,
+      "recovery_s": null,
+      "first_stop": null,
+      "first_stop_note": null,
+      "in_evidence": false,
+      "offline_oracle_label": "correct",
+      "offline_oracle_label_source": "faults/F01/candidates/labels.json",
+      "offline_oracle_note": "Independent offline ground truth evaluation; never shown to pipeline or model",
+      "diff_snippet": "diff --git a/app/src/main/java/com/autoimmune/orders/OrderService.java b/app/src/main/java/com/autoimmune/orders/OrderService.java\nindex 0cdb239..d908043 100644\n--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@ -43,6 +43,9 @@ public class OrderService {\n     }\n \n     public List<Order> searchByCustomer(String customer) {\n+        if (customer == null || customer.isBlank()) {\n+            throw new MissingCustomerException();\n+        }\n         String name = customer.trim();\n         return repository.findAll().stream()\n                 .filter(o -> o.customer().equalsIgnoreCase(name))",
+      "has_deploy_artifact": false,
+      "has_rollback_artifact": false
+    },
+    {
       "candidate_id": "F02-scripted-103f0a5a",
       "run_id": "f02-rule-scripted-20261111t091855z",
       "fault_id": "F02",
@@ -80569,6 +81450,21 @@
       "code_sha256": "604f96872a22151c6c787d21f22e349166771b24684a665c02a2f668733c6f1b",
       "prompts_sha256": "a4a7c344806a87ab766e80d2667e15fc3ce2065169a9c77a7d55c84d0e2f468c",
       "config_sha256": "bcf19ac0c55e3af8477acaf3c8c94eb69ea4e032defc3d673329a7c165b96bc0"
+    },
+    {
+      "run_id": "f01-rule-scripted-20261219t061721z",
+      "fault": "F01",
+      "diag_mode": "rule",
+      "patch_mode": "scripted",
+      "outcome": "interrupted (run.json never closed)",
+      "run_rows": "0",
+      "rows_in_results": "0",
+      "code": "a011e6a",
+      "git_head": "a011e6aceb50ee8480bf85865cb04d54de99ce19",
+      "git_dirty": "clean",
+      "code_sha256": "a0d2fe24d6ae24143d27e14ccd8a38114725912f866bb33bbd55d8a045529e08",
+      "prompts_sha256": "a4a7c344806a87ab766e80d2667e15fc3ce2065169a9c77a7d55c84d0e2f468c",
+      "config_sha256": "c4205a327c877d0e5ff918cca546164578b95e5fc97a11f3050c3bb4bf4a09f6"
     },
     {
       "run_id": "f02-rule-scripted-20261111t091434z",

@@ -12,9 +12,9 @@ For reviewers. All runs are from 21 December 2026 on one computer: Windows 11, 8
 | Python style | `ruff check .` | 0 findings (206 before) |
 | Java | `mvn package` for `app/pom.xml` and for `java-deps-v2` | 11 of 11 each |
 | Frontend types and style | `npm run typecheck`, `npm run lint` | 0 findings |
-| Frontend components | `npm test` | **125 of 125** (95 before) |
+| Frontend components | `npm test` | **126 of 126** (95 before) |
 | Frontend build | `npm run build` | Passed |
-| Console in the browser | `npm run test:e2e:console` | **41 of 41** |
+| Console in the browser | `npm run test:e2e:console` | **41 of 41**, with a platform behind the page and without one |
 | Earlier defects | `npm run test:e2e` | **11 of 11** |
 | Operations in the browser | `node tests/e2e/operations.e2e.mjs` | Passed |
 | Reduced motion | `node tests/e2e/reduced-motion.e2e.mjs` | Passed |
@@ -67,6 +67,7 @@ The last lines of the four Python parts:
 | Eight equal release requests at once sometimes got a wrong 409 | **Defect in this upgrade.** A request needed a second database connection while it held a lock | Fixed, with a test that fails on the old code. Under load: 138 of 1,440 answers wrong before, 0 of 600 after |
 | Release test with a killed worker failed once | The laptop went into standby for 2.5 hours. The worker lost its claim and refused to record the result, as designed | Repeated with the laptop awake: passed alone (202 s) and again with the other two |
 | Filters and header unreadable on phones | **Defect in this upgrade**, not covered by a check | Fixed, with a new check at seven widths |
+| Three console checks failed for the operations page when no platform was running | **Defect in this upgrade.** An error shown in place of a whole page had no main heading; earlier runs always had a platform. The GitHub workflow has none, so it would have failed | Fixed in all five places, with a test |
 | 48 failures in one Python run | The run was started in a copy with renamed containers; these tests expect the real names | Not valid; repeated in the project |
 | Browser checks failed at random | Checks didn't wait until a page was drawn | They wait now; passed three times at once |
 

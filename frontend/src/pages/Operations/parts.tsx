@@ -54,7 +54,7 @@ export const Section: React.FC<{ title: string; children: React.ReactNode; aside
 );
 
 /** Loading, failure and success of one request. Data already on the page stays while it is refreshed or a refresh fails. */
-export function Loaded<T>({ from, children }: { from: Resource<T>; children: (data: T) => React.ReactNode }) {
+export function Loaded<T>({ from, page, children }: { from: Resource<T>; page?: boolean; children: (data: T) => React.ReactNode }) {
   const { data, error, reload } = from;
   if (data === undefined) {
     if (!error) {
@@ -65,9 +65,9 @@ export function Loaded<T>({ from, children }: { from: Resource<T>; children: (da
         </div>
       );
     }
-    if (error.status === 403) return <LoadError title="You may not see this" message={`Your role does not allow it: ${error.message}.`} />;
-    if (error.status === 404 || error.status === 422) return <LoadError title="Not found" message="It does not exist, or it belongs to another workspace." />;
-    return <LoadError title="This could not be loaded" message={error.message} onRetry={reload} />;
+    if (error.status === 403) return <LoadError page={page} title="You may not see this" message={`Your role does not allow it: ${error.message}.`} />;
+    if (error.status === 404 || error.status === 422) return <LoadError page={page} title="Not found" message="It does not exist, or it belongs to another workspace." />;
+    return <LoadError page={page} title="This could not be loaded" message={error.message} onRetry={reload} />;
   }
   return (
     <>

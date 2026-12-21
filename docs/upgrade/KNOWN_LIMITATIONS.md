@@ -32,7 +32,6 @@ State on 21 December 2026, after the upgrade. For everyone who runs, presents or
 | Issue | Severity | Next step |
 |---|---|---|
 | 64 published advisories in the Java libraries of the demo app | Medium. Two may be reachable; the app only listens on this computer | Approve the tested update in `experiments/java-deps-v2/`; 3 advisories would remain |
-| The console's data is one run behind the published tables (75 and 76 runs) | Low | Approve a new export; see [RESEARCH_INTEGRITY_REPORT.md](RESEARCH_INTEGRITY_REPORT.md) |
 | Old demo images and scratch folders (59 items) | Low | `python -m pipeline cleanup` lists them |
 | Console overview takes 2.6 s on the slow phone profile | Low | Optional; the target of 2.5 s was set for the landing page |
 

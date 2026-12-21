@@ -15,7 +15,7 @@ For the project team and reviewers. Work done on 21 December 2026 on branch `upg
 | 6 Missing features | Done, except the 8 extra faults | Enabling faults waits for approval |
 | 7 Code quality | Done | – |
 | 8 Deployment | Works on one computer | Server, certificate, alerts; first run of the GitHub workflows |
-| 9 Research integrity | Checked; two outdated tables replaced with approval | The console's data needs a new export |
+| 9 Research integrity | Checked; two outdated tables and the console's data replaced with approval | – |
 | 10 Demonstrations | All seven scenarios run | Real phone |
 | 11 Final audit | [FINAL_SCORECARD.md](FINAL_SCORECARD.md) | – |
 
@@ -65,7 +65,7 @@ The state before any change is in [BASELINE_AUDIT.md](BASELINE_AUDIT.md): invent
 |---|---|
 | Broken | 5.7 MB of data and one 770 kB script on every research page; no compression. |
 | Changed | A small core file plus one file per run, pages loaded when needed, compression and long caching, graphics effects only after the page is ready. |
-| Why it is right | The published data file is unchanged. The build splits it, and a test compares the parts with the original. |
+| Why it is right | The published data file keeps its format. The build splits it, and a test compares the parts with the original. |
 | Files | `frontend/build/split-snapshot.mjs`, `lib/data.ts`, `lib/pages.tsx`, `App.tsx`, `vite.config.ts`, `deploy/nginx/` |
 | Tests | Before and after under the same conditions, [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) |
 | Result | Landing page 9.8 s → 2.3 s on the slow phone profile; first data 444 kB → 47.5 kB compressed |
@@ -139,8 +139,7 @@ All used rule-based diagnosis and hand-built patches. The records of A to D are 
 
 ## Waiting for your decision
 
-1. Export the console's data again, so that it shows 76 runs like the tables.
-2. Adopt the Java update as a new experiment version.
-3. Enable more faults.
-4. Remove old demo images.
-5. Push the branch, so that the GitHub workflows run once.
+1. Adopt the Java update as a new experiment version.
+2. Enable more faults.
+3. Remove old demo images.
+4. Push the branch, so that the GitHub workflows run once.
