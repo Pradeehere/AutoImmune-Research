@@ -7,7 +7,6 @@
    cyan active analysis or execution. Dark is the default (public/theme.js); light is kept as an alternative.
    Text colours meet 4.5:1 on --page, --surface and --surface-2; --line-strong meets 3:1 for control borders. */
 
-:root,
 :root[data-theme="dark"] {
   color-scheme: dark;
   /* neutrals */
@@ -57,7 +56,8 @@
   --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
 }
 
-/* Light alternative, the same system on white. */
+/* Light: the default theme (also when no theme is set), the same system on white. */
+:root,
 :root[data-theme="light"] {
   color-scheme: light;
   --page: #FFFFFF; --surface: #FAFAFA; --surface-2: #F4F4F5; --selected: #E9E9EC;

@@ -15,13 +15,6 @@ export const LANDING_CSS = `
   [data-reveal="shown"] .l-stream > * { animation: l-stream .5s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * 55ms + 120ms); }
   [data-scene="failure"] .l-corrupt { animation: l-glitch .36s steps(2, end) 3; }
 }
-@media (min-width: 1024px) and (min-height: 640px) and (prefers-reduced-motion: no-preference) {
-  .l-hero { height: 165svh; }
-  .l-hero-stick { position: sticky; top: 3.5rem; height: calc(100svh - 3.5rem); }
-  .l-hero-figure { transform: translate3d(calc(var(--p, 0) * 7%), calc(var(--p, 0) * 9%), 0) scale(calc(1 - var(--p, 0) * 0.34)); transform-origin: 70% 50%; }
-  .l-hero-text { opacity: calc(1 - var(--p, 0) * 0.7); transform: translate3d(0, calc(var(--p, 0) * -56px), 0); }
-  .l-hero-hint { opacity: calc(1 - var(--p, 0) * 4); }
-}
 @media (min-width: 1024px) and (min-height: 760px) and (prefers-reduced-motion: no-preference) {
   .l-tall { height: 290svh; }
   .l-sticky { position: sticky; top: 3.5rem; height: calc(100svh - 3.5rem); }

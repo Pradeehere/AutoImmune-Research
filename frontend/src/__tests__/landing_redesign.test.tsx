@@ -40,9 +40,10 @@ describe('the nine scenes', () => {
     assert.match(scene(full, 'awakening'), /aria-labelledby="landing-title"/);
   });
 
-  it('give the figure one anchor each, and every cue is an illustration or a recorded stage, never live or idle', () => {
+  it('give the figure one anchor each after the crowd hero, and every cue is an illustration or a recorded stage, never live or idle', () => {
     for (const html of [full, empty]) {
-      for (const s of LANDING_SCENES) {
+      assert.ok(!/data-agent-source/.test(scene(html, 'awakening')), 'the crowd hero draws its own picture');
+      for (const s of LANDING_SCENES.slice(1)) {
         const sources = [...scene(html, s.id).matchAll(/data-agent-source="(\w+)"/g)].map((m) => m[1]);
         assert.equal(sources.length, 1, `${s.id}: one anchor`);
         assert.ok(['illustration', 'recorded'].includes(sources[0]), `${s.id}: ${sources[0]}`);
@@ -56,7 +57,6 @@ describe('the nine scenes', () => {
   it('keep the figure readable: the failure scene shows the error state, recovery the calm one', () => {
     assert.match(scene(full, 'failure'), /data-agent-state="error"/);
     assert.match(scene(full, 'recovery'), /data-agent-state="idle"/);
-    assert.match(scene(full, 'awakening'), /data-agent-state="idle"/);
   });
 });
 

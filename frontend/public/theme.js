@@ -1,10 +1,10 @@
-// Applies the theme before the first paint, so that dark mode does not flash light. A file and not an inline script,
+// Applies the theme before the first paint, so that a chosen dark mode does not flash light. A file and not an inline script,
 // because the content security policy allows no inline scripts.
 (function () {
   var theme = null;
   try { theme = localStorage.getItem('theme'); } catch (e) {}
   if (theme !== 'light' && theme !== 'dark') {
-    theme = 'dark';                                                   // the identity is dark; light is a choice the visitor makes
+    theme = 'light';                                                  // the site is light; dark is a choice the visitor makes
   }
   document.documentElement.setAttribute('data-theme', theme);
 

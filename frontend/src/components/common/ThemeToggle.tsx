@@ -13,11 +13,11 @@ function readStored(): Theme | null {
   }
 }
 
-/** AutoImmune's identity is dark; light is only ever the visitor's own choice. */
-const DEFAULT_THEME: Theme = 'dark';
+/** AutoImmune is light; dark is only ever the visitor's own choice. */
+const DEFAULT_THEME: Theme = 'light';
 
 function currentTheme(): Theme {
-  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
 }
 
 /** The theme currently applied to <html>, kept in sync with the toggle (for components that need it in JS). */
@@ -32,7 +32,7 @@ export function useResolvedTheme(): Theme {
 }
 
 /**
- * Light/dark switch. public/theme.js sets data-theme before first paint (dark unless the visitor chose light);
+ * Light/dark switch. public/theme.js sets data-theme before first paint (light unless the visitor chose dark);
  * this keeps it in sync and saves an explicit choice.
  */
 export const ThemeToggle: React.FC = () => {

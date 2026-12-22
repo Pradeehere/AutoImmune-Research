@@ -259,7 +259,7 @@ describe('the focus after a change of page', () => {
 
 describe('the contrast of small text', () => {
   const css = readFileSync('src/styles/globals.css', 'utf-8');
-  // Dark is the default theme (":root,\n:root[data-theme=dark]"); light is the alternative.
+  // Light is the default theme (":root,\n:root[data-theme=light]"); dark is the alternative.
   const [light, dark] = [css.indexOf('\n:root[data-theme="light"] {'), css.indexOf('\n:root[data-theme="dark"] {')].map((from) => {
     const block = css.slice(from, css.indexOf('\n}', from));
     return (name: string) => new RegExp(`--${name}: (#[0-9A-F]{6})`, 'i').exec(block)![1];
