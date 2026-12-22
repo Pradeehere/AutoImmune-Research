@@ -1,4 +1,7 @@
 """Unit tests for terminal presentation and ANSI formatting."""
+import os
+import re
+
 from pipeline.terminal import (
     Style,
     format_status,
@@ -8,6 +11,7 @@ from pipeline.terminal import (
     print_header,
     print_stage,
 )
+from pipeline import terminal
 
 
 def test_style_enabled_and_disabled():
@@ -29,7 +33,8 @@ def test_format_status():
     assert "ESCALATE" in st_esc
 
 
-def test_print_header(capsys):
+def test_print_header(monkeypatch, capsys):
+    monkeypatch.setattr(terminal.style, "enabled", False)
     print_header("run-123", "F06", "rule", "scripted")
     out = capsys.readouterr().out
     assert "AUTOIMMUNE" in out
@@ -38,6 +43,48 @@ def test_print_header(capsys):
     assert "Fault:          F06" in out
     assert "Diagnosis Mode: rule" in out
     assert "Patch Mode:     scripted" in out
+
+
+def test_print_header_uses_centered_figlet_gradient_when_color_is_supported(monkeypatch, capsys):
+    monkeypatch.setattr(terminal.style, "enabled", True)
+    monkeypatch.setattr(terminal.shutil, "get_terminal_size", lambda fallback: os.terminal_size((100, 24)))
+
+    print_header("run-123", "F01", "rule", "scripted")
+    out = capsys.readouterr().out
+    plain = re.sub(r"\033\[[0-9;]*m", "", out)
+
+    assert "\033[38;2;" in out
+    assert "AUTOMATED SOFTWARE REPAIR ENGINE" in plain
+    assert "Run ID:         run-123" in plain
+    title = terminal._figlet_lines(100)
+    assert title is not None and max(map(len, title)) < 100
+    first_title_line = next(line for line in title if line.strip())
+    assert terminal._center(first_title_line, 100) in plain.splitlines()
+    assert terminal._center("AUTOMATED SOFTWARE REPAIR ENGINE", 100) in plain.splitlines()
+
+
+def test_print_header_uses_plain_title_without_color(monkeypatch, capsys):
+    monkeypatch.setattr(terminal.style, "enabled", False)
+    monkeypatch.setattr(terminal.shutil, "get_terminal_size", lambda fallback: os.terminal_size((80, 24)))
+
+    print_header("run-123", "F01", "rule", "scripted")
+    out = capsys.readouterr().out
+
+    assert "\033[" not in out
+    assert "AUTOIMMUNE" in out
+    assert "AUTOMATED SOFTWARE REPAIR ENGINE" in out
+
+
+def test_print_header_falls_back_when_figlet_rendering_is_unavailable(monkeypatch, capsys):
+    monkeypatch.setattr(terminal.style, "enabled", True)
+    monkeypatch.setattr(terminal, "_figlet_lines", lambda width: None)
+    monkeypatch.setattr(terminal.shutil, "get_terminal_size", lambda fallback: os.terminal_size((80, 24)))
+
+    print_header("run-123", "F01", "rule", "scripted")
+    out = capsys.readouterr().out
+
+    assert "AUTOIMMUNE" in out
+    assert "\033[38;2;" not in out
 
 
 def test_print_stage(capsys):

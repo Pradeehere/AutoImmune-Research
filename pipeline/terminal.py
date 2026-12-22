@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import sys
 from typing import Sequence
 
@@ -124,6 +125,46 @@ class Style:
 
 style = Style()
 
+_BANNER_GRADIENT = ((34, 211, 238), (59, 130, 246), (167, 139, 250))
+
+
+def _figlet_lines(width: int) -> list[str] | None:
+    """Render the project name with the bundled slant FIGlet font when the terminal can display it."""
+    try:
+        from pyfiglet import Figlet
+    except ImportError:
+        return None
+
+    try:
+        rendered = Figlet(font="slant", width=max(width, 80)).renderText("AUTOIMMUNE")
+    except (OSError, ValueError):
+        return None
+
+    lines = [line.rstrip() for line in rendered.splitlines()]
+    if not lines or max(map(len, lines)) > width:
+        return None
+    return lines
+
+
+def _gradient(text: str) -> str:
+    """Apply a cyan-to-blue-to-purple ANSI true-colour gradient to a line."""
+    if not text:
+        return text
+
+    colored = []
+    for index, character in enumerate(text):
+        position = index / max(len(text) - 1, 1) * (len(_BANNER_GRADIENT) - 1)
+        segment = min(int(position), len(_BANNER_GRADIENT) - 2)
+        amount = position - segment
+        start, end = _BANNER_GRADIENT[segment:segment + 2]
+        red, green, blue = (round(a + (b - a) * amount) for a, b in zip(start, end))
+        colored.append(f"\033[38;2;{red};{green};{blue}m{character}")
+    return "".join(colored) + style.RESET
+
+
+def _center(text: str, width: int) -> str:
+    return " " * max(0, (width - len(text)) // 2) + text
+
 
 def _safe_symbol(unicode_char: str, ascii_fallback: str) -> str:
     """Return unicode symbol if encodable by stdout, otherwise ascii fallback."""
@@ -157,15 +198,26 @@ def format_status(status: str) -> str:
 
 
 def print_header(run_id: str, fault: str, diag_mode: str, patch_mode: str, extra_note: str | None = None, mode_label: str | None = None) -> None:
-    """Display the required modern AutoImmune terminal header."""
-    w = 78
-    sep_heavy = "=" * w
-    sep_subtle = "-" * w
+    """Display the AutoImmune startup banner and run metadata."""
+    w = max(1, shutil.get_terminal_size((78, 24)).columns)
+    separator_width = min(w, 78)
+    sep_heavy = "=" * separator_width
+    sep_subtle = "-" * separator_width
 
-    print(sep_heavy)
-    print(f"{style.BOLD_CYAN}AUTOIMMUNE{style.RESET}")
-    print(f"{style.BOLD}AUTOMATED SOFTWARE REPAIR ENGINE{style.RESET}")
-    print(sep_subtle)
+    print(f"{style.DIM}{sep_heavy}{style.RESET}")
+    if style.enabled:
+        title_lines = _figlet_lines(w)
+    else:
+        title_lines = None
+    if title_lines:
+        for line in title_lines:
+            print(_gradient(_center(line, w)))
+    else:
+        print(_center("AUTOIMMUNE", w))
+    subtitle = "AUTOMATED SOFTWARE REPAIR ENGINE"
+    print(f"{style.BOLD_YELLOW}{_center(subtitle, w)}{style.RESET}")
+    print(f"{style.DIM}{sep_subtle}{style.RESET}")
+
     print(f"Run ID:         {style.BOLD}{run_id}{style.RESET}")
     print(f"Fault:          {style.BOLD}{fault}{style.RESET}")
     print(f"Diagnosis Mode: {diag_mode}")
