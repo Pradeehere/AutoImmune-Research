@@ -2,4 +2,5 @@ pyyaml
 requests
 jsonschema
 pandas
+pyfiglet
 pytest
