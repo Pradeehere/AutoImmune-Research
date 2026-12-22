@@ -4,6 +4,7 @@ import { SiteHeader } from '../../components/layout/SiteHeader';
 import { linkTo } from '../../lib/router';
 import { consolePath } from '../../lib/routes';
 import { ACTOR_LABEL, GATES_EXPLAINED, PIPELINE_STAGES } from '../../lib/stages';
+import { takesFocus } from '../../lib/focus';
 import { AppLiquidNav, AppNavItem } from '../../components/layout/AppLiquidNav';
 import { House, Workflow, ClipboardCheck, LayoutDashboard, Users } from 'lucide-react';
 import { Cohort } from '../../types/evidence';
@@ -137,7 +138,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ snapshot, snapshotErro
         </div>
       </SiteHeader>
 
-      <main id="content" tabIndex={-1} className="flex flex-1 flex-col outline-none">
+      <main id="content" ref={takesFocus} tabIndex={-1} className="flex flex-1 flex-col outline-none">
         <section className={SECTION}>
           <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
             <div className="flex flex-col gap-6 lg:col-span-7">

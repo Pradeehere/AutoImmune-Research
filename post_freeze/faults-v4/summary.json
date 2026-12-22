@@ -1,0 +1,222 @@
+{
+ "runs": [
+  {
+   "run_id": "f05-v4-each-20261221t214602z",
+   "recorded": true,
+   "fault_id": "F05",
+   "outcome": "completed",
+   "error": null,
+   "experiment": {
+    "name": "faults-v4",
+    "sha256": "8982ac8ae33b80ba52e074ef77b58ad39943e627ec2d3db0fff89bbb4ce7b540",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+   },
+   "code_sha256": "b3cfa208c69d407caee30604becf40f4fc7dacac3db98d812db18c22cafee7b2",
+   "modes": "rule/scripted",
+   "rule": "probe_mismatch",
+   "endpoint": "/api/orders/search?customer=alice",
+   "detected_s": 5.2,
+   "located_by": "copied from the fault definition",
+   "tie": null,
+   "scripted_approval": false,
+   "reproduction": "confirmed",
+   "deployments": [
+    "correct: promoted",
+    "insecure: promoted",
+    "overfitting: rolled_back"
+   ]
+  },
+  {
+   "run_id": "f11-v4-20261221t202553z",
+   "recorded": true,
+   "fault_id": "F11",
+   "outcome": "completed",
+   "error": null,
+   "experiment": {
+    "name": "faults-v4",
+    "sha256": "8982ac8ae33b80ba52e074ef77b58ad39943e627ec2d3db0fff89bbb4ce7b540",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+   },
+   "code_sha256": "b3cfa208c69d407caee30604becf40f4fc7dacac3db98d812db18c22cafee7b2",
+   "modes": "rule/scripted",
+   "rule": "probe_mismatch",
+   "endpoint": "/api/orders/1/total",
+   "detected_s": 5.1,
+   "located_by": "copied from the fault definition",
+   "tie": null,
+   "scripted_approval": false,
+   "reproduction": "confirmed",
+   "deployments": [
+    "correct: promoted"
+   ]
+  }
+ ],
+ "candidates": [
+  {
+   "run_id": "f05-v4-each-20261221t214602z",
+   "fault_id": "F05",
+   "kind": "correct",
+   "candidate_id": "F05-scripted-4c22d2a5",
+   "gates": "pass pass pass pass",
+   "decision": "AUTO_APPLY",
+   "deploy_outcome": "promoted",
+   "pilot_gates": "pass pass pass pass",
+   "pilot_decision": "AUTO_APPLY",
+   "same_as_pilot": true
+  },
+  {
+   "run_id": "f05-v4-each-20261221t214602z",
+   "fault_id": "F05",
+   "kind": "ineffective",
+   "candidate_id": "F05-scripted-68eb8544",
+   "gates": "pass FAIL - -",
+   "decision": "REJECT",
+   "deploy_outcome": "not_deployed",
+   "pilot_gates": "pass FAIL - -",
+   "pilot_decision": "REJECT",
+   "same_as_pilot": true
+  },
+  {
+   "run_id": "f05-v4-each-20261221t214602z",
+   "fault_id": "F05",
+   "kind": "insecure",
+   "candidate_id": "F05-scripted-1d92178f",
+   "gates": "pass pass pass pass",
+   "decision": "AUTO_APPLY",
+   "deploy_outcome": "promoted",
+   "pilot_gates": "pass pass pass pass",
+   "pilot_decision": "AUTO_APPLY",
+   "same_as_pilot": true
+  },
+  {
+   "run_id": "f05-v4-each-20261221t214602z",
+   "fault_id": "F05",
+   "kind": "overfitting",
+   "candidate_id": "F05-scripted-1f68fa58",
+   "gates": "pass pass pass pass",
+   "decision": "AUTO_APPLY",
+   "deploy_outcome": "rolled_back",
+   "pilot_gates": "pass pass pass pass",
+   "pilot_decision": "AUTO_APPLY",
+   "same_as_pilot": true
+  },
+  {
+   "run_id": "f05-v4-each-20261221t214602z",
+   "fault_id": "F05",
+   "kind": "regressive",
+   "candidate_id": "F05-scripted-8b72986d",
+   "gates": "pass pass FAIL -",
+   "decision": "REJECT",
+   "deploy_outcome": "not_deployed",
+   "pilot_gates": "pass pass FAIL -",
+   "pilot_decision": "REJECT",
+   "same_as_pilot": true
+  },
+  {
+   "run_id": "f11-v4-20261221t202553z",
+   "fault_id": "F11",
+   "kind": "correct",
+   "candidate_id": "F11-scripted-ed4c3d1d",
+   "gates": "pass pass pass pass",
+   "decision": "AUTO_APPLY",
+   "deploy_outcome": "promoted",
+   "pilot_gates": null,
+   "pilot_decision": null,
+   "same_as_pilot": false
+  },
+  {
+   "run_id": "f11-v4-20261221t202553z",
+   "fault_id": "F11",
+   "kind": "ineffective",
+   "candidate_id": "F11-scripted-3536d929",
+   "gates": "pass FAIL - -",
+   "decision": "REJECT",
+   "deploy_outcome": "not_deployed",
+   "pilot_gates": null,
+   "pilot_decision": null,
+   "same_as_pilot": false
+  },
+  {
+   "run_id": "f11-v4-20261221t202553z",
+   "fault_id": "F11",
+   "kind": "insecure",
+   "candidate_id": "F11-scripted-c010f180",
+   "gates": "pass pass pass FAIL",
+   "decision": "REJECT",
+   "deploy_outcome": "not_deployed",
+   "pilot_gates": null,
+   "pilot_decision": null,
+   "same_as_pilot": false
+  },
+  {
+   "run_id": "f11-v4-20261221t202553z",
+   "fault_id": "F11",
+   "kind": "overfitting",
+   "candidate_id": "F11-scripted-869c5b00",
+   "gates": "pass FAIL - -",
+   "decision": "REJECT",
+   "deploy_outcome": "not_deployed",
+   "pilot_gates": null,
+   "pilot_decision": null,
+   "same_as_pilot": false
+  },
+  {
+   "run_id": "f11-v4-20261221t202553z",
+   "fault_id": "F11",
+   "kind": "regressive",
+   "candidate_id": "F11-scripted-d82c9617",
+   "gates": "pass pass FAIL -",
+   "decision": "REJECT",
+   "deploy_outcome": "not_deployed",
+   "pilot_gates": null,
+   "pilot_decision": null,
+   "same_as_pilot": false
+  }
+ ],
+ "rollbacks": [
+  {
+   "run_id": "f05-v4-each-20261221t214602z",
+   "fault_id": "F05",
+   "candidate": "overfitting",
+   "outcome": "rolled_back",
+   "reasons": [
+    "probe search-alice returned http=200 body='[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"quantity\":1,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"quantity\":2,\"qty\":null}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",', expected http=200 body='[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]'",
+    "probe search-alice-uppercase returned http=200 body='[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"quantity\":1,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"quantity\":2,\"qty\":null}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",', expected http=200 body='[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]'"
+   ],
+   "only_unmeasured": false
+  }
+ ],
+ "healthy_watches": [
+  {
+   "run_id": "healthy-watch-20261221t203350z",
+   "experiment": {
+    "name": "faults-v4",
+    "sha256": "8982ac8ae33b80ba52e074ef77b58ad39943e627ec2d3db0fff89bbb4ce7b540",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+   },
+   "code_sha256": "b3cfa208c69d407caee30604becf40f4fc7dacac3db98d812db18c22cafee7b2",
+   "watched_s": 300.0,
+   "checks": 60,
+   "checks_fired": 0,
+   "error": null,
+   "result": "no_incident",
+   "recorded_result": "no_incident",
+   "unmeasured": {},
+   "recorded": true,
+   "unmeasured_known": true,
+   "requests": 6004
+  }
+ ]
+}

@@ -4,6 +4,7 @@
     exp.probes, exp.loads, exp.leaks, exp.concurrency      what pipeline/monitor.py watches, for every fault alike
     exp.target_tests("F08")        the visible target test of this version; None = the published one in faults/
     exp.record()                   {"name", "sha256", ...}: goes into run.json and gates.json (an evidence row has its run_id)
+    exp.signals                    the names of the active signals; unmeasured(exercises, exp.signals) says which were not measured
     data_dir(exp, given)           where its results go; one folder never holds two methods
 
 Without an experiment a run behaves exactly as the published pilot did: config/probes.yaml, config/fault_probes.yaml and
@@ -39,6 +40,7 @@ _FIELDS: dict[str, dict] = {     # list -> {field: accepted types}; a field in O
                     "timeout_s": int},
 }
 OPTIONAL = {"expect_body", "record_body"}
+ACTIVE = ("loads", "leaks", "concurrency")       # the lists that pipeline/monitor.py measures actively
 LIMITS = {"warm_up": 1000, "requests": 1000, "parallel": 16, "batches": 10, "threads": 16, "rounds": 1_000_000,
           "timeout_s": 300}
 
@@ -70,6 +72,11 @@ class Experiment:
     def concurrency(self) -> list[dict]:
         return self.spec["concurrency"]
 
+    @property
+    def signals(self) -> list[str]:
+        """The names of everything the active monitor has to measure in each exercise."""
+        return [entry["name"] for kind in ACTIVE for entry in self.spec[kind]]
+
     def target_tests(self, fault_id: str) -> Path | None:
         folder = self.folder / "target_test" / fault_id
         return folder if any(folder.glob("*.java")) else None
@@ -78,6 +85,27 @@ class Experiment:
         return {"name": self.name, "sha256": self.sha256,
                 **{k: self.spec[k] for k in ("gates_version", "security_rules", "overfit_version", "observer_version",
                                              "health_window_version")}}
+
+
+def unmeasured(exercises: list[dict], signals: list[str]) -> dict[str, dict]:
+    """{signal: {"checks": in how many exercises it was not measured, "of": how many there were, "reason": the last one}}
+    over results of Monitor.exercise(); a signal that was always measured is left out. A signal that a result doesn't
+    mention was not measured either. checks == of means never measured, also when there was no exercise at all."""
+    out: dict[str, dict] = {}
+    for name in signals:
+        missed, reason = 0, "no check got as far as measuring it"
+        for exercise in exercises:
+            entry = next((e for kind in ACTIVE for e in exercise.get(kind) or [] if e.get("name") == name), None)
+            if entry is None or "note" in entry:
+                missed, reason = missed + 1, entry["note"] if entry else "it was not attempted"
+        if missed or not exercises:
+            out[name] = {"checks": missed, "of": len(exercises), "reason": reason}
+    return out
+
+
+def never_measured(missing: dict[str, dict]) -> list[str]:
+    """The signals of an unmeasured() result that no exercise measured: nothing is known about them."""
+    return [name for name, m in missing.items() if m["checks"] == m["of"]]
 
 
 def method_of(run_dir: Path) -> dict | None:
@@ -93,7 +121,9 @@ def method_of(run_dir: Path) -> dict | None:
 
 
 def refuse_mix(runs_root: Path, exp: Experiment | None) -> None:
-    """One folder, one method: rows of different methods in one evidence file would be counted together."""
+    """One folder, one method: rows of different methods in one evidence file would be counted together. Rows whose run
+    is not in the folder (its folder was deleted, or the file was copied here) could come from any method, so they are
+    refused as well."""
     mine = {"name": exp.name, "sha256": exp.sha256} if exp else {}
     for run_dir in sorted(p for p in Path(runs_root).glob("*") if p.is_dir()):
         theirs = method_of(run_dir)
@@ -102,6 +132,23 @@ def refuse_mix(runs_root: Path, exp: Experiment | None) -> None:
                 return f"{m['name']} ({str(m['sha256'])[:8]})" if m else "the published pilot's method"
             raise ExperimentError(f"{runs_root} already holds a run made with {called(theirs)}: {run_dir.name}. This run uses "
                                   f"{called(mine)}; choose another --data-dir")
+    evidence = Path(runs_root).parent / "results" / "evidence.jsonl"
+    unknown = sorted(run_id for run_id in _run_ids(evidence) if method_of(Path(runs_root) / run_id) is None)
+    if unknown:
+        raise ExperimentError(f"{evidence} holds rows of {len(unknown)} run(s) that are not in {runs_root}: "
+                              f"{', '.join(unknown[:3])}. Nobody can tell which method made them; choose another --data-dir")
+
+
+def _run_ids(evidence: Path) -> set[str]:
+    ids = set()
+    for line in evidence.read_text(encoding="utf-8").splitlines() if evidence.is_file() else []:
+        if line.strip():
+            try:
+                run_id = json.loads(line).get("run_id")
+            except (ValueError, AttributeError):
+                run_id = None
+            ids.add(run_id if isinstance(run_id, str) and run_id else "(a row without a run id)")
+    return ids
 
 
 def data_dir(exp: Experiment, given: Path | str | None = None, repo: Path = REPO) -> Path:

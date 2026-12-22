@@ -2,7 +2,7 @@
 
 21 December 2026. Tested on a local installation on one Windows computer. This is a review by the author of the changes with automated tests, **not an independent penetration test**.
 
-**Result:** no Critical or High finding is open. The 64 known problems in the Java libraries are down to 3, and none of those applies here. A second, separate review of the platform code found 20 more problems. All are fixed, each with a test that fails on the old code.
+**Result:** no Critical or High finding that applies to this project is open. The 64 known problems in the Java libraries are down to 3. **Two of these three are rated Critical** and one Moderate; they have no fix for this Spring line, and the service doesn't use the affected parts. A second, separate review of the platform code found 20 more problems. All are fixed, each with a test that fails on the old code.
 
 ## Changes and how each was tested
 
@@ -48,9 +48,9 @@ The 14 of the 20 that concern security or availability:
 | Problem | Now | Tested by |
 |---|---|---|
 | A security problem written in a slightly different way passed gate V3: `java.lang.Runtime.getRuntime().exec(…)` instead of `Runtime.getRuntime().exec(…)` | `config/semgrep-v2.yml` finds the same problems however the call is written. The platform and `faults-v4` use it; the pilot keeps its old rules. On the 61 prepared patches it finds 10 of 12 insecure ones instead of 9, and reports nothing on the other 49 | `tests/test_security_rules.py` |
-| A patch could hide a special case for the tested value behind a constant, a list, a map or a difference | The overfitting check of `faults-v4` follows these forms, and a flagged patch goes to a person. On the platform every patch goes to a person anyway | `tests/test_overfit_v3.py` |
+| A patch could hide a special case for the tested value behind a constant, a list, a map or a difference | The overfitting check of `faults-v4` follows these forms, and a flagged patch goes to a person. Other forms still pass, see [Known limitations](KNOWN_LIMITATIONS.md#what-the-system-cant-promise). On the platform every patch goes to a person anyway | `tests/test_overfit_v3.py` |
 | A measurement that wasn't there counted as "no leak" | It counts as not measured, never as passed | `tests/test_monitor.py` |
-| Run records contained the name of the computer and private folders | New runs store only a hash of the name, and private folders as `.` or `~`. **Three run records of 21 December (`post_freeze/faults-v2/`) still contain them** | `tests/test_record.py`, `tests/test_recovery.py` |
+| Run records contained the name of the computer and private folders | New runs store only a hash of the name, and private folders as `.` or `~`. **Three run records of 21 December (`post_freeze/faults-v2/`) still contain them.** Approval records still name the Windows user who ran the command | `tests/test_record.py`, `tests/test_recovery.py` |
 
 ### Found by the final review on 21 December
 
@@ -87,14 +87,14 @@ No container gets the Docker socket. Only the worker, a normal program on the co
 | Secrets in the whole Git history (gitleaks 8.30.1) | 0. The default rules flagged 195 values: 193 are SHA-256 cache keys, one is a made-up test value, one is a run ID. The exceptions are in `.gitleaks.toml` and `.gitleaksignore`. |
 | Secrets in the files of this upgrade | 0 |
 | CI workflows (actionlint) | 0 |
-| Java libraries (OSV-Scanner 2.8.0) | 64 advisories before, **3** now. None applies; the reasons are in `config/osv-scanner.toml`, and CI fails on any other |
+| Java libraries (OSV-Scanner 2.8.0) | 64 advisories before, **3** now, two rated Critical and one Moderate. None applies; the reasons are in `config/osv-scanner.toml`, and CI fails on any other |
 
 ## Java advisories
 
 The libraries in `app/pom.xml` were updated on 21 December 2026: Spring Boot 3.5.16, Tomcat 10.1.63, Jackson 2.21.10 and Log4j API 2.25.6. All 11 tests of the service pass with them. The published experiment used the old ones, which stay in [experiments/pilot-v1](../../experiments/pilot-v1/README.md) so that it can be repeated.
 
 - **Before:** 64 advisories (9 critical, 22 high, 24 moderate, 9 low). Two could matter for this service: a denial of service in Micrometer and request smuggling in Tomcat. Both are gone.
-- **Left:** 3, with no fix for this Spring line. They concern event streams, XSLT pages and form errors, and the service has none of them. A fix needs Spring Boot 4.
+- **Left:** 3, with no fix for this Spring line: two rated Critical (event streams, GHSA-j9f9-w8pj-32f8, and XSLT pages, GHSA-pc63-qcmh-9cmg) and one Moderate (form errors, GHSA-549f-4rpc-3rw9). The service has none of these parts today. Adding one would make the advisory apply. A fix needs Spring Boot 4.
 - "Reachable" in the table at the end is judged from the service's code and settings. No attack was tried.
 
 ## Open risks

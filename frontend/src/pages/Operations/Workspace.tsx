@@ -4,7 +4,7 @@ import { linkTo, useQuery } from '../../lib/router';
 import { operationsPath } from '../../lib/routes';
 import { api, isWriter, useOperations, useResource, type Resource } from './client';
 import { Filter, Hash, JobRow, listPath, Pager, ProjectFilter, ReleaseRow, Row, Rows } from './lists';
-import { ActionError, button, Confirm, Empty, EventList, field, link, Loaded, PageHead, Section, Tag, Time, useAction } from './parts';
+import { ActionError, button, Confirm, Empty, EventList, field, link, Loaded, PageHead, Section, Tag, Time, useAction, useConfirm } from './parts';
 import type { EventPage, Incident, Job, Page, PlatformStatus, Project, Release } from './model';
 
 const REFRESH_MS = 20_000;
@@ -159,16 +159,18 @@ export const IncidentsView: React.FC = () => {
   const [query] = useQuery();
   const incidents = useResource<Page<Incident>>(listPath('/v1/incidents', query, ['project', 'cursor']), query.get('cursor') ? [] : ['incident']);
   const projects = useResource<Project[]>('/v1/projects?limit=100', ['project']);
-  const { pending, error, run, clear } = useAction();
-  const [report, setReport] = useState<{ project: string; attempt: string }>();
+  const request = useAction();
+  const { pending, error, run } = request;
+  const { asking: report, ask, update, close, late } = useConfirm<{ project: string; attempt: string }>(request);
   const configured = projects.data?.filter((project) => project.configured) ?? [];
   return (
     <>
       <PageHead title="Incidents">
         {isWriter(session) && configured.length > 0 && (
-          <button type="button" className={button} onClick={() => { clear(); setReport({ project: configured[0].slug, attempt: crypto.randomUUID() }); }}>Report a failed test</button>
+          <button type="button" className={button} onClick={() => ask({ project: configured[0].slug, attempt: crypto.randomUUID() })}>Report a failed test</button>
         )}
       </PageHead>
+      {late && <div className="mb-4">{late}</div>}
       <div className="mb-4 flex flex-wrap gap-3"><ProjectFilter /></div>
       <Loaded from={incidents}>
         {({ items, next_cursor }) => (
@@ -190,16 +192,16 @@ export const IncidentsView: React.FC = () => {
         )}
       </Loaded>
       {report && (
-        <Confirm title="Report a failed test" confirm="Record incident" pending={pending} error={error} onClose={() => setReport(undefined)}
+        <Confirm title="Report a failed test" confirm="Record incident" pending={pending} error={error} onClose={close}
           onConfirm={() => void run(async () => {
             await api(`/v1/projects/${report.project}/incidents`, { method: 'POST', body: { attempt_id: report.attempt } });
-            setReport(undefined);
+            close();
             incidents.reload();
             notify({ text: 'Incident recorded' });
           })}>
           <p>This records that the project's registered target test failed. It starts nothing by itself.</p>
           <label className="flex flex-col gap-1 font-medium text-text">Project
-            <select className={field} value={report.project} onChange={(event) => setReport({ ...report, project: event.target.value })}>
+            <select className={field} value={report.project} onChange={(event) => update({ ...report, project: event.target.value })}>
               {configured.map((project) => <option key={project.id}>{project.slug}</option>)}
             </select>
           </label>
@@ -210,7 +212,9 @@ export const IncidentsView: React.FC = () => {
 };
 
 const AREAS: Array<[string, string]> = [['job', 'Jobs'], ['release', 'Releases'], ['approval', 'Approvals'], ['patch', 'Patches'],
-  ['project', 'Projects'], ['incident', 'Incidents'], ['session', 'Sign-ins'], ['credential', 'Credentials']];
+  ['project', 'Projects'], ['incident', 'Incidents'], ['session', 'Sign-ins'], ['credential', 'Credentials'],
+  // evidence.imported (pipeline/persistence.py): an evidence archive was imported. The history API accepts this area too.
+  ['evidence', 'Evidence imports']];
 
 export const EventsView: React.FC = () => {
   const { events, connection } = useOperations();

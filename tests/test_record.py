@@ -279,3 +279,12 @@ def test_default_repository_paths_are_unchanged(monkeypatch):
     root, runs, ev = record.data_paths()
     assert ev == record.EVIDENCE_PATH == Path(record.REPO) / "results" / "evidence.jsonl"
     assert runs == Path(record.REPO) / "runs"
+
+
+def test_a_candidate_that_was_not_deployed_is_never_recorded_as_rolled_back(tmp_path):
+    path = tmp_path / "evidence.jsonl"
+    with pytest.raises(InvalidEvidenceRow, match="refused at rolled_back: a candidate that was not deployed"):
+        append_row(_row(deployed=False, rolled_back=True), path)
+    assert not path.exists()
+    for deployed, rolled_back in ((False, None), (False, False), (True, None), (True, False), (True, True), (None, None)):
+        validate_row(_row(deployed=deployed, rolled_back=rolled_back))

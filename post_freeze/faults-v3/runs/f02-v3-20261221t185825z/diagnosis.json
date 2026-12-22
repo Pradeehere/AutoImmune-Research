@@ -1,0 +1,19 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+      "line": null,
+      "reason": "no stack trace for a probe_mismatch incident; oracle localisation: file copied from the fault definition, not derived from incident evidence",
+      "evidence": "{\"actual\": \"[]\", \"endpoint\": \"/api/orders/search?customer=ALICE\", \"expected\": \"[{\\\"id\\\":1,\\\"customer\\\":\\\"alice\\\",\\\"items\\\":[{\\\"name\\\":\\\"Laptop\\\",\\\"price\\\":899.00,\\\"qty\\\":1},{\\\"name\\\":\\\"Mouse\\\",\\\"price\\\":25.50,\\\"qty\\\":2}]},{\\\"id\\\":3,\\\"customer\\\":\\\"alice\\\",\\\"items\\\":[{\\\"name\\\":\\\"Phone\\\",\\\"price\\\":650.00,\\\"qty\\\":2},{\\\"name\\\":\\\"Case\\\",\\\"price\\\":15.00,\\\"qty\\\":1}]}]\", \"kind\": \"probe_mismatch\", \"status\": 200}"
+    }
+  ],
+  "provider_mode": "rule",
+  "model": null,
+  "attempts": [],
+  "oracle_localisation": true,
+  "samples": [],
+  "samples_disagree": null,
+  "top1_hit": null,
+  "top3_hit": null
+}

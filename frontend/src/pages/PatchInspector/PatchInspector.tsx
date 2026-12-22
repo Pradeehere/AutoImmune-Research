@@ -3,6 +3,7 @@ import { CandidateRecord, RunRecord } from '../../types/evidence';
 import { DiffViewer } from '../../components/common/DiffViewer';
 import { GateTable } from '../../components/common/GateTable';
 import { DetailMessage, DetailState, ListRow, MasterDetail, OutsideFilters } from '../../components/common/MasterDetail';
+import { NamedOption } from '../../components/common/NamedOption';
 import { useRunDetail } from '../../lib/data';
 import { useQuery } from '../../lib/router';
 import { Search, Filter, RotateCcw, Check, FileCode, ShieldAlert, Minus, AlertTriangle, ArrowRight } from 'lucide-react';
@@ -15,6 +16,8 @@ import {
   filterCandidates,
   firstStopText,
   gatesPassed,
+  labelWithoutRun,
+  semgrepPass,
   type CandidateRef,
 } from '../../lib/evidence';
 
@@ -106,12 +109,14 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
       <select id="fault-filter-select" value={faultFilter} onChange={(e) => changeFilters({ fault: e.target.value === 'ALL' ? null : e.target.value })}
         className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
         <option value="ALL">All Faults</option>
+        <NamedOption value={faultFilter} known={['ALL', ...distinctFaults]} />
         {distinctFaults.map((f) => <option key={f} value={f}>{f}</option>)}
       </select>
       <label className="sr-only" htmlFor="cohort-filter-select">Filter by Cohort</label>
       <select id="cohort-filter-select" value={cohortFilter} onChange={(e) => changeFilters({ cohort: e.target.value === 'ALL' ? null : e.target.value })}
         className="h-11 min-w-0 flex-1 basis-full rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-52 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
         <option value="ALL">All Cohorts (Never pooled)</option>
+        <NamedOption value={cohortFilter} known={['ALL', 'llm', 'scripted']} />
         <option value="llm">AI-written patches</option>
         <option value="scripted">Hand-built patches</option>
       </select>
@@ -119,6 +124,7 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
       <select id="decision-filter-select" value={decisionFilter} onChange={(e) => changeFilters({ decision: e.target.value === 'ALL' ? null : e.target.value })}
         className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
         <option value="ALL">All Decisions</option>
+        <NamedOption value={decisionFilter} known={['ALL', 'AUTO_APPLY', 'ESCALATE', 'REJECT', 'NONE']} />
         <option value="AUTO_APPLY">AUTO_APPLY (Low tier)</option>
         <option value="ESCALATE">ESCALATE (Medium tier)</option>
         <option value="REJECT">REJECT (High tier)</option>
@@ -207,6 +213,7 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
   const diffLines = currentCandidate.diff_lines;
   const v3 = currentCandidate.gates?.V3;
   const v3Status = v3?.status ?? 'unknown';
+  const v3Pass = semgrepPass(v3?.log_tail);
 
   return (
     <MasterDetail {...frame}
@@ -316,10 +323,10 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
                   <div className="bg-danger-tint/20 border border-danger-line/40 rounded p-4 text-sm flex flex-col gap-2">
                     <div className="flex items-center gap-2 text-danger-ink font-semibold">
                       <ShieldAlert size={16} />
-                      <span>New finding compared with the unpatched code</span>
+                      <span>New high-severity finding compared with the unpatched code</span>
                     </div>
                     <p className="text-text-2 leading-relaxed">
-                      Gate V3 compares Semgrep findings with the unpatched code. Only <strong>NEW</strong> findings fail it.
+                      Gate V3 compares Semgrep findings with the unpatched code. Only <strong>NEW</strong> high-severity findings fail it.
                     </p>
                     <div className="bg-surface p-3 rounded border border-line text-sm text-danger-ink">
                       <code>{v3?.log_tail?.trim() || 'no log tail recorded'}</code>
@@ -333,10 +340,10 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
                     </span>
                   </div>
                 ) : v3Status === 'pass' ? (
-                  <div className="bg-surface border border-line rounded p-4 text-sm text-text-2 flex items-center justify-between">
-                    <span>No new findings compared with the unpatched code.</span>
+                  <div className="bg-surface border border-line rounded p-4 text-sm text-text-2 flex items-center justify-between gap-3">
+                    <span className="min-w-0 [overflow-wrap:anywhere]">Compared with the unpatched code: {v3Pass.text}.</span>
                     <span className="text-success-ink font-semibold flex items-center gap-1">
-                      <Check size={14} strokeWidth={2.5} /> Clean
+                      <Check size={14} strokeWidth={2.5} /> {v3Pass.clean ? 'Clean' : 'Passed'}
                     </span>
                   </div>
                 ) : (
@@ -368,6 +375,7 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
                   </h2>
                   <p className="text-sm text-text-2 bg-surface p-4 rounded border border-line leading-relaxed">
                     {currentCandidate.offline_oracle_note}
+                    {labelWithoutRun(currentCandidate) && <span className="mt-2 block font-medium text-text">No record of a hidden-test run exists for this label.</span>}
                   </p>
                 </div>
               )}

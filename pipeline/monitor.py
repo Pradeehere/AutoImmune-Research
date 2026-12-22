@@ -237,8 +237,10 @@ class Monitor:
                 self._by_image[key] = result
             return result
 
-        for spec in self.exp.concurrency if image else ():
-            add("concurrency", spec, lambda: probe(spec, image))                                                      # noqa: B023
+        if image:
+            image_id: str = image
+            for spec in self.exp.concurrency:
+                add("concurrency", spec, lambda: probe(spec, image_id))                                               # noqa: B023
         for spec in self.exp.loads:
             add("loads", spec, lambda: self._judge_load(spec))                                                        # noqa: B023
         for spec in self.exp.leaks:

@@ -1,0 +1,39 @@
+{
+  "run_id": "f01-v4-live-20261221t204818z",
+  "fault_id": "F01",
+  "diag_mode": "live",
+  "patch_mode": "live",
+  "incident_rule": "probe_5xx",
+  "diagnosed_file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+  "oracle_localisation": false,
+  "choice": "AUTO_APPLY with the fewest diff lines (15)",
+  "seconds": 355,
+  "candidates": [
+    {
+      "candidate_id": "F01-live-1-6cb58987",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "tier": "low",
+      "decision": "AUTO_APPLY",
+      "deployed": true,
+      "result": "promoted"
+    },
+    {
+      "candidate_id": "F01-live-2-55d14ab3",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "tier": "medium",
+      "decision": "ESCALATE",
+      "deployed": false,
+      "result": "awaiting review"
+    }
+  ]
+}

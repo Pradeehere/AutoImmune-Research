@@ -20,6 +20,13 @@ _SEVERITY = {"job.dead": "error", "release.rolled_back": "error", "approval.bind
              "job.succeeded": "success", "release.promoted": "success"}
 _STATE_SEVERITY = {"promoted": "success", "rolled_back": "error", "unverified": "error", "aborted": "warning",
                    "rejected": "warning"}
+_PROGRESS_SEVERITY = {"fail": "warning", "error": "error", "timeout": "error"}
+
+
+def _severity_of(table: dict[str, str], value: object) -> str:
+    """table's severity for an event body value; a missing value (None) or one that is not a string, such as a list a
+    malformed body holds, is not a known state or status and is "info" instead of an unhashable-key TypeError."""
+    return table.get(value, "info") if isinstance(value, str) else "info"
 
 
 class BadCursor(ValueError):
@@ -129,11 +136,11 @@ def event_view(event: dict) -> dict:
     kind, body = event["kind"], event.get("body") or {}
     severity = _SEVERITY.get(kind, "info")
     if kind == "release.state_changed":
-        severity = _STATE_SEVERITY.get(body.get("to"), "info")
+        severity = _severity_of(_STATE_SEVERITY, body.get("to"))
     elif kind == "job.queued" and body.get("reason"):
         severity = "warning"                                       # requeued after a failure or a lost lease
     elif kind == "job.progress":
-        severity = {"fail": "warning", "error": "error", "timeout": "error"}.get(body.get("status"), "info")
+        severity = _severity_of(_PROGRESS_SEVERITY, body.get("status"))
         if body.get("step") == "baseline" and body.get("status") == "fail":
             severity = "info"                                      # the unpatched source is supposed to fail
     return {**event, "severity": severity}

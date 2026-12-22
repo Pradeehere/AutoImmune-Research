@@ -390,6 +390,16 @@ def test_base_images_come_from_the_dockerfile_without_build_stages(tmp_path):
     assert "eclipse-temurin:17-jre" in docker_health.base_images(deploy.REPO / "app" / "Dockerfile")
 
 
+@pytest.mark.parametrize("filled", [True, False])
+def test_preflight_notices_an_empty_maven_cache(filled):
+    """`docker run -v` creates the volume first, so an interrupted download leaves an empty one."""
+    def docker(args, timeout=30):
+        return subprocess.CompletedProcess(args, 0 if args[0] != "run" or filled else 2, "29\n", "")
+    report = docker_health.preflight(docker=docker, gates_only=True)
+    [cache] = [c for c in report["checks"] if c["name"].startswith("volume")]
+    assert (cache["status"] == "ok") is filled and report["ok"] is filled
+
+
 def test_preflight_stops_at_a_missing_daemon_and_reports_missing_images(monkeypatch):
     down = docker_health.preflight(docker=lambda a, timeout=30: subprocess.CompletedProcess(a, 1, "", "no daemon"))
     assert not down["ok"] and [c["name"] for c in down["checks"]] == ["docker"]
@@ -405,3 +415,12 @@ def test_bad_retry_settings_are_refused(monkeypatch):
     monkeypatch.setenv("AUTOIMMUNE_DOCKER_RETRIES", "many")
     with pytest.raises(ValueError, match="must be a number"):
         docker_health.attempts()
+
+
+@pytest.mark.parametrize("pid", [None, "123", 0, -5, 1.5])
+def test_a_missing_or_malformed_recorded_pid_is_a_process_that_does_not_exist(pid):
+    """owner["pid"] comes from run.json and can be missing (None); _process takes any value and only an int > 0 is
+    looked up."""
+    assert recovery._process(pid) == (False, None)
+    owner = {k: v for k, v in dead_owner(pid=pid).items() if pid is not None or k != "pid"}
+    assert recovery._owner_alive(owner) is False

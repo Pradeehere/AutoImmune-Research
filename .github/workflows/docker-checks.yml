@@ -93,6 +93,9 @@ jobs:
             sh -c "cp -r /src /tmp/app && cd /tmp/app && mvn -B -q -Dmaven.repo.local=/m2/repository clean test"
           python -m pipeline preflight --pull
       - name: Sandbox gates, lab release and hostile-container probes
+        # This job has Docker, the images, the Maven volume and the database: a test that skips without one of them fails.
+        env:
+          AUTOIMMUNE_REQUIRE_ALL: '1'
         run: python -m pytest -m docker -q -rs
 
   java-dependencies:

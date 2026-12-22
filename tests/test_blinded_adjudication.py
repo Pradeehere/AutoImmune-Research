@@ -220,3 +220,25 @@ def test_instructions_state_the_computed_candidate_and_fault_counts(tmp_path):
     ba.generate_blinded_packages(repo=fake_repo(tmp_path), handoff_dir=out)
     text = (out / "REVIEWER_INSTRUCTIONS.md").read_text(encoding="utf-8")
     assert "3 candidate patches for 2 fault scenarios" in text and "12 fault scenarios" not in text
+
+
+def test_sheets_saved_by_excel_with_a_byte_order_mark_are_read(tmp_path):
+    # Excel's "CSV UTF-8" adds a byte order mark. Read as plain utf-8 it became part of the first column name, so a
+    # master pack whose first column is blind_id was refused ("no blind_id column"), and a filled sheet whose first
+    # column is a reviewer field did not count as filled and could be blanked by a new generation.
+    def with_bom(path: Path) -> Path:
+        path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+        return path
+
+    master = with_bom(sheet(tmp_path, "master.csv", {"B1": "", "B2": ""}))
+    a = with_bom(sheet(tmp_path, "a.csv", {"B1": "ACCEPT", "B2": "REJECT"}))
+    b = with_bom(sheet(tmp_path, "b.csv", {"B1": "ACCEPT", "B2": "ESCALATE"}))
+    kappa, raw, dis = ba.evaluate_human_adjudication(a, b, master_csv=master)
+    assert raw == 0.5 and [d["blind_id"] for d in dis] == ["B2"]
+
+    filled = tmp_path / "filled.csv"
+    with open(filled, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=["deployment_verdict", "blind_id"])
+        w.writeheader()
+        w.writerow({"deployment_verdict": "ACCEPT", "blind_id": "B1"})
+    assert ba._has_reviewer_input(filled)

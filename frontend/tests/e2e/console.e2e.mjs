@@ -206,15 +206,29 @@ check('nothing moves for a visitor who asked for less motion', { reducedMotion: 
 });
 
 check('every page comes without script or loading errors', {}, async (page) => {
+  const problems = [];
+  // Leaving a page makes the browser cancel what it was still loading. Each engine reports that as a failed request, in its own words.
+  const cancelled = /ERR_ABORTED|NS_BINDING_ABORTED|cancell?ed/i;
+  page.on('requestfailed', (request) => {
+    const reason = request.failure()?.errorText ?? 'no reason given';
+    if (!cancelled.test(reason)) problems.push(`${request.url()}: ${reason}`);
+  });
+  page.on('response', (response) => { if (response.status() >= 400) problems.push(`${response.url()}: HTTP ${response.status()}`); });
   for (const path of Object.values(ROUTES).slice(0, 7)) {
     await page.goto(base + path);
     await settle(page);
   }
+  assert(problems.length === 0, problems.join(' | '));
 });
 
 const tools = { check, assert, settle, cramped, base, snapshot };
 researchChecks(tools);
 operationsChecks(tools);
+
+if (checks.length === 0) {
+  console.error(`No check has a name with ${words.map((word) => `"${word}"`).join(' or ')}, so nothing was tested.`);
+  process.exit(1);
+}
 
 let passed = 0;
 let failed = 0;

@@ -97,8 +97,8 @@ const VALIDATION_STEPS: Array<[string, string]> = [
 
 /** The stages of a validation as the server reported them: nothing is guessed from elapsed time. */
 export function validationSteps(job: JobDetail): Step[] {
-  // Only the newest attempt counts: a job that lost its worker starts again.
-  const from = job.timeline.map((e) => e.kind).lastIndexOf('job.running');
+  // Only the newest attempt counts: a job that lost its worker starts again, and while it waits for that it has none.
+  const from = job.state === 'queued' ? -1 : job.timeline.map((e) => e.kind).lastIndexOf('job.running');
   const attempt = from >= 0 ? job.timeline.slice(from) : [];
   const steps: Step[] = [
     { name: 'Queued', state: 'done', note: '', at: job.created_at },
@@ -145,7 +145,7 @@ export function releaseSteps(release: Release, timeline: PlatformEvent[]): Step[
       note: release.approval ? `${approved ? 'approved' : 'rejected'} by ${release.approval.reviewer}` : '',
       at: release.approval?.recorded_at ?? null },
     { name: 'Deployment job started', state: started ? 'done' : ended ? 'skipped' : state === 'queued' ? 'active' : 'pending', note: '', at: started },
-    { name: 'Container replaced', state: cutover ? 'done' : ended ? 'skipped' : state === 'running' ? 'active' : 'pending', note: '', at: cutover },
+    { name: 'Container replacement started', state: cutover ? 'done' : ended ? 'skipped' : state === 'running' ? 'active' : 'pending', note: '', at: cutover },
     { name: 'Health window and result',
       state: state === 'promoted' ? 'done' : ended ? (neverDeployed ? 'skipped' : 'failed') : cutover ? 'active' : 'pending',
       note: ended ? words(state).toLowerCase() : '', at: ended ? release.updated_at ?? null : null },
@@ -155,7 +155,7 @@ export function releaseSteps(release: Release, timeline: PlatformEvent[]): Step[
 const EVENT_WORDS: Record<string, string> = {
   'job.queued': 'Job queued', 'job.running': 'Job picked up by a worker', 'job.succeeded': 'Job finished', 'job.dead': 'Job failed',
   'job.cancelled': 'Job cancelled', 'release.requested': 'Release requested', 'release.cutover_intent': 'Container is being replaced',
-  'release.abort_requested': 'Abort requested', 'approval.requested': 'Approval requested', 'approval.recorded': 'Reviewer decision recorded',
+  'release.abort_requested': 'Abort requested', 'approval.requested': 'Approval requested', 'approval.decided': 'Reviewer decision recorded',
   'patch.uploaded': 'Patch uploaded', 'project.registered': 'Project registered', 'incident.detected': 'Incident recorded',
   'session.started': 'Signed in', 'session.ended': 'Signed out', 'credential.created': 'Credential created',
   'credential.revoked': 'Credential revoked',

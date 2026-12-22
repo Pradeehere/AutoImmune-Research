@@ -30,6 +30,9 @@ spec:
         args:
           - name: service-name
             value: order-service
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest
   revisionHistoryLimit: 5
   selector:
     matchLabels:
@@ -112,24 +115,35 @@ metadata:
   name: autoimmune-sli-metrics
   namespace: autoimmune-system
 spec:
+  # Only the new version is measured: Prometheus must copy the pod labels app and rollouts-pod-template-hash to the metrics.
+  # No traffic is no evidence: the result is then neither a success nor a failure, and the rollout waits for a person.
+  args:
+    - name: service-name
+    - name: canary-hash
   metrics:
     - name: error-rate
+      initialDelay: 60s
       interval: 30s
-      successCondition: result[0] <= 0.001
+      successCondition: len(result) > 0 && result[0] <= 0.001
+      failureCondition: len(result) > 0 && result[0] > 0.001
       failureLimit: 2
+      inconclusiveLimit: 2
       provider:
         prometheus:
           address: http://prometheus.monitoring:9090
           query: |
-            (sum(rate(http_server_requests_seconds_count{status=~"5.*",app="order-service"}[1m])) or vector(0))
+            (sum(rate(http_server_requests_seconds_count{status=~"5.*",app="{{args.service-name}}",rollouts_pod_template_hash="{{args.canary-hash}}"}[1m])) or vector(0))
             /
-            sum(rate(http_server_requests_seconds_count{app="order-service"}[1m]))
+            sum(rate(http_server_requests_seconds_count{app="{{args.service-name}}",rollouts_pod_template_hash="{{args.canary-hash}}"}[1m]))
     - name: p95-latency
+      initialDelay: 60s
       interval: 30s
-      successCondition: result[0] <= 0.050
+      successCondition: len(result) > 0 && result[0] <= 0.050
+      failureCondition: len(result) > 0 && result[0] > 0.050
       failureLimit: 2
+      inconclusiveLimit: 2
       provider:
         prometheus:
           address: http://prometheus.monitoring:9090
           query: |
-            histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{app="order-service"}[1m])) by (le))
+            histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{app="{{args.service-name}}",rollouts_pod_template_hash="{{args.canary-hash}}"}[1m])) by (le))

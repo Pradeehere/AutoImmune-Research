@@ -20,7 +20,8 @@ import {
 } from '../../components/research/format';
 import { IntervalScale, Legend, ReliabilityChart } from '../../components/research/charts';
 import { ExtensionUnavailable, Provenance } from '../../components/research/Provenance';
-import { fmtGateSeconds, researchQuestion } from '../../lib/evidence';
+import { NamedOption } from '../../components/common/NamedOption';
+import { fmtGateSeconds, labelsWithoutRunNote, labelWithoutRun, researchQuestion } from '../../lib/evidence';
 import { useQuery } from '../../lib/router';
 import { WideTable } from '../../components/common/WideTable';
 
@@ -38,7 +39,7 @@ export const RiskEstimation: React.FC<{ snapshot: EvidenceSnapshot }> = ({ snaps
       />
     );
   }
-  return <RiskBody data={ext.data} source={ext.source} sha={ext.sha256_12} question={researchQuestion(snapshot, 'RQ2')?.question} />;
+  return <RiskBody data={ext.data} source={ext.source} sha={ext.sha256_12} question={researchQuestion(snapshot, 'RQ2')?.question} unrecorded={labelsWithoutRunNote(snapshot)} />;
 };
 
 const SECTION = 'flex flex-col gap-4';
@@ -49,7 +50,7 @@ const THR = 'px-3 py-2 font-medium text-text-3 text-right';
 const TD = 'px-3 py-2 text-text';
 const TDR = 'px-3 py-2 text-text text-right tabular-nums';
 
-const RiskBody: React.FC<{ data: RiskEstimationData; source: string; sha?: string; question?: string }> = ({ data, source, sha, question }) => {
+const RiskBody: React.FC<{ data: RiskEstimationData; source: string; sha?: string; question?: string; unrecorded: string | null }> = ({ data, source, sha, question, unrecorded }) => {
   const [query, setQuery] = useQuery();
   const group = data.groups.find((g) => g.id === query.get('group'))?.id ?? data.headline_group;
   const groupLabel = Object.fromEntries(data.groups.map((g) => [g.id, g.label]));
@@ -84,7 +85,7 @@ const RiskBody: React.FC<{ data: RiskEstimationData; source: string; sha?: strin
               {fn.llm.distinct_judged_patches} distinct AI-written patches ({fn.llm.distinct_unsafe} unsafe) and{' '}
               {fn.scripted.distinct_judged_patches} distinct hand-built patches ({fn.scripted.distinct_unsafe} unsafe)
               carry a safe or unsafe oracle label. The labels have not yet had the planned independent two-person
-              review. Read every figure here as a pilot measurement, not a production probability.
+              review.{unrecorded && ` ${unrecorded}`} Read every figure here as a pilot measurement, not a production probability.
             </p>
           </div>
         </div>
@@ -154,14 +155,14 @@ const GroupPicker: React.FC<{
   value: string;
   onChange: (id: string) => void;
 }> = ({ groups, value, onChange }) => (
-  <div role="radiogroup" aria-label="Evidence group" className="flex flex-wrap gap-1 p-1 rounded bg-surface-2 w-fit max-w-full">
+  <div role="group" aria-label="Evidence group" className="flex flex-wrap gap-1 p-1 rounded bg-surface-2 w-fit max-w-full">
     {groups.map((g) => {
       const on = g.id === value;
       return (
         <button
           key={g.id}
-          role="radio"
-          aria-checked={on}
+          type="button"
+          aria-pressed={on}
           onClick={() => onChange(g.id)}
           className={`min-h-11 px-3 rounded lg:min-h-9 text-sm transition-colors duration-150 focus-visible:outline-offset-2 ${
             on ? 'bg-page text-text font-semibold shadow-1' : 'text-text-2 hover:text-text hover:bg-control-hover'
@@ -561,18 +562,18 @@ const CandidateExplorer: React.FC<{ data: RiskEstimationData; groupLabel: Record
       </p>
 
       <div className="flex flex-wrap items-end gap-3">
-        <div role="radiogroup" aria-label="Cohort" className="flex gap-1 p-1 rounded bg-surface-2">
+        <div role="group" aria-label="Cohort" className="flex gap-1 p-1 rounded bg-surface-2">
           {(['all', ...COHORTS] as const).map((c) => (
             <button
               key={c}
-              role="radio"
-              aria-checked={cohort === c}
+              type="button"
+              aria-pressed={cohort === c}
               onClick={() => filter({ cohort: c })}
               className={`min-h-11 px-3 rounded text-sm lg:min-h-9 transition-colors duration-150 focus-visible:outline-offset-2 ${
                 cohort === c ? 'bg-page text-text font-semibold shadow-1' : 'text-text-2 hover:text-text hover:bg-control-hover'
               }`}
             >
-              {c === 'all' ? 'All' : COHORT_SHORT[c]} <span className="tabular-nums text-text-3">{counts[c]}</span>
+              {c === 'all' ? 'All' : COHORT_SHORT[c]} <span className="tabular-nums text-text-2">{counts[c]}</span>
             </button>
           ))}
         </div>
@@ -584,6 +585,7 @@ const CandidateExplorer: React.FC<{ data: RiskEstimationData; groupLabel: Record
             className="h-11 px-2 rounded border lg:h-9 border-line-strong bg-page text-text text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             <option value="all">All faults</option>
+            <NamedOption value={fault} known={['all', ...faults]} />
             {faults.map((f) => (
               <option key={f} value={f}>
                 {f}
@@ -607,6 +609,13 @@ const CandidateExplorer: React.FC<{ data: RiskEstimationData; groupLabel: Record
       <p className="text-sm text-text-3">Gate results in the list: P pass, F fail, E error, T timeout, – not run.</p>
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,460px)] gap-6 items-start">
+        <div className="relative min-w-0">
+        {rows.length > 0 && (
+          <button type="button" onClick={() => detail.current?.focus()}
+            className="sr-only bg-surface-2 text-left text-sm text-lead-ink underline underline-offset-2 focus-visible:not-sr-only focus-visible:absolute focus-visible:inset-x-0 focus-visible:top-0 focus-visible:z-10 focus-visible:min-h-11 focus-visible:px-4">
+            Skip the list
+          </button>
+        )}
         <div className="border border-line rounded overflow-auto max-h-[620px]">
           {rows.length === 0 ? (
             <div className="p-6 text-sm text-text-2">
@@ -632,24 +641,18 @@ const CandidateExplorer: React.FC<{ data: RiskEstimationData; groupLabel: Record
                 {rows.map((c) => {
                   const on = current && candKey(c) === candKey(current);
                   return (
+                    // A press anywhere in the row reaches its onClick; the button is what the keyboard and screen readers use.
                     <tr
                       key={candKey(c)}
-                      tabIndex={0}
-                      aria-selected={!!on}
                       onClick={() => open(candKey(c))}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          open(candKey(c));
-                        }
-                      }}
-                      className={`cursor-pointer border-b border-line last:border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
-                        on ? 'bg-selected' : 'hover:bg-surface-2'
-                      }`}
+                      className={`cursor-pointer border-b border-line last:border-0 ${on ? 'bg-selected' : 'hover:bg-surface-2'}`}
                     >
-                      <td className="px-3 py-2 min-w-0 max-w-[280px]">
-                        <div className="break-all font-medium text-text">{c.candidate_id}</div>
-                        <div className="break-all text-xs text-text-3">{c.run_id}</div>
+                      <td className="p-0 min-w-0 max-w-[280px]">
+                        <button type="button" aria-current={on ? 'true' : undefined}
+                          className="w-full px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus">
+                          <span className="block break-all font-medium text-text">{c.candidate_id}</span>
+                          <span className="block break-all text-xs text-text-3">{c.run_id}</span>
+                        </button>
                       </td>
                       <td className={TD}>{c.fault_id}</td>
                       <td className="px-3 py-2 font-mono text-text-2 tracking-[0.3em] whitespace-nowrap" aria-label={(['V0', 'V1', 'V2', 'V3'] as const).map((g) => `${g} ${c.gates[g].status}`).join(', ')}>
@@ -665,6 +668,7 @@ const CandidateExplorer: React.FC<{ data: RiskEstimationData; groupLabel: Record
               </tbody>
             </table>
           )}
+        </div>
         </div>
         {current ? <CandidateDetail ref={detail} c={current} listed={rows.includes(current)} groupLabel={groupLabel} minN={data.min_group_n} />
           : selected && (
@@ -782,7 +786,7 @@ const CandidateDetail: React.FC<{ ref?: React.Ref<HTMLElement>; c: RiskCandidate
 
       <div className="border-t border-line pt-4">
         <h4 className="text-sm font-semibold mb-1">Independent post-run oracle classification</h4>
-        <p className="text-sm text-text">{c.oracle_label ?? 'No oracle label'}</p>
+        <p className="text-sm text-text">{c.oracle_label ?? 'No oracle label'}{labelWithoutRun(c) && '. No record of a hidden-test run exists for this label.'}</p>
         <p className="text-xs text-text-3 mt-1">
           Assigned offline after the run. It is never an input to the decision or to the model score (a leave-one-fault-out
           prediction), but it is counted in the group rate above, including this patch's own label.

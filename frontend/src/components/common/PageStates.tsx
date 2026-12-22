@@ -42,7 +42,7 @@ export const OfflineBanner: React.FC = () => {
 };
 
 export const NotFound: React.FC<{ path: string }> = ({ path }) => (
-  <main id="content" className="mx-auto flex min-h-[calc(100dvh-56px)] w-full max-w-2xl flex-col justify-center gap-5 px-6 py-12">
+  <main id="content" tabIndex={-1} className="mx-auto flex min-h-[calc(100dvh-56px)] w-full max-w-2xl flex-col justify-center gap-5 px-6 py-12 outline-none">
     <p className="text-sm font-semibold text-lead-ink">404</p>
     <h1 className="text-[28px] font-bold leading-tight">There is no page at this address</h1>
     <p className="break-all text-text-2"><code>{path}</code></p>

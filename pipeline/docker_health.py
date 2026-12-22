@@ -179,6 +179,13 @@ def preflight(*, pull: bool = False, gates_only: bool = False, docker=_docker, l
     checks.append(_check(f"volume {sandbox.M2_VOLUME}", "ok", "present (offline Maven cache)") if volume.returncode == 0
                   else _check(f"volume {sandbox.M2_VOLUME}", "fail", "the offline Maven cache is missing",
                               "Fill it as described in README.md (Maven cache volume)."))
+    if volume.returncode == 0 and docker(["image", "inspect", sandbox.MAVEN_IMAGE]).returncode == 0:
+        # `docker run -v` creates the volume before anything is in it, so an interrupted fill leaves an empty one
+        filled = docker(["run", "--rm", "--network", "none", "-v", f"{sandbox.M2_VOLUME}:/m2:ro", sandbox.MAVEN_IMAGE, "sh", "-c",
+                         "ls /m2/repository/org > /dev/null"])
+        if filled.returncode:
+            checks[-1] = _check(f"volume {sandbox.M2_VOLUME}", "fail", "the offline Maven cache is empty",
+                                "Fill it as described in README.md (Maven cache volume).")
     if not gates_only:
         cfg = deploy.load_config()
         lab = {name: docker(["inspect", "--format", "{{.State.Running}}", name]).stdout.strip() == "true"

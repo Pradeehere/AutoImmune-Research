@@ -1,0 +1,36 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+      "line": 31,
+      "reason": "The get(id) method calls repository.findById(id).get() without handling the case where the order does not exist, causing a NoSuchElementException which results in a 500 Internal Server Error instead of the expected 404.",
+      "evidence": "public Order get(long id) { return repository.findById(id).get(); }"
+    }
+  ],
+  "provider_mode": "live",
+  "model": "openai/gpt-oss-120b",
+  "attempts": [
+    {
+      "attempt": 1,
+      "cache_key": "c42caefc5e1ac066fd4952a249e265f45384ff341ec309ad6762d236106034bc",
+      "raw_sha256": "41d84fdc202eae4f9ac4ec78b6e64022d0c8a396d92f59d5d67eccbd066ae694",
+      "ok": true,
+      "error": null,
+      "parse_repairs": [],
+      "cache_file": "c42caefc5e1ac066fd4952a249e265f45384ff341ec309ad6762d236106034bc.json",
+      "cache_write": "created"
+    }
+  ],
+  "oracle_localisation": false,
+  "samples": [
+    {
+      "sample": 0,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+      "line": 31
+    }
+  ],
+  "samples_disagree": null,
+  "top1_hit": true,
+  "top3_hit": true
+}

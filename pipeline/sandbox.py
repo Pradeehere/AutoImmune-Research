@@ -494,12 +494,20 @@ def _section_files(sec: dict) -> tuple[list[str], list[str], dict | None]:
     return paths, unreadable, {"path": path, "op": op, "noop": noop}
 
 
+def _norm(path) -> str:
+    """normalise_path for a path that is not None (normalise_path returns None only for None)."""
+    norm = normalise_path(path)
+    if norm is None:
+        raise TypeError(f"expected a path, got {path!r}")
+    return norm
+
+
 def patch_policy(diff: str, roots=None) -> dict:
     """Decide whether a candidate diff may be applied at all. Returns {"ok", "violations", "files", "paths"}, where
     files is [{"path", "op": add|delete|modify, "noop"}] in the order the diff names them (git -p1 paths, relative
     to the directory that holds app/; noop = every hunk leaves its lines as they were) and paths is every path any
     header of the diff names (the only paths a real apply may create, change or delete)."""
-    roots = [normalise_path(r).rstrip("/") + "/" for r in (roots or allowed_roots({}))]
+    roots = [_norm(r).rstrip("/") + "/" for r in (roots or allowed_roots({}))]
     parsed = parse_diff(diff)
     violations: list[str] = []
     files: list[dict] = []
@@ -596,7 +604,7 @@ def parse_surefire_reports(tree: Path, *, report_glob: str = "target/surefire-re
             return None, f"unparseable surefire report {f.name}: no <testsuite> element"
         for n in nodes:
             try:
-                counts = {k: int(n.get(k)) for k in COUNTS}
+                counts = {k: int(n.get(k, "")) for k in COUNTS}     # missing -> int("") -> ValueError
             except (TypeError, ValueError):
                 return None, f"unparseable surefire report {f.name}: missing or non-integer test counts"
             if min(counts.values()) < 0:
@@ -651,7 +659,7 @@ def _judge_tests(ex: Exec, tree: Path, target: str | None,
     reports = None if suites is None else _summarise(suites, target, None if target else required)
     if status != "pass":
         return status, err, reports
-    if suites is None:
+    if suites is None or reports is None:                  # reports is None exactly when suites is None
         return "error", err, None
     if target:
         t = reports["target"]
@@ -782,7 +790,7 @@ def _get(patch, attr: str):
 def _test_dir(fault: dict) -> str:
     """fault.json test_dir (default TEST_DIR): where the target test is copied; must be under app/src/test/."""
     raw = fault.get("test_dir") or TEST_DIR
-    td = normalise_path(raw)
+    td = _norm(raw)                                         # raw is never None (falls back to TEST_DIR)
     if not td.startswith("app/src/test/") or any(p == ".." or p.startswith(".") for p in td.split("/")):
         raise SandboxError(f"fault.json test_dir {raw!r} must be a directory under app/src/test/")
     return td
@@ -978,7 +986,8 @@ def run_gates(fault_id: str, patch, run_id: str | None = None, *, repo: Path = R
             seconds = b_ex.seconds + p_ex.seconds
             logs["V3"] = f"--- baseline\n{b_ex.output}\n--- patched\n{p_ex.output}"
             err = b_err or p_err
-            if err:
+            if err or b_find is None or p_find is None:         # _semgrep gives findings None only with an error
+                err = err or "semgrep returned no findings and no error"
                 status = "timeout" if (b_ex.timed_out or p_ex.timed_out) else "error"
                 gates["V3"] = _record(status, seconds, p_ex.exit_code if b_err is None else b_ex.exit_code,
                                       f"{err}\n{_tail(b_ex.stderr if b_err else p_ex.stderr)}", new_findings=None)

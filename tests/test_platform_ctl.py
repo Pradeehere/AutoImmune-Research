@@ -164,7 +164,7 @@ def home(tmp_path):
 
 def options(**changed):
     return SimpleNamespace(**{"web_port": 8080, "postgres_port": 15432, "tls_certificate": None, "tls_key": None, "no_tls": False,
-                              "https_port": 8443, "address": "127.0.0.1", **changed})
+                              "https_port": None, "address": None, **changed})
 
 
 def test_setup_keeps_existing_passwords_and_writes_no_password_into_the_settings(home, monkeypatch):
@@ -284,8 +284,15 @@ def test_running_setup_again_keeps_the_ports_and_the_certificate(tmp_path, monke
     assert (first["AUTOIMMUNE_WEB_PORT"], first["AUTOIMMUNE_POSTGRES_PORT"], first["AUTOIMMUNE_HTTPS_PORT"]) == ("9000", "15432", "9443")
     platform_ctl.write_settings(home, options(web_port=None, postgres_port=None))
     assert home.settings == first
+    platform_ctl.write_settings(home, options(web_port=None, postgres_port=None, address="192.168.1.5"))     # not ignored
+    assert home.settings == {**first, "AUTOIMMUNE_WEB_ADDRESS": "192.168.1.5"}
+    assert platform_ctl.address(home) == "https://192.168.1.5:9443"                     # 127.0.0.1 would not answer there
+    platform_ctl.write_settings(home, options(web_port=None, postgres_port=None, address="0.0.0.0"))
+    assert platform_ctl.address(home) == "https://127.0.0.1:9443"
     platform_ctl.write_settings(home, options(web_port=None, postgres_port=None, no_tls=True))
     assert home.settings == {k: v for k, v in first.items() if k not in platform_ctl.TLS}
+    with pytest.raises(platform_ctl.Stop, match="need a certificate"):
+        platform_ctl.write_settings(home, options(https_port=9443))
 
 
 def test_commands_say_what_to_do_first(home, capsys):
@@ -332,11 +339,26 @@ def test_the_workspace_is_the_recorded_one_and_never_the_first_by_name(home, mon
 def test_setup_records_the_workspace_it_used(home, monkeypatch, capsys, existing, asked, chosen):
     workspaces(monkeypatch, *existing)
     monkeypatch.setattr(platform_ctl, "check", lambda h: [])
+    monkeypatch.setattr(platform_ctl, "missing_for_java", lambda: ["the Maven cache"])      # a note, never a stop
     monkeypatch.setattr(platform_ctl, "_digest", lambda image: image)
     monkeypatch.setattr(platform_ctl, "_group", lambda: 1)
     monkeypatch.setattr(platform_ctl.Home, "compose", lambda *a, **k: SimpleNamespace(stdout=""))
     assert platform_ctl.setup(home, options(workspace=asked, demo=False, days=30)) == 0
-    assert platform_ctl.tenant(home)["slug"] == chosen and f"Workspace: {chosen}." in capsys.readouterr().out
+    assert platform_ctl.tenant(home)["slug"] == chosen and f"Workspace: {chosen}." in (told := capsys.readouterr().out)
+    assert "still need:\n- the Maven cache" in told
+
+
+@pytest.mark.parametrize("image, cache", [(True, True), (True, False), (False, True)])
+def test_what_only_java_projects_need_does_not_stop_the_platform(home, monkeypatch, capsys, image, cache):
+    monkeypatch.setattr(platform_ctl, "check", lambda h: [])
+    monkeypatch.setattr(platform_ctl, "run", lambda argv, **k: SimpleNamespace(returncode=0 if {"image": image, "volume": cache}[argv[1]] else 1))
+    assert platform_ctl.main(["--home", str(home.path), "check"]) == 0
+    told = capsys.readouterr().out
+    assert ("maven:" in told) == (not image) and ("Maven cache" in told) == (not cache)
+    if not image:                                       # the demonstration cannot be prepared without it: said before the build
+        monkeypatch.setattr(platform_ctl, "write_settings", lambda *a: pytest.fail("setup went on"))
+        with pytest.raises(platform_ctl.Stop, match="not ready:\n- the image maven:"):
+            platform_ctl.setup(home, options(workspace=None, demo=True, days=30))
 
 
 def test_start_and_token_use_and_name_the_workspace(home, monkeypatch, capsys):
@@ -355,7 +377,7 @@ def test_start_and_token_use_and_name_the_workspace(home, monkeypatch, capsys):
     monkeypatch.setattr(platform_ctl.subprocess, "Popen",
                         lambda command, **k: started.append(command) or SimpleNamespace(pid=7, poll=lambda: None))
     monkeypatch.setattr("pipeline.credentials.create_credential", lambda database, tenant, **k: issued.append(tenant) or {
-        "token": "the-token", "expires_at": "2027-01-01T00:00:00"})
+        "token": "the-token", "id": "the-id", "expires_at": "2027-01-01T00:00:00"})
     run = lambda *args: platform_ctl.main(["--home", str(home.path), *args])  # noqa: E731
     assert run("start") == 0 and started[0][started[0].index("--tenant") + 1] == "id-of-local"
     assert "for workspace local" in capsys.readouterr().out
@@ -368,6 +390,7 @@ def test_start_and_token_use_and_name_the_workspace(home, monkeypatch, capsys):
     assert run("token", "--role", "reader", "--subject", "ray", "--workspace", "acme") == 0
     out = capsys.readouterr().out
     assert issued == ["id-of-acme"] and out.splitlines()[0] == "the-token" and "for workspace acme" in out
+    assert "token-revoke the-id" in out
 
 
 def test_start_can_wait_for_docker_and_says_when_it_never_came(home, monkeypatch, capsys):
@@ -380,6 +403,10 @@ def test_start_can_wait_for_docker_and_says_when_it_never_came(home, monkeypatch
         if len(asked) < 3:
             raise platform_ctl.Stop("cannot connect")
     monkeypatch.setattr(platform_ctl, "run", docker)
+    monkeypatch.setattr(platform_ctl.shutil, "which", lambda name: None)
+    with pytest.raises(platform_ctl.Stop, match="not installed"):      # waiting would not help
+        platform_ctl.wait_for_docker(60)
+    monkeypatch.setattr(platform_ctl.shutil, "which", lambda name: name)
     platform_ctl.wait_for_docker(60)
     assert len(asked) == 3 and clock[0] == 10
     monkeypatch.setattr(platform_ctl, "run", lambda *a, **k: (_ for _ in ()).throw(platform_ctl.Stop("cannot connect")))
@@ -420,8 +447,9 @@ def test_status_without_a_worker_skips_only_that_check(home, monkeypatch, capsys
     home.env.write_text("AUTOIMMUNE_WEB_PORT=2\n")
     checks = [{"name": "database", "ok": not other_problem, "detail": "d"}, {"name": "worker", "ok": False, "detail": "0 of 1"}]
     monkeypatch.setattr("pipeline.admin.verify", lambda *a: {"ok": False, "checks": list(checks)})
-    monkeypatch.setattr(platform_ctl.Home, "compose",
-                        lambda *a, **k: SimpleNamespace(stdout='{"Service": "postgres", "State": "running"}\n'))
+    services = "\n".join(f'{{"Service": "{name}", "State": "running"}}' for name in ("postgres", "api", "web"))
+    monkeypatch.setattr(platform_ctl.Home, "compose", lambda *a, **k: SimpleNamespace(stdout=services))
+    monkeypatch.setattr(platform_ctl, "lab_problem", lambda: None)
     monkeypatch.setattr(platform_ctl, "answers", lambda url: 401)
     run = lambda *args: platform_ctl.main(["--home", str(home.path), *args])  # noqa: E731
     assert run("status") == 1 and "PROBLEM   worker: no worker runs" in capsys.readouterr().out
@@ -449,6 +477,7 @@ def test_with_two_workspaces_the_worker_is_judged_by_the_one_it_serves(home, mon
     rows = "\n".join(json.dumps({"Service": name, "State": "running"}) for name in ("postgres", "api", "web"))
     monkeypatch.setattr(platform_ctl.Home, "compose", lambda *a, **k: SimpleNamespace(stdout=rows))
     monkeypatch.setattr(platform_ctl, "answers", lambda url: 401)
+    monkeypatch.setattr(platform_ctl, "lab_problem", lambda: None)
     assert platform_ctl.status(home, None) == 0
     out = capsys.readouterr().out
     assert "ok        worker: reports to the database for workspace second" in out and "work queued in local waits" in out
@@ -488,6 +517,76 @@ def test_stop_waits_for_the_job_and_reports_when_it_still_runs(home, monkeypatch
     assert home.stop_file.exists() and home.worker.exists() and time.monotonic() - started < 5
 
 
+def test_a_worker_that_was_asked_to_end_is_not_brought_back(home, monkeypatch):
+    """`stop` gave up waiting, the worker ended later: the watch must not take that for a crash."""
+    home.path.mkdir()
+    home.installation.mkdir()
+    home.registry.write_text("[]")
+    home.worker.write_text('{"pid": 1, "workspace": "local"}')
+    monkeypatch.setattr(platform_ctl, "worker_alive", lambda h: 1)
+    assert platform_ctl.stop_worker(home, 0) is False
+    with pytest.raises(platform_ctl.Stop, match="still finishing its last job"):       # not "it runs": it is about to end
+        platform_ctl.start_worker(home, {"slug": "local", "id": 1})
+    monkeypatch.setattr(platform_ctl, "worker_alive", lambda h: None)
+    monkeypatch.setattr(platform_ctl, "start_worker", lambda *a: pytest.fail("started again"))
+    found = {"worker": "the process is not running; queued work waits"}
+    platform_ctl.bring_back(home, found, [])
+    assert home.stop_file.exists() and "worker" in found
+
+
+@pytest.mark.parametrize("rows, code, app, problem", [
+    ([("postgres", ""), ("api", ""), ("web", "")], 401, "true", None),
+    ([("postgres", ""), ("web", "")], 401, "true", "api: the container is missing"),
+    ([("postgres", ""), ("api", "unhealthy"), ("web", "")], 401, "true", "api: the container is unhealthy"),
+    ([("postgres", ""), ("api", ""), ("web", "")], 502, "true", "console: http://127.0.0.1:1 answers 502"),
+    ([("postgres", ""), ("api", ""), ("web", "")], 401, "false", "lab: autoimmune-app is stopped"),
+])
+def test_status_fails_when_any_part_is_down(home, monkeypatch, capsys, rows, code, app, problem):
+    home.installation.mkdir(parents=True)
+    home.registry.write_text("[]")
+    home.env.write_text("AUTOIMMUNE_WEB_PORT=1\n")
+    lines = "\n".join(json.dumps({"Service": name, "State": "running", "Health": health}) for name, health in rows)
+    monkeypatch.setattr(platform_ctl.Home, "compose", lambda self, *a, **k: SimpleNamespace(stdout=lines))
+    monkeypatch.setattr(platform_ctl.Home, "database", lambda self: None)
+    monkeypatch.setattr(platform_ctl, "answers", lambda url: code)
+    monkeypatch.setattr(platform_ctl, "run", lambda *a, **k: SimpleNamespace(stdout=app + "\n", returncode=0))
+    monkeypatch.setattr(platform_ctl, "tenant", lambda home, slug=None: {"slug": "local", "id": 1})
+    monkeypatch.setattr("pipeline.admin.verify", lambda *a: {"checks": [{"name": "database", "ok": True, "detail": "fine"}]})
+    assert platform_ctl.main(["--home", str(home.path), "status", "--no-worker"]) == (1 if problem else 0)
+    out = capsys.readouterr().out
+    assert f"PROBLEM   {problem}" in out if problem else "PROBLEM" not in out
+
+
+def test_tokens_are_listed_without_their_value_and_revoked_by_id(home, monkeypatch, capsys):
+    from datetime import datetime, timezone
+    end, id_ = datetime(2027, 1, 2, tzinfo=timezone.utc), "0" * 8 + "-0000-4000-8000-" + "0" * 12
+    row = {"id": id_, "role": "reviewer", "subject": "rita", "expires_at": end, "revoked_at": None, "active": True}
+    rows, asked = [row, {**row, "subject": None, "active": False}, {**row, "revoked_at": end}], []
+    monkeypatch.setattr(platform_ctl.Home, "database", lambda self: "db")
+    monkeypatch.setattr(platform_ctl, "tenant", lambda home, slug=None: {"slug": slug or "local", "id": 1})
+    monkeypatch.setattr("pipeline.credentials.list_credentials", lambda db, tenant: rows)
+    monkeypatch.setattr("pipeline.credentials.revoke_credential", lambda db, tenant, id: asked.append(str(id)) or len(asked) == 1)
+    run = lambda *args: platform_ctl.main(["--home", str(home.path), *args])  # noqa: E731
+    assert run("token-list") == 0
+    first, valid, ended, revoked = capsys.readouterr().out.splitlines()
+    assert "workspace local" in first and "rita" in valid and "valid until 2027-01-02" in valid and "ended 2027" in ended
+    assert revoked.endswith("revoked")
+    assert run("token-revoke", id_) == 0 and asked == [id_]
+    assert run("token-revoke", id_, "--workspace", "acme") == 2 and "acme has no valid token" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows is asked through PowerShell")
+def test_no_answer_about_the_worker_is_not_taken_for_no_worker(home, monkeypatch):
+    home.path.mkdir()
+    home.worker.write_text('{"pid": 1, "workspace": "local"}')
+    monkeypatch.setattr(platform_ctl, "run", lambda *a, **k: SimpleNamespace(returncode=1, stdout="", stderr="no memory"))
+    with pytest.raises(platform_ctl.Stop, match="did not say"):
+        platform_ctl.stop_worker(home, 1)
+    assert home.worker.exists()                                        # still known, so a later stop finds it
+    platform_ctl.bring_back(home, found := {"worker": "?"}, [])        # and no second worker is started
+    assert "did not say" in found["worker"]
+
+
 def archive(tmp_path, content=b"dump", digest=None, installation=None):
     root = tmp_path / "content"
     root.mkdir()
@@ -508,6 +607,17 @@ def test_a_damaged_backup_is_refused_before_the_database_is_touched(tmp_path):
     into.mkdir()
     with pytest.raises(platform_ctl.Stop, match="damaged"):
         platform_ctl._extract(archive(tmp_path, digest="0" * 64), into)
+
+
+@pytest.mark.parametrize("content", [
+    lambda whole: whole[:3000], lambda whole: whole[:700], lambda whole: b"", lambda whole: b"not an archive" * 100,
+    lambda whole: whole.replace(b"manifest.json", b"manifest.txt\0"), lambda whole: whole.replace(b'"sha256"', b'"sha25x"')])
+def test_a_file_that_is_no_complete_backup_is_named_and_not_a_crash(tmp_path, content):
+    file, into = archive(tmp_path), tmp_path / "into"
+    into.mkdir()
+    file.write_bytes(content(file.read_bytes()))
+    with pytest.raises(platform_ctl.Stop, match="backup.tar is damaged, incomplete or no backup"):
+        platform_ctl._extract(file, into)
 
 
 def test_a_backup_counts_as_good_only_when_every_table_matches(home, tmp_path, monkeypatch):
@@ -546,9 +656,11 @@ def test_only_a_backup_that_passed_its_check_gets_the_name_of_a_backup(home, mon
 
 def test_restore_changes_nothing_without_yes(home, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(platform_ctl, "_prove", lambda h, a: {"created_at": "2026-12-21T00:00:00"})
-    monkeypatch.setattr(platform_ctl.Home, "compose", lambda *a, **k: pytest.fail("restore touched the services"))
+    called = []
+    monkeypatch.setattr(platform_ctl.Home, "compose", lambda self, *a, **k: called.append(a))
     assert platform_ctl.restore(home, SimpleNamespace(file=archive(tmp_path), yes=False)) == 0
     assert "nothing was changed" in capsys.readouterr().out
+    assert called == [("up", "-d", "--wait", "postgres")]              # the check itself needs the database server, nothing else
 
 
 def restorable(home, monkeypatch, answers):
@@ -734,8 +846,35 @@ def test_one_part_that_is_down_hides_none_of_the_others(home, monkeypatch):
     monkeypatch.setattr(platform_ctl, "answers", lambda url: 502)
     monkeypatch.setattr(platform_ctl.Home, "database", lambda self: (_ for _ in ()).throw(OSError("no connection")))
     monkeypatch.setattr(platform_ctl.shutil, "disk_usage", lambda path: SimpleNamespace(free=2**29))
-    assert platform_ctl.problems(home) == {
+    monkeypatch.setattr(platform_ctl, "run", lambda *a, **k: SimpleNamespace(stdout="false\n", returncode=0))
+    found = platform_ctl.problems(home)
+    assert "autoimmune-app is stopped" in found.pop("lab")
+    monkeypatch.setattr(platform_ctl, "run", lambda *a, **k: SimpleNamespace(stdout="", returncode=1))   # none: no release yet
+    assert platform_ctl.problems(home) == found == {
         "postgres": "the container is unhealthy", "api": "the container is exited", "web": "the container is missing",
         "console": "http://127.0.0.1:8080 answers 502", "database": "OSError: no connection",
         "worker": "the process is not running; queued work waits", "disk": "only 0.5 GB free",
         "backup": "the newest one is 20 days old"}
+
+
+def test_the_demonstration_keeps_a_registry_entry_with_a_non_ascii_path(home, monkeypatch):
+    # The registry is UTF-8 JSON (worker.read_registry reads its bytes). Read with the locale's encoding (cp1252 on
+    # Windows) a path such as "projets/caf\u00e9" came back as "projets/caf\u00c3\u00a9" and was written so: the entry then named a
+    # folder that does not exist. Bytes 0x81, 0x8d, 0x8f, 0x90 or 0x9d in it (e.g. "\u00c1") even stopped the command.
+    from pipeline import deploy
+    monkeypatch.setattr(deploy, "image_id", lambda image: "sha256:" + "b" * 64)
+    home.installation.mkdir(parents=True)
+    own = {"manifest": "own.json", "approved_root": "projets/caf\u00e9-\u00c1"}
+    home.registry.write_bytes(json.dumps([own], ensure_ascii=False).encode("utf-8"))
+    platform_ctl.demo_project(home, "local")
+    kept, demo = json.loads(home.registry.read_bytes())
+    assert kept == own and demo["tenants"] == ["local"]
+
+
+@pytest.mark.parametrize("lines", ["0", "-3"])
+def test_logs_refuses_a_line_count_below_one(lines, capsys):
+    # [-0:] is the whole list, so --lines 0 printed the entire worker log instead of nothing.
+    with pytest.raises(SystemExit) as stop:
+        platform_ctl.parser().parse_args(["logs", "--lines", lines])
+    assert stop.value.code == 2
+    assert "must be 1 or more" in capsys.readouterr().err

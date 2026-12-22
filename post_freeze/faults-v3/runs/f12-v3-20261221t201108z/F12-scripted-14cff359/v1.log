@@ -1,0 +1,124 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] --------------------< com.autoimmune:order-service >--------------------
+[INFO] Building order-service 0.1.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ order-service ---
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.14.1:compile (default-compile) @ order-service ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 9 source files with javac [debug parameters release 17] to target/classes
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ order-service ---
+[INFO] skip non existing resourceDirectory /work/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.14.1:testCompile (default-testCompile) @ order-service ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 4 source files with javac [debug parameters release 17] to target/test-classes
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ order-service ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.autoimmune.orders.F12TargetTest
+20:14:30.571 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.autoimmune.orders.F12TargetTest]: F12TargetTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+20:14:31.285 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.autoimmune.orders.OrderServiceApplication for test class com.autoimmune.orders.F12TargetTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::               (v3.5.16)
+
+{"@timestamp":"2026-12-21T20:14:35.01803459Z","@version":"1","message":"Starting F12TargetTest using Java 17.0.20.1 with PID 65 (started by ubuntu in /work)","logger_name":"com.autoimmune.orders.F12TargetTest","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:14:35.080592731Z","@version":"1","message":"No active profile set, falling back to 1 default profile: \"default\"","logger_name":"com.autoimmune.orders.F12TargetTest","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:14:41.784767288Z","@version":"1","message":"Initializing Spring TestDispatcherServlet ''","logger_name":"org.springframework.boot.test.mock.web.SpringBootMockServletContext","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:14:41.785145868Z","@version":"1","message":"Initializing Servlet ''","logger_name":"org.springframework.test.web.servlet.TestDispatcherServlet","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:14:41.796352189Z","@version":"1","message":"Exposing 2 endpoints beneath base path '/actuator'","logger_name":"org.springframework.boot.actuate.endpoint.web.EndpointLinksResolver","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:14:41.812278777Z","@version":"1","message":"Completed initialization in 26 ms","logger_name":"org.springframework.test.web.servlet.TestDispatcherServlet","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:14:41.957289777Z","@version":"1","message":"Started F12TargetTest in 9.929 seconds (process running for 13.488)","logger_name":"com.autoimmune.orders.F12TargetTest","thread_name":"main","level":"INFO","level_value":20000}
+
+MockHttpServletRequest:
+      HTTP Method = GET
+      Request URI = /actuator/env
+       Parameters = {}
+          Headers = []
+             Body = null
+    Session Attrs = {}
+
+Handler:
+             Type = org.springframework.boot.actuate.endpoint.web.servlet.AbstractWebMvcEndpointHandlerMapping$OperationHandler
+           Method = Actuator web endpoint 'env'
+
+Async:
+    Async started = false
+     Async result = null
+
+Resolved Exception:
+             Type = null
+
+ModelAndView:
+        View name = null
+             View = null
+            Model = null
+
+FlashMap:
+       Attributes = null
+
+MockHttpServletResponse:
+           Status = 200
+    Error message = null
+          Headers = [Content-Type:"application/vnd.spring-boot.actuator.v3+json"]
+     Content type = application/vnd.spring-boot.actuator.v3+json
+             Body = {"activeProfiles":[],"defaultProfiles":["default"],"propertySources":[{"name":"Annotations","properties":{"spring.test.mockmvc.add-filters":{"value":"******"},"spring.test.mockmvc.print-only-on-failure":{"value":"******"},"spring.test.mockmvc.webclient.enabled":{"value":"******"},"spring.test.mockmvc.webdriver.enabled":{"value":"******"}}},{"name":"test","properties":{"management.defaults.metrics.export.enabled":{"value":"******"},"management.simple.metrics.export.enabled":{"value":"******"},"management.tracing.enabled":{"value":"******"}}},{"name":"Inlined Test Properties","properties":{"spring.jmx.enabled":{"value":"******"},"org.springframework.boot.test.context.SpringBootTestContextBootstrapper":{"value":"******"}}},{"name":"servletContextInitParams","properties":{}},{"name":"systemProperties","properties":{"java.specification.version":{"value":"******"},"sun.jnu.encoding":{"value":"******"},"java.class.path":{"value":"******"},"java.vm.vendor":{"value":"******"},"sun.arch.data.model":{"value":"******"},"java.vendor.url":{"value":"******"},"user.timezone":{"value":"******"},"java.vm.specification.version":{"value":"******"},"os.name":{"value":"******"},"APPLICATION_NAME":{"value":"******"},"sun.java.launcher":{"value":"******"},"user.country":{"value":"******"},"sun.boot.library.path":{"value":"******"},"sun.java.command":{"value":"******"},"jdk.debug":{"value":"******"},"test":{"value":"******"},"surefire.test.class.path":{"value":"******"},"sun.cpu.endian":{"value":"******"},"user.home":{"value":"******"},"user.language":{"value":"******"},"java.specification.vendor":{"value":"******"},"java.version.date":{"value":"******"},"java.home":{"value":"******"},"file.separator":{"value":"******"},"basedir":{"value":"******"},"java.vm.compressedOopsMode":{"value":"******"},"line.separator":{"value":"******"},"java.vm.specification.vendor":{"value":"******"},"java.specification.name":{"value":"******"},"FILE_LOG_CHARSET":{"value":"******"},"java.awt.headless":{"value":"******"},"surefire.real.class.path":{"value":"******"},"sun.management.compiler":{"value":"******"},"java.runtime.version":{"value":"******"},"user.name":{"value":"******"},"path.separator":{"value":"******"},"os.version":{"value":"******"},"java.runtime.name":{"value":"******"},"file.encoding":{"value":"******"},"surefire.failIfNoSpecifiedTests":{"value":"******"},"java.vm.name":{"value":"******"},"skipTests":{"value":"******"},"java.vendor.version":{"value":"******"},"localRepository":{"value":"******"},"java.vendor.url.bug":{"value":"******"},"java.io.tmpdir":{"value":"******"},"java.version":{"value":"******"},"maven.test.skip":{"value":"******"},"user.dir":{"value":"******"},"os.arch":{"value":"******"},"java.vm.specification.name":{"value":"******"},"PID":{"value":"******"},"CONSOLE_LOG_CHARSET":{"value":"******"},"native.encoding":{"value":"******"},"java.library.path":{"value":"******"},"java.vm.info":{"value":"******"},"java.vendor":{"value":"******"},"java.vm.version":{"value":"******"},"java.specification.maintenance.version":{"value":"******"},"sun.io.unicode.encoding":{"value":"******"},"maven.repo.local":{"value":"******"},"java.class.version":{"value":"******"},"maven.test.failure.ignore":{"value":"******"},"LOGGED_APPLICATION_NAME":{"value":"******"}}},{"name":"systemEnvironment","properties":{"PATH":{"value":"******","origin":"System Environment Property \"PATH\""},"LANGUAGE":{"value":"******","origin":"System Environment Property \"LANGUAGE\""},"JAVA_HOME":{"value":"******","origin":"System Environment Property \"JAVA_HOME\""},"MAVEN_CONFIG":{"value":"******","origin":"System Environment Property \"MAVEN_CONFIG\""},"MAVEN_PROJECTBASEDIR":{"value":"******","origin":"System Environment Property \"MAVEN_PROJECTBASEDIR\""},"OLDPWD":{"value":"******","origin":"System Environment Property \"OLDPWD\""},"LANG":{"value":"******","origin":"System Environment Property \"LANG\""},"MAVEN_HOME":{"value":"******","origin":"System Environment Property \"MAVEN_HOME\""},"HOSTNAME":{"value":"******","origin":"System Environment Property \"HOSTNAME\""},"LC_ALL":{"value":"******","origin":"System Environment Property \"LC_ALL\""},"PWD":{"value":"******","origin":"System Environment Property \"PWD\""},"JAVA_VERSION":{"value":"******","origin":"System Environment Property \"JAVA_VERSION\""},"MAVEN_CMD_LINE_ARGS":{"value":"******","origin":"System Environment Property \"MAVEN_CMD_LINE_ARGS\""},"HOME":{"value":"******","origin":"System Environment Property \"HOME\""}}},{"name":"Config resource 'class path resource [application.properties]' via location 'optional:classpath:/'","properties":{"spring.application.name":{"value":"******","origin":"class path resource [application.properties] - 1:25"},"server.port":{"value":"******","origin":"class path resource [application.properties] - 2:13"},"management.endpoints.web.exposure.include":{"value":"******","origin":"class path resource [application.properties] - 3:43"},"management.metrics.distribution.percentiles-histogram.http.server.requests":{"value":"******","origin":"class path resource [application.properties] - 4:76"},"orders.catalog.enabled":{"value":"******","origin":"class path resource [application.properties] - 5:24"}}},{"name":"applicationInfo","properties":{"spring.application.pid":{"value":"******"}}},{"name":"Management Server","properties":{"local.management.port":{}}}]}
+    Forwarded URL = null
+   Redirected URL = null
+          Cookies = []
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 16.01 s <<< FAILURE! -- in com.autoimmune.orders.F12TargetTest
+[ERROR] com.autoimmune.orders.F12TargetTest.envActuatorEndpointIsNotExposed -- Time elapsed: 3.838 s <<< FAILURE!
+java.lang.AssertionError: Status expected:<404> but was:<200>
+	at org.springframework.test.util.AssertionErrors.fail(AssertionErrors.java:61)
+	at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:128)
+	at org.springframework.test.web.servlet.result.StatusResultMatchers.lambda$matcher$9(StatusResultMatchers.java:640)
+	at org.springframework.test.web.servlet.MockMvc$1.andExpect(MockMvc.java:214)
+	at com.autoimmune.orders.F12TargetTest.envActuatorEndpointIsNotExposed(F12TargetTest.java:23)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+
+[INFO] 
+[INFO] Results:
+[INFO] 
+[ERROR] Failures: 
+[ERROR]   F12TargetTest.envActuatorEndpointIsNotExposed:23 Status expected:<404> but was:<200>
+[INFO] 
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  22.873 s
+[INFO] Finished at: 2026-12-21T20:14:46Z
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project order-service: There are test failures.
+[ERROR] 
+[ERROR] See /work/target/surefire-reports for the individual test results.
+[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended

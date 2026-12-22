@@ -442,9 +442,10 @@ def _run(fault, diag_mode, patch_mode, *, candidate, deploy_each, run_id, input_
                              **({"experiment": exp.name} if exp else {})},
                 exercise=(lambda: monitor.exercise(faulty.get("new_image_id"))) if monitor else None,
                 observer_version=versions["observer_version"],
+                **({"signals": exp.signals} if exp else {}),
             )
             if incident is None:
-                raise RuntimeError(f"no incident within {detect_s}s")
+                raise RuntimeError(f"no incident within {detect_s}s{_not_measured(run_dir)}")
             if incident.get("status") == "invalid":
                 raise RuntimeError(f"detector invalid: {incident['invalid']} ({incident['sign']})")
             print(f"  incident: rule={incident['rule']} endpoint={incident['endpoint']} "
@@ -560,11 +561,12 @@ def _run(fault, diag_mode, patch_mode, *, candidate, deploy_each, run_id, input_
         step(10, "EXECUTION SUMMARY (PRE-DEPLOYMENT)" if gates_only else "EXECUTION SUMMARY")
         rows = []
         for c in candidates:
-            cid, rel = c["patch"].candidate_id, releases.get(c["patch"].candidate_id)
+            cid, release = c["patch"].candidate_id, releases.get(c["patch"].candidate_id)
             rows.append({"candidate_id": cid, "gates": {g: c["gates"]["gates"][g]["status"] for g in GATES},
                          "tier": c["decision"].tier, "decision": c["decision"].decision,
-                         "deployed": bool(rel and rel["deployed"]),
-                         "result": "not deployed (gates_only)" if gates_only else _result(rel, c["decision"].decision)})
+                         "deployed": bool(release and release["deployed"]),
+                         "result": ("not deployed (gates_only)" if gates_only
+                                    else _result(release, c["decision"].decision))})
         summary = {"run_id": run_id, "fault_id": fault, "diag_mode": diag_mode, "patch_mode": patch_mode,
                    "incident_rule": incident["rule"], "diagnosed_file": diagnosis.causes[0].file,
                    "oracle_localisation": diagnosis.oracle_localisation, "choice": sel.note,
@@ -636,6 +638,16 @@ def _reference(monitor: Monitor, probes: list[dict], cfg: dict) -> dict:
     return {"check": obs, "loads": loads, "exercise": active}
 
 
+def _not_measured(run_dir: Path) -> str:
+    """For the error of a run without an incident: what the detector could not measure (detector.json), or "" ."""
+    try:
+        missing = json.loads((run_dir / "detector.json").read_text(encoding="utf-8")).get("unmeasured") or {}
+    except (OSError, ValueError):
+        return ""
+    return "; not measured: " + "; ".join(f"{name} in {m['checks']} of {m['of']} checks ({m['reason']})"
+                                          for name, m in missing.items()) if missing else ""
+
+
 def _restore_faulty(faulty: dict, cfg: dict, releases: dict, last_deployed: str | None, run_dir: Path) -> None:
     """--deploy-each: put the faulty build back BY IMAGE ID before the next candidate (a tag could have been
     re-pointed by another build), verify by image ID that it is what runs, and record the supersede on the
@@ -701,7 +713,7 @@ def _evidence_row(c: dict, rel: dict | None, approval: dict | None, *, run_id, f
         deploy_outcome=rel.get("outcome") if rel else "not_deployed",
         promotion_verified=rel.get("promotion_verified") if rel else None,
         rollback_verified=rel.get("rollback_verified") if rel else None,
-        superseded=bool(rel.get("superseded")) if deployed else None,
+        superseded=bool(rel.get("superseded")) if rel and deployed else None,   # deployed implies rel
         gates_only=False)
 
 

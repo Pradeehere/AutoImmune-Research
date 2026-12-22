@@ -28,6 +28,7 @@ A second, separate review of the whole interface found 20 more problems. All are
 | Every page had the same browser tab title | Each page names its tab, and the keyboard focus moves along | reviews 14 and 15 |
 | An open record was cut off on a phone | It fits | review 16 |
 | The animated header made the page slow in WebKit | It becomes a still header when its frames are slow | `checks-research.mjs` |
+| Safari's engine downloaded the evidence file (about 700 KB, 48 KB compressed) twice on every first visit | The page fetches it once itself and hands it to the app | `checks-research.mjs`, `console_data.test.tsx` |
 | The overview page had two large empty areas on a desktop screen | Rearranged | screenshot |
 | On a computer with wider letters, as on GitHub's Linux machines, the product name lay under the status badge on phones, and the navigation under the buttons on small laptops | The header measures whether its labels fit, and shows icons where they don't | `checks-research.mjs`, with narrow and wide letters |
 | On a phone, wide tables ended between two columns and looked complete | The policy table fits a phone; every other table that is cut off says so and fades at the edge | `checks-research.mjs` |

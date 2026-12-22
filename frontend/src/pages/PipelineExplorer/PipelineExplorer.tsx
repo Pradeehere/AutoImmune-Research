@@ -4,6 +4,7 @@ import { StatusBadge } from '../../components/common/StatusBadge';
 import { DiffViewer } from '../../components/common/DiffViewer';
 import { GateTable } from '../../components/common/GateTable';
 import { DetailMessage, DetailState, ListRow, MasterDetail, OutsideFilters } from '../../components/common/MasterDetail';
+import { NamedOption } from '../../components/common/NamedOption';
 import { useRunDetail } from '../../lib/data';
 import { useQuery } from '../../lib/router';
 import { Search, Filter, RotateCcw, Check, X, AlertTriangle, Minus, FileCode, HelpCircle, ArrowRight } from 'lucide-react';
@@ -56,7 +57,7 @@ function formatRunDate(ts?: string | null): string {
   try {
     const d = new Date(ts);
     if (isNaN(d.getTime())) return 'Time unavailable';
-    return d.toISOString().slice(0, 10) + ' ' + d.toISOString().slice(11, 16);
+    return d.toISOString().slice(0, 10) + ' ' + d.toISOString().slice(11, 16) + ' UTC';
   } catch {
     return 'Time unavailable';
   }
@@ -179,12 +180,14 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
       <select id="fault-select" value={faultFilter} onChange={(e) => changeFilters({ fault: e.target.value === 'ALL' ? null : e.target.value })}
         className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
         <option value="ALL">All Faults</option>
+        <NamedOption value={faultFilter} known={['ALL', ...distinctFaults]} />
         {distinctFaults.map((f) => <option key={f} value={f}>{f}</option>)}
       </select>
       <label className="sr-only" htmlFor="mode-select">Filter by who wrote the patches</label>
       <select id="mode-select" value={modeFilter} onChange={(e) => changeFilters({ mode: e.target.value === 'ALL' ? null : e.target.value })}
         className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto">
         <option value="ALL">All Modes</option>
+        <NamedOption value={modeFilter} known={['ALL', ...RUN_MODE_FILTERS.map((m) => m.value)]} />
         {RUN_MODE_FILTERS.map((m) => ({ ...m, count: allRuns.filter(m.matches).length })).filter((m) => m.count > 0 || m.value === modeFilter)
           .map((m) => <option key={m.value} value={m.value}>{`${m.label} (${m.count})`}</option>)}
       </select>
@@ -192,6 +195,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
       <select id="outcome-select" value={outcomeFilter} onChange={(e) => changeFilters({ outcome: e.target.value === 'ALL' ? null : e.target.value })}
         className="h-11 min-w-0 flex-1 basis-[calc(50%-4px)] rounded border border-line-strong bg-page px-2 text-sm text-text sm:basis-44 sm:px-3 lg:h-9 lg:flex-none lg:basis-auto lg:max-w-[260px]">
         <option value="ALL">All Outcomes</option>
+        <NamedOption value={outcomeFilter} known={['ALL', ...outcomeOptions.map((o) => o.value)]} />
         {outcomeOptions.map((o) => <option key={o.value} value={o.value}>{`${o.value} (${o.count})`}</option>)}
       </select>
       <label className="sr-only" htmlFor="sort-select">Order of the runs</label>
@@ -589,6 +593,9 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                       <dt className="text-text-3 font-medium">Diagnosed Target File</dt>
                       <dd className="text-text mt-0.5">
                         <code>{diagnosis?.causes?.[0]?.file || NR}</code>
+                        {diagnosis?.oracle_localisation === true && (
+                          <span className="mt-1 block font-medium text-warning-ink">Copied from the fault&apos;s description, not found by a diagnosis.</span>
+                        )}
                       </dd>
                     </div>
                     <div>

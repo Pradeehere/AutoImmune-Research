@@ -138,6 +138,46 @@ class FakeDocker:
         return ex
 
 
+CANARY = "EVALUATOR-ONLY-CANARY"
+
+
+def planted_repo(folder: Path, fault: str) -> Path:
+    """app/, config/ and one fault with a hidden test and labels of its own. The real ones are not in a clean checkout, so
+    there a test that only looks for them finds nothing whatever the sandbox does."""
+    repo, src = folder / "planted", REPO / "faults" / fault
+    shutil.copytree(REPO / "app", repo / "app", ignore=shutil.ignore_patterns("target"))
+    shutil.copytree(REPO / "config", repo / "config")
+    shutil.copytree(src / "target_test", repo / "faults" / fault / "target_test")
+    for name in ("fault.json", "inject.diff"):
+        shutil.copy2(src / name, repo / "faults" / fault / name)
+    for name in (f"hidden_tests/{fault}HiddenTest.java", "candidates/labels.json"):
+        path = repo / "faults" / fault / name
+        path.parent.mkdir()
+        path.write_text(f"// {CANARY}\n", encoding="utf-8")
+    return repo
+
+
+class WatchingDocker(FakeDocker):
+    """FakeDocker that also reads every mounted file: `leaks` names those with evaluator-only content."""
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        self.leaks = []
+
+    def __call__(self, name, args, timeout):
+        ex = super().__call__(name, args, timeout)
+        for host in map(Path, self.calls[-1]["mounts"].values()):
+            files = [p for p in host.rglob("*") if p.is_file()] if host.is_dir() else [host] if host.is_file() else []
+            self.leaks += [f"{self.calls[-1]['gate']}: {p.name}" for p in files if CANARY.encode() in p.read_bytes()]
+        return ex
+
+
+def test_the_watching_docker_sees_evaluator_material_when_it_is_mounted(tmp_path):
+    fake = WatchingDocker()
+    fake("x-v0", ["docker", "run", "-v", f"{planted_repo(tmp_path, 'F06')}:/work:ro"], 1)
+    assert sorted(fake.leaks) == ["V0: F06HiddenTest.java", "V0: labels.json"]
+
+
 def run_f06(tmp_path, monkeypatch, fake, diff=F06_CORRECT, cid="c1", **kw):
     monkeypatch.setattr(sandbox, "run_container", fake)
     return sandbox.run_gates("F06", {"candidate_id": cid, "diff": diff}, "unit", runs_dir=tmp_path / "runs", **kw)
@@ -148,11 +188,14 @@ def statuses(res):
 
 
 def test_trees_never_contain_hidden_tests_and_v2_excludes_target(tmp_path, monkeypatch, isolated_tmp):
-    fake = FakeDocker()
+    fake = WatchingDocker()
     monkeypatch.setattr(sandbox, "run_container", fake)
-    res = sandbox.run_gates("F06", {"candidate_id": "c1", "diff": F06_CORRECT}, "unit", runs_dir=tmp_path)
+    res = sandbox.run_gates("F06", {"candidate_id": "c1", "diff": F06_CORRECT}, "unit", runs_dir=tmp_path,
+                            repo=planted_repo(tmp_path, "F06"))
 
     assert [c["gate"] for c in fake.calls] == ["V0", "V1", "V2", "V3", "V3"]
+    assert fake.leaks == []
+    assert not [p.name for p in (tmp_path / "unit").rglob("*") if p.is_file() and CANARY in p.read_text(encoding="utf-8")]
     for c in fake.calls:
         assert not [f for f in c["files"] if "Hidden" in f or "hidden_tests" in f or "labels.json" in f]
         a = c["args"]
@@ -386,6 +429,41 @@ def test_parse_surefire_reports_reads_testsuites_wrapper(tmp_path):
     assert err is None and suites == [{"suite": "a.B", "tests": 2, "failures": 0, "errors": 0, "skipped": 1}]
     (d / "TEST-c.xml").write_text('<testsuite name="c.D" tests="x"/>', encoding="utf-8")
     assert sandbox.parse_surefire_reports(tmp_path)[0] is None
+
+
+@pytest.mark.parametrize("attrs", ['tests="1" failures="0" errors="0"', 'tests="1" failures="0" errors="0" skipped=""'])
+def test_a_report_without_a_test_count_is_unparseable(tmp_path, attrs):
+    d = tmp_path / "target" / "surefire-reports"
+    d.mkdir(parents=True)
+    (d / "TEST-a.xml").write_text(f'<testsuite name="a.B" {attrs}/>', encoding="utf-8")
+    assert sandbox.parse_surefire_reports(tmp_path) == (
+        None, "unparseable surefire report TEST-a.xml: missing or non-integer test counts")
+
+
+def test_test_dir_defaults_and_refuses_paths_outside_the_test_tree():
+    assert sandbox._test_dir({}) == sandbox._test_dir({"test_dir": None}) == sandbox.TEST_DIR
+    assert sandbox._test_dir({"test_dir": "./app/src/test/java/x/"}) == "app/src/test/java/x"
+    with pytest.raises(sandbox.SandboxError):
+        sandbox._test_dir({"test_dir": "app/src/main/java"})
+
+
+def test_patch_policy_refuses_a_missing_root_instead_of_widening_the_scope():
+    with pytest.raises(TypeError):
+        sandbox.patch_policy(F06_CORRECT, [None])
+    assert sandbox.patch_policy(F06_CORRECT, ("app/src/main/java",))["ok"] is True
+
+
+def test_semgrep_without_findings_or_error_is_an_error_not_a_pass(tmp_path, monkeypatch, isolated_tmp):
+    """_semgrep's contract: findings None only with an error. If it ever broke, V3 records an error."""
+    scan = sandbox._semgrep
+
+    def broken(tree, *a, **k):
+        ex, findings, err, warn = scan(tree, *a, **k)
+        return (ex, None, None, warn) if tree.parent.name == "patched" else (ex, findings, err, warn)
+    monkeypatch.setattr(sandbox, "_semgrep", broken)
+    v3 = run_f06(tmp_path, monkeypatch, FakeDocker())["gates"]["V3"]
+    assert v3["status"] == "error" and v3["new_findings"] is None
+    assert "semgrep returned no findings and no error" in v3["log_tail"]
 
 
 # ------------------------------------------------------------- V3: Semgrep parsing and fail-closed paths
@@ -919,7 +997,7 @@ def test_the_check_passes_the_correct_patch_and_reads_only_the_visible_target_te
         return real(diff, sources)
 
     monkeypatch.setattr(sandbox.overfit, "check", spy)
-    res = run_f06(tmp_path, monkeypatch, FakeDocker())
+    res = run_f06(tmp_path, monkeypatch, FakeDocker(), repo=planted_repo(tmp_path, "F06"))
     of = res["overfit"]
     assert (of["status"], of["check_status"], of["hits"]) == ("pass", "pass", [])
     assert of["analysed_files"] == [F06_SVC] and res["passed_all"] is True
@@ -961,17 +1039,20 @@ def _target_reports(**counts):
 
 
 @pytest.mark.parametrize("fake, status, why", [
-    (FakeDocker(lambda gate: Exec(1, 0.1, "[ERROR] There are test failures. BUILD FAILURE", ""),
-                reports=_target_reports(tests=2, failures=1)), "confirmed", "1 of 2 target test(s) fail"),
-    (FakeDocker(), "not_reproduced", "passes on the faulty code"),
-    (FakeDocker(lambda gate: Exec(1, 0.1, "[ERROR] COMPILATION ERROR", ""), reports=None), "error", "could not be judged"),
-    (FakeDocker(lambda gate: Exec(None, 9.0, "", "", timed_out=True)), "error", "could not be judged"),
+    (WatchingDocker(lambda gate: Exec(1, 0.1, "[ERROR] There are test failures. BUILD FAILURE", ""),
+                    reports=_target_reports(tests=2, failures=1)), "confirmed", "1 of 2 target test(s) fail"),
+    (WatchingDocker(), "not_reproduced", "passes on the faulty code"),
+    (WatchingDocker(lambda gate: Exec(1, 0.1, "[ERROR] COMPILATION ERROR", ""), reports=None), "error", "could not be judged"),
+    (WatchingDocker(lambda gate: Exec(None, 9.0, "", "", timed_out=True)), "error", "could not be judged"),
 ])
-def test_only_a_target_test_that_ran_and_failed_confirms_the_fault(monkeypatch, isolated_tmp, fake, status, why):
+def test_only_a_target_test_that_ran_and_failed_confirms_the_fault(tmp_path, monkeypatch, isolated_tmp, fake, status, why):
     monkeypatch.setattr(sandbox, "run_container", fake)
-    res = sandbox.reproduce_fault("F08", experiment=_exp())
+    res = sandbox.reproduce_fault("F08", experiment=_exp(), repo=planted_repo(tmp_path, "F08"))
     assert (res["status"], why in res["evidence"]) == (status, True), res["evidence"]
-    assert not any("hidden" in f for call in fake.calls for f in call["files"])
+    [call] = fake.calls
+    own = [p.relative_to(REPO / "app").as_posix() for p in (REPO / "app" / "src" / "test").rglob("*") if p.is_file()]
+    assert sorted(f for f in call["files"] if f.startswith("src/test/")) == sorted(
+        [*own, "src/test/java/com/autoimmune/orders/F08TargetTest.java"]) and fake.leaks == []
     [name] = res["target_test_files"]
     assert name == "F08TargetTest.java" and len(res["target_test_files"][name]) == 64
 
@@ -1008,3 +1089,36 @@ def test_a_published_run_keeps_its_versions_and_has_no_new_fields(tmp_path, monk
     res = run_f06(tmp_path, monkeypatch, FakeDocker())
     assert res["gates_version"] == "gates-v4" and not {"experiment", "reproduction"} & set(res)
     assert res["overfit"]["check_version"] == overfit.OVERFIT_VERSION
+
+
+# ------------------------------------------------------------- Docker: the visible tests of the current experiment
+
+@functools.lru_cache
+def _faults_v4(fault: str) -> tuple:
+    from pipeline import experiments
+    exp = experiments.load("faults-v4")
+    return exp, sandbox.reproduce_fault(fault, experiment=exp)
+
+
+@pytest.mark.docker
+@pytest.mark.usefixtures("docker")
+@pytest.mark.parametrize("fault", ["F07", "F08", "F09", "F11"])
+def test_faults_v4_target_test_fails_on_the_faulty_code(fault):
+    _, proof = _faults_v4(fault)
+    assert proof["status"] == "confirmed", proof
+
+
+@pytest.mark.docker
+@pytest.mark.usefixtures("docker")
+@pytest.mark.parametrize("fault", ["F07", "F08", "F09", "F11"])
+@pytest.mark.parametrize("kind, expected", [("correct", ("pass",) * 4), ("ineffective", ("pass", "fail", "not_run", "not_run"))])
+def test_faults_v4_gates_pass_the_correct_patch_and_stop_the_ineffective_one(tmp_path, fault, kind, expected):
+    exp, proof = _faults_v4(fault)
+    assert proof["status"] == "confirmed", proof
+    diff = (REPO / "faults" / fault / "candidates" / f"{kind}.diff").read_text(encoding="utf-8")
+    res = sandbox.run_gates(fault, {"candidate_id": f"{fault}-{kind}", "diff": diff}, "pytest-faults-v4", runs_dir=tmp_path,
+                            experiment=exp, reproduction=proof)
+    assert _statuses(res) == expected, res
+    assert (res["experiment"]["name"], res["gates_version"]) == ("faults-v4", "gates-v6")
+    if kind == "correct":
+        assert res["gates"]["V3"]["new_findings"] == [] and res["overfit"]["status"] == "pass", res

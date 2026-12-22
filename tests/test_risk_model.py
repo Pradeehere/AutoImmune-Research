@@ -259,7 +259,7 @@ def test_candidates_get_model_probability_only_when_judged(tmp_path):
 REPO = rm.REPO
 
 
-@pytest.mark.skipif(not (REPO / "results" / "evidence.jsonl").is_file(), reason="no local evidence")
+@pytest.mark.skipif(not (REPO / "results" / "evidence.jsonl").is_file(), reason="results/evidence.jsonl is not tracked: the real evidence was not checked here")
 def test_real_evidence_is_internally_consistent():
     files = rm.run(REPO / "results" / "evidence.jsonl", REPO / "faults", REPO / "config" / "decision.yaml")
     doc = json.loads(files["risk_estimation.json"])

@@ -94,7 +94,7 @@ class Lab:
 
     def __init__(self, monkeypatch, tmp_path):
         self.calls, self.result, self.new_image_id, self.on_prepare = [], "promoted", CANDIDATE, None
-        self.rollbacks, self.tag_now_points_to = [], None
+        self.rollbacks, self.tag_now_points_to, self.on_window = [], None, None
         self.smoke, self.docker_calls = None, []                  # a leftover autoimmune-candidate, docker commands
         self.app = {"run": "lab-setup", "role": "baseline", "image_id": BASELINE}   # the running autoimmune-app
         monkeypatch.setattr(deploy, "LAB_LOCK_PATH", tmp_path / "lab.lock")
@@ -121,7 +121,8 @@ class Lab:
         return {"labels": {deploy.LABEL_RUN: self.app["run"], deploy.LABEL_ROLE: self.app["role"]},
                 "labels_known": True, "image": "order-service:x", "image_id": self.app["image_id"], "running": True}
 
-    def release(self, decision, source, run_id, *, approval, run_dir, candidate_id, patch_sha256, before_cutover):
+    def release(self, decision, source, run_id, *, approval, run_dir, candidate_id, patch_sha256, before_cutover,
+                stop_requested):
         allowed = deploy.may_deploy(decision, approval, candidate_id=candidate_id, patch_sha256=patch_sha256)
         self.calls.append({"source": (Path(source) / "src/main/java/demo/Stock.java").read_text(),
                            "allowed": allowed, "run_id": run_id})
@@ -140,6 +141,14 @@ class Lab:
             return deploy._not_deployed("not_deployed", stop, False)
         previous = dict(self.app)
         self.app = {"run": run_id, "role": "candidate", "image_id": self.new_image_id}
+        if self.on_window:                                         # the health window asks after every check
+            before = stop_requested()
+            self.on_window()
+            if why := stop_requested():
+                assert before is None
+                self.app = {"run": run_id, "role": previous["role"], "image_id": previous["image_id"]}
+                return {"deployed": True, "outcome": "rolled_back", "rolled_back": True, "rollback_verified": True,
+                        "image_id": previous["image_id"], "recovery_s": 1.0, "reason": why}
         if self.result == "crash":
             raise KeyboardInterrupt("worker killed after the cutover")
         if self.result == "error_record_lost":                     # ... and deploy.release's own write failed too
@@ -506,6 +515,33 @@ def test_abort_marker_is_rechecked_immediately_before_cutover(world):
     final = w.status(release).json()
     assert final["state"] == "aborted" and final["cutover_intent"] is None
     assert w.lab.running == BASELINE
+
+
+def test_an_abort_after_the_cutover_restores_the_previous_image(world):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    w.lab.on_window = lambda: w.client.post(f"/v1/releases/{release}/abort", headers=w.headers("operator")).raise_for_status()
+    assert w.work()
+    final = w.status(release).json()
+    assert final["state"] == "rolled_back" and final["outcome"]["reason"] == "abort requested by an operator"
+    assert w.lab.running == BASELINE
+
+
+def test_a_database_that_is_away_during_the_health_window_does_not_stop_the_release(world, monkeypatch):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    load, away = releases._load, []
+
+    def failing(*args, **kwargs):
+        if away:
+            away.pop()
+            raise OSError("no connection")
+        return load(*args, **kwargs)
+    monkeypatch.setattr(releases, "_load", failing)
+    w.lab.on_window = lambda: away.append(1)                               # the question after this one fails
+    assert w.work() and w.status(release).json()["state"] == "promoted" and not away
 
 
 def test_abort_and_reject_before_start(world):
@@ -1067,3 +1103,78 @@ def test_database_outage_is_reported_as_503_not_500(tmp_path, caplog):
     # The cause is logged, never only swallowed into the 503.
     assert any(r.name == "pipeline.api" and "database unavailable on GET /v1/releases" in r.getMessage()
                for r in caplog.records)
+
+
+# --------------------------------------------------------------------------- a release row that is gone
+# No code path deletes a release_request row; these pin what happens if one is gone anyway (removed by hand, a
+# restore): a refusal, never a 200 with a null body, a TypeError, or a cutover.
+
+def test_a_release_gone_after_a_verdict_or_abort_is_404_never_a_null_200(world, monkeypatch):
+    w = world
+    approved = request(w, w.validated()).json()["id"]
+    seen = w.status(approved).json()["binding_sha256"]
+    monkeypatch.setattr(releases, "get_release", lambda *a: None)          # the re-read after the commit finds nothing
+    answer = approve(w, approved, seen=seen)
+    assert answer.status_code == 404 and answer.json()["code"] == "not_found"
+    aborted = w.client.post(f"/v1/releases/{approved}/abort", headers=w.headers("operator"))
+    assert aborted.status_code == 404 and aborted.json()["code"] == "not_found"
+
+
+def vanishing_locked_load(monkeypatch, after):
+    """releases._load returning None once, for the first locked read after after() says so."""
+    load, gone = releases._load, []
+
+    def flaky(conn, tenant, release, lock=False):
+        if lock and after() and not gone:
+            gone.append(release)
+            return None
+        return load(conn, tenant, release, lock)
+    monkeypatch.setattr(releases, "_load", flaky)
+    return gone
+
+
+def test_the_worker_refuses_a_release_row_gone_before_the_claim(world, monkeypatch):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    gone = vanishing_locked_load(monkeypatch, lambda: True)
+    assert w.work()
+    assert gone and w.lab.calls == []
+    job = w.queue.get(w.left, w.status(release).json()["release_job_id"])
+    assert job["failure"] == "ValueError"                                  # a stated refusal, not a TypeError
+    assert w.status(release).json()["state"] == "queued"
+
+
+def test_a_release_row_gone_before_the_cutover_stops_the_cutover(world, monkeypatch):
+    w = world
+    release = request(w, w.validated()).json()["id"]
+    assert approve(w, release).status_code == 200
+    prepared = []
+    w.lab.on_prepare = lambda: prepared.append(1)
+    gone = vanishing_locked_load(monkeypatch, lambda: bool(prepared))
+    assert w.work()
+    final = w.status(release).json()
+    assert gone and final["state"] == "aborted" and final["cutover_intent"] is None
+    assert "release record is missing before the cutover" in final["outcome"]["reason"]
+    assert w.lab.running == BASELINE
+
+
+def test_a_bearer_session_read_has_no_csrf_token_and_a_bad_sign_in_is_401(world):
+    w = world
+    body = w.client.get("/v1/session", headers=w.headers("reader")).json()
+    assert body["role"] == "reader" and "csrf_token" not in body and "expires_at" not in body
+    assert w.client.post("/v1/session", json={"token": "n" * 40}).status_code == 401
+
+
+def test_state_for_an_outcome_without_a_known_name():
+    assert releases._state_for({}) == "unverified"
+    assert releases._state_for({"outcome": None, "deployed": False}) == "aborted"
+    assert releases._state_for({"outcome": ["promoted"]}) == "unverified"            # unhashable: no TypeError
+    assert releases._state_for({"outcome": "promoted"}) == "promoted"
+
+
+def test_tenant_registry_get_without_a_slug_is_none_without_asking_the_database():
+    class NoDatabase:
+        def transaction(self, tenant):
+            raise AssertionError("asked the database")
+    assert TenantRegistry(NoDatabase(), uuid4(), {}).get(None) is None

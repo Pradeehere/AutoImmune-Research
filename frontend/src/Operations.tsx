@@ -4,6 +4,7 @@ import { Activity, Boxes, CircleAlert, FileDiff, History, LayoutDashboard, ListC
 import { SiteHeader } from './components/layout/SiteHeader';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { LoadError, PageLoading } from './components/common/PageStates';
+import { takesFocus } from './lib/focus';
 import { linkTo, useLocation } from './lib/router';
 import { OPERATIONS_LABEL, matchRoute, operationsPath, type OperationsView } from './lib/routes';
 import { api, ApiError, OperationsContext, setCsrf, setSessionEnd, useEventStream, type Connection } from './pages/Operations/client';
@@ -26,7 +27,7 @@ export const SignIn: React.FC<{ ended?: boolean; onSignedIn: (session: Session) 
   const [token, setToken] = useState('');
   const { pending, error, run } = useAction();
   return (
-    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-md px-4 py-12 outline-none sm:py-20">
+    <main id="content" ref={takesFocus} tabIndex={-1} className="mx-auto w-full max-w-md px-4 py-12 outline-none sm:py-20">
       <h1 className="text-[28px] font-bold leading-tight tracking-tight">Operations Console</h1>
       <p className="mb-8 mt-3 text-sm leading-relaxed text-text-2">Submit patches, follow their validation, and decide on releases. Your administrator gives you a token.</p>
       {ended && <p role="status" className="mb-4 rounded border border-warning-line/50 bg-warning-tint/40 px-4 py-3 text-sm">Your session has ended. Sign in again to continue on this page.</p>}
@@ -76,9 +77,9 @@ export const Operations: React.FC = () => {
   return (
     <div className="flex min-h-[100dvh] flex-col bg-page text-text">
       <SiteHeader area="Operations Console" menu={OUTSIDE} menuHidden="" />
-      {state.kind === 'checking' ? <main id="content" tabIndex={-1} className="outline-none"><PageLoading what="Checking your session" /></main>
+      {state.kind === 'checking' ? <main id="content" ref={takesFocus} tabIndex={-1} className="outline-none"><PageLoading what="Checking your session" /></main>
         : state.kind === 'signed-out' ? <SignIn ended={state.ended} onSignedIn={enter} /> : (
-          <main id="content" tabIndex={-1} className="outline-none">
+          <main id="content" ref={takesFocus} tabIndex={-1} className="outline-none">
             <LoadError page title={state.error.code === 'no_platform' ? 'No platform is connected' : 'The platform is not available'} message={state.error.message} onRetry={() => setAttempt((n) => n + 1)}>
               <p className="text-text-2">The recorded experiments do not need it: open the <a {...linkTo('/console')} className={link}>Research Console</a>.</p>
             </LoadError>
@@ -161,7 +162,7 @@ const Console: React.FC<{ session: Session; onSignedOut: () => void }> = ({ sess
               <Activity size={17} strokeWidth={1.75} aria-hidden="true" />Research Console
             </a>
           </nav>
-          <main id="content" tabIndex={-1} className="min-w-0 flex-1 outline-none">
+          <main id="content" ref={takesFocus} tabIndex={-1} className="min-w-0 flex-1 outline-none">
             <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
               {error && <div className="mb-4"><ActionError error={error} /></div>}
               <Saved>{notice?.text}</Saved>

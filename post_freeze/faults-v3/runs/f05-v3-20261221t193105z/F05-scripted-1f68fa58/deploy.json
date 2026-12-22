@@ -1,0 +1,226 @@
+{
+  "health_window_version": "health-window-v4",
+  "observer_version": "observer-v4",
+  "experiment": {
+    "name": "faults-v3",
+    "sha256": "0d724df1c5509c773cf74c387b5aebcf1a209822a24b6cf668990cfd775fb764",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+  },
+  "lab_limits": [
+    "--memory",
+    "1g",
+    "--memory-swap",
+    "1g",
+    "--pids-limit",
+    "512",
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges",
+    "--user",
+    "10001:10001",
+    "--read-only",
+    "--tmpfs",
+    "/tmp:size=64m"
+  ],
+  "lab_network": "published port only, no default route",
+  "candidate_id": "F05-scripted-1f68fa58",
+  "patch_sha256": "1f68fa582bc854ffa566459b6223126838b66c51360ad7db5df2b6ccda4a1dd2",
+  "run_id": "f05-v3-20261221t193105z-F05-scripted-1f68fa58",
+  "new_image": "order-service:f05-v3-20261221t193105z-f05-scripted-1f68fa58",
+  "previous_image": "order-service:f05-v3-20261221t193105z-faulty",
+  "build_s": 48.9,
+  "previous_image_id": "sha256:1aecea0df8ec1f101fac3e70ace99112d3860202555e326ce18742c3d52b2f75",
+  "new_image_id": "sha256:efe9403fbe2a899214e822471ba8d683cbfc335a1f14139f2ed14e9fa9c09127",
+  "smoke": {
+    "passed": true,
+    "port": 18081,
+    "seconds": 32.5,
+    "health": {
+      "http": 200,
+      "status": "UP",
+      "ms": 78,
+      "ok": true
+    }
+  },
+  "pre_cutover": {
+    "image": "order-service:f05-v3-20261221t193105z-faulty",
+    "image_id": "sha256:1aecea0df8ec1f101fac3e70ace99112d3860202555e326ce18742c3d52b2f75",
+    "role": "faulty",
+    "run_id": "f05-v3-20261221t193105z",
+    "health": {
+      "http": 200,
+      "status": "UP",
+      "ms": 610,
+      "ok": true
+    }
+  },
+  "authorised_by": "AUTO_APPLY",
+  "decision": {
+    "tier": "low",
+    "decision": "AUTO_APPLY",
+    "reasons": [
+      "all gates passed with no new findings; 2-line diff inside the diagnosed file app/src/main/java/com/autoimmune/orders/Item.java",
+      "diagnosis used oracle localisation (benchmark-only; not a real diagnosis)"
+    ],
+    "policy_version": "decide-v3+e2f24a09"
+  },
+  "approval": null,
+  "probes": [
+    {
+      "name": "order1-total",
+      "path": "/api/orders/1/total",
+      "expect_status": 200,
+      "expect_body": "950.00"
+    },
+    {
+      "name": "order2-discount-at-threshold",
+      "path": "/api/orders/2/discount",
+      "expect_status": 200,
+      "expect_body": "900.00"
+    },
+    {
+      "name": "search-alice",
+      "path": "/api/orders/search?customer=alice",
+      "expect_status": 200,
+      "expect_body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]"
+    },
+    {
+      "name": "search-alice-uppercase",
+      "path": "/api/orders/search?customer=ALICE",
+      "expect_status": 200,
+      "expect_body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]"
+    },
+    {
+      "name": "search-no-customer",
+      "path": "/api/orders/search",
+      "expect_status": 400
+    },
+    {
+      "name": "missing-order-total",
+      "path": "/api/orders/999/total",
+      "expect_status": 404
+    },
+    {
+      "name": "closed-actuator-env",
+      "path": "/actuator/env",
+      "expect_status": 404,
+      "record_body": false
+    },
+    {
+      "name": "report-path-traversal",
+      "path": "/api/orders/report?file=../../etc/passwd",
+      "expect_status": [
+        400,
+        403,
+        404,
+        500
+      ],
+      "record_body": false
+    }
+  ],
+  "cutover": true,
+  "swap_started_at": "2026-12-21T19:50:24+00:00",
+  "swap_to_answer_s": 15.0,
+  "answered": true,
+  "health_window": {
+    "passed": false,
+    "window_s": 30,
+    "interval_s": 3,
+    "latency_limit_ms": 2000,
+    "checks": [
+      {
+        "at": "2026-12-21T19:50:45+00:00",
+        "health": {
+          "http": 200,
+          "status": "UP",
+          "ms": 15,
+          "ok": true
+        },
+        "probes": [
+          {
+            "probe": "order1-total",
+            "http": 200,
+            "ms": 63,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "950.00"
+          },
+          {
+            "probe": "order2-discount-at-threshold",
+            "http": 200,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "900.00"
+          },
+          {
+            "probe": "search-alice",
+            "http": 200,
+            "ms": 47,
+            "body_ok": false,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"quantity\":1,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"quantity\":2,\"qty\":null}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\","
+          },
+          {
+            "probe": "search-alice-uppercase",
+            "http": 200,
+            "ms": 15,
+            "body_ok": false,
+            "latency_ok": true,
+            "body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"quantity\":1,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"quantity\":2,\"qty\":null}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\","
+          },
+          {
+            "probe": "search-no-customer",
+            "http": 400,
+            "ms": 47,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T19:50:45.469+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}"
+          },
+          {
+            "probe": "missing-order-total",
+            "http": 404,
+            "ms": 16,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": "{\"timestamp\":\"2026-12-21T19:50:45.498+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}"
+          },
+          {
+            "probe": "closed-actuator-env",
+            "http": 404,
+            "ms": 47,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          },
+          {
+            "probe": "report-path-traversal",
+            "http": 404,
+            "ms": 31,
+            "body_ok": true,
+            "latency_ok": true,
+            "body": null
+          }
+        ],
+        "ok": false,
+        "breaches": [
+          "probe search-alice returned http=200 body='[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"quantity\":1,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"quantity\":2,\"qty\":null}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",', expected http=200 body='[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]'",
+          "probe search-alice-uppercase returned http=200 body='[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"quantity\":1,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"quantity\":2,\"qty\":null}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",', expected http=200 body='[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]'"
+        ],
+        "window_p95": {
+          "p95_ms": 48.1,
+          "requests": 8
+        },
+        "t_s": 0.5
+      }
+    ]
+  },
+  "outcome": "rolled_back",
+  "rollback_verified": true,
+  "finished_at": "2026-12-21T19:51:07+00:00"
+}

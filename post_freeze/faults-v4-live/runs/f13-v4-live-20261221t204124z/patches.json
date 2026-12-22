@@ -1,0 +1,40 @@
+[
+  {
+    "candidate_id": "F13-live-1-df5e6ca3",
+    "diff": "--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@ -22,9 +22,9 @@\n         return repository.findAll();\n     }\n \n-    public Order get(long id) {\n-        return repository.findById(id).get();\n-    }\n+    public Order get(long id) {\n+        return repository.findById(id).orElseThrow(() -> new OrderNotFoundException(id));\n+    }\n \n     public BigDecimal total(long id) {\n         BigDecimal sum = BigDecimal.ZERO;\n",
+    "explanation": "Replaces the unsafe .get() call with orElseThrow to raise OrderNotFoundException, which maps to a 404 response instead of a 500 error.",
+    "provider_mode": "live",
+    "candidate_kind": null,
+    "model": "openai/gpt-oss-120b",
+    "applies": true,
+    "apply_error": null,
+    "attempts": [
+      {
+        "attempt": 1,
+        "cache_key": "e4709c0338c891498ebfae604ef25d61c1b736e193d5efae45b00a3be03195e5",
+        "raw_sha256": "81887f388d603627c6fde2f7935202082a27fb24ffcb261f13016e1e5b664908",
+        "ok": true,
+        "error": null,
+        "parse_repairs": [],
+        "cache_file": "e4709c0338c891498ebfae604ef25d61c1b736e193d5efae45b00a3be03195e5.json",
+        "cache_write": "created"
+      }
+    ],
+    "raw_output_sha256": "81887f388d603627c6fde2f7935202082a27fb24ffcb261f13016e1e5b664908",
+    "format_status": "normalized",
+    "format_problems": [
+      "hunk 1: malformed header '@@'"
+    ],
+    "raw_diff_sha256": "afe33b444e94c879be3053d3e824ebe125f2b0eb06f469638c6e1beda2b2e057",
+    "diff_sha256": "df5e6ca3e586415f95b6251c880c03f51c15654fdc96ad1867aa8677a7a7d13f",
+    "raw_diff": "--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@\n-    public Order get(long id) {\n-        return repository.findById(id).get();\n-    }\n+    public Order get(long id) {\n+        return repository.findById(id).orElseThrow(() -> new OrderNotFoundException(id));\n+    }\n",
+    "normalizer_version": 3,
+    "normalizer_rules": [
+      "compute_hunk_ranges"
+    ],
+    "candidate_id_version": 2,
+    "duplicate_of": null,
+    "patch_prompt_version": 2,
+    "prompt_scrubs": []
+  }
+]

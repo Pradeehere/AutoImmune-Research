@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Ban, Check, Circle, CircleDot, Clock, Minus, X, type LucideIcon } from 'lucide-react';
 import { Dialog } from '../../components/common/Dialog';
 import { LoadError } from '../../components/common/PageStates';
@@ -227,6 +227,28 @@ export const Confirm: React.FC<ConfirmProps> = ({ title, confirm, tone = 'primar
     </div>
   </Dialog>
 );
+
+/** What becomes of a request whose dialog was closed while it was on its way. */
+export const AfterClose: React.FC<{ pending: boolean; error?: ApiError }> = ({ pending, error }) => (
+  pending ? <p role="status" className="text-sm text-text-2">Sending…</p> : <ActionError error={error} />
+);
+
+/** What a confirmation asks about. Escape closes it even while its request is on its way; `late` then shows the outcome on the page. */
+export function useConfirm<T>({ pending, error, clear }: Pick<ReturnType<typeof useAction>, 'pending' | 'error' | 'clear'>) {
+  const [asking, setAsking] = useState<T>();
+  const open = useRef(false);
+  open.current = asking !== undefined;
+  useEffect(() => () => { open.current = false; }, []);
+  return {
+    asking,
+    update: setAsking,
+    ask: (about: T) => { if (!pending) { clear(); setAsking(about); } },
+    close: () => { if (!pending) clear(); setAsking(undefined); },
+    /** Whether the person still waits in the dialog. Only then may its success open another page. */
+    isOpen: () => open.current,
+    late: asking === undefined && (pending || error) ? <AfterClose pending={pending} error={error} /> : null,
+  };
+}
 
 export const Facts: React.FC<{ facts: Array<[string, React.ReactNode]> }> = ({ facts }) => (
   <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">

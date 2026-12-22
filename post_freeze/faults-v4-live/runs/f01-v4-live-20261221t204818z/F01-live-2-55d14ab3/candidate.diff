@@ -1,0 +1,15 @@
+--- a/app/src/main/java/com/autoimmune/orders/OrderController.java
++++ b/app/src/main/java/com/autoimmune/orders/OrderController.java
+@@ -34,8 +34,8 @@
+         return service.discountedTotal(id);
+     }
+ 
+-    @GetMapping("/search")
+-    public List<Order> search(@RequestParam(required = false) String customer) {
+-        return service.searchByCustomer(customer);
+-    }
++    @GetMapping("/search")
++    public List<Order> search(@RequestParam String customer) {
++        return service.searchByCustomer(customer);
++    }
+ }

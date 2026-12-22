@@ -184,6 +184,26 @@ def test_single_bad_check_is_not_an_incident(tmp_path):
     assert watch(http(HEALTHY, timeline=flaky), tmp_path, timeout_s=20) is None
 
 
+def test_a_quiet_watch_keeps_the_last_check_and_what_was_not_measured(tmp_path):
+    results = [{"findings": [], "unmeasured": ["order-lookup: exit 1"], "loads": [{"name": "order-total", "ms": 2.0}],
+                "leaks": [], "concurrency": [{"name": "order-lookup", "note": "exit 1"}]}]
+    assert watch(http(HEALTHY), tmp_path, exercise=lambda: results[0],
+                 signals=["order-total", "order-lookup", "receipt-open-files"]) is None
+    rec = json.loads((tmp_path / "t" / "detector.json").read_text(encoding="utf-8"))
+    n = rec["checks"]
+    assert (rec["status"], rec["checks_fired"], rec["last_check"]["exercise"]) == ("no_incident", 0, results[0]) and n > 1
+    assert rec["unmeasured"] == {"order-lookup": {"checks": n, "of": n, "reason": "exit 1"},
+                                 "receipt-open-files": {"checks": n, "of": n, "reason": "it was not attempted"}}
+    assert not (tmp_path / "t" / "incident.json").exists()
+
+
+def test_a_quiet_watch_of_the_pilot_keeps_its_last_check_too(tmp_path):
+    flaky = [{"/api/orders/2/discount": (200, "1000.00")}, {}]
+    assert watch(http(HEALTHY, timeline=flaky), tmp_path) is None
+    rec = json.loads((tmp_path / "t" / "detector.json").read_text(encoding="utf-8"))
+    assert rec["checks_fired"] == 1 and rec["unmeasured"] == {} and rec["last_check"]["health"]["status"] == "UP"
+
+
 def test_highest_priority_rule_is_reported(tmp_path):
     routes = {**HEALTHY, "/actuator/health": (503, '{"status":"DOWN"}'), "/api/orders/2/discount": (200, "1")}
     inc = watch(http(routes), tmp_path)

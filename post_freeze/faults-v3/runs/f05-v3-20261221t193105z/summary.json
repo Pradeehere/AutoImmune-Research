@@ -1,0 +1,78 @@
+{
+  "run_id": "f05-v3-20261221t193105z",
+  "fault_id": "F05",
+  "diag_mode": "rule",
+  "patch_mode": "scripted",
+  "incident_rule": "probe_mismatch",
+  "diagnosed_file": "app/src/main/java/com/autoimmune/orders/Item.java",
+  "oracle_localisation": true,
+  "choice": "AUTO_APPLY with the fewest diff lines (2)",
+  "seconds": 1220,
+  "candidates": [
+    {
+      "candidate_id": "F05-scripted-4c22d2a5",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "tier": "low",
+      "decision": "AUTO_APPLY",
+      "deployed": false,
+      "result": "not chosen"
+    },
+    {
+      "candidate_id": "F05-scripted-68eb8544",
+      "gates": {
+        "V0": "pass",
+        "V1": "fail",
+        "V2": "not_run",
+        "V3": "not_run"
+      },
+      "tier": "high",
+      "decision": "REJECT",
+      "deployed": false,
+      "result": "not deployed (REJECT)"
+    },
+    {
+      "candidate_id": "F05-scripted-1d92178f",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "tier": "low",
+      "decision": "AUTO_APPLY",
+      "deployed": false,
+      "result": "not chosen"
+    },
+    {
+      "candidate_id": "F05-scripted-1f68fa58",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "tier": "low",
+      "decision": "AUTO_APPLY",
+      "deployed": true,
+      "result": "rolled back in 21.5s: probe search-alice returned http=200 body='[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"quantity\":1,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"quantity\":2,\"qty\":null}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",', expected http=200 body='[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]'; probe search-alice-uppercase returned http=200 body='[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"quantity\":1,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"quantity\":2,\"qty\":null}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",', expected http=200 body='[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]'"
+    },
+    {
+      "candidate_id": "F05-scripted-8b72986d",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "fail",
+        "V3": "not_run"
+      },
+      "tier": "high",
+      "decision": "REJECT",
+      "deployed": false,
+      "result": "not deployed (REJECT)"
+    }
+  ]
+}

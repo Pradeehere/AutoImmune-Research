@@ -4,6 +4,8 @@ For the person presenting AutoImmune. Commands are for PowerShell, in the projec
 
 ## One hour before
 
+On a computer that never ran AutoImmune, do the [setup in the README](../../README.md#setup) first.
+
 ```powershell
 .\.venv\Scripts\python -m pip install -r requirements-platform.txt
 .\.venv\Scripts\python -m pipeline preflight --pull     # must end without a problem
@@ -11,7 +13,7 @@ For the person presenting AutoImmune. Commands are for PowerShell, in the projec
 .\platform.ps1 setup --demo                             # write down the tokens; they are shown once
 .\.venv\Scripts\python -m pipeline baseline
 .\platform.ps1 start
-.\platform.ps1 status                                   # exit code 0
+.\platform.ps1 status                                   # must show no line with PROBLEM
 ```
 
 Plug in the charger, switch off sleep, and close other programs that use Docker. Run one demonstration at a time: the lab runs one app, and a second run is refused.
@@ -79,7 +81,7 @@ The run is recorded as interrupted and the healthy app is back in about 8 second
 
 From upload to result it took 283 and 444 seconds in two runs of `correct.diff`, and 325 seconds for `slow.diff`.
 
-To show the alerts as well, run `.\platform.ps1 watch` in a second window and stop the API with Docker Desktop. The second check after that reports it, and the next good check reports that it is solved.
+To show the alerts as well, run `.\platform.ps1 watch --backup-days 0` in a second window and stop the API with Docker Desktop. The second check after that reports it. Run `.\platform.ps1 start` to bring the API back; the next good check reports that it is solved. Without `--backup-days 0`, a computer without a backup reports that too.
 
 ## F. Security (3 minutes)
 
@@ -102,7 +104,7 @@ Use the browser's device view at 390 px, for example Ctrl+Shift+M in Chrome's de
 
 - F08 is a race: single requests look healthy, and the published pilot never noticed it.
 - The new method calls the lookup from three threads in an isolated copy and finds it. Then it repairs it like any other fault.
-- Any of the 12 faults works this way. `--data-dir` keeps the demonstration apart from the recorded experiment in `post_freeze\faults-v4\`.
+- Each of the 12 faults was detected this way with the forerunner `faults-v3`; F11 was repaired with `faults-v4`, see [Fault coverage](FAULT_EXPANSION_PLAN.md#results). `--data-dir` keeps the demonstration apart from the recorded experiment in `post_freeze\faults-v4\`.
 
 ## If something goes wrong
 
@@ -114,6 +116,8 @@ Use the browser's device view at 390 px, for example Ctrl+Shift+M in Chrome's de
 ## Afterwards
 
 ```powershell
+.\.venv\Scripts\python -m pipeline cleanup --older-than-days 0     # lists the demo images; add --apply to remove them
 .\platform.ps1 stop
-.\.venv\Scripts\python -m pipeline cleanup     # lists old demo images; add --apply to remove them
 ```
+
+Keep this order: `cleanup` asks the platform's database which images a release still needs, so the platform must be running. Start it only when no run, check or release is in progress. Without `--older-than-days 0` it leaves out everything from the last 24 hours.

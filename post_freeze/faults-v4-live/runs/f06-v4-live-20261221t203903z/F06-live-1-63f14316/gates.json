@@ -1,0 +1,107 @@
+{
+  "run_id": "f06-v4-live-20261221t203903z",
+  "fault_id": "F06",
+  "candidate_id": "F06-live-1-63f14316",
+  "provider_mode": "live",
+  "gates_version": "gates-v6",
+  "started_at": "2026-12-21T20:40:09+00:00",
+  "sandbox": {
+    "maven_image": "maven:3.9-eclipse-temurin-17",
+    "semgrep_image": "semgrep/semgrep:1.100.0",
+    "network": "none",
+    "memory": "2g",
+    "cpus": "2",
+    "user": "1000:1000",
+    "m2_volume": "autoimmune-m2 (read-only)",
+    "timeouts_s": {
+      "V0": 300,
+      "V1": 300,
+      "V2": 600,
+      "V3": 300
+    },
+    "allowed_patch_roots": [
+      "app/src/main/"
+    ]
+  },
+  "target_test": "F06TargetTest",
+  "test_dir": "app/src/test/java/com/autoimmune/orders",
+  "gates": {
+    "V0": {
+      "status": "fail",
+      "seconds": 0.1,
+      "exit_code": 128,
+      "log_tail": "error: corrupt patch at <stdin>:11",
+      "step": "git apply --check",
+      "host_seconds": 0.1,
+      "container_seconds": null
+    },
+    "V1": {
+      "status": "not_run",
+      "seconds": 0.0,
+      "exit_code": null,
+      "log_tail": ""
+    },
+    "V2": {
+      "status": "not_run",
+      "seconds": 0.0,
+      "exit_code": null,
+      "log_tail": ""
+    },
+    "V3": {
+      "status": "not_run",
+      "seconds": 0.0,
+      "exit_code": null,
+      "log_tail": ""
+    }
+  },
+  "experiment": {
+    "name": "faults-v4",
+    "sha256": "8982ac8ae33b80ba52e074ef77b58ad39943e627ec2d3db0fff89bbb4ce7b540",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+  },
+  "reproduction": {
+    "status": "confirmed",
+    "evidence": "1 of 1 target test(s) fail on the faulty code",
+    "seconds": 29.7,
+    "test_reports": {
+      "suites": [
+        {
+          "suite": "com.autoimmune.orders.F06TargetTest",
+          "tests": 1,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 0
+        }
+      ],
+      "totals": {
+        "tests": 1,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0
+      },
+      "target": {
+        "suite": "com.autoimmune.orders.F06TargetTest",
+        "tests": 1,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "target_test_files": {
+      "F06TargetTest.java": "e626352c522e8b6c871108dcd4c59b5546c6083a0193a6af8f650e23bf9df5f0"
+    },
+    "log_tail": "[INFO] \n[ERROR] Failures: \n[ERROR]   F06TargetTest.orderAtExactlyThresholdIsDiscounted:25 Response content expected:<900.00> but was:<1000.00>\n[INFO] \n[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD FAILURE\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  26.305 s\n[INFO] Finished at: 2026-12-21T20:40:09Z\n[INFO] ------------------------------------------------------------------------\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project order-service: There are test failures.\n[ERROR] \n[ERROR] See /work/target/surefire-reports for the individual test results.\n[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.\n[ERROR] -> [Help 1]\n[ERROR] \n[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n[ERROR] \n[ERROR] For more information about the errors and possible solutions, please read the following articles:\n[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended"
+  },
+  "passed_all": false,
+  "overfit": {
+    "status": "not_run",
+    "seconds": 0.0,
+    "exit_code": null,
+    "log_tail": ""
+  },
+  "finished_at": "2026-12-21T20:40:10+00:00"
+}

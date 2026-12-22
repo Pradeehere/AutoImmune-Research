@@ -7,7 +7,8 @@
     status         what runs, and the result of every installation check
     logs           the last lines of every service and the worker
     watch          repeat the checks and tell somebody when something stops working; --restart-worker brings it back
-    token          issue a sign-in token; it is shown once
+    token          issue a sign-in token; it is shown once. `token-list` shows all of them without their value,
+                   `token-revoke ID` ends one and its browser sessions at once
     backup         write the database and the patch store into one file and prove that it restores
     restore FILE   bring a backup back; the database it replaces is kept under another name
 
@@ -33,6 +34,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import UUID
 
 REPO = Path(__file__).resolve().parent.parent
 IMAGES = {"AUTOIMMUNE_POSTGRES_IMAGE": "postgres:17", "AUTOIMMUNE_PYTHON_IMAGE": "python:3.12-bookworm",
@@ -127,6 +129,22 @@ def check(home: Home) -> list[str]:
     return problems
 
 
+def missing_for_java() -> list[str]:
+    """What validating a Java patch needs and this computer lacks. The platform itself, and Python projects, work without it."""
+    from pipeline.sandbox import M2_VOLUME, MAVEN_IMAGE
+
+    missing = []
+    if run(["docker", "image", "inspect", MAVEN_IMAGE], check=False).returncode:
+        missing.append(f"the image {MAVEN_IMAGE}: python -m pipeline preflight --pull")
+    if run(["docker", "volume", "inspect", M2_VOLUME], check=False).returncode:
+        missing.append(f"the Maven cache {M2_VOLUME}: see Setup in README.md")
+    return missing
+
+
+def java_note(missing: list[str]) -> str:
+    return "Java projects, including the demonstration, still need:\n- " + "\n- ".join(missing) if missing else ""
+
+
 def _digest(image: str) -> str:
     """The immutable name of an image, downloaded first when it is not here."""
     from pipeline.docker_health import ADVICE, pull_timeout_s, with_retries
@@ -179,7 +197,7 @@ def write_settings(home: Home, args) -> None:
     for name, mode in SECRETS.items():
         (home.secrets / name).chmod(mode)
     if not home.registry.exists():
-        home.registry.write_text("[]\n")
+        home.registry.write_text("[]\n", encoding="utf-8")
     before = home.settings if home.env.exists() else {}                # running setup again keeps what was chosen
     values = {"AUTOIMMUNE_WEB_PORT": args.web_port or before.get("AUTOIMMUNE_WEB_PORT", 8080),
               "AUTOIMMUNE_POSTGRES_PORT": args.postgres_port or before.get("AUTOIMMUNE_POSTGRES_PORT", 15432),
@@ -187,14 +205,17 @@ def write_settings(home: Home, args) -> None:
               "AUTOIMMUNE_SECRETS": home.secrets.as_posix(), **{name: _digest(image) for name, image in IMAGES.items()}}
     if os.name == "posix":
         values["AUTOIMMUNE_GID"] = _group()
+    tls = {} if args.no_tls else {name: before[name] for name in TLS if name in before}
     if args.tls_certificate or args.tls_key:
         if not (args.tls_certificate and args.tls_key):
             raise Stop("TLS needs both --tls-certificate and --tls-key")
-        values |= {"AUTOIMMUNE_TLS_CERTIFICATE": args.tls_certificate.resolve(strict=True).as_posix(),
-                   "AUTOIMMUNE_TLS_KEY": args.tls_key.resolve(strict=True).as_posix(),
-                   "AUTOIMMUNE_HTTPS_PORT": args.https_port, "AUTOIMMUNE_WEB_ADDRESS": args.address}
-    elif "AUTOIMMUNE_TLS_CERTIFICATE" in before and not args.no_tls:
-        values |= {name: before[name] for name in TLS if name in before}
+        tls |= {"AUTOIMMUNE_TLS_CERTIFICATE": args.tls_certificate.resolve(strict=True).as_posix(),
+                "AUTOIMMUNE_TLS_KEY": args.tls_key.resolve(strict=True).as_posix()}
+    if tls:
+        values |= {**tls, "AUTOIMMUNE_HTTPS_PORT": args.https_port or tls.get("AUTOIMMUNE_HTTPS_PORT", 8443),
+                   "AUTOIMMUNE_WEB_ADDRESS": args.address or tls.get("AUTOIMMUNE_WEB_ADDRESS", "127.0.0.1")}
+    elif args.https_port or args.address:
+        raise Stop("--https-port and --address need a certificate: add --tls-certificate and --tls-key")
     home.env.write_text("# Written by tools/platform_ctl.py setup. Image names are digests: setup resolves them again.\n"
                         + "".join(f"{name}={value}\n" for name, value in values.items()), encoding="utf-8")
 
@@ -224,12 +245,12 @@ def demo_project(home: Home, workspace: str) -> None:
         "schema_version": 1, "slug": DEMO, "adapter": "java-maven", "revision": run(["git", "rev-parse", "HEAD"], cwd=source).stdout.strip(),
         "runner": runner, "license": "project-internal", "consent_ref": "local demonstration", "source_dir": "app",
         "production_roots": ["src/main/java/com/autoimmune/orders/"], "test": "com.autoimmune.orders.F06TargetTest"}, indent=2))
-    before = json.loads(home.registry.read_text())
+    before = json.loads(home.registry.read_bytes())
     entries = [e for e in before if e["manifest"] != "orders-demo.json"]
     known = [name for e in before if e["manifest"] == "orders-demo.json" for name in e.get("tenants", [])]
     entries.append({"manifest": "orders-demo.json", "approved_root": "orders", "release": {"environment": "order-service-lab"},
                     "tenants": sorted({*known, workspace})})
-    home.registry.write_text(json.dumps(entries, indent=2))
+    home.registry.write_text(json.dumps(entries, indent=2), encoding="utf-8")    # UTF-8, as the worker reads it
     patches = home.path / "demo-patches"                               # the paths a pinned app/ source sees
     patches.mkdir(exist_ok=True)
     for candidate in (REPO / "faults" / "F06" / "candidates").glob("*.diff"):
@@ -260,6 +281,8 @@ def setup(home: Home, args) -> int:
     from pipeline.worker import read_registry
 
     problems = check(home)
+    if args.demo and not problems:                     # before the build, not after it
+        problems = [m for m in missing_for_java() if m.startswith("the image")]
     if problems:
         raise Stop("this computer is not ready:\n- " + "\n- ".join(problems))
     write_settings(home, args)
@@ -288,6 +311,8 @@ def setup(home: Home, args) -> int:
         for role, credential in issued.items():
             say(f"  {role:9} {credential['token']}")
         say(f"\nPatches to try are in {home.path / 'demo-patches'}")
+    if note := java_note(missing_for_java()):
+        say("\n" + note)
     return 0
 
 
@@ -299,8 +324,11 @@ def worker_alive(home: Home) -> int | None:
         return None
     pid = json.loads(home.worker.read_text())["pid"]
     if os.name == "nt":
-        shown = run(["powershell", "-NoProfile", "-Command",
-                     f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"], check=False).stdout
+        asked = run(["powershell", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; "
+                     f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"], check=False)
+        if asked.returncode:                                           # no answer is not the answer "no worker"
+            raise Stop("Windows did not say whether the worker runs; try again")
+        shown = asked.stdout
     else:
         shown = run(["ps", "-o", "args=", "-p", str(int(pid))], check=False).stdout
     return pid if "pipeline.worker" in shown and str(home.artifacts) in shown else None
@@ -315,6 +343,8 @@ def start_worker(home: Home, workspace: dict) -> int:
     alive = worker_alive(home)
     projects = hashlib.sha256(home.registry.read_bytes()).hexdigest()
     if alive:
+        if home.stop_file.exists():
+            raise Stop("the worker is still finishing its last job after a stop; run .\\platform.ps1 start again when it has ended")
         now = json.loads(home.worker.read_text())
         if now.get("workspace", workspace["slug"]) != workspace["slug"]:
             raise Stop(f"the worker already runs, for workspace {now['workspace']}; stop it first with: .\\platform.ps1 stop")
@@ -341,7 +371,8 @@ def start_worker(home: Home, workspace: dict) -> int:
 def address(home: Home) -> str:
     settings = home.settings
     if settings.get("AUTOIMMUNE_TLS_CERTIFICATE"):
-        return f"https://127.0.0.1:{settings['AUTOIMMUNE_HTTPS_PORT']}"
+        listens = settings.get("AUTOIMMUNE_WEB_ADDRESS", "127.0.0.1")
+        return f"https://{'127.0.0.1' if listens == '0.0.0.0' else listens}:{settings['AUTOIMMUNE_HTTPS_PORT']}"
     return f"http://127.0.0.1:{settings['AUTOIMMUNE_WEB_PORT']}"
 
 
@@ -350,7 +381,7 @@ def answers(url: str) -> int:
 
     try:
         with urllib.request.urlopen(url, timeout=5, context=ssl._create_unverified_context() if url.startswith("https") else None) as reply:
-            return reply.status                                        # loopback only: this asks who answers, it sends nothing
+            return reply.status                                        # an address of this computer: this asks who answers, it sends nothing
     except urllib.error.HTTPError as exc:
         return exc.code
     except OSError:
@@ -359,6 +390,8 @@ def answers(url: str) -> int:
 
 def wait_for_docker(seconds: float) -> None:
     """After a sign-in Docker Desktop needs a few minutes; until then every call fails."""
+    if shutil.which("docker") is None:
+        raise Stop("docker is not installed or not on the PATH")
     until = time.monotonic() + seconds
     while True:
         try:
@@ -396,7 +429,7 @@ def autostart(home: Home, args) -> int:
         text = ["@echo off", "rem Written by AutoImmune: platform.ps1 autostart off removes this file.", "chcp 65001 >nul",
                 'if not "%1"=="run" (start "AutoImmune platform" /min "%~f0" run & exit /b)',
                 f'cd /d "{REPO}"'.replace("%", "%%"),
-                f"{tool} start --wait-docker 900 && {tool} watch --restart-worker", "if errorlevel 1 pause", "exit"]
+                f"{tool} start --wait-docker 900", f"{tool} watch --restart-worker", "if errorlevel 1 pause", "exit"]
         file.write_bytes(("\r\n".join(text) + "\r\n").encode("utf-8"))
     elif args.state == "off":
         file.unlink(missing_ok=True)
@@ -430,6 +463,24 @@ def stop(home: Home, args) -> int:
     return 0
 
 
+def container_problems(rows: list[dict]) -> dict[str, str]:
+    states = {row["Service"]: (row["State"], row.get("Health") or "") for row in rows}
+    found = {}
+    for name in ("postgres", "api", "web"):
+        state, health = states.get(name, ("missing", ""))
+        if state != "running" or health == "unhealthy":
+            found[name] = f"the container is {health if state == 'running' else state}"
+    return found
+
+
+def lab_problem() -> str | None:
+    """Nothing starts the deployed service again after a restart of the computer. None as well when there is none yet."""
+    if run(["docker", "inspect", "--format", "{{.State.Running}}", "autoimmune-app"], check=False).stdout.strip() != "false":
+        return None
+    return ("autoimmune-app is stopped, so no release can start. Remove it (docker rm -f autoimmune-app), then run: "
+            "python -m pipeline baseline")
+
+
 def status(home: Home, args) -> int:
     from pipeline.admin import list_tenants, verify
     from pipeline.history import platform_status
@@ -444,10 +495,11 @@ def status(home: Home, args) -> int:
     if not any(row["Service"] == "postgres" and row["State"] == "running" for row in rows):
         say("  PROBLEM   the platform is stopped, so nothing was checked. Start it with: .\\platform.ps1 start")
         return 1
-    say(f"  {'console':9} {address(home)} answers {answers(address(home) + '/v1/session') or 'nothing'} (401 is right: nobody is signed in)")
+    code = answers(address(home) + "/v1/session")
+    say(f"  {'console':9} {address(home)} answers {code or 'nothing'} (401 is right: nobody is signed in)")
     try:
         database = home.database()
-        result = verify(database, home.registry if json.loads(home.registry.read_text()) else None, home.artifacts)
+        result = verify(database, home.registry if json.loads(home.registry.read_bytes()) else None, home.artifacts)
         checks = [item for item in result["checks"] if item["name"] != "worker"]    # that one asks for a worker in every workspace
         try:
             mine = tenant(home, serves)
@@ -462,6 +514,12 @@ def status(home: Home, args) -> int:
         others = [t["slug"] for t in list_tenants(database) if t["slug"] != serves] if serves else []
     except Exception as exc:
         raise Stop(f"the database cannot be reached: {type(exc).__name__}") from None
+    down = container_problems(rows)
+    if code != 401:
+        down["console"] = f"{address(home)} answers {code or 'nothing'}"
+    if stopped := lab_problem():
+        down["lab"] = stopped
+    checks += [{"name": name, "ok": False, "detail": text} for name, text in down.items()]
     for item in checks:
         say(f"  {'ok' if item['ok'] else 'PROBLEM':9} {item['name']}: {item['detail']}")
     if no_worker:
@@ -485,7 +543,29 @@ def token(home: Home, args) -> int:
     workspace = tenant(home, args.workspace)
     made = create_credential(home.database(), workspace["id"], role=args.role, subject=args.subject, label="platform_ctl", days=args.days)
     say(f"{made['token']}\n(for workspace {workspace['slug']}; shown only now; it ends {made['expires_at'][:10]}; revoke it with: "
-        "python -m pipeline admin token-revoke)")
+        f".\\platform.ps1 token-revoke {made['id']})")
+    return 0
+
+
+def token_list(home: Home, args) -> int:
+    from pipeline.credentials import list_credentials
+
+    workspace = tenant(home, args.workspace)
+    say(f"tokens of workspace {workspace['slug']}, without their value:")
+    for row in list_credentials(home.database(), workspace["id"]):
+        state = "revoked" if row["revoked_at"] else "valid until" if row["active"] else "ended"
+        say(f"  {row['id']}  {row['role']:9} {row['subject'] or '-':20} {state}"
+            + ("" if row["revoked_at"] else f" {row['expires_at']:%Y-%m-%d}"))
+    return 0
+
+
+def token_revoke(home: Home, args) -> int:
+    from pipeline.credentials import revoke_credential
+
+    workspace = tenant(home, args.workspace)
+    if not revoke_credential(home.database(), workspace["id"], args.id):
+        raise Stop(f"workspace {workspace['slug']} has no valid token with this ID; see: .\\platform.ps1 token-list")
+    say("revoked. It no longer signs anybody in, and its browser sessions have ended")
     return 0
 
 
@@ -501,11 +581,7 @@ def problems(home: Home, *, no_worker: bool = False, backup_days: float = 7) -> 
 
     def services() -> None:
         rows = [json.loads(line) for line in home.compose("ps", "-a", "--format", "json").stdout.splitlines() if line.strip()]
-        states = {row["Service"]: (row["State"], row.get("Health") or "") for row in rows}
-        for name in ("postgres", "api", "web"):
-            state, health = states.get(name, ("missing", ""))
-            if state != "running" or health == "unhealthy":
-                found[name] = f"the container is {health if state == 'running' else state}"
+        found.update(container_problems(rows))
 
     def console() -> None:
         if (code := answers(address(home) + "/v1/session")) != 401:    # 401: the API answered, and nobody is signed in
@@ -513,7 +589,7 @@ def problems(home: Home, *, no_worker: bool = False, backup_days: float = 7) -> 
 
     def database() -> None:
         database = home.database()
-        for item in verify(database, home.registry if json.loads(home.registry.read_text()) else None, home.artifacts)["checks"]:
+        for item in verify(database, home.registry if json.loads(home.registry.read_bytes()) else None, home.artifacts)["checks"]:
             if not item["ok"] and item["name"] != "worker":            # that one asks for a worker in every workspace
                 found[item["name"]] = item["detail"]
         if not no_worker and worker_alive(home) and not platform_status(database, tenant(home, served(home))["id"])["worker_alive"]:
@@ -522,6 +598,10 @@ def problems(home: Home, *, no_worker: bool = False, backup_days: float = 7) -> 
     def worker() -> None:
         if not no_worker and worker_alive(home) is None:
             found["worker"] = "the process is not running; queued work waits"
+
+    def lab() -> None:
+        if stopped := lab_problem():
+            found["lab"] = stopped
 
     def disk() -> None:
         if (free := shutil.disk_usage(home.path).free) < DISK_FREE:
@@ -533,7 +613,7 @@ def problems(home: Home, *, no_worker: bool = False, backup_days: float = 7) -> 
             found["backup"] = f"the newest one is {min(ages):.0f} days old" if ages else "there is none yet"
 
     for name, ask in (("docker", services), ("console", console), ("database", database), ("worker", worker),
-                      ("disk", disk), ("backup", backups)):
+                      ("lab", lab), ("disk", disk), ("backup", backups)):
         try:
             ask()
         except Exception as exc:
@@ -595,11 +675,13 @@ def watch(home: Home, args) -> int:
 
 
 def bring_back(home: Home, found: dict[str, str], restarts: list[float]) -> None:
-    """Start a worker that ended by itself. `stop` removes worker.json, so a file without its process means just that."""
-    if not home.worker.exists() or worker_alive(home) is not None or "database" in found or len(restarts) >= RESTARTS:
+    """Start a worker that ended by itself: worker.json is there (`stop` removes it) and nobody asked the worker to end."""
+    if not home.worker.exists() or home.stop_file.exists() or "database" in found or len(restarts) >= RESTARTS:
         return
-    restarts.append(time.time())
     try:
+        if worker_alive(home) is not None:
+            return
+        restarts.append(time.time())
         pid = start_worker(home, tenant(home, served(home)))
     except Stop as exc:
         found["worker"] = f"it ended and does not start: {exc}"
@@ -632,12 +714,15 @@ def _load(home: Home, dump: Path, database: str) -> None:
 
 def _extract(archive: Path, into: Path) -> dict:
     """Unpack a backup and check every file against the digests recorded in it."""
-    with tarfile.open(archive) as tar:
-        tar.extractall(into, filter="data")
-    manifest = json.loads((into / "manifest.json").read_text())
-    for name, digest in manifest["sha256"].items():
-        if hashlib.sha256((into / name).read_bytes()).hexdigest() != digest:
-            raise Stop(f"the backup is damaged: {name} does not match its digest")
+    try:
+        with tarfile.open(archive) as tar:
+            tar.extractall(into, filter="data")
+        manifest = json.loads((into / "manifest.json").read_text())
+        for name, digest in manifest["sha256"].items():
+            if hashlib.sha256((into / name).read_bytes()).hexdigest() != digest:
+                raise Stop(f"the backup is damaged: {name} does not match its digest")
+    except (tarfile.TarError, EOFError, FileNotFoundError, ValueError, KeyError) as exc:
+        raise Stop(f"{archive.name} is damaged, incomplete or no backup: {exc}") from None
     return manifest
 
 
@@ -663,6 +748,7 @@ def backup(home: Home, args) -> int:
     target = home.backups / f"{name}.tar"                              # a backup has this name only once it is proven
     partial = target.with_suffix(".partial")
     inside = f"/tmp/{secrets.token_hex(8)}.dump"
+    home.compose("up", "-d", "--wait", "postgres", timeout=300)          # after a stop or a crash the database is down
     with tempfile.TemporaryDirectory(prefix="autoimmune-backup-") as tmp:
         root = Path(tmp)
         try:
@@ -677,7 +763,7 @@ def backup(home: Home, args) -> int:
         finally:
             home.compose("exec", "-T", "-u", "root", "postgres", "rm", "-f", inside, f"{inside}.failed", check=False)
         if any(home.artifacts.iterdir()):
-            shutil.copytree(home.artifacts, root / "artifacts")
+            shutil.copytree(home.artifacts, root / "artifacts", ignore=shutil.ignore_patterns(".writing-*"))   # half a file
         shutil.copytree(home.installation, root / "installation")
         files = [p for p in sorted(root.rglob("*")) if p.is_file()]
         manifest: dict = {"created_at": datetime.now(timezone.utc).isoformat(), "migration": psql(home, "SELECT version_num FROM alembic_version"),
@@ -753,6 +839,7 @@ def _give_up(home: Home, ready: str, kept: str) -> None:
 
 def restore(home: Home, args) -> int:
     archive = args.file.resolve(strict=True)
+    home.compose("up", "-d", "--wait", "postgres", timeout=300)
     manifest = _prove(home, archive)
     say(f"the backup of {manifest['created_at'][:19]} is complete and restores")
     if not args.yes:
@@ -764,7 +851,7 @@ def restore(home: Home, args) -> int:
         root = Path(tmp)
         _extract(archive, root)                                        # before anything stops: the disk may be too small
         if not stop_worker(home, 60):
-            raise Stop("the worker is still working; run stop first")
+            raise Stop("the worker is still working and ends after this job; no data was changed. Run restore again then")
         home.compose("stop", "web", "api", timeout=120)
         # The backup is prepared in a database of its own. The current one is untouched until both change names in one
         # step, so an interruption at any moment (Ctrl+C, a power cut) leaves one complete database in place.
@@ -789,6 +876,14 @@ def restore(home: Home, args) -> int:
     return 0
 
 
+def _at_least_one(text: str) -> int:
+    """`logs --lines 0` would print the whole worker log: [-0:] is the whole list."""
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return value
+
+
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(prog="platform.ps1", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     top.add_argument("--home", type=Path, default=Path(os.environ.get("AUTOIMMUNE_HOME", REPO / ".autoimmune")))
@@ -805,8 +900,8 @@ def parser() -> argparse.ArgumentParser:
     new.add_argument("--tls-certificate", type=Path, help="PEM chain; the console is then served over HTTPS only")
     new.add_argument("--tls-key", type=Path)
     new.add_argument("--no-tls", action="store_true", help="go back to plain HTTP on this computer")
-    new.add_argument("--https-port", type=int, default=8443)
-    new.add_argument("--address", default="127.0.0.1", help="with TLS: the address to listen on (0.0.0.0 for the network)")
+    new.add_argument("--https-port", type=int, help="with TLS: default 8443, or what setup used before")
+    new.add_argument("--address", help="with TLS: the address to listen on (0.0.0.0 for the network); default 127.0.0.1, or what setup used before")
     begin = commands.add_parser("start")
     begin.add_argument("--no-worker", action="store_true")
     begin.add_argument("--workspace", help=named)
@@ -815,7 +910,7 @@ def parser() -> argparse.ArgumentParser:
     end = commands.add_parser("stop")
     end.add_argument("--wait", type=float, default=30, help="seconds to wait for the worker's current job")
     commands.add_parser("status").add_argument("--no-worker", action="store_true", help="do not ask for a running worker")
-    commands.add_parser("logs").add_argument("--lines", type=int, default=40)
+    commands.add_parser("logs").add_argument("--lines", type=_at_least_one, default=40)
     guard = commands.add_parser("watch")
     guard.add_argument("--every", type=float, default=60, help="seconds between two checks")
     guard.add_argument("--once", action="store_true", help="check once; the exit code is 1 when something is wrong")
@@ -827,6 +922,10 @@ def parser() -> argparse.ArgumentParser:
     issue.add_argument("--subject", required=True, help="the person; needed to request and approve")
     issue.add_argument("--days", type=int, default=30)
     issue.add_argument("--workspace", help=named)
+    commands.add_parser("token-list").add_argument("--workspace", help=named)
+    revoke = commands.add_parser("token-revoke")
+    revoke.add_argument("id", type=UUID, help="from token-list")
+    revoke.add_argument("--workspace", help=named)
     commands.add_parser("backup")
     back = commands.add_parser("restore")
     back.add_argument("file", type=Path)
@@ -841,9 +940,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "check":
             problems = check(home)
             say("\n".join(f"- {p}" for p in problems) or "this computer has what the platform needs")
+            if not problems and (note := java_note(missing_for_java())):
+                say(note)
             return 1 if problems else 0
         return {"setup": setup, "start": start, "autostart": autostart, "stop": stop, "status": status, "logs": logs, "token": token,
-                "watch": watch,
+                "watch": watch, "token-list": token_list, "token-revoke": token_revoke,
                 "backup": backup, "restore": restore}[args.command](home, args)
     except KeyboardInterrupt:
         if args.command == "watch":                                    # the way to end it

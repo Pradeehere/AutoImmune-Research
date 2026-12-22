@@ -16,14 +16,17 @@
 > **Update, 2026-12-21:** `python -m pipeline run` now stores its runs in `lab/` by default, so demonstrations no longer
 > add rows to the published evidence. `--data-dir` is only needed for another folder.
 
-Run these in the project folder (PowerShell). Every step must succeed before the demo.
+Run these in the project folder (PowerShell). Every step must succeed before the demo, except step 2 on a computer without
+those containers. Steps 4 and 5 need the team's private `results/` and `runs/` folders, which aren't in Git.
 
 ```
-# 1. Docker Desktop open and "Engine running"
+# 1. Docker Desktop open and "Engine running"; the second command must end with "Ready."
 docker version
+.\.venv\Scripts\python -m pipeline preflight --pull
 
 # 2. Stop other projects' containers (they share the laptop's CPU and memory with the gate containers;
-#    the audit treats gate timings taken with them running as not clean)
+#    the audit treats gate timings taken with them running as not clean). These names exist only on the computer where
+#    the recorded runs were made; elsewhere, close what `docker ps` shows and you don't need
 docker stop observability-grafana observability-promtail observability-loki observability-prometheus observability-backend observability-frontend observability-postgres
 
 # 3. Python environment works and the tests without Docker pass (several minutes; do this the day before)
@@ -101,8 +104,9 @@ Common fixes:
 - `failed to connect to the docker API`: Docker Desktop isn't running. Start it and wait for "Engine running".
 - `No Python at ...`: run `py -3.12 -m venv .venv` then `.\.venv\Scripts\pip install -r requirements-dev.txt`.
 - The run stops at step 2 or 3: open `lab\runs\<run_id>\error.json` for the real cause. The recorded step 2 stops were
-  Docker build errors: restart Docker Desktop, wait for "Engine running", then rerun. The pipeline removes an old
-  `autoimmune-app` container by itself, so use `docker ps` only to check that no other container holds port 18080 or 18081.
+  Docker build errors: restart Docker Desktop, wait for "Engine running", then rerun. The pipeline replaces
+  the healthy `autoimmune-app` by itself. If an earlier run was cut off, add `--recover` to the command. A container of a
+  platform release or of somebody else is left alone and the run is refused: see `docs/upgrade/CRASH_RECOVERY_GUIDE.md`.
 
 ## D. Likely viva questions, with honest answers
 

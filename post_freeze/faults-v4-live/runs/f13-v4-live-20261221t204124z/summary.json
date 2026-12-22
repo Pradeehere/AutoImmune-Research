@@ -1,0 +1,26 @@
+{
+  "run_id": "f13-v4-live-20261221t204124z",
+  "fault_id": "F13",
+  "diag_mode": "live",
+  "patch_mode": "live",
+  "incident_rule": "probe_5xx",
+  "diagnosed_file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+  "oracle_localisation": false,
+  "choice": "AUTO_APPLY with the fewest diff lines (6)",
+  "seconds": 346,
+  "candidates": [
+    {
+      "candidate_id": "F13-live-1-df5e6ca3",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "tier": "low",
+      "decision": "AUTO_APPLY",
+      "deployed": true,
+      "result": "promoted"
+    }
+  ]
+}

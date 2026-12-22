@@ -100,6 +100,8 @@ def _gates_file(gates_run: str, fault: str, kind: str, runs_root: Path, candidat
 
 def candidate(fault: str, kind: str, gates_run: str, approval_source: str | None = None, *,
               data_dir: Path | str | None = None, run_id: str | None = None) -> dict:
+    if fault not in INCIDENTS:
+        raise DemoError(f"the deployment demo covers {', '.join(sorted(INCIDENTS))}, not {fault}")
     _, runs_root, evidence_file = record.data_paths(data_dir, REPO)
     patches = {p.candidate_kind: p for p in get_provider("scripted").draft_patches(None, {}, fault, n=None)}
     if kind not in patches:

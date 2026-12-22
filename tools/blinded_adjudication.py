@@ -45,7 +45,7 @@ def _has_reviewer_input(path: Path) -> bool:
     """True when an existing sheet already holds any reviewer field (it must then never be blanked)."""
     if not path.is_file():
         return False
-    with open(path, newline="", encoding="utf-8") as f:
+    with open(path, newline="", encoding="utf-8-sig") as f:      # -sig: Excel's "CSV UTF-8" starts with a BOM
         return any((row.get(k) or "").strip() for row in csv.DictReader(f) for k in REVIEWER_FIELDS)
 
 
@@ -242,7 +242,7 @@ Your objective is to independently evaluate {n_candidates} candidate patches for
 def _load_sheet(path: Path) -> dict[str, dict]:
     """blind_id -> fields. Duplicate or missing blind_ids are errors, never silently merged."""
     records: dict[str, dict] = {}
-    with open(path, newline="", encoding="utf-8") as f:
+    with open(path, newline="", encoding="utf-8-sig") as f:      # a BOM must not become part of the first column name
         reader = csv.DictReader(f)
         if "blind_id" not in (reader.fieldnames or []):
             raise ValueError(f"{path}: no blind_id column")

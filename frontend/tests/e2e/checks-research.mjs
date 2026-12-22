@@ -70,20 +70,24 @@ export function researchChecks({ check, assert, settle, cramped, base, snapshot 
     check(`review 5, 15: ${page_} on a phone opens a record at its top and gives the place in the list back`, PHONE, async (page) => {
       await page.goto(`${base}/console/${page_}`);
       await settle(page);
-      const row = rows(page).nth(20);
-      await row.scrollIntoViewIfNeeded();
-      const key = await row.getAttribute('data-row');
-      await row.tap();
-      const title = page.locator('[data-pane="detail"] h1').first();
-      await title.waitFor();
-      await page.waitForFunction(() => window.scrollY < 5);
-      const box = await title.boundingBox();
-      assert(box.y >= 0 && box.y < 844, `the title of the record is at ${Math.round(box.y)} px`);
-      assert(await title.evaluate((e) => e === document.activeElement), 'the focus is not on the title');
-      await page.getByRole('button', { name: /^(All|Back)/ }).first().tap();
-      await page.waitForFunction((wanted) => document.activeElement?.getAttribute('data-row') === wanted, key);
-      const back = await page.locator(`[data-row="${key}"]`).boundingBox();
-      assert(back.y >= 0 && back.y + back.height <= 844, `the row is at ${Math.round(back.y)} px`);
+      // The marked record is loaded already: it opens without the short loading text that brings the page back to its top.
+      for (const row of [rows(page).nth(20), rows(page).and(page.locator('[aria-current="true"]'))]) {
+        await row.scrollIntoViewIfNeeded();
+        assert(await page.evaluate(() => window.scrollY) > 100, 'the list is not scrolled, so nothing is tested');
+        const key = await row.getAttribute('data-row');
+        await row.tap();
+        const title = page.locator('[data-pane="detail"] h1').first();
+        await title.waitFor();
+        await page.waitForFunction(() => window.scrollY < 5);
+        const box = await title.boundingBox();
+        assert(box.y >= 0 && box.y < 844, `the title of ${key} is at ${Math.round(box.y)} px`);
+        assert(await title.evaluate((e) => e === document.activeElement), 'the focus is not on the title');
+        await page.getByRole('button', { name: /^(All|Back)/ }).first().tap();
+        await page.waitForFunction((wanted) => document.activeElement?.getAttribute('data-row') === wanted, key);
+        const back = await page.locator(`[data-row="${key}"]`).boundingBox();
+        assert(back.y >= 0 && back.y + back.height <= 844, `the row is at ${Math.round(back.y)} px`);
+        await settle(page);
+      }
     });
   }
 
@@ -172,12 +176,12 @@ export function researchChecks({ check, assert, settle, cramped, base, snapshot 
     assert(await cases.nth(1).getAttribute('aria-pressed') === 'true', 'the case study is lost on reload');
     await page.goto(`${base}/console/risk-estimation`);
     await settle(page);
-    const cohort = page.getByRole('radiogroup', { name: 'Cohort' }).getByRole('radio', { name: 'AI-written' });
+    const cohort = page.getByRole('group', { name: 'Cohort' }).getByRole('button', { name: 'AI-written' });
     await cohort.click();
     const some = await page.getByText(/^\d+ of \d+ shown$/).innerText();
     await page.reload();
     await settle(page);
-    assert(await cohort.getAttribute('aria-checked') === 'true' && await page.getByText(/^\d+ of \d+ shown$/).innerText() === some, 'the filter is lost on reload');
+    assert(await cohort.getAttribute('aria-pressed') === 'true' && await page.getByText(/^\d+ of \d+ shown$/).innerText() === some, 'the filter is lost on reload');
   });
 
   check('the moving water of the header gives way where its frames are slow', {}, async (page) => {
@@ -203,19 +207,23 @@ export function researchChecks({ check, assert, settle, cramped, base, snapshot 
   check('a page loads its data beside its code, and nothing twice', {}, async (page) => {
     const asked = [];
     page.on('request', (request) => asked.push(new URL(request.url()).pathname));
+    let alone = false;                                                 // the evidence was asked for while the app was held back
+    await page.route(/\/assets\/index-[^/]*\.js$/, async (route) => {
+      for (const until = Date.now() + 5000; Date.now() < until && !alone;) {
+        alone = asked.some((url) => url.includes('/core-'));
+        if (!alone) await new Promise((wait) => setTimeout(wait, 20));
+      }
+      await route.continue();
+    });
     for (const path of ['/', '/console', '/console/explorer']) {
       asked.length = 0;
+      alone = false;
       await page.goto(base + path);
       await settle(page);
       const early = JSON.parse(await page.locator('script[src="/theme.js"]').getAttribute('data-early'))[path];
       assert(early.some((file) => file.includes('/core-')), `${path} does not start loading the evidence early`);
       for (const file of early) assert(asked.filter((url) => url === file).length === 1, `${path} asked for ${file} ${asked.filter((url) => url === file).length} times`);
-      const late = await page.evaluate(() => {
-        const files = performance.getEntriesByType('resource');
-        const app = document.querySelector('script[type="module"]').src;
-        return files.find((file) => file.name.includes('/core-')).startTime - files.find((file) => file.name === app).responseEnd;
-      });
-      assert(late < 0, `${path}: the evidence was asked for ${Math.round(late)} ms after the app had arrived`);
+      assert(alone, `${path}: the evidence was asked for only after the app had arrived`);
     }
   });
   check('a table that is cut off says so, and only such a table does', { ...PHONE }, async (page) => {

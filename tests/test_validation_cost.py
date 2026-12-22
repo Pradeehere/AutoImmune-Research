@@ -99,7 +99,7 @@ def test_conclusions_flag_unestablished_gates():
     assert "V3 stopped no unsafe AI-written patch" in text and "cannot be established" in text
 
 
-@pytest.mark.skipif(not (REPO / "results" / "evidence.jsonl").is_file(), reason="no local evidence")
+@pytest.mark.skipif(not (REPO / "results" / "evidence.jsonl").is_file(), reason="results/evidence.jsonl is not tracked: the real evidence was not checked here")
 def test_real_evidence_balances():
     files = vc.run(REPO / "results" / "evidence.jsonl", REPO / "faults", REPO / "config" / "decision.yaml",
                    REPO / "results")

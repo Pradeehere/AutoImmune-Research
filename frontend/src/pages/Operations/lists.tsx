@@ -1,4 +1,5 @@
 import React from 'react';
+import { NamedOption } from '../../components/common/NamedOption';
 import { linkTo, useQuery } from '../../lib/router';
 import { operationsPath } from '../../lib/routes';
 import { useResource } from './client';
@@ -50,6 +51,7 @@ export const Filter: React.FC<{ name: string; label: string; all: string; option
       {label}
       <select className={field} value={query.get(name) ?? ''} onChange={(event) => setQuery({ [name]: event.target.value, cursor: null, before: null })}>
         <option value="">{all}</option>
+        <NamedOption value={query.get(name) ?? ''} known={options.map(([value]) => value)} />
         {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
       </select>
     </label>

@@ -5,7 +5,7 @@ import { linkTo, navigate, useQuery } from '../../lib/router';
 import { operationsPath } from '../../lib/routes';
 import { api, isWriter, useOperations, useResource } from './client';
 import { Filter, JobRow, listPath, Pager, ProjectFilter, Row, Rows } from './lists';
-import { ActionError, button, Confirm, danger, Empty, EventList, Facts, field, GateTable, link, Loaded, PageHead, primary, Section, Steps, Tag, Time, useAction } from './parts';
+import { ActionError, button, Confirm, danger, Empty, EventList, Facts, field, GateTable, link, Loaded, PageHead, primary, Section, Steps, Tag, Time, useAction, useConfirm } from './parts';
 import { jobLabel, jobTone, validationSteps, words, type Changes, type Job, type JobDetail, type Page, type PatchItem, type Project } from './model';
 
 export const JobsView: React.FC = () => {
@@ -38,9 +38,9 @@ export const JobsView: React.FC = () => {
 export const JobView: React.FC<{ id: string }> = ({ id }) => {
   const { notify } = useOperations();
   const detail = useResource<JobDetail>(`/v1/jobs/${encodeURIComponent(id)}`, ['job', 'release']);
-  const { pending, error, run, clear } = useAction();
-  const [asking, setAsking] = useState<'cancel' | 'request_release'>();
-  const ask = (action: 'cancel' | 'request_release') => { clear(); setAsking(action); };
+  const request = useAction();
+  const { pending, error, run } = request;
+  const { asking, ask, close, isOpen, late } = useConfirm<'cancel' | 'request_release'>(request);
   return (
     <Loaded page from={detail}>
       {(job) => {
@@ -67,6 +67,7 @@ export const JobView: React.FC<{ id: string }> = ({ id }) => {
                     {job.actions.includes('cancel') && <button type="button" className={danger} onClick={() => ask('cancel')}>Cancel validation</button>}
                   </div>
                 )}
+                {late}
                 {validation && (
                   <Section title="Validation results">
                     {job.report ? (
@@ -93,10 +94,10 @@ export const JobView: React.FC<{ id: string }> = ({ id }) => {
               </div>
             </div>
             {asking === 'cancel' && (
-              <Confirm title="Cancel this validation?" confirm="Cancel validation" tone="danger" pending={pending} error={error} onClose={() => setAsking(undefined)}
+              <Confirm title="Cancel this validation?" confirm="Cancel validation" tone="danger" pending={pending} error={error} onClose={close}
                 onConfirm={() => void run(async () => {
                   await api(`/v1/jobs/${job.id}/cancel`, { method: 'POST' });
-                  setAsking(undefined);
+                  close();
                   notify({ text: 'Validation cancelled' });
                   detail.reload();
                 })}>
@@ -104,16 +105,16 @@ export const JobView: React.FC<{ id: string }> = ({ id }) => {
               </Confirm>
             )}
             {asking === 'request_release' && (
-              <Confirm title="Request a release?" confirm="Request release" pending={pending} error={error} onClose={() => setAsking(undefined)}
+              <Confirm title="Request a release?" confirm="Request release" pending={pending} error={error} onClose={close}
                 onConfirm={() => void run(async () => {
                   const receipt = await api<{ id: string; state: string }>('/v1/releases', {
                     // The same request sent twice is one release; a new one is possible once the earlier one was aborted.
                     method: 'POST', headers: { 'Idempotency-Key': `release-${job.id}-${job.releases.length}` },
                     body: { project: job.project, validation_job_id: job.id },
                   });
-                  const page = operationsPath('releases', receipt.id);
+                  const page = isOpen() ? operationsPath('releases', receipt.id) : undefined;
                   notify({ text: 'Release requested', release: { id: receipt.id, state: receipt.state } }, page);
-                  navigate(page);
+                  if (page) navigate(page); else detail.reload();
                 })}>
                 <p>The server decides again from the recorded gates. A release that needs approval waits for a reviewer, who cannot be you.</p>
               </Confirm>
@@ -214,20 +215,23 @@ const UploadForm: React.FC<{ projects: Project[]; onDone: () => void }> = ({ pro
   );
 };
 
-/** Queues one validation. Sending the same one again after a lost answer uses the same key, so it stays one job. */
+/**
+ * Queues one validation and opens its job, unless `stay` says that the person has left the dialog meanwhile.
+ * Sending the same one again after a lost answer uses the same key, so it stays one job.
+ */
 function useQueueValidation() {
   const { notify } = useOperations();
   const action = useAction();
   const sent = useRef({ what: '', key: '' });
-  const queue = (project: string, digest: string) => action.run(async () => {
+  const queue = (project: string, digest: string, stay = () => false) => action.run(async () => {
     const what = `${project} ${digest}`;
     if (sent.current.what !== what) sent.current = { what, key: crypto.randomUUID() };
     const receipt = await api<{ id: string }>('/v1/jobs', {
       method: 'POST', headers: { 'Idempotency-Key': sent.current.key }, body: { project, patch_sha256: digest } });
     sent.current = { what: '', key: '' };
-    const page = operationsPath('jobs', receipt.id);
+    const page = stay() ? undefined : operationsPath('jobs', receipt.id);
     notify({ text: 'Validation queued' }, page);
-    navigate(page);
+    if (page) navigate(page);
   });
   return { ...action, queue };
 }
@@ -297,8 +301,9 @@ export const PatchView: React.FC<{ sha256: string }> = ({ sha256: digest }) => {
   const { session } = useOperations();
   const patch = useResource<Changes & { sha256: string; diff: string }>(`/v1/patches/${encodeURIComponent(digest)}`);
   const uploads = useResource<PatchItem[]>(`/v1/patches?limit=${NEWEST_UPLOADS}`, ['patch', 'job']);
-  const { pending, error, queue, clear } = useQueueValidation();
-  const [asking, setAsking] = useState<string>();
+  const request = useQueueValidation();
+  const { pending, error, queue } = request;
+  const { asking, ask, close, isOpen, late } = useConfirm<string>(request);
   const projects = useResource<Project[]>('/v1/projects?limit=100', ['project']);
   const mine = uploads.data?.filter((item) => item.sha256 === digest) ?? [];
   return (
@@ -323,7 +328,7 @@ export const PatchView: React.FC<{ sha256: string }> = ({ sha256: digest }) => {
                     Its validations are in the <a {...linkTo('/operations/jobs?kind=target.validate')} className={link}>list of jobs</a>.
                   </p>
                   {isWriter(session) && projects.data?.filter((p) => p.configured).map((p) => (
-                    <button key={p.id} type="button" className={button} onClick={() => { clear(); setAsking(p.slug); }}>Queue validation for {p.slug}</button>
+                    <button key={p.id} type="button" className={button} onClick={() => ask(p.slug)}>Queue validation for {p.slug}</button>
                   ))}
                 </div>
               ) : (
@@ -332,7 +337,7 @@ export const PatchView: React.FC<{ sha256: string }> = ({ sha256: digest }) => {
                   <Row key={item.project} to={item.job_id ? operationsPath('jobs', item.job_id) : undefined} title={item.job_id ? `Latest validation for ${item.project}` : `Not validated for ${item.project} yet`}
                     tag={item.job_state && <Tag state={item.job_state} />}>
                     {isWriter(session) && item.job_state !== 'queued' && item.job_state !== 'running' && (
-                      <button type="button" className={item.job_id ? button : primary} onClick={() => { clear(); setAsking(item.project); }}>
+                      <button type="button" className={item.job_id ? button : primary} onClick={() => ask(item.project)}>
                         {item.job_id ? 'Validate again' : 'Queue validation'}</button>
                     )}
                   </Row>
@@ -340,12 +345,13 @@ export const PatchView: React.FC<{ sha256: string }> = ({ sha256: digest }) => {
               </Rows>
               )}
               </Loaded>
+              {late}
             </Section>
             <Section title="Changes"><DiffViewer diffText={found.diff} /></Section>
           </div>
           {asking && (
-            <Confirm title={`Validate this patch for ${asking}?`} confirm="Queue validation" pending={pending} error={error} onClose={() => setAsking(undefined)}
-              onConfirm={() => void queue(asking, digest)}>
+            <Confirm title={`Validate this patch for ${asking}?`} confirm="Queue validation" pending={pending} error={error} onClose={close}
+              onConfirm={() => void queue(asking, digest, () => !isOpen())}>
               <p>A worker applies the patch to a copy of the registered source and runs V0 to V3 in containers without network access. Nothing is deployed.</p>
             </Confirm>
           )}

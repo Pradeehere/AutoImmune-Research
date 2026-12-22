@@ -43,9 +43,10 @@ If `status` says a container is `foreign`, look at it yourself (`docker inspect 
 | The worker during a validation | Its 60-second lease ends and the job starts again, up to 3 attempts | `.\platform.ps1 start` |
 | The worker during a release | The next worker reads the recorded cutover, compares it with the running container and finishes the rollback or records the real state | `.\platform.ps1 start` |
 | The database | The API answers 503; the worker waits and reconnects | `.\platform.ps1 start` |
-| The whole computer | Docker restarts the services; the worker does not start by itself | `.\platform.ps1 start`, or keep `.\platform.ps1 watch --restart-worker` running |
+| The whole computer | Docker restarts the services; the worker does not start by itself | `.\platform.ps1 start`. `.\platform.ps1 autostart on` does it at every sign-in to Windows, if Docker Desktop starts at sign-in too |
+| The deployed service `autoimmune-app`, for example with the computer | It stays stopped, so the next release would be refused. `status` and `watch` report it as `lab` | `docker rm -f autoimmune-app`, then `.\.venv\Scripts\python -m pipeline baseline`. The healthy version runs again; request the last release once more if you want its patch back |
 
-`.\platform.ps1 status` shows every part and exits with 1 while something is wrong. `.\platform.ps1 logs` shows the last lines of each service. To be told when something stops, see [alerts](DEPLOYMENT_GUIDE.md#watch-it-and-get-alerts).
+`.\platform.ps1 status` shows every part. Any exit code other than 0 means a problem. `.\platform.ps1 logs` shows the last lines of each service. To be told when something stops, see [alerts](DEPLOYMENT_GUIDE.md#watch-it-and-get-alerts).
 
 A release that ends as `unverified` needs a person: the system could not prove which image is running. Compare the container with the two image IDs on the release page.
 
@@ -58,11 +59,12 @@ A release that ends as `unverified` needs a person: the system could not prove w
 
 | Message | Meaning | What to do |
 |---|---|---|
-| `daemon_unavailable` | Docker Desktop is not running | Start it and wait until it says it is running |
-| `network`, `rate_limited` | The registry can't be reached or refuses more downloads | Try `--pull` again later; nothing was changed |
-| `authentication` | The registry wants a login | `docker login` |
-| `disk_full` | No space in Docker's disk | `python -m pipeline cleanup` lists what is safe to remove |
-| `port_conflict` | Ports 18080 or 18081 are in use | Close the program that uses them |
+| `FAIL  docker: …` | Docker Desktop is not running | Start it and wait until it says it is running |
+| `pull failed …` with `network` or `rate_limited` | The registry can't be reached or refuses more downloads | Try `--pull` again later; nothing was changed |
+| `pull failed …` with `authentication` | The registry wants a login | `docker login` |
+| `pull failed …` with `disk_full`, or `WARN  disk space` | Little or no space left. A warning alone doesn't stop a run | `.\.venv\Scripts\python -m pipeline cleanup` lists what is safe to remove |
+| `volume autoimmune-m2: …` | The Java libraries for the gates are missing | Run the `docker run` command in the [README](../../README.md#setup) |
+| `port 18080: used by another program`, or 18081 | The lab needs both ports | Close the program that uses them |
 
 `run` makes the same checks before it starts. TLS checks are never switched off.
 
@@ -73,7 +75,7 @@ A release that ends as `unverified` needs a person: the system could not prove w
 .\.venv\Scripts\python -m pipeline cleanup --apply    # removes exactly that list
 ```
 
-It never removes containers, volumes, other images, runs, results or the cache.
+If you use the platform, let it run meanwhile: `cleanup` asks its database which images a release still needs, and lists no image when it can't ask. It never removes containers, volumes, other images, runs, results or the cache.
 
 ## Restore a backup
 
@@ -85,7 +87,19 @@ It never removes containers, volumes, other images, runs, results or the cache.
 
 The backup is prepared in a second database next to the current one. Only when that is complete do the two change names, in one step. If something fails or you press Ctrl+C before that, the platform keeps its current data, and the command says so.
 
-The replaced database is kept under another name. Tokens that were revoked after the backup are revoked again, all browser sessions end, and missing files under `installation\` are brought back. Files that are there aren't overwritten.
+The replaced database is kept under another name. Tokens that were revoked after the backup are revoked again, all browser sessions end, and missing files under `installation\` are brought back. Files that are there aren't overwritten. If the database is stopped, `restore` starts it.
+
+**On a new computer** do the [setup in the README](../../README.md#setup) first. The backup holds no passwords and no settings, so `platform.ps1 setup` makes new ones:
+
+```powershell
+.\platform.ps1 setup
+Remove-Item .autoimmune\installation\targets.json     # the new, empty list; restore brings yours back
+.\platform.ps1 restore <file> --yes
+.\platform.ps1 setup --workspace <name>               # the name from the old computer, usually local
+.\platform.ps1 start
+```
+
+Without the second `setup`, `start` stops: it looks for the workspace of the empty installation. It then lists the names in the backup. Write the name exactly like that, because `setup` creates a workspace that doesn't exist. These steps follow from the code; they have not been tried on a second computer yet.
 
 ## How this was tested
 

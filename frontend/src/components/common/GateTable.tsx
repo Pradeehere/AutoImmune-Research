@@ -1,6 +1,6 @@
 import React from 'react';
 import type { CandidateRecord } from '../../types/evidence';
-import { GATES, fmtGateSeconds, gateFinding } from '../../lib/evidence';
+import { GATES, fmtGateSeconds, gateFinding, semgrepPass } from '../../lib/evidence';
 import { StatusBadge } from './StatusBadge';
 import { WideTable } from './WideTable';
 
@@ -8,7 +8,7 @@ const GATE_INFO: Record<string, { objective: string; pass: string }> = {
   V0: { objective: 'Patch applies and Maven compiles', pass: 'Patch applied and compiled' },
   V1: { objective: 'Visible target test for the fault', pass: 'Visible target test passed' },
   V2: { objective: 'Full existing test suite', pass: 'All existing tests passed' },
-  V3: { objective: 'Semgrep, compared with the unpatched code', pass: 'No new Semgrep findings' },
+  V3: { objective: 'Semgrep, compared with the unpatched code', pass: '' },                      // see semgrepPass
 };
 
 /** The four gates of one candidate. What a gate found has a line of its own, so nothing is cut off; the recorded log opens below it. */
@@ -27,7 +27,7 @@ export const GateTable: React.FC<{ candidate: CandidateRecord | undefined; label
         const g = candidate?.gates?.[gate];
         const status = g?.status ?? 'unknown';
         const log = g?.log_tail?.trim() ?? '';
-        const finding = g ? gateFinding(status, log, GATE_INFO[gate].pass) : 'No gate record (unknown)';
+        const finding = g ? gateFinding(status, log, gate === 'V3' ? semgrepPass(log).text : GATE_INFO[gate].pass) : 'No gate record (unknown)';
         return (
           <tbody key={gate} data-gate={gate} className="border-b border-line align-top last:border-b-0">
             <tr>

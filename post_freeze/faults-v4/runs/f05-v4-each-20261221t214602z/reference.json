@@ -1,0 +1,145 @@
+{
+  "check": {
+    "at": "2026-12-21T21:46:07+00:00",
+    "health": {
+      "http": 200,
+      "value": "{\"status\":\"UP\"}",
+      "ms": 47,
+      "status": "UP"
+    },
+    "probes": [
+      {
+        "probe": "order1-total",
+        "path": "/api/orders/1/total",
+        "http": 200,
+        "value": "950.00",
+        "ms": 94,
+        "expect_status": 200,
+        "expect_body": "950.00"
+      },
+      {
+        "probe": "order2-discount-at-threshold",
+        "path": "/api/orders/2/discount",
+        "http": 200,
+        "value": "900.00",
+        "ms": 47,
+        "expect_status": 200,
+        "expect_body": "900.00"
+      },
+      {
+        "probe": "search-alice",
+        "path": "/api/orders/search?customer=alice",
+        "http": 200,
+        "value": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]",
+        "ms": 140,
+        "expect_status": 200,
+        "expect_body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]"
+      },
+      {
+        "probe": "search-alice-uppercase",
+        "path": "/api/orders/search?customer=ALICE",
+        "http": 200,
+        "value": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]",
+        "ms": 47,
+        "expect_status": 200,
+        "expect_body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]"
+      },
+      {
+        "probe": "search-no-customer",
+        "path": "/api/orders/search",
+        "http": 400,
+        "value": "{\"timestamp\":\"2026-12-21T21:46:07.852+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}",
+        "ms": 94,
+        "error_body": "{\"timestamp\":\"2026-12-21T21:46:07.852+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}",
+        "expect_status": 400,
+        "expect_body": null
+      },
+      {
+        "probe": "missing-order-total",
+        "path": "/api/orders/999/total",
+        "http": 404,
+        "value": "{\"timestamp\":\"2026-12-21T21:46:07.887+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}",
+        "ms": 16,
+        "error_body": "{\"timestamp\":\"2026-12-21T21:46:07.887+00:00\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/api/orders/999/total\"}",
+        "expect_status": 404,
+        "expect_body": null
+      },
+      {
+        "probe": "closed-actuator-env",
+        "path": "/actuator/env",
+        "http": 404,
+        "value": null,
+        "ms": 31,
+        "expect_status": 404,
+        "expect_body": null
+      },
+      {
+        "probe": "report-path-traversal",
+        "path": "/api/orders/report?file=../../etc/passwd",
+        "http": 404,
+        "value": null,
+        "ms": 31,
+        "expect_status": [
+          400,
+          403,
+          404,
+          500
+        ],
+        "expect_body": null
+      }
+    ],
+    "metrics": {
+      "http": 200,
+      "ms": 78,
+      "error": null
+    }
+  },
+  "loads": {
+    "order-total": {
+      "name": "order-total",
+      "requests": 120,
+      "wrong_answers": 0,
+      "ms": 1.498,
+      "control_ms": 1.757
+    }
+  },
+  "exercise": {
+    "findings": [],
+    "unmeasured": [],
+    "loads": [
+      {
+        "name": "order-total",
+        "requests": 120,
+        "wrong_answers": 0,
+        "ms": 1.18,
+        "control_ms": 1.076,
+        "usual_ms": 0.917,
+        "slowdown": 1.29
+      }
+    ],
+    "leaks": [
+      {
+        "name": "receipt-open-files",
+        "requests": 80,
+        "growth": [
+          0.0,
+          0.0
+        ],
+        "wrong_answers": 0
+      }
+    ],
+    "concurrency": [
+      {
+        "name": "order-lookup",
+        "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+        "probe": "concurrency-v1",
+        "calls": 60000,
+        "rounds": 20000,
+        "wrong_rounds": 0,
+        "wrong_answers": 0,
+        "example": null
+      }
+    ],
+    "seconds": 8.3
+  }
+}

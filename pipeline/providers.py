@@ -509,8 +509,8 @@ def _trace_sections(trace: str) -> list[tuple[str, list[str]]]:
             if not sections:
                 sections.append(("", []))
             sections[-1][1].append(line.strip())
-        elif EXC_RE.match(line) and "\tat " not in line:
-            sections.append((EXC_RE.match(line).group(1).strip(), []))
+        elif (exc := EXC_RE.match(line)) and "\tat " not in line:
+            sections.append((exc.group(1).strip(), []))
     return sections
 
 
@@ -531,8 +531,8 @@ class RuleProvider:
     def _from_stack_trace(self, trace: str, source_files: dict[str, str]) -> list[Cause]:
         # Deepest section (root cause) that has application frames.
         for exc_line, frames in reversed(_trace_sections(trace)):
-            app = [(f, FRAME_RE.search(f)) for f in frames]
-            app = [(f, m) for f, m in app if m.group(1).startswith(APP_PACKAGE)]
+            # every frame line matched FRAME_RE in _trace_sections (stripping cannot remove the match), so m is set
+            app = [(f, m) for f in frames if (m := FRAME_RE.search(f)) and m.group(1).startswith(APP_PACKAGE)]
             if not app:
                 continue
             causes: list[Cause] = []
@@ -1123,8 +1123,11 @@ class LLMProvider:
                 targets, source_files)
             # Content-addressed id (E8): the position keeps ids unique within the draft, sha8 of the gated diff
             # (the text the gates will see) ties the id to the content across runs.
-            patch.candidate_id = f"{fault_id}-{self.mode}-{i}-{patch.diff_sha256[:8]}"
-            first = first_with_diff.setdefault(patch.diff_sha256, patch.candidate_id)
+            gated_sha = patch.diff_sha256
+            if gated_sha is None:       # apply_format_check always sets it; same exception type as indexing None
+                raise TypeError(f"patch {i}: apply_format_check left diff_sha256 unset")
+            patch.candidate_id = f"{fault_id}-{self.mode}-{i}-{gated_sha[:8]}"
+            first = first_with_diff.setdefault(gated_sha, patch.candidate_id)
             if first != patch.candidate_id:
                 patch.duplicate_of = first
                 log.warning("patch %s has the same gated diff as %s: kept, marked duplicate_of",

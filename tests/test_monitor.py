@@ -294,3 +294,11 @@ def test_a_listed_5xx_is_a_right_answer():
     up = {"ok": True, "http": 200, "status": "UP", "ms": 1}
     assert detector.evaluate({"health": up, "probes": [{**p, "http": 500}]}, CFG) == []
     assert [f["rule"] for f in detector.evaluate({"health": up, "probes": [{**p, "http": 502}]}, CFG)] == ["probe_5xx"]
+
+
+def test_without_an_image_no_concurrency_probe_runs_but_the_loads_are_still_judged():
+    m = monitor()
+    m.measure_reference()
+    out = m.exercise(None)
+    assert out["concurrency"] == [] and m.containers.calls == []
+    assert out["loads"] and out["findings"] == []

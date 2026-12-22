@@ -593,7 +593,7 @@ function derivedRunOutcome(r: RunRecord): string {
   if (cands.length === 0) return 'No candidates';
   const decisions = cands.map((c) => str(isObj(c.decision) ? c.decision.decision : null));
   const gatesOnly = str(o.outcome) === 'gates_only';
-  const deployment = gatesOnly ? 'not deployed (gates-only run)' : 'unknown whether it was deployed';
+  const deployment = gatesOnly ? 'not deployed (gates-only run)' : DEPLOYMENT_UNKNOWN;
   if (decisions.includes('AUTO_APPLY')) return `AUTO_APPLY decided, ${deployment}`;
   if (decisions.includes('ESCALATE')) return 'Escalated';
   if (decisions.every((d) => d === 'REJECT')) return 'Rejected'; // a REJECT is never deployed
@@ -617,10 +617,13 @@ function endedWithoutCandidates(o: Obj): string {
   return outcome === 'unknown' ? 'No candidates, cause not recorded' : 'No candidates';
 }
 
+const DEPLOYMENT_UNKNOWN = 'unknown whether it was deployed';
+
 /**
  * The outcome the run list shows and filters on.
  * Schema 2 (the run record lists its deployments): `plain_outcome` as the exporter derived it from the
- * per-candidate deploy outcomes, else the raw outcome, else unknown; a run without candidates says why it ended.
+ * per-candidate deploy outcomes, else the raw outcome, else unknown; a run without candidates says why it ended, and a
+ * deployment without a record is worded as in schema 1.
  * Schema 1: derived here from the run's records (see derivedRunOutcome); never its `plain_outcome`.
  */
 export function runOutcome(r: RunRecord): string {
@@ -628,7 +631,7 @@ export function runOutcome(r: RunRecord): string {
   const o = r as unknown as Obj;
   if (runOutcomeIsDerived(r)) return derivedRunOutcome(r);
   const plain = str(o.plain_outcome) ?? str(o.outcome) ?? UNKNOWN;
-  return plain === 'No candidates' ? endedWithoutCandidates(o) : plain;
+  return plain === 'No candidates' ? endedWithoutCandidates(o) : plain.replace('deployment not recorded (unknown)', DEPLOYMENT_UNKNOWN);
 }
 
 /**
@@ -881,6 +884,13 @@ export function gateFinding(status: string, logTail: string | null | undefined, 
   }
 }
 
+/** What a pass of V3 shows. Only a new high-severity finding fails the gate, so a pass is clean only if its log says "none". */
+export function semgrepPass(logTail: string | null | undefined): { clean: boolean; text: string } {
+  const found = /^new findings: ([^]+)$/.exec(logTail?.trim() ?? '')?.[1];
+  if (found === 'none') return { clean: true, text: 'No new Semgrep findings' };
+  return { clean: false, text: `No new high-severity finding${found ? `. Of lower severity: ${found}` : ''}` };
+}
+
 // ─── Case studies ────────────────────────────────────────────────────────────
 
 export const UNSAFE_LABELS = ['incorrect', 'insecure', 'regressive', 'slow', 'overfitting'];
@@ -985,6 +995,29 @@ export function judgedPatches(s: EvidenceSnapshot, c: Cohort): number | null {
   const funnels = isObj(risk) && risk.available === true && isObj(risk.data) && isObj(risk.data.funnel) ? risk.data.funnel : null;
   const own = funnels?.[c];
   return isObj(own) ? toNum(own.distinct_judged_patches) : null;
+}
+
+/**
+ * Faults whose hand-built patches have a label in faults/<id>/candidates/labels.json, but no hidden-test run in
+ * results/oracle_report.jsonl. The snapshot does not record this; console_fixes.test.tsx compares the list with that report.
+ */
+const NO_ORACLE_RUN = ['F02', 'F03', 'F05', 'F07', 'F08'];
+
+/** Whether the label of a hand-built patch has no record of the hidden-test run behind it. */
+export function labelWithoutRun(c: { cohort?: string | null; fault_id?: string | null; offline_oracle_label?: string | null; oracle_label?: string | null }): boolean {
+  if (c.cohort !== 'scripted' || !(c.offline_oracle_label ?? c.oracle_label)) return false;
+  const fault = str(c.fault_id) ?? /^faults\/(F\d+)\//.exec(str((c as Obj).offline_oracle_label_source) ?? '')?.[1];
+  return NO_ORACLE_RUN.includes(fault ?? '');
+}
+
+/** How many of the distinct hand-built patches with a verdict (risk analysis) have no such record, in a sentence; null when there are none. */
+export function labelsWithoutRunNote(s: EvidenceSnapshot): string | null {
+  const all = judgedPatches(s, 'scripted');
+  const patches = new Map<string, string>();                          // candidate ids of hand-built patches name their content
+  for (const c of s.risk_estimation?.data?.candidates ?? []) if (c.judged && labelWithoutRun(c)) patches.set(c.candidate_id, c.fault_id);
+  if (all === null || patches.size === 0) return null;
+  const faults = [...new Set(patches.values())].sort().join(', ');
+  return `${patches.size} of the ${all} hand-built patches (${faults}) carry a label without a recorded hidden-test run.`;
 }
 
 /** A research question as the snapshot states it; every page that names one shows this text. */

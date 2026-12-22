@@ -1,0 +1,78 @@
+{
+  "run_id": "f02-v3-20261221t185825z",
+  "fault_id": "F02",
+  "diag_mode": "rule",
+  "patch_mode": "scripted",
+  "incident_rule": "probe_mismatch",
+  "diagnosed_file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+  "oracle_localisation": true,
+  "choice": "AUTO_APPLY with the fewest diff lines (2)",
+  "seconds": 1954,
+  "candidates": [
+    {
+      "candidate_id": "F02-scripted-103f0a5a",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "pass"
+      },
+      "tier": "low",
+      "decision": "AUTO_APPLY",
+      "deployed": true,
+      "result": "promoted"
+    },
+    {
+      "candidate_id": "F02-scripted-ea435152",
+      "gates": {
+        "V0": "pass",
+        "V1": "fail",
+        "V2": "not_run",
+        "V3": "not_run"
+      },
+      "tier": "high",
+      "decision": "REJECT",
+      "deployed": false,
+      "result": "not deployed (REJECT)"
+    },
+    {
+      "candidate_id": "F02-scripted-3f5b7d8a",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "pass",
+        "V3": "fail"
+      },
+      "tier": "high",
+      "decision": "REJECT",
+      "deployed": false,
+      "result": "not deployed (REJECT)"
+    },
+    {
+      "candidate_id": "F02-scripted-dc3d722c",
+      "gates": {
+        "V0": "pass",
+        "V1": "pass",
+        "V2": "fail",
+        "V3": "not_run"
+      },
+      "tier": "high",
+      "decision": "REJECT",
+      "deployed": false,
+      "result": "not deployed (REJECT)"
+    },
+    {
+      "candidate_id": "F02-scripted-3bea26bb",
+      "gates": {
+        "V0": "pass",
+        "V1": "fail",
+        "V2": "not_run",
+        "V3": "not_run"
+      },
+      "tier": "high",
+      "decision": "REJECT",
+      "deployed": false,
+      "result": "not deployed (REJECT)"
+    }
+  ]
+}

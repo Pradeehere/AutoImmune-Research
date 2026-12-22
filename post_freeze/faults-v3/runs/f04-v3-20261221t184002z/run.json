@@ -8,8 +8,8 @@
   "diag_samples": 1,
   "gates_only": false,
   "started_at": "20261221T184006Z",
-  "ended_at": null,
-  "outcome": "running",
+  "ended_at": "20261221T185822Z",
+  "outcome": "completed",
   "owner": {
     "version": "recovery-v1",
     "host": "sha256:41dfdabe1b39348e",
@@ -82,7 +82,7 @@
     "health_window_version": "health-window-v4"
   },
   "evidence_schema_version": 3,
-  "decide_source_files_passed": null,
+  "decide_source_files_passed": true,
   "provenance": {
     "provenance_version": 2,
     "git_head": "69cdc4758838e5b0c992520b5c5cbe6039e80c8f",
@@ -155,5 +155,7 @@
         "error": null
       }
     }
-  }
+  },
+  "error": null,
+  "n_candidates": 5
 }

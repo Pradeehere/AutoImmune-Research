@@ -1,0 +1,5 @@
+# First by name, because `kubectl apply -f` takes the files in this order and the others need the namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: autoimmune-system

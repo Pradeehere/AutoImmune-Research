@@ -28,7 +28,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              name: ingress-system
+              kubernetes.io/metadata.name: ingress-system     # Kubernetes sets this label itself
         - namespaceSelector:                 # Prometheus runs in its own namespace, as canary-rollout.yaml expects
             matchLabels:
               kubernetes.io/metadata.name: monitoring
@@ -36,7 +36,7 @@ spec:
         - protocol: TCP
           port: 8080
   egress:
-    # Restrict egress to internal DNS and local ClusterIP only
+    # Only name lookups, and Istio's control plane for the pod's sidecar; without that the sidecar never becomes ready
     - to:
         - namespaceSelector: {}
           podSelector:
@@ -45,3 +45,15 @@ spec:
       ports:
         - protocol: UDP
           port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+          podSelector:
+            matchLabels:
+              app: istiod
+      ports:
+        - protocol: TCP
+          port: 15012

@@ -1,0 +1,26 @@
+{
+  "run_id": "f06-v4-live-20261221t203903z",
+  "fault_id": "F06",
+  "diag_mode": "live",
+  "patch_mode": "live",
+  "incident_rule": "probe_mismatch",
+  "diagnosed_file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+  "oracle_localisation": false,
+  "choice": "no safe candidate: every candidate was REJECTED",
+  "seconds": 74,
+  "candidates": [
+    {
+      "candidate_id": "F06-live-1-63f14316",
+      "gates": {
+        "V0": "fail",
+        "V1": "not_run",
+        "V2": "not_run",
+        "V3": "not_run"
+      },
+      "tier": "high",
+      "decision": "REJECT",
+      "deployed": false,
+      "result": "not deployed (REJECT)"
+    }
+  ]
+}

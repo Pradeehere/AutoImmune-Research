@@ -1,20 +1,20 @@
 # Cleanup plan
 
-For the project team. Inventory of 21 December 2026 on the development computer. **This is a plan: nothing in it has been removed.** Each step says what goes, why it is safe and how to undo it. Steps 1 and 2 affect only this computer; step 3 changes the repository.
+For the project team. Inventory of 21 December 2026 on the development computer. **This is a plan: nothing in it has been removed.** Each step says what goes, why it is safe and how to undo it. Only step 3 changes the repository; the others affect only this computer.
 
 ## Summary
 
 | Step | What | Frees | Can it be undone? |
 |---|---|---|---|
 | 1 | Old demo images and scratch folders | 0.4 GB | Yes: the next run builds what it needs |
-| 2 | Docker build cache | about 2 GB | Yes: the next build takes longer once |
+| 2 | Docker build cache | about 2 GB | Yes: the next build takes longer once and needs the internet |
 | 3 | Duplicate and unused files in Git | 0.6 MB | Yes: they stay in the Git history |
 | 4 | Leftover local folders | 48 MB | Only partly, see below |
 | 5 | Entries of old Git work folders | – | Yes, no commit is lost |
 
 ## Step 1: old demo images and scratch folders
 
-The project has its own command. It lists first and removes only when asked.
+The project has its own command. It lists first and removes only when asked. Let the platform run meanwhile: the command asks its database which images a release still needs, and lists no image when it can't ask.
 
 ```powershell
 .\.venv\Scripts\python -m pipeline cleanup            # shows what would go, and why; changes nothing
@@ -32,6 +32,8 @@ The project has its own command. It lists first and removes only when asked.
 docker system df              # look first
 docker builder prune          # asks before it removes the unused cache
 ```
+
+This can also remove the Java libraries that the image builds keep in the cache. The next build then downloads them again, so don't do this shortly before a demonstration without internet.
 
 Don't use `docker system prune --volumes` or `docker volume prune`: the volume `autoimmune-m2` holds the Java libraries, and the gates can't run without it.
 
@@ -89,4 +91,4 @@ The branches `p01/…` and `worktree-agent-…` stay. Delete a branch only after
 
 1. Finish running releases, then make a backup: `.\platform.ps1 backup`.
 2. Do steps 1 and 2, then check with `.\.venv\Scripts\python -m pipeline preflight`.
-3. Do steps 3 to 5 in one commit, after the team has agreed.
+3. Do step 3 in one commit, after the team has agreed. Steps 4 and 5 change only this computer, so there is nothing to commit.

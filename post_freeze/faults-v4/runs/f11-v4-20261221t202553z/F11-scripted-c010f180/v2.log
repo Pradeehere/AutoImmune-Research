@@ -1,0 +1,85 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] --------------------< com.autoimmune:order-service >--------------------
+[INFO] Building order-service 0.1.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ order-service ---
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.14.1:compile (default-compile) @ order-service ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 9 source files with javac [debug parameters release 17] to target/classes
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ order-service ---
+[INFO] skip non existing resourceDirectory /work/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.14.1:testCompile (default-testCompile) @ order-service ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 3 source files with javac [debug parameters release 17] to target/test-classes
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ order-service ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.autoimmune.orders.CatalogHealthIndicatorTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.143 s -- in com.autoimmune.orders.CatalogHealthIndicatorTest
+[INFO] Running com.autoimmune.orders.MetricsEndpointTest
+20:29:35.508 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.autoimmune.orders.MetricsEndpointTest]: MetricsEndpointTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+20:29:36.093 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.autoimmune.orders.OrderServiceApplication for test class com.autoimmune.orders.MetricsEndpointTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::               (v3.5.16)
+
+{"@timestamp":"2026-12-21T20:29:40.241612767Z","@version":"1","message":"Starting MetricsEndpointTest using Java 17.0.20.1 with PID 66 (started by ubuntu in /work)","logger_name":"com.autoimmune.orders.MetricsEndpointTest","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:29:40.329375947Z","@version":"1","message":"No active profile set, falling back to 1 default profile: \"default\"","logger_name":"com.autoimmune.orders.MetricsEndpointTest","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:29:47.682849855Z","@version":"1","message":"Initializing Spring TestDispatcherServlet ''","logger_name":"org.springframework.boot.test.mock.web.SpringBootMockServletContext","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:29:47.683202213Z","@version":"1","message":"Initializing Servlet ''","logger_name":"org.springframework.test.web.servlet.TestDispatcherServlet","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:29:47.696625805Z","@version":"1","message":"Exposing 2 endpoints beneath base path '/actuator'","logger_name":"org.springframework.boot.actuate.endpoint.web.EndpointLinksResolver","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:29:47.719710254Z","@version":"1","message":"Completed initialization in 35 ms","logger_name":"org.springframework.test.web.servlet.TestDispatcherServlet","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:29:47.848858488Z","@version":"1","message":"Started MetricsEndpointTest in 10.982 seconds (process running for 14.531)","logger_name":"com.autoimmune.orders.MetricsEndpointTest","thread_name":"main","level":"INFO","level_value":20000}
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 16.43 s -- in com.autoimmune.orders.MetricsEndpointTest
+[INFO] Running com.autoimmune.orders.OrderControllerTest
+{"@timestamp":"2026-12-21T20:29:51.297534063Z","@version":"1","message":"Could not detect default configuration classes for test class [com.autoimmune.orders.OrderControllerTest]: OrderControllerTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.","logger_name":"org.springframework.test.context.support.AnnotationConfigContextLoaderUtils","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:29:51.310875111Z","@version":"1","message":"Found @SpringBootConfiguration com.autoimmune.orders.OrderServiceApplication for test class com.autoimmune.orders.OrderControllerTest","logger_name":"org.springframework.boot.test.context.SpringBootTestContextBootstrapper","thread_name":"main","level":"INFO","level_value":20000}
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::               (v3.5.16)
+
+{"@timestamp":"2026-12-21T20:29:51.611728723Z","@version":"1","message":"Starting OrderControllerTest using Java 17.0.20.1 with PID 66 (started by ubuntu in /work)","logger_name":"com.autoimmune.orders.OrderControllerTest","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:29:51.612403743Z","@version":"1","message":"No active profile set, falling back to 1 default profile: \"default\"","logger_name":"com.autoimmune.orders.OrderControllerTest","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:29:53.753839731Z","@version":"1","message":"Initializing Spring TestDispatcherServlet ''","logger_name":"org.springframework.boot.test.mock.web.SpringBootMockServletContext","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:29:53.754045819Z","@version":"1","message":"Initializing Servlet ''","logger_name":"org.springframework.test.web.servlet.TestDispatcherServlet","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:29:53.756276481Z","@version":"1","message":"Exposing 1 endpoint beneath base path '/actuator'","logger_name":"org.springframework.boot.actuate.endpoint.web.EndpointLinksResolver","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:29:53.760542846Z","@version":"1","message":"Completed initialization in 6 ms","logger_name":"org.springframework.test.web.servlet.TestDispatcherServlet","thread_name":"main","level":"INFO","level_value":20000}
+{"@timestamp":"2026-12-21T20:29:53.784894221Z","@version":"1","message":"Started OrderControllerTest in 2.447 seconds (process running for 20.468)","logger_name":"com.autoimmune.orders.OrderControllerTest","thread_name":"main","level":"INFO","level_value":20000}
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.331 s -- in com.autoimmune.orders.OrderControllerTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  27.245 s
+[INFO] Finished at: 2026-12-21T20:29:54Z
+[INFO] ------------------------------------------------------------------------
+
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended

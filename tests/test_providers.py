@@ -94,6 +94,25 @@ def test_rule_mode_uses_top_app_frame_of_stack_trace():
     assert all(not c.file.startswith(("java", "org")) for c in diag.causes)
 
 
+def test_rule_mode_reads_the_deepest_cause_that_has_application_frames():
+    outer = ("java.lang.IllegalStateException: wrapped\n"
+             "\tat com.autoimmune.orders.OrderController.search(OrderController.java:39)\n")
+    library_only = "Caused by: java.io.IOException: disk\n\tat org.example.Lib.read(Lib.java:7)\n"
+    with_app = ("Caused by: java.lang.NullPointerException: x\n"
+                "\tat org.example.Lib.call(Lib.java:3)\n"
+                "\tat com.autoimmune.orders.OrderService.searchByCustomer(OrderService.java:46)\n")
+    assert [(exc, len(frames)) for exc, frames in providers._trace_sections(outer + library_only + with_app)] == [
+        ("java.lang.IllegalStateException: wrapped", 1), ("java.io.IOException: disk", 1),
+        ("java.lang.NullPointerException: x", 2)]
+    rule = get_provider("rule")
+    diag = rule.diagnose({"kind": "exception", "stack_trace": outer + library_only}, sources())
+    assert [(c.file, c.line) for c in diag.causes] == [(CONTROLLER, 39)]          # the library-only cause is skipped
+    assert diag.causes[0].evidence.startswith("java.lang.IllegalStateException: wrapped | at ")
+    diag = rule.diagnose({"kind": "exception", "stack_trace": outer + with_app}, sources())
+    assert [(c.file, c.line) for c in diag.causes] == [(SERVICE, 46)]             # deepest, application frames only
+    assert diag.causes[0].evidence.startswith("java.lang.NullPointerException: x | at ")
+
+
 def test_rule_mode_probe_incident_falls_back_to_fault_json():
     incident = {"kind": "probe_mismatch", "fault_id": "F06", "endpoint": "/api/orders/2/discount",
                 "status": 200, "expected": "900.00", "actual": "1000.00"}
@@ -1050,3 +1069,27 @@ def test_a_reply_that_itself_holds_half_a_surrogate_pair_is_refused(tmp_path, mo
     with pytest.raises(ProviderError):
         get_provider("live", cache_dir=tmp_path, env=ENV).diagnose({"kind": "exception", "stack_trace": NPE_TRACE}, sources())
     assert len(bodies) == 3
+
+
+# ---------------------------------------------------------------- several diagnosis samples
+
+@pytest.mark.parametrize("named, disagree", [([SERVICE, SERVICE, CONTROLLER], True), ([CONTROLLER, SERVICE, SERVICE], True),
+                                             ([SERVICE, SERVICE, SERVICE], False)])
+def test_every_diagnosis_sample_is_asked_for_and_a_different_file_is_a_disagreement(tmp_path, monkeypatch, named, disagree):
+    replies = [json.dumps({"causes": [{"rank": 1, "file": file, "line": 40 + n, "reason": "r", "evidence": "e"}]})
+               for n, file in enumerate(named)]
+    bodies = fake_llm(monkeypatch, replies)
+    settings = {"cache_dir": tmp_path, "env": ENV, "n_samples": 3, "sample_temperature": 0.9}
+    live = get_provider("live", **settings).diagnose({"kind": "exception"}, sources())
+    assert [body["temperature"] for body in bodies] == [0.2, 0.9, 0.9]
+    assert live.samples == [{"sample": n, "file": file, "line": 40 + n} for n, file in enumerate(named)]
+    assert live.samples_disagree is disagree and len(live.attempts) == 3
+    assert [cause.file for cause in live.causes] == [named[0]]                          # the first sample is the diagnosis
+    again = get_provider("replay", **settings).diagnose({"kind": "exception"}, sources())
+    assert (again.samples, again.samples_disagree) == (live.samples, disagree) and len(bodies) == 3
+
+
+def test_one_sample_says_nothing_about_agreement(tmp_path, monkeypatch):
+    bodies = fake_llm(monkeypatch, [json.dumps({"causes": [{"rank": 1, "file": SERVICE, "line": 1, "reason": "r", "evidence": "e"}]})])
+    assert get_provider("live", cache_dir=tmp_path, env=ENV).diagnose({"kind": "exception"}, sources()).samples_disagree is None
+    assert len(bodies) == 1

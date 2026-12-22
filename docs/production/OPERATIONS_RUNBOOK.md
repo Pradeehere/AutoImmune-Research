@@ -10,7 +10,7 @@
 > | 5 %, 25 %, 50 % and 100 % traffic stages | One container is swapped for another and watched for 30 seconds. The first breach swaps it back. Traffic is never split |
 > | `touch /etc/autoimmune/DISABLE_AUTO_APPLY` | The file named by `AUTOIMMUNE_RELEASE_PAUSE_FILE`: while it exists, the platform deploys nothing |
 > | `/var/log/autoimmune/orchestrator.log` | The terminal output and the run's folder under `lab/runs/` |
-> | Rollout in a Kubernetes cluster | The manifests in `deploy/kubernetes/` were checked with dry runs, never used for a deployment |
+> | Rollout in a Kubernetes cluster | The manifests in `deploy/kubernetes/` were checked against the published schemas, never used for a deployment |
 
 ## 1. System Operational Architecture
 

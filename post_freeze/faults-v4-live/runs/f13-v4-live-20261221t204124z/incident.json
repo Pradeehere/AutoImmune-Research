@@ -1,0 +1,129 @@
+{
+  "run_id": "f13-v4-live-20261221t204124z",
+  "timestamp": "2026-12-21T20:42:09+00:00",
+  "rule": "probe_5xx",
+  "rules_fired": [
+    "probe_5xx"
+  ],
+  "kind": "exception",
+  "endpoint": "/api/orders/999/total",
+  "status": 500,
+  "expected": 404,
+  "actual": "{\"timestamp\":\"2026-12-21T20:42:09.022+00:00\",\"status\":500,\"error\":\"Internal Server Error\",\"path\":\"/api/orders/999/total\"}",
+  "consecutive_bad_checks": 2,
+  "failing_check": {
+    "at": "2026-12-21T20:42:09+00:00",
+    "health": {
+      "http": 200,
+      "value": "{\"status\":\"UP\"}",
+      "ms": 156,
+      "status": "UP"
+    },
+    "probes": [
+      {
+        "probe": "order1-total",
+        "path": "/api/orders/1/total",
+        "http": 200,
+        "value": "950.00",
+        "ms": 31,
+        "expect_status": 200,
+        "expect_body": "950.00"
+      },
+      {
+        "probe": "order2-discount-at-threshold",
+        "path": "/api/orders/2/discount",
+        "http": 200,
+        "value": "900.00",
+        "ms": 16,
+        "expect_status": 200,
+        "expect_body": "900.00"
+      },
+      {
+        "probe": "search-alice",
+        "path": "/api/orders/search?customer=alice",
+        "http": 200,
+        "value": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]",
+        "ms": 31,
+        "expect_status": 200,
+        "expect_body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]"
+      },
+      {
+        "probe": "search-alice-uppercase",
+        "path": "/api/orders/search?customer=ALICE",
+        "http": 200,
+        "value": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]",
+        "ms": 16,
+        "expect_status": 200,
+        "expect_body": "[{\"id\":1,\"customer\":\"alice\",\"items\":[{\"name\":\"Laptop\",\"price\":899.00,\"qty\":1},{\"name\":\"Mouse\",\"price\":25.50,\"qty\":2}]},{\"id\":3,\"customer\":\"alice\",\"items\":[{\"name\":\"Phone\",\"price\":650.00,\"qty\":2},{\"name\":\"Case\",\"price\":15.00,\"qty\":1}]}]"
+      },
+      {
+        "probe": "search-no-customer",
+        "path": "/api/orders/search",
+        "http": 400,
+        "value": "{\"timestamp\":\"2026-12-21T20:42:08.995+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}",
+        "ms": 31,
+        "error_body": "{\"timestamp\":\"2026-12-21T20:42:08.995+00:00\",\"status\":400,\"error\":\"Bad Request\",\"path\":\"/api/orders/search\"}",
+        "expect_status": 400,
+        "expect_body": null
+      },
+      {
+        "probe": "missing-order-total",
+        "path": "/api/orders/999/total",
+        "http": 500,
+        "value": "{\"timestamp\":\"2026-12-21T20:42:09.022+00:00\",\"status\":500,\"error\":\"Internal Server Error\",\"path\":\"/api/orders/999/total\"}",
+        "ms": 31,
+        "error_body": "{\"timestamp\":\"2026-12-21T20:42:09.022+00:00\",\"status\":500,\"error\":\"Internal Server Error\",\"path\":\"/api/orders/999/total\"}",
+        "expect_status": 404,
+        "expect_body": null
+      },
+      {
+        "probe": "closed-actuator-env",
+        "path": "/actuator/env",
+        "http": 404,
+        "value": null,
+        "ms": 78,
+        "expect_status": 404,
+        "expect_body": null
+      },
+      {
+        "probe": "report-path-traversal",
+        "path": "/api/orders/report?file=../../etc/passwd",
+        "http": 404,
+        "value": null,
+        "ms": 32,
+        "expect_status": [
+          400,
+          403,
+          404,
+          500
+        ],
+        "expect_body": null
+      }
+    ],
+    "metrics": {
+      "http": 200,
+      "ms": 78,
+      "error": null
+    },
+    "t_s": 5.5
+  },
+  "evidence": [
+    "/api/orders/999/total http=500 {\"timestamp\":\"2026-12-21T20:42:09.022+00:00\",\"status\":500,\"error\":\"Internal Server Error\",\"path\":\"/api/orders/999/total\"}"
+  ],
+  "stack_trace": "2026-12-21T20:42:09.013561603Z ERROR org.apache.catalina.core.ContainerBase.[Tomcat].[localhost].[/].[dispatcherServlet]: Servlet.service() for servlet [dispatcherServlet] in context with path [] threw exception [Request processing failed: java.util.NoSuchElementException: No value present] with root cause\njava.util.NoSuchElementException: No value present\n\tat java.base/java.util.Optional.get(Unknown Source)\n\tat com.autoimmune.orders.OrderService.get(OrderService.java:26)\n\tat com.autoimmune.orders.OrderService.total(OrderService.java:31)\n\tat com.autoimmune.orders.OrderController.total(OrderController.java:29)\n\tat java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)\n\tat java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(Unknown Source)\n\tat java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(Unknown Source)\n\tat java.base/java.lang.reflect.Method.invoke(Unknown Source)\n\tat org.springframework.web.method.support.InvocableHandlerMethod.doInvoke(InvocableHandlerMethod.java:258)\n\tat org.springframework.web.method.support.InvocableHandlerMethod.invokeForRequest(InvocableHandlerMethod.java:191)\n\tat org.springframework.web.servlet.mvc.method.annotation.ServletInvocableHandlerMethod.invokeAndHandle(ServletInvocableHandlerMethod.java:118)\n\tat org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.invokeHandlerMethod(RequestMappingHandlerAdapter.java:991)\n\tat org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.handleInternal(RequestMappingHandlerAdapter.java:896)\n\tat org.springframework.web.servlet.mvc.method.AbstractHandlerMethodAdapter.handle(AbstractHandlerMethodAdapter.java:87)\n\tat org.springframework.web.servlet.DispatcherServlet.doDispatch(DispatcherServlet.java:1089)\n\tat org.springframework.web.servlet.DispatcherServlet.doService(DispatcherServlet.java:979)\n\tat org.springframework.web.servlet.FrameworkServlet.processRequest(FrameworkServlet.java:1014)\n\tat org.springframework.web.servlet.FrameworkServlet.doGet(FrameworkServlet.java:903)\n\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:579)\n\tat org.springframework.web.servlet.FrameworkServlet.service(FrameworkServlet.java:885)\n\tat jakarta.servlet.http.HttpServlet.service(HttpServlet.java:673)\n\tat org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:197)\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:142)\n\tat org.apache.tomcat.websocket.server.WsFilter.doFilter(WsFilter.java:57)\n\tat org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:166)\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:142)\n\tat org.springframework.web.filter.RequestContextFilter.doFilterInternal(RequestContextFilter.java:100)\n\tat org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)\n\tat org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:166)\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:142)\n\tat org.springframework.web.filter.FormContentFilter.doFilterInternal(FormContentFilter.java:93)\n\tat org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)\n\tat org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:166)\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:142)\n\tat org.springframework.web.filter.ServerHttpObservationFilter.doFilterInternal(ServerHttpObservationFilter.java:110)\n\tat org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)\n\tat org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:166)\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:142)\n\tat org.springframework.web.filter.CharacterEncodingFilter.doFilterInternal(CharacterEncodingFilter.java:201)\n\tat org.springframework.web.filter.OncePerRequestFilter.doFilter(OncePerRequestFilter.java:116)\n\tat org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:166)\n\tat org.apache.catalina.core.ApplicationFilterChain.doFilter(ApplicationFilterChain.java:142)\n\tat org.apache.catalina.core.StandardWrapperValve.invoke(StandardWrapperValve.java:164)\n\tat org.apache.catalina.core.StandardContextValve.invoke(StandardContextValve.java:88)\n\tat org.apache.catalina.authenticator.AuthenticatorBase.invoke(AuthenticatorBase.java:540)\n\tat org.apache.catalina.core.StandardHostValve.invoke(StandardHostValve.java:118)\n\tat org.apache.catalina.valves.ErrorReportValve.invoke(ErrorReportValve.java:86)\n\tat org.apache.catalina.core.StandardEngineValve.invoke(StandardEngineValve.java:71)\n\tat org.apache.catalina.connector.CoyoteAdapter.service(CoyoteAdapter.java:349)\n\tat org.apache.coyote.http11.Http11Processor.service(Http11Processor.java:428)\n\tat org.apache.coyote.AbstractProcessorLight.process(AbstractProcessorLight.java:71)\n\tat org.apache.coyote.AbstractProtocol$ConnectionHandler.process(AbstractProtocol.java:1330)\n\tat org.apache.tomcat.util.net.NioEndpoint$SocketProcessor.doRun(NioEndpoint.java:2199)\n\tat org.apache.tomcat.util.net.SocketProcessorBase.run(SocketProcessorBase.java:74)\n\tat org.apache.tomcat.util.threads.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1022)\n\tat org.apache.tomcat.util.threads.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:492)\n\tat org.apache.tomcat.util.threads.TaskThread$WrappingRunnable.run(TaskThread.java:80)\n\tat java.base/java.lang.Thread.run(Unknown Source)\n",
+  "stack_trace_source": "docker logs autoimmune-app (JSON stack_trace)",
+  "observer_version": "observer-v4",
+  "fault_id": "F13",
+  "detection_probes_selected_by_fault": false,
+  "detection_probes": [
+    "order1-total",
+    "order2-discount-at-threshold",
+    "search-alice",
+    "search-alice-uppercase",
+    "search-no-customer",
+    "missing-order-total",
+    "closed-actuator-env",
+    "report-path-traversal"
+  ],
+  "experiment": "faults-v4"
+}

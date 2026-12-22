@@ -574,13 +574,14 @@ def check_once(cfg: dict, probes: list[dict], http_get=None, clock=time.monotoni
 
 
 def health_window(cfg: dict | None = None, probes: list[dict] | None = None, *, http_get=None,
-                  clock=time.monotonic, sleep=time.sleep, exercise=None) -> dict:
+                  clock=time.monotonic, sleep=time.sleep, exercise=None, stop_requested=None) -> dict:
     """Check every check_interval_s for health_window_s; stop at the first breach. Every check is recorded.
     If the observer itself was frozen (observe.suspension), the window is invalid: neither passed nor breached.
     http_get=None: observe.bounded_get, whose total deadline keeps a slow service from looking like a frozen
     observer.
     exercise() (an experiment's Monitor.exercise, health-window-v4) runs with the first and the last check; its
     findings are breaches, and its time is added to the window, so the plain checks stay as far apart as without it.
+    stop_requested() (the platform's operator abort) is asked after every check; a reason ends the window as a breach.
     v3 also retries a missing first metrics scrape; v2 records that p95 was not judged."""
     cfg = cfg or load_config()
     probes = load_probes() if probes is None else probes
@@ -621,6 +622,9 @@ def health_window(cfg: dict | None = None, probes: list[dict] | None = None, *, 
                 c["ok"] = False
                 c["breaches"].append(f"window p95 {wp['p95_ms']:.0f} ms over {wp['requests']} requests, "
                                      f"limit {cfg['latency_limit_ms']} ms")
+        if stop_requested is not None and (asked := stop_requested()):
+            c["ok"] = False
+            c["breaches"].append(asked)
         prev_end = clock()
         c["t_s"] = round(prev_end - start, 1)
         checks.append(c)
@@ -962,14 +966,15 @@ def _release_paused() -> bool:
 def release(decision, patched_source_dir: Path, run_id: str, *, approval: dict | None = None,
             run_dir: Path | None = None, cfg: dict | None = None, candidate_id: str | None = None,
             patch_sha256: str | None = None, probes: list[dict] | None = None, before_cutover=None,
-            monitor=None) -> dict:
+            monitor=None, stop_requested=None) -> dict:
     """Approval gate, probes check, deploy, health window, then promote or roll back. Returns
     {deployed, awaiting_review, rolled_back, outcome (record.DEPLOY_OUTCOMES), reason, recovery_s,
      promotion_verified, rollback_verified, invalid, image_id, ...}. Every refusal happens before any cutover; every
     exception after the cutover triggers a rollback attempt and is recorded in deploy.json, then re-raised.
     before_cutover(prep) runs after the last pause check and immediately before the cutover: it durably records the
     cutover intent and returns None, or returns a reason that cancels the release with nothing changed.
-    monitor (an experiment's pipeline.monitor.Monitor): its probes and active checks judge the health window."""
+    monitor (an experiment's pipeline.monitor.Monitor): its probes and active checks judge the health window.
+    stop_requested() returns a reason to end the health window with a rollback, else None."""
     cfg = cfg or load_config()
     run_dir = Path(run_dir) if run_dir else data_paths(default_root=REPO)[1] / run_id   # AUTOIMMUNE_DATA_DIR
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -1011,7 +1016,7 @@ def release(decision, patched_source_dir: Path, run_id: str, *, approval: dict |
         record.update({k: v for k, v in cut.items() if k != "swap_clock"})
         if cut["answered"]:
             window = health_window(cfg, probes, **({"exercise": lambda: monitor.exercise(prep.get("new_image_id"))}
-                                                   if monitor else {}))
+                                                   if monitor else {}), stop_requested=stop_requested)
         else:
             breach = {"at": _now(), "ok": False,
                       "breaches": [f"new container did not answer within {STARTUP_TIMEOUT_S}s"]}
@@ -1082,6 +1087,11 @@ def _stdin_isatty() -> bool:
         return False
 
 
+def _approver(source: str) -> str:
+    """Who answered. For a script's answer that is the script, not the person whose account runs it."""
+    return "test script" if source == "scripted_test" else getpass.getuser()
+
+
 def approve_cli(decision, diff: str, *, input_fn=input, out=print, user: str | None = None,
                 run_dir: Path | None = None, max_tries: int = 3, source: str | None = None,
                 candidate_id: str | None = None, isatty=None) -> dict:
@@ -1123,7 +1133,7 @@ def approve_cli(decision, diff: str, *, input_fn=input, out=print, user: str | N
             answer = raw
             break
         out(f"please type 'approve' or 'reject' (got {raw!r})")
-    record = {"answer": answer, "approval_source": source, "user": user or getpass.getuser(), "time": _now(),
+    record = {"answer": answer, "approval_source": source, "user": user or _approver(source), "time": _now(),
               "candidate_id": candidate_id, "patch_sha256": _patch_sha256(diff),
               "policy_version": d.get("policy_version"),
               "decision": d["decision"], "tier": d["tier"], "reasons": d["reasons"],

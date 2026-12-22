@@ -9,10 +9,11 @@ import json
 import logging
 import os
 import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NoReturn, Protocol
 from uuid import UUID, uuid4
 
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request
@@ -172,7 +173,14 @@ def _install_request_log(app: FastAPI) -> None:
         return response
 
 
-def _identifier(credentials: Credentials, limiter: FailureLimiter, trust_proxy: bool):
+class _Refuse(Protocol):
+    """refuse() below: always raises (401, or 429 once the client failed too often)."""
+
+    def __call__(self, request: Request, token: str | None = None) -> NoReturn: ...
+
+
+def _identifier(credentials: Credentials, limiter: FailureLimiter, trust_proxy: bool
+                ) -> tuple[Callable[..., Principal], Callable[[Request, str], None], _Refuse]:
     def client(request: Request) -> str:
         forwarded = request.headers.get("x-real-ip") if trust_proxy else None
         return forwarded or (request.client.host if request.client else "unknown")
@@ -185,7 +193,7 @@ def _identifier(credentials: Credentials, limiter: FailureLimiter, trust_proxy: 
     def guess(request: Request, token: str) -> str:
         return f"{client(request)} {digest(token)[:16]}"
 
-    def refuse(request: Request, token: str | None = None):
+    def refuse(request: Request, token: str | None = None) -> NoReturn:
         """A refused credential: counted, and answered with 429 once the client has failed too often."""
         if token is not None and limiter.retry_after(client(request)) is None:       # so one address adds few entries
             limiter.failed(guess(request, token))
@@ -287,8 +295,9 @@ def create_app(database: Persistence, registry: dict[str, RegisteredTarget], art
     @app.get("/v1/session")
     def session(request: Request, principal: Caller, autoimmune_session: Annotated[str | None, Cookie()] = None):
         expires = getattr(request.state, "session_expires", None)
-        return {**asdict(principal), **({} if expires is None else {
-            "expires_at": expires, "csrf_token": csrf_token(autoimmune_session)})}
+        if expires is None or not autoimmune_session:    # signed in with a bearer token: no session, no CSRF token
+            return asdict(principal)
+        return {**asdict(principal), "expires_at": expires, "csrf_token": csrf_token(autoimmune_session)}
 
     @app.delete("/v1/session", status_code=204)
     def sign_out(principal: Caller, response: Response,
@@ -498,7 +507,9 @@ def create_app(database: Persistence, registry: dict[str, RegisteredTarget], art
 
 
 def from_environment() -> FastAPI:
-    flag = lambda name, default: os.environ.get(name, default).lower() in ("1", "true", "yes")  # noqa: E731
+    def flag(name: str, default: str) -> bool:
+        return os.environ.get(name, default).lower() in ("1", "true", "yes")
+
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     registry = read_registry(Path(os.environ["AUTOIMMUNE_REGISTRY"]))
     token_file = os.environ.get("AUTOIMMUNE_TOKEN_REGISTRY")         # optional: credentials can live in the database

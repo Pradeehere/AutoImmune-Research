@@ -1,0 +1,43 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+      "line": 46,
+      "reason": "NullPointerException when 'customer' request parameter is omitted",
+      "evidence": "String name = customer.trim(); // throws NPE if customer is null, causing 500 Internal Server Error"
+    },
+    {
+      "rank": 2,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderController.java",
+      "line": 31,
+      "reason": "Missing validation for required 'customer' parameter; @RequestParam is marked optional but endpoint expects a 400 Bad Request when absent",
+      "evidence": "@GetMapping(\"/search\") public List<Order> search(@RequestParam(required = false) String customer) { return service.searchByCustomer(customer); }"
+    }
+  ],
+  "provider_mode": "live",
+  "model": "openai/gpt-oss-120b",
+  "attempts": [
+    {
+      "attempt": 1,
+      "cache_key": "01f08efd106b974bf845d2da66e46656075f15f15b489aaba2bdf2bc2088c5a0",
+      "raw_sha256": "9e3bc15e3c0aed3d6aab70293f297ae9ba4dea1fd8ddea2006bfbbbbe2755994",
+      "ok": true,
+      "error": null,
+      "parse_repairs": [],
+      "cache_file": "01f08efd106b974bf845d2da66e46656075f15f15b489aaba2bdf2bc2088c5a0.json",
+      "cache_write": "created"
+    }
+  ],
+  "oracle_localisation": false,
+  "samples": [
+    {
+      "sample": 0,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+      "line": 46
+    }
+  ],
+  "samples_disagree": null,
+  "top1_hit": true,
+  "top3_hit": true
+}

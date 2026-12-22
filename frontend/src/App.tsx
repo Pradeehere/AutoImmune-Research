@@ -6,6 +6,7 @@ import { LoadError, NotFound, OfflineBanner, PageLoading } from './components/co
 import type { EvidenceSnapshot } from './types/evidence';
 import { candidateKey, featuredCandidate, featuredRunId, type CandidateRef } from './lib/evidence';
 import { prefetchSnapshot, takeSnapshot } from './lib/data';
+import { focusContent, takesFocus } from './lib/focus';
 import { onDemand } from './lib/pages';
 import { navigate, useLocation } from './lib/router';
 import { consolePath, matchRoute, operationsTitle, type NavTab } from './lib/routes';
@@ -77,7 +78,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.title = title;
     // A new page starts at its content for keyboard and screen-reader users; the first page keeps the browser's own start.
-    if (!first.current) document.getElementById('content')?.focus({ preventScroll: true });
+    if (!first.current) focusContent();
     first.current = false;
   }, [title, path]);
 
@@ -176,7 +177,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
         {navBar(snapshot.metadata as Record<string, unknown>)}
       </ErrorBoundary>
 
-      <main id="content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
+      <main id="content" ref={takesFocus} tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
         {/* One error boundary per page, so a page that cannot render does not blank the others */}
         <ErrorBoundary label="This page" resetKey={activeTab}>
           <Suspense fallback={<PageLoading />}>

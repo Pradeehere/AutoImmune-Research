@@ -1,0 +1,138 @@
+{
+ "runs": [
+  {
+   "run_id": "f01-v4-live-20261221t204818z",
+   "recorded": true,
+   "fault_id": "F01",
+   "outcome": "completed",
+   "error": null,
+   "experiment": {
+    "name": "faults-v4",
+    "sha256": "8982ac8ae33b80ba52e074ef77b58ad39943e627ec2d3db0fff89bbb4ce7b540",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+   },
+   "code_sha256": "b3cfa208c69d407caee30604becf40f4fc7dacac3db98d812db18c22cafee7b2",
+   "modes": "live/live",
+   "rule": "probe_5xx",
+   "endpoint": "/api/orders/search",
+   "detected_s": 5.2,
+   "located_by": "a model",
+   "tie": null,
+   "scripted_approval": false,
+   "reproduction": "confirmed",
+   "deployments": [
+    "F01-live-1-6cb58987: promoted"
+   ]
+  },
+  {
+   "run_id": "f06-v4-live-20261221t203903z",
+   "recorded": true,
+   "fault_id": "F06",
+   "outcome": "completed",
+   "error": null,
+   "experiment": {
+    "name": "faults-v4",
+    "sha256": "8982ac8ae33b80ba52e074ef77b58ad39943e627ec2d3db0fff89bbb4ce7b540",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+   },
+   "code_sha256": "b3cfa208c69d407caee30604becf40f4fc7dacac3db98d812db18c22cafee7b2",
+   "modes": "live/live",
+   "rule": "probe_mismatch",
+   "endpoint": "/api/orders/2/discount",
+   "detected_s": 5.2,
+   "located_by": "a model",
+   "tie": null,
+   "scripted_approval": false,
+   "reproduction": "confirmed",
+   "deployments": []
+  },
+  {
+   "run_id": "f13-v4-live-20261221t204124z",
+   "recorded": true,
+   "fault_id": "F13",
+   "outcome": "completed",
+   "error": null,
+   "experiment": {
+    "name": "faults-v4",
+    "sha256": "8982ac8ae33b80ba52e074ef77b58ad39943e627ec2d3db0fff89bbb4ce7b540",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+   },
+   "code_sha256": "b3cfa208c69d407caee30604becf40f4fc7dacac3db98d812db18c22cafee7b2",
+   "modes": "live/live",
+   "rule": "probe_5xx",
+   "endpoint": "/api/orders/999/total",
+   "detected_s": 5.5,
+   "located_by": "a model",
+   "tie": null,
+   "scripted_approval": false,
+   "reproduction": "confirmed",
+   "deployments": [
+    "F13-live-1-df5e6ca3: promoted"
+   ]
+  }
+ ],
+ "candidates": [
+  {
+   "run_id": "f01-v4-live-20261221t204818z",
+   "fault_id": "F01",
+   "kind": null,
+   "candidate_id": "F01-live-1-6cb58987",
+   "gates": "pass pass pass pass",
+   "decision": "AUTO_APPLY",
+   "deploy_outcome": "promoted",
+   "pilot_gates": null,
+   "pilot_decision": null,
+   "same_as_pilot": false
+  },
+  {
+   "run_id": "f01-v4-live-20261221t204818z",
+   "fault_id": "F01",
+   "kind": null,
+   "candidate_id": "F01-live-2-55d14ab3",
+   "gates": "pass pass pass pass",
+   "decision": "ESCALATE",
+   "deploy_outcome": "not_deployed",
+   "pilot_gates": null,
+   "pilot_decision": null,
+   "same_as_pilot": false
+  },
+  {
+   "run_id": "f06-v4-live-20261221t203903z",
+   "fault_id": "F06",
+   "kind": null,
+   "candidate_id": "F06-live-1-63f14316",
+   "gates": "FAIL - - -",
+   "decision": "REJECT",
+   "deploy_outcome": "not_deployed",
+   "pilot_gates": null,
+   "pilot_decision": null,
+   "same_as_pilot": false
+  },
+  {
+   "run_id": "f13-v4-live-20261221t204124z",
+   "fault_id": "F13",
+   "kind": null,
+   "candidate_id": "F13-live-1-df5e6ca3",
+   "gates": "pass pass pass pass",
+   "decision": "AUTO_APPLY",
+   "deploy_outcome": "promoted",
+   "pilot_gates": null,
+   "pilot_decision": null,
+   "same_as_pilot": false
+  }
+ ],
+ "rollbacks": [],
+ "healthy_watches": []
+}

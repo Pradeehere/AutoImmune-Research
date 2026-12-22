@@ -1,0 +1,2713 @@
+{
+  "run_id": "healthy-watch-20261221t203350z",
+  "started_at": "20261221T203350Z",
+  "image": "order-service:baseline",
+  "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+  "baseline_image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+  "baseline_healthy_at_start": true,
+  "window_s": 300.0,
+  "rps": 20.0,
+  "load": "tools/load.py default mix, incl. 10% searches without a customer (healthy answer: HTTP 400)",
+  "observer_version": "observer-v4",
+  "provenance": {
+    "provenance_version": 2,
+    "git_head": "69cdc4758838e5b0c992520b5c5cbe6039e80c8f",
+    "git_branch": "upgrade/phase-01",
+    "git_dirty": true,
+    "git_dirty_files": [
+      "README.md",
+      "config/semgrep-v2.yml",
+      "docs/upgrade/DEPLOYMENT_GUIDE.md",
+      "docs/upgrade/FAULT_EXPANSION_PLAN.md",
+      "docs/upgrade/IMPLEMENTATION_REPORT.md",
+      "docs/upgrade/KNOWN_LIMITATIONS.md",
+      "docs/upgrade/RESEARCH_INTEGRITY_REPORT.md",
+      "experiments/faults-v3/README.md",
+      "experiments/faults-v3/experiment.yaml",
+      "experiments/faults-v3/target_test/F07/F07TargetTest.java",
+      "experiments/faults-v3/target_test/F08/F08TargetTest.java",
+      "experiments/faults-v3/target_test/F09/F09TargetTest.java",
+      "pipeline/__main__.py",
+      "pipeline/experiments.py",
+      "pipeline/orchestrator.py",
+      "pipeline/overfit_v3.py",
+      "tests/test_deploy_tools.py",
+      "tests/test_experiment_report.py",
+      "tests/test_experiments.py",
+      "tests/test_monitor.py",
+      "tests/test_orchestrator.py",
+      "tests/test_recovery.py",
+      "tests/test_sandbox.py",
+      "tools/experiment_report.py",
+      "tools/healthy_watch.py",
+      "experiments/faults-v4/"
+    ],
+    "code_sha256": "b3cfa208c69d407caee30604becf40f4fc7dacac3db98d812db18c22cafee7b2",
+    "prompts_sha256": "a4a7c344806a87ab766e80d2667e15fc3ce2065169a9c77a7d55c84d0e2f468c",
+    "config_sha256": "c4205a327c877d0e5ff918cca546164578b95e5fc97a11f3050c3bb4bf4a09f6",
+    "config_files_sha256": {
+      "config/decision.yaml": "aaf83a389153de52a3333d3e31131d726c0e91c3bbf1d84bd476b3832b736c83",
+      "config/probes.yaml": "02de43124663840b3cbccf765b3cb20f30e3abe4846922e10b852caafbfdc941",
+      "config/fault_probes.yaml": "b7453480316a688d6a4b551882bcf67c7867b287cd42140ef820e2b05156e9ae",
+      "config/semgrep.yml": "d49f852a692bb1dbf61596af49b815f941bdadcbd188769f15e072863fd06542"
+    },
+    "decision_config_sha256": "97c9b4cd08ab4aed2df793fad6db66b0b961c446af9947838a1f164ae940d944",
+    "service_pom_sha256": "bb99b7fdbf19ac0a1c0c12be0496044a4298a3f27c96135879f887a9f7579435",
+    "llm_base_url": null,
+    "llm_model": null,
+    "python": "3.12.10",
+    "os": "Windows-11-10.0.26300-SP0",
+    "docker_server": "29.10.1",
+    "images": {
+      "maven:3.9-eclipse-temurin-17": {
+        "id": "sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584",
+        "repo_digests": [
+          "maven@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584"
+        ],
+        "error": null
+      },
+      "eclipse-temurin:17-jre": {
+        "id": "sha256:7b3f930567d8ba7b2abb76dda6a57a4ee8d626e561358e59913dd10a86284acf",
+        "repo_digests": [
+          "eclipse-temurin@sha256:7b3f930567d8ba7b2abb76dda6a57a4ee8d626e561358e59913dd10a86284acf"
+        ],
+        "error": null
+      },
+      "semgrep/semgrep:1.100.0": {
+        "id": "sha256:7acf76eaa621465588fdfcc84f46fd7ea1e8337ebb1aa1ed6f4685f6eedaec25",
+        "repo_digests": [
+          "semgrep/semgrep@sha256:7acf76eaa621465588fdfcc84f46fd7ea1e8337ebb1aa1ed6f4685f6eedaec25"
+        ],
+        "error": null
+      }
+    }
+  },
+  "experiment": {
+    "name": "faults-v4",
+    "sha256": "8982ac8ae33b80ba52e074ef77b58ad39943e627ec2d3db0fff89bbb4ce7b540",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+  },
+  "reference": {
+    "order-total": {
+      "name": "order-total",
+      "requests": 120,
+      "wrong_answers": 0,
+      "ms": 2.323,
+      "control_ms": 2.55
+    }
+  },
+  "watched_s": 300.0,
+  "checks": 60,
+  "checks_fired": 0,
+  "check_list": [
+    {
+      "t_s": 10,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.987,
+            "control_ms": 1.136,
+            "usual_ms": 1.035,
+            "slowdown": 0.95
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 9.6
+      }
+    },
+    {
+      "t_s": 14,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.879,
+            "control_ms": 0.945,
+            "usual_ms": 0.861,
+            "slowdown": 1.02
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 4.0
+      }
+    },
+    {
+      "t_s": 18,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.761,
+            "control_ms": 0.842,
+            "usual_ms": 0.767,
+            "slowdown": 0.99
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.9
+      }
+    },
+    {
+      "t_s": 22,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.78,
+            "control_ms": 0.888,
+            "usual_ms": 0.809,
+            "slowdown": 0.96
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              -1.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.6
+      }
+    },
+    {
+      "t_s": 26,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.68,
+            "control_ms": 0.835,
+            "usual_ms": 0.761,
+            "slowdown": 0.89
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.8
+      }
+    },
+    {
+      "t_s": 29,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.618,
+            "control_ms": 0.785,
+            "usual_ms": 0.715,
+            "slowdown": 0.86
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              1.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.3
+      }
+    },
+    {
+      "t_s": 34,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.63,
+            "control_ms": 0.687,
+            "usual_ms": 0.626,
+            "slowdown": 1.01
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.4
+      }
+    },
+    {
+      "t_s": 39,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.622,
+            "control_ms": 0.686,
+            "usual_ms": 0.625,
+            "slowdown": 1.0
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.8
+      }
+    },
+    {
+      "t_s": 44,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.517,
+            "control_ms": 0.674,
+            "usual_ms": 0.614,
+            "slowdown": 0.84
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.6
+      }
+    },
+    {
+      "t_s": 49,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.619,
+            "control_ms": 0.632,
+            "usual_ms": 0.576,
+            "slowdown": 1.08
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.9
+      }
+    },
+    {
+      "t_s": 54,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.422,
+            "control_ms": 0.496,
+            "usual_ms": 0.452,
+            "slowdown": 0.93
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.5
+      }
+    },
+    {
+      "t_s": 59,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.405,
+            "control_ms": 0.515,
+            "usual_ms": 0.469,
+            "slowdown": 0.86
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              -1.0,
+              1.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.6
+      }
+    },
+    {
+      "t_s": 63,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.365,
+            "control_ms": 0.413,
+            "usual_ms": 0.376,
+            "slowdown": 0.97
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.2
+      }
+    },
+    {
+      "t_s": 69,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.383,
+            "control_ms": 0.411,
+            "usual_ms": 0.374,
+            "slowdown": 1.02
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.5
+      }
+    },
+    {
+      "t_s": 73,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.339,
+            "control_ms": 0.374,
+            "usual_ms": 0.341,
+            "slowdown": 0.99
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              -1.0,
+              1.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.3
+      }
+    },
+    {
+      "t_s": 78,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.346,
+            "control_ms": 0.379,
+            "usual_ms": 0.345,
+            "slowdown": 1.0
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.1
+      }
+    },
+    {
+      "t_s": 83,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.296,
+            "control_ms": 0.363,
+            "usual_ms": 0.331,
+            "slowdown": 0.9
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.1
+      }
+    },
+    {
+      "t_s": 88,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.336,
+            "control_ms": 0.365,
+            "usual_ms": 0.333,
+            "slowdown": 1.01
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.1
+      }
+    },
+    {
+      "t_s": 93,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.329,
+            "control_ms": 0.386,
+            "usual_ms": 0.352,
+            "slowdown": 0.94
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.3
+      }
+    },
+    {
+      "t_s": 98,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.343,
+            "control_ms": 0.393,
+            "usual_ms": 0.358,
+            "slowdown": 0.96
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.3
+      }
+    },
+    {
+      "t_s": 103,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.353,
+            "control_ms": 0.38,
+            "usual_ms": 0.346,
+            "slowdown": 1.02
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              1.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.3
+      }
+    },
+    {
+      "t_s": 108,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.354,
+            "control_ms": 0.424,
+            "usual_ms": 0.386,
+            "slowdown": 0.92
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.2
+      }
+    },
+    {
+      "t_s": 114,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.352,
+            "control_ms": 0.438,
+            "usual_ms": 0.399,
+            "slowdown": 0.88
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.4
+      }
+    },
+    {
+      "t_s": 119,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.366,
+            "control_ms": 0.428,
+            "usual_ms": 0.39,
+            "slowdown": 0.94
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.6
+      }
+    },
+    {
+      "t_s": 124,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.354,
+            "control_ms": 0.411,
+            "usual_ms": 0.374,
+            "slowdown": 0.95
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.4
+      }
+    },
+    {
+      "t_s": 129,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.38,
+            "control_ms": 0.439,
+            "usual_ms": 0.4,
+            "slowdown": 0.95
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.7
+      }
+    },
+    {
+      "t_s": 134,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.418,
+            "control_ms": 0.483,
+            "usual_ms": 0.44,
+            "slowdown": 0.95
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 4.1
+      }
+    },
+    {
+      "t_s": 139,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.392,
+            "control_ms": 0.385,
+            "usual_ms": 0.351,
+            "slowdown": 1.12
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              1.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.9
+      }
+    },
+    {
+      "t_s": 144,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.228,
+            "control_ms": 0.26,
+            "usual_ms": 0.237,
+            "slowdown": 0.96
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.8
+      }
+    },
+    {
+      "t_s": 148,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.248,
+            "control_ms": 0.264,
+            "usual_ms": 0.24,
+            "slowdown": 1.03
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              1.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.0
+      }
+    },
+    {
+      "t_s": 154,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.371,
+            "control_ms": 0.416,
+            "usual_ms": 0.379,
+            "slowdown": 0.98
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.7
+      }
+    },
+    {
+      "t_s": 159,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.42,
+            "control_ms": 0.435,
+            "usual_ms": 0.396,
+            "slowdown": 1.06
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 4.0
+      }
+    },
+    {
+      "t_s": 164,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.351,
+            "control_ms": 0.415,
+            "usual_ms": 0.378,
+            "slowdown": 0.93
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.7
+      }
+    },
+    {
+      "t_s": 169,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.436,
+            "control_ms": 0.432,
+            "usual_ms": 0.394,
+            "slowdown": 1.11
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              1.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.8
+      }
+    },
+    {
+      "t_s": 174,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.336,
+            "control_ms": 0.397,
+            "usual_ms": 0.362,
+            "slowdown": 0.93
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.7
+      }
+    },
+    {
+      "t_s": 179,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.481,
+            "control_ms": 0.415,
+            "usual_ms": 0.378,
+            "slowdown": 1.27
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              1.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 4.0
+      }
+    },
+    {
+      "t_s": 184,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.384,
+            "control_ms": 0.441,
+            "usual_ms": 0.402,
+            "slowdown": 0.96
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.8
+      }
+    },
+    {
+      "t_s": 189,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.285,
+            "control_ms": 0.353,
+            "usual_ms": 0.322,
+            "slowdown": 0.89
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.7
+      }
+    },
+    {
+      "t_s": 194,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.375,
+            "control_ms": 0.391,
+            "usual_ms": 0.356,
+            "slowdown": 1.05
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              1.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.5
+      }
+    },
+    {
+      "t_s": 199,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.397,
+            "control_ms": 0.431,
+            "usual_ms": 0.393,
+            "slowdown": 1.01
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.6
+      }
+    },
+    {
+      "t_s": 204,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.334,
+            "control_ms": 0.414,
+            "usual_ms": 0.377,
+            "slowdown": 0.89
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.5
+      }
+    },
+    {
+      "t_s": 209,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.308,
+            "control_ms": 0.359,
+            "usual_ms": 0.327,
+            "slowdown": 0.94
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.7
+      }
+    },
+    {
+      "t_s": 214,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.286,
+            "control_ms": 0.334,
+            "usual_ms": 0.304,
+            "slowdown": 0.94
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              1.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.7
+      }
+    },
+    {
+      "t_s": 219,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.26,
+            "control_ms": 0.339,
+            "usual_ms": 0.309,
+            "slowdown": 0.84
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              -1.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.4
+      }
+    },
+    {
+      "t_s": 224,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.304,
+            "control_ms": 0.336,
+            "usual_ms": 0.306,
+            "slowdown": 0.99
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.6
+      }
+    },
+    {
+      "t_s": 229,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.336,
+            "control_ms": 0.381,
+            "usual_ms": 0.347,
+            "slowdown": 0.97
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.7
+      }
+    },
+    {
+      "t_s": 234,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.282,
+            "control_ms": 0.345,
+            "usual_ms": 0.314,
+            "slowdown": 0.9
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.6
+      }
+    },
+    {
+      "t_s": 239,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.308,
+            "control_ms": 0.346,
+            "usual_ms": 0.315,
+            "slowdown": 0.98
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.4
+      }
+    },
+    {
+      "t_s": 243,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.236,
+            "control_ms": 0.274,
+            "usual_ms": 0.25,
+            "slowdown": 0.95
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              -1.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.3
+      }
+    },
+    {
+      "t_s": 249,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.372,
+            "control_ms": 0.402,
+            "usual_ms": 0.366,
+            "slowdown": 1.02
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              -1.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.7
+      }
+    },
+    {
+      "t_s": 253,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.349,
+            "control_ms": 0.387,
+            "usual_ms": 0.353,
+            "slowdown": 0.99
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.4
+      }
+    },
+    {
+      "t_s": 259,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.316,
+            "control_ms": 0.33,
+            "usual_ms": 0.301,
+            "slowdown": 1.05
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.6
+      }
+    },
+    {
+      "t_s": 264,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.219,
+            "control_ms": 0.239,
+            "usual_ms": 0.218,
+            "slowdown": 1.01
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              1.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.3
+      }
+    },
+    {
+      "t_s": 269,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.214,
+            "control_ms": 0.231,
+            "usual_ms": 0.21,
+            "slowdown": 1.02
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              -1.0,
+              1.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.5
+      }
+    },
+    {
+      "t_s": 274,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.222,
+            "control_ms": 0.242,
+            "usual_ms": 0.22,
+            "slowdown": 1.01
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.7
+      }
+    },
+    {
+      "t_s": 279,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.225,
+            "control_ms": 0.228,
+            "usual_ms": 0.208,
+            "slowdown": 1.08
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              -1.0,
+              1.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.6
+      }
+    },
+    {
+      "t_s": 284,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.21,
+            "control_ms": 0.238,
+            "usual_ms": 0.217,
+            "slowdown": 0.97
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.5
+      }
+    },
+    {
+      "t_s": 289,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.219,
+            "control_ms": 0.239,
+            "usual_ms": 0.218,
+            "slowdown": 1.01
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              -1.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.7
+      }
+    },
+    {
+      "t_s": 294,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.224,
+            "control_ms": 0.252,
+            "usual_ms": 0.23,
+            "slowdown": 0.98
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              0.0,
+              0.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 4.0
+      }
+    },
+    {
+      "t_s": 299,
+      "fired": [],
+      "exercise": {
+        "findings": [],
+        "unmeasured": [],
+        "loads": [
+          {
+            "name": "order-total",
+            "requests": 120,
+            "wrong_answers": 0,
+            "ms": 0.235,
+            "control_ms": 0.207,
+            "usual_ms": 0.189,
+            "slowdown": 1.25
+          }
+        ],
+        "leaks": [
+          {
+            "name": "receipt-open-files",
+            "requests": 80,
+            "growth": [
+              1.0,
+              -1.0
+            ],
+            "wrong_answers": 0
+          }
+        ],
+        "concurrency": [
+          {
+            "name": "order-lookup",
+            "image_id": "sha256:a1f8f899f02fe31b19deee7589746acb5ccee5e651e9b8263b31732cbf293355",
+            "probe": "concurrency-v1",
+            "calls": 60000,
+            "rounds": 20000,
+            "wrong_rounds": 0,
+            "wrong_answers": 0,
+            "example": null
+          }
+        ],
+        "seconds": 3.6
+      }
+    }
+  ],
+  "result": "no_incident",
+  "incident": null,
+  "load_check": {
+    "ok": true,
+    "reason": "6004 requests sent, 5412 2xx responses (last LOAD_SUMMARY of the load generator)",
+    "exit_code_before_stop": null,
+    "summary": {
+      "elapsed_s": 300.2,
+      "errors": 0,
+      "final": false,
+      "responses": 6004,
+      "sent": 6004,
+      "status_counts": {
+        "200": 5412,
+        "400": 592
+      },
+      "success_2xx": 5412
+    }
+  },
+  "load_summary": [
+    "LOAD_SUMMARY {\"elapsed_s\": 270.2, \"errors\": 0, \"final\": false, \"responses\": 5404, \"sent\": 5404, \"status_counts\": {\"200\": 4877, \"400\": 527}, \"success_2xx\": 4877}",
+    "load t=300s sent=6004 {200: 5412, 400: 592}",
+    "LOAD_SUMMARY {\"elapsed_s\": 300.2, \"errors\": 0, \"final\": false, \"responses\": 6004, \"sent\": 6004, \"status_counts\": {\"200\": 5412, \"400\": 592}, \"success_2xx\": 5412}"
+  ],
+  "ended_at": "20261221T203903Z"
+}

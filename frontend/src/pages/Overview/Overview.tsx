@@ -189,8 +189,8 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
                 {recent.map((r) => (
                   <li key={r.run_id}>
                     <a {...linkTo(`/console/explorer?run=${encodeURIComponent(r.run_id)}`)}
-                      className="grid min-h-14 grid-cols-1 items-center gap-x-4 gap-y-0.5 py-2 text-sm hover:bg-surface-2 sm:grid-cols-[9.5rem_minmax(0,1fr)_auto] sm:px-2">
-                      <span className="tabular-nums text-text-3">{r.started_at!.slice(0, 16).replace('T', ' ')}</span>
+                      className="grid min-h-14 grid-cols-1 items-center gap-x-4 gap-y-0.5 py-2 text-sm hover:bg-surface-2 sm:grid-cols-[11rem_minmax(0,1fr)_auto] sm:px-2">
+                      <span className="tabular-nums text-text-3">{r.started_at!.slice(0, 16).replace('T', ' ')} UTC</span>
                       <span className="min-w-0"><span className="block break-words font-medium">{runFaultName(r) ?? r.fault_id ?? 'No fault recorded'}</span><span className="block text-text-3">{runModeLabel(r)}</span></span>
                       <span className={`font-medium sm:text-right ${runOutcomeTone(r) === 'pass' ? 'text-success-ink' : runOutcomeTone(r) === 'warning' ? 'text-warning-ink' : 'text-text-2'}`}>{runOutcome(r)}</span>
                     </a>

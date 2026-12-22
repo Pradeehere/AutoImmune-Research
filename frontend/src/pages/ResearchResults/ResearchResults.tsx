@@ -21,6 +21,7 @@ import {
   funnel,
   gateSummary,
   labelReviewStatus,
+  labelsWithoutRunNote,
   meta,
   policyKofN,
   promotedSwapSeconds,
@@ -101,6 +102,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
   const promotedScope = deployScopeNote(snapshot, promoted.length);
   const approvals = rows(snapshot, 'approvals');
   const review = labelReviewStatus(snapshot);
+  const unrecorded = labelsWithoutRunNote(snapshot);
   const evidenceRows = toNum(m.total_evidence_rows);
 
   const caseStudies: CaseStudy[] = Array.isArray(snapshot.case_studies) ? snapshot.case_studies : [];
@@ -168,7 +170,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
           <SectionHead id="unsafe" title="Where Unsafe Patches Were Stopped" question={['RQ2', snapshot]} />
           <p className="mb-4 max-w-4xl text-base leading-relaxed text-text-2">
             Where each unit that the offline oracle labels unsafe was first stopped (analyse.py <code>unsafe_first_stop</code>). The estimate
-            of the risk behind these outcomes is on the <a {...linkTo(consolePath('risk-estimation'))} className={LINK}>Risk Estimation page</a>.
+            of the risk behind these outcomes is on the <a {...linkTo(consolePath('risk-estimation'))} className={LINK}>Risk Estimation page</a>.{unrecorded && ` ${unrecorded}`}
           </p>
           {unsafe && unsafe.length > 0 ? (
             <WideTable label="Units per oracle label" className="max-w-5xl">

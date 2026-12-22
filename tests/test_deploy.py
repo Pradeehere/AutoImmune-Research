@@ -391,6 +391,23 @@ def test_release_rolls_back_to_previous_image_on_breach(tmp_path, monkeypatch):
     assert json.loads((tmp_path / "deploy.json").read_text(encoding="utf-8"))["outcome"] == "rolled_back"
 
 
+def test_an_abort_during_the_health_window_ends_it_as_a_breach(tmp_path, monkeypatch):
+    answers = iter([None, "abort requested by an operator"])
+    clock = FakeClock()
+    w = deploy.health_window(CFG, PROBES, http_get=fake_http(HEALTHY), clock=clock, sleep=clock.sleep,
+                             stop_requested=lambda: next(answers))
+    assert w["passed"] is False and len(w["checks"]) == 2 and w["breach"]["breaches"] == ["abort requested by an operator"]
+    assert w["breach_clock"] is not None
+    # and release() hands the question to the window, whose breach restores the previous image
+    events = _fake_swap(monkeypatch, {**w, "breach_clock": time.monotonic()})
+    asked, window_of = [], deploy.health_window
+    monkeypatch.setattr(deploy, "health_window", lambda *a, **k: asked.append(k["stop_requested"]) or window_of(*a, **k))
+    stop = lambda: None  # noqa: E731
+    res = deploy.release(AUTO, tmp_path, "r", run_dir=tmp_path, cfg=CFG, stop_requested=stop)
+    assert asked == [stop] and res["outcome"] == "rolled_back" and res["reason"] == "abort requested by an operator"
+    assert "run sha256:prev" in events
+
+
 # ------------------------------------------------------------------ approve_cli
 
 def _ask(answers):
@@ -418,6 +435,13 @@ def test_approve_cli_records_answer_user_and_time(tmp_path, answers, expected):
     assert "--- a/x" in shown and "+++ b/x" in shown and any("diff touches a sensitive path" in s for s in shown)
     assert rec["prompt_complete"] is True and rec["prompt_shown"]["diff_lines_shown"] == 2
     assert json.loads((tmp_path / "approval.json").read_text(encoding="utf-8")) == rec
+
+
+@pytest.mark.parametrize("source, user", [("scripted_test", "test script"), ("human_relayed", "login-name")])
+def test_a_scripted_approval_does_not_carry_a_persons_name(monkeypatch, source, user):
+    monkeypatch.setattr(deploy.getpass, "getuser", lambda: "login-name")
+    rec = deploy.approve_cli(ESC, "--- a/x\n+++ b/x\n", input_fn=_ask(["approve"]), out=lambda s: None, source=source)
+    assert rec["user"] == user and rec["approval_source"] == source
 
 
 SENSITIVE_DIFF = "--- a/x\n+++ b/x\n+# score ≥ 5 → ok\n+management.endpoints.web.exposure.include=*\n"
@@ -479,10 +503,24 @@ def test_image_tags_are_valid_docker_tags():
     assert deploy.image_tag("Demo F06/Correct 2026-10-19T12:00:00Z") == "order-service:demo-f06-correct-2026-10-19t12-00-00z"
 
 
-def test_deploy_module_never_runs_git():
-    tree = ast.parse(Path(deploy.__file__).read_text(encoding="utf-8"))
-    strings = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+def _strings(module: Path) -> set[str]:
+    tree = ast.parse(module.read_text(encoding="utf-8"))
+    return {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+
+
+@pytest.mark.parametrize("name", ["deploy", "recovery", "releases", "orchestrator", "worker"])
+def test_modules_that_roll_back_never_run_git(name):
+    strings = _strings(Path(deploy.__file__).with_name(f"{name}.py"))
     assert "git" not in strings and not any(s.startswith("git ") for s in strings)
+
+
+def test_no_module_of_the_pipeline_uses_a_git_command_that_puts_old_files_back():
+    words = {"reset", "checkout", "restore", "revert", "stash", "switch", "clean", "checkout-index", "read-tree"}
+    modules = sorted(Path(deploy.__file__).parent.glob("*.py"))
+    running_git = [m.stem for m in modules if "git" in _strings(m)]
+    assert {"sandbox", "providers", "targets"} <= set(running_git)                      # the search does find git commands
+    assert {m.stem: found for m in modules
+            if (found := {s for s in _strings(m) if s in words or s.startswith(tuple(f"git {w}" for w in words))})} == {}
 
 
 # ------------------------------------------------------------------ S3: smoke test, image identity, window p95
@@ -1348,3 +1386,30 @@ def test_R10_the_shared_lab_is_never_changed_without_the_lab_lock(monkeypatch, a
         call()
     assert [c for c in fake.calls if c[0] not in ("inspect", "image")] == []        # nothing changed
     assert fake.containers[deploy.APP_CONTAINER]["image_id"] == "sha256:base"
+
+
+# ------------------------------------------------- the active monitor of an experiment decides about a release
+
+@pytest.mark.parametrize("found, outcome", [({}, "promoted"), ({"findings": ["41 more open files"]}, "rolled_back"),
+                                            ({"unmeasured": ["order-lookup: timeout"]}, "rolled_back")])
+def test_release_judges_a_candidate_with_the_probes_and_the_active_checks_of_the_experiment(tmp_path, monkeypatch, found, outcome):
+    window_of, clock, http = deploy.health_window, FakeClock(), fake_http(HEALTHY)
+    events, exercised = _fake_swap(monkeypatch, None), []
+    monkeypatch.setattr(deploy, "health_window", lambda cfg, probes=None, **k: window_of(
+        cfg, probes, http_get=http, clock=clock, sleep=clock.sleep, **k))              # the real window on a fake clock
+    record_of = {"name": "x-v1", "sha256": "f" * 64}
+    exp = SimpleNamespace(probes=PROBES[:1], record=lambda: record_of,
+                          spec={"health_window_version": "health-window-x", "observer_version": "observer-x"})
+    monitor = SimpleNamespace(exp=exp, exercise=lambda image: exercised.append(image) or _exercise(**found)())
+
+    res = deploy.release(AUTO, tmp_path, "r", run_dir=tmp_path, cfg=CFG, monitor=monitor)
+
+    assert res["outcome"] == outcome and res["rolled_back"] is (outcome == "rolled_back")
+    assert exercised == ["sha256:new"] * (2 if outcome == "promoted" else 1)            # the candidate, by image ID
+    assert ("run sha256:prev" in events) is (outcome == "rolled_back")
+    assert set(http.calls) == {PROBES[0]["path"]}                                       # the experiment's probes, no others
+    saved = json.loads((tmp_path / "deploy.json").read_text(encoding="utf-8"))
+    assert saved["probes"] == PROBES[:1] and saved["experiment"] == record_of
+    assert (saved["health_window_version"], saved["observer_version"]) == ("health-window-x", "observer-x")
+    if outcome == "rolled_back":
+        assert "".join(*found.values()) in res["reason"]

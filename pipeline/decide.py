@@ -98,7 +98,15 @@ def normalise_path(path) -> str | None:
 
 def allowed_roots(config: dict) -> list[str]:
     roots = config.get("allowed_patch_roots") or list(DEFAULT_ALLOWED_PATCH_ROOTS)
-    return [normalise_path(r) + "/" for r in roots]
+    return [_root(r) for r in roots]
+
+
+def _root(root) -> str:
+    """One allowed_patch_roots entry as a '/'-terminated prefix. A null entry raises TypeError, as None + '/' did."""
+    path = normalise_path(root)
+    if path is None:
+        raise TypeError("an allowed_patch_roots entry is null")
+    return path + "/"
 
 
 def under_roots(path: str | None, roots: list[str]) -> bool:
@@ -244,25 +252,34 @@ def parse_diff(diff: str) -> dict:
     old_side: list[str] = []
     new_side: list[str] = []
 
+    def section() -> dict:
+        """The current file section. record_op, close_hunk and hunk lines only run once one exists (a 'diff --git'
+        line or an @@ line made it, and cur is never reset to None); a None would raise TypeError, as indexing None
+        did."""
+        if cur is None:
+            raise TypeError("no current diff section")
+        return cur
+
     def record_op(prefix: str, key: str, value: str, lineno: int) -> None:
-        cur["ops"].append(prefix.strip())
+        sec = section()
+        sec["ops"].append(prefix.strip())
         if key in ("old", "new"):
             name, ok = _header_name(value)
-            cur[key], cur["has_header"] = name, True
-            cur["header_names"].append(name)
+            sec[key], sec["has_header"] = name, True
+            sec["header_names"].append(name)
             if not ok:
-                cur["unreadable_names"].append(value)
+                sec["unreadable_names"].append(value)
                 problems.append(f"line {lineno}: cannot read the file name of a '{prefix.strip()}' header line")
         elif key == "index_mode":
             parts = value.split()
-            cur[key] = parts[1] if len(parts) >= 2 else None
+            sec[key] = parts[1] if len(parts) >= 2 else None
         else:
-            cur[key] = (_unquote(value)[0] or value) if value.startswith('"') else value
+            sec[key] = (_unquote(value)[0] or value) if value.startswith('"') else value
 
     def close_hunk() -> None:
         nonlocal in_hunk, loose
         if old_side != new_side:
-            cur["changed_hunks"] += 1
+            section()["changed_hunks"] += 1
         old_side.clear()
         new_side.clear()
         in_hunk = loose = False
@@ -287,11 +304,11 @@ def parse_diff(diff: str) -> dict:
                 new_side.append(raw[1:])
             elif c == "-":
                 old_left -= 1
-                cur["removed"] += 1
+                section()["removed"] += 1
                 old_side.append(raw[1:])
             elif c == "+":
                 new_left -= 1
-                cur["added"] += 1
+                section()["added"] += 1
                 new_side.append(raw[1:])
             else:                                    # "\ No newline at end of file" belongs to the line before
                 prev = lines[i - 1][:1]
@@ -404,7 +421,7 @@ def _diagnosed_file(diagnosis) -> str | None:
     return _get(ranked[0], "file") if ranked else None
 
 
-def _sensitive_match(path: str, patterns: list[str]) -> str | None:
+def _sensitive_match(path: str | None, patterns: list[str]) -> str | None:
     """The first pattern that path matches (case-insensitive), or None. 'dir/' = a directory component
     (glob allowed), a bare name = a glob on the file name, a pattern with '/' = a path suffix (glob allowed)."""
     p = (normalise_path(path) or "").lower()

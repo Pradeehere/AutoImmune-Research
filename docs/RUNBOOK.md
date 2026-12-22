@@ -6,7 +6,7 @@
 > F01, F04 and F06, never pooled; live LLM results are no longer deferred (§e of that file). The test counts in
 > Sections 5 and 14 (174, 154, 170) are Phase 5 records; the latest recorded suites, on `6df41ae` on 2026-12-17, gave
 > 2,250 passed, 1 skipped and 39 deselected without Docker, and 39 passed with Docker
-> (`docs/final_upgrade/evidence/FINAL_VERIFICATION.md`). The F04 candidate id in Section 8 is wrong; see the note there.
+> (`docs/final_upgrade/evidence/FINAL_VERIFICATION.md`).
 >
 > **Update, 2026-12-22:** for a demonstration use [FINAL_DEMO_GUIDE.md](upgrade/FINAL_DEMO_GUIDE.md), for the platform the
 > [deployment guide](upgrade/DEPLOYMENT_GUIDE.md). The commands below were corrected on this date where they no longer
@@ -24,7 +24,7 @@
 
 | Tool | Required version | Check command |
 |------|-----------------|---------------|
-| Python | 3.12+ | `python --version` |
+| Python | 3.12 | `py -3.12 --version` |
 | Docker Desktop | 24+ | `docker version` |
 | Java | 17 (for local Maven runs only — sandbox uses Docker) | `java --version` |
 | Git | Any | `git --version` |
@@ -40,7 +40,7 @@ alpine:latest                  (network-isolation test)
 Maven dependency cache volume. It must be filled once, see [Setup](../README.md#setup):
 
 ```
-docker volume ls | grep autoimmune-m2
+docker volume inspect autoimmune-m2
 ```
 
 ---
@@ -52,8 +52,11 @@ docker volume ls | grep autoimmune-m2
 git clone <repo-url> AutoImmune
 cd AutoImmune
 
+# Allow local scripts, once for your Windows account; without it Windows refuses the activation
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+
 # Create and activate a virtual environment
-python -m venv .venv
+py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 
 # Install Python dependencies
@@ -140,9 +143,12 @@ Expected: **154 passed, 0 failed, 0 skipped**
 .venv\Scripts\python.exe -m pipeline run --fault F04 --diag-mode rule --patch-mode scripted
 ```
 
-The banner printed at the start shows:
+The banner printed at the start shows, among other lines:
 ```
-fault=F06  diag_mode=rule  patch_mode=scripted   (no LLM: rule/scripted results)
+Fault:          F06
+Diagnosis Mode: rule
+Patch Mode:     scripted
+(no LLM: rule/scripted results)
 ```
 
 Outputs under `lab/runs/<run_id>/` (until 2026-12-21: `runs/<run_id>/`):
@@ -164,7 +170,7 @@ Outputs under `lab/runs/<run_id>/` (until 2026-12-21: `runs/<run_id>/`):
 .venv\Scripts\python.exe -m pipeline run --fault F06 --diag-mode rule --patch-mode scripted --gates-only
 ```
 
-Stops after step 5 (gates + decisions). Still writes evidence rows to `lab/results/evidence.jsonl`.
+Stops after step 6 (gates, decisions and the choice of a candidate) and puts the healthy version back. Still writes evidence rows to `lab/results/evidence.jsonl`.
 
 ---
 
@@ -173,12 +179,16 @@ Stops after step 5 (gates + decisions). Still writes evidence rows to `lab/resul
 When a candidate is ESCALATE, the CLI prompts:
 
 ```
-Patch: <candidate_id>  Tier: medium  Decision: ESCALATE
-Reasons:
-  diff changes 25 lines, more than max_diff_lines (20)
-Diff:
-  <diff content shown here>
-Approve? [approve/reject]:
+HUMAN APPROVAL REQUIRED
+Candidate:  <candidate_id>
+Risk Level: <tier>   (Policy: <policy version>)
+Reason:
+  • <every reason>
+Candidate Unified Diff (control characters shown as escapes):
+<the whole patch>
+Awaiting reviewer decision:
+[APPROVE / REJECT]
+approve / reject:
 ```
 
 Type `approve` or `reject` and press Enter.
@@ -187,11 +197,11 @@ To run the F04 correct candidate (which is ESCALATE):
 
 ```powershell
 .venv\Scripts\python.exe -m pipeline run --fault F04 --diag-mode rule --patch-mode scripted `
-    --candidate F04-scripted-4d0272b1
+    --candidate F04-scripted-835a25e8
 ```
 
-*Corrected 2026-12-17: no candidate `F04-scripted-4d0272b1` appears in any run or result. F04's correct candidate is
-`F04-scripted-835a25e8` (the first 8 hex digits of the SHA-256 of `faults/F04/candidates/correct.diff`);
+*Corrected 2026-12-22: the command named `F04-scripted-4d0272b1`, which appears in no run or result. F04's correct
+candidate is `F04-scripted-835a25e8` (the first 8 hex digits of the SHA-256 of `faults/F04/candidates/correct.diff`);
 `results/approvals.csv` records 4 `human_cli` approval rows for it.*
 
 ---
@@ -213,7 +223,7 @@ Expected outcome: deployed → p95 latency breach → `rolled_back=True` in evid
 ```powershell
 # Deploy F06 correct candidate — passes gates, health window OK, promoted
 .venv\Scripts\python.exe -m pipeline run --fault F06 --diag-mode rule --patch-mode scripted `
-    --candidate F06-scripted-<correct-id>
+    --candidate F06-scripted-fd6a948c
 ```
 
 Run `analyse.py` after to confirm the row shows `deployed=true`, `rolled_back=false`.
@@ -297,7 +307,7 @@ Replace PowerShell backtick `` ` `` for line continuation with `\`.
 ### Demo steps (plan section 8.2)
 
 1. **Show banner** — `python -m pipeline run --fault F06 --diag-mode rule --patch-mode scripted`
-   → Banner shows `fault=F06  diag_mode=rule  patch_mode=scripted  (no LLM: rule/scripted results)`
+   → Banner shows the fault, `Diagnosis Mode: rule`, `Patch Mode:     scripted` and `(no LLM: rule/scripted results)`
 
 2. **Detection** — Faulty build deployed; detector raises probe_mismatch incident within 60 s
 

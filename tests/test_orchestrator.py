@@ -780,6 +780,21 @@ def test_one_folder_never_holds_the_runs_of_two_methods(faked_exp):
     assert sorted(p.name for p in (shared / "runs").iterdir()) == ["t_one"]
 
 
+def test_a_run_without_an_incident_says_what_could_not_be_measured(faked_exp, monkeypatch):
+    from pipeline import detector
+    _, _, tmp, _ = faked_exp
+
+    def quiet(seconds, *, run_id, runs_dir, signals=("order-lookup",), **k):
+        (runs_dir / run_id / "detector.json").write_text(json.dumps(
+            {"unmeasured": {signals[-1]: {"checks": 9, "of": 9, "reason": "the probe did not finish: timeout"}}}), encoding="utf-8")
+    monkeypatch.setattr(detector, "watch", quiet)
+    message = r"no incident within 240s; not measured: order-lookup in 9 of 9 checks \(the probe did not finish: timeout\)"
+    with pytest.raises(orchestrator.StepError, match=message):
+        orchestrator.run("F08", "rule", "scripted", run_id="t_blind", experiment="faults-v3")
+    meta = json.loads((tmp / "post_freeze" / "faults-v3" / "runs" / "t_blind" / "run.json").read_text(encoding="utf-8"))
+    assert meta["outcome"] == "error" and "not measured: order-lookup" in meta["error"]
+
+
 def test_a_race_named_by_the_monitor_is_no_correct_diagnosis(faked_exp, monkeypatch):
     from pipeline import detector
     _, _, tmp, _ = faked_exp
@@ -808,3 +823,60 @@ def test_the_command_line_never_adds_to_the_published_pilot_by_default(monkeypat
     assert Path(cli._data_dir(Namespace(experiment="faults-v3", data_dir=str(tmp_path)))) == tmp_path
     with pytest.raises(ValueError, match="hold the published pilot"):
         cli._data_dir(Namespace(experiment="faults-v3", data_dir=str(root)))
+
+
+# ------------------------------------------------------------------ what a run hands on, and what it records
+
+@pytest.fixture
+def released_with(faked, monkeypatch):
+    """The keyword arguments of every deploy.release call of the run."""
+    from pipeline import deploy
+    release, seen = deploy.release, []
+    monkeypatch.setattr(deploy, "release", lambda *a, **k: seen.append(k) or release(*a, **k))
+    return seen
+
+
+def test_a_release_of_an_experiment_gets_its_monitor(faked_exp, released_with):
+    from pipeline.monitor import Monitor
+    orchestrator.run("F06", "rule", "scripted", run_id="t_monitor", experiment="faults-v3", deploy_each=True)
+    assert len(released_with) == 3
+    for given in released_with:
+        assert isinstance(given["monitor"], Monitor) and given["monitor"].exp.name == "faults-v3"
+        assert given["monitor"].reference == {"order-total": {"ms": 5.0, "control_ms": 4.0}}      # measured on the baseline
+
+
+def test_a_release_of_a_published_run_gets_no_monitor(faked, released_with):
+    orchestrator.run("F06", "rule", "scripted", run_id="t_no_monitor")
+    assert [given["monitor"] for given in released_with] == [None]
+
+
+def test_a_rejection_and_a_rollback_are_recorded_as_different_things(faked):
+    _, _, tmp = faked
+    orchestrator.run("F06", "rule", "scripted", deploy_each=True, run_id="t_rows")
+    rows, _ = evidence(tmp, "t_rows")
+    seen = {row["candidate_kind"]: tuple(row[k] for k in ("decision", "deployed", "rolled_back", "deploy_outcome")) for row in rows}
+    rejected, promoted = ("REJECT", False, None, "not_deployed"), ("AUTO_APPLY", True, False, "promoted")
+    assert seen == {"regressive": rejected, "ineffective": rejected, "insecure": rejected, "correct": promoted,
+                    "overfitting": promoted, "slow": ("AUTO_APPLY", True, True, "rolled_back")}
+
+
+@pytest.mark.parametrize("disagree, decision", [(True, "ESCALATE"), (False, "AUTO_APPLY")])
+def test_the_diagnosis_samples_asked_for_are_taken_and_their_disagreement_escalates(faked, monkeypatch, disagree, decision):
+    from pipeline.providers import Cause, Diagnosis
+    _, _, tmp = faked
+    provider, asked = orchestrator.get_provider, []
+    service = "app/src/main/java/com/autoimmune/orders/OrderService.java"
+
+    class Model:
+        def __init__(self, **settings):
+            asked.append(settings)
+
+        def diagnose(self, incident, sources):
+            return Diagnosis(causes=[Cause(1, service, 41, "r", "e")], provider_mode="live", model="m", samples_disagree=disagree,
+                             attempts=[{"ok": True}] * 3)
+    monkeypatch.setattr(orchestrator, "get_provider", lambda mode, **k: Model(**k) if mode == "live" else provider(mode, **k))
+    orchestrator.run("F06", "live", "scripted", run_id="t_samples", diag_samples=3, gates_only=True)
+    assert asked == [{"n_samples": 3, "sample_temperature": 0.7}]
+    rows, _ = evidence(tmp, "t_samples")
+    assert {(row["diag_samples"], row["samples_disagree"]) for row in rows} == {(3, disagree)}
+    assert {row["decision"] for row in rows if row["candidate_kind"] == "correct"} == {decision}

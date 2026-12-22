@@ -1,0 +1,15 @@
+--- a/app/src/main/java/com/autoimmune/orders/OrderService.java
++++ b/app/src/main/java/com/autoimmune/orders/OrderService.java
+@@ -22,9 +22,9 @@
+         return repository.findAll();
+     }
+ 
+-    public Order get(long id) {
+-        return repository.findById(id).get();
+-    }
++    public Order get(long id) {
++        return repository.findById(id).orElseThrow(() -> new OrderNotFoundException(id));
++    }
+ 
+     public BigDecimal total(long id) {
+         BigDecimal sum = BigDecimal.ZERO;

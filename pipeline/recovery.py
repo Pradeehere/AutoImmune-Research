@@ -51,8 +51,9 @@ def process_started_at(pid: int) -> float | None:
     return _process(pid)[1]
 
 
-def _process(pid: int) -> tuple[bool | None, float | None]:
-    """(exists, start time). exists is None for a process this account may not inspect: it can be the run."""
+def _process(pid: object) -> tuple[bool | None, float | None]:
+    """(exists, start time). exists is None for a process this account may not inspect: it can be the run. pid is read
+    from run.json, so anything that is not a positive int (a missing pid is None) is a process that does not exist."""
     if not isinstance(pid, int) or pid <= 0:
         return False, None
     if sys.platform == "win32":
@@ -206,7 +207,9 @@ def container_state(name: str, runs: Path | list[Path], *, lock_is_ours: bool) -
         return {**out, "state": "foreign", "reason": "it carries no AutoImmune run label"}
     if run_id.startswith("release-"):
         return {**out, "state": "foreign",
-                "reason": "it belongs to a platform release; start `python -m pipeline.worker`, which reconciles it"}
+                "reason": "it belongs to a platform release. If that release is still running, the platform's worker finishes it "
+                          "(platform.ps1 start). If it has ended and the container is stopped, remove it (docker rm -f "
+                          f"{name}) and run `python -m pipeline baseline`"}
     known = [root / run_id for root in roots if re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,120}", run_id)
              and (root / run_id / "run.json").is_file()]
     if not known:

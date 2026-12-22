@@ -156,9 +156,22 @@ def _healthy_watch_env(monkeypatch, tmp, watch):
     monkeypatch.setattr(detector, "watch", watch)
 
 
+def _measured(**changes) -> dict:
+    """What Monitor.exercise returns for faults-v3 when everything was measured; changes: {kind: entries}."""
+    return {"findings": [], "unmeasured": [], "loads": [{"name": "order-total", "ms": 5.0}],
+            "leaks": [{"name": "receipt-open-files", "growth": [0.0, 0.0]}],
+            "concurrency": [{"name": "order-lookup", "wrong_answers": 0}], **changes}
+
+
+def _one_check(seconds, **k):
+    """A quiet detector.watch with one check, like the real one: an experiment's signals are measured in it."""
+    k["on_check"]({"exercise": k["exercise"]()} if k.get("exercise") else {}, [])
+
+
 def test_an_experiment_watch_never_writes_into_the_published_runs(lab, monkeypatch, capsys):
     from pipeline import monitor
-    _healthy_watch_env(monkeypatch, lab, lambda seconds, **k: None)
+    _healthy_watch_env(monkeypatch, lab, _one_check)
+    monkeypatch.setattr(monitor.Monitor, "exercise", lambda self, image: _measured())
     monkeypatch.setattr(monitor.Monitor, "measure_reference", lambda self: {})
     monkeypatch.delenv("AUTOIMMUNE_DATA_DIR")
     monkeypatch.setattr(healthy_watch, "REPO", lab)
@@ -269,13 +282,82 @@ def test_healthy_watch_with_an_experiment_keeps_every_measurement_and_counts_sin
         k["on_check"]({}, [{"rule": "resource_growth"}])             # one bad check alone is no incident
     _healthy_watch_env(monkeypatch, lab, watch)
     monkeypatch.setattr(monitor.Monitor, "measure_reference", lambda self: {"order-total": {"ms": 5.0}})
-    monkeypatch.setattr(monitor.Monitor, "exercise", lambda self, image: {"image": image, "findings": []})
+    monkeypatch.setattr(monitor.Monitor, "exercise", lambda self, image: _measured(image=image))
     assert healthy_watch.main(["--seconds", "1", "--rps", "1", "--experiment", "faults-v3"]) == 0
     rec = json.loads(next((lab / "data" / "runs").glob("healthy-watch-*/healthy_watch.json")).read_text(encoding="utf-8"))
     assert rec["experiment"]["name"] == "faults-v3" and rec["reference"] == {"order-total": {"ms": 5.0}}
     assert (rec["result"], rec["checks"], rec["checks_fired"]) == ("no_incident", 2, 1)
     assert rec["check_list"][0]["exercise"]["image"] == "sha256:base" and len(seen["probes"]) == 8
     assert rec["observer_version"] == seen["observer_version"] == "observer-v4"
+
+
+@pytest.mark.parametrize("exercise, names", [
+    (_measured(concurrency=[{"name": "order-lookup", "note": "the probe did not finish: exit 1"}]), ["order-lookup"]),
+    (_measured(leaks=[]), ["receipt-open-files"]),                          # silently left out
+    (None, ["order-total", "receipt-open-files", "order-lookup"]),          # no check got that far
+])
+def test_a_signal_that_was_never_measured_is_no_all_clear(lab, monkeypatch, capsys, exercise, names):
+    from pipeline import monitor
+
+    def watch(seconds, **k):
+        for _ in range(2):
+            k["on_check"]({"exercise": exercise} if exercise else {}, [])
+    _healthy_watch_env(monkeypatch, lab, watch)
+    monkeypatch.setattr(monitor.Monitor, "measure_reference", lambda self: {})
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1", "--experiment", "faults-v3"]) == 1
+    rec = _watch_record(lab)
+    assert rec["result"] == "invalid_unmeasured" and sorted(rec["unmeasured"]) == sorted(names)
+    assert f"not measured in {2 if exercise else 0} of" in capsys.readouterr().out
+
+
+def test_a_signal_that_was_missed_once_is_named_but_no_reason_to_reject_the_watch(lab, monkeypatch):
+    from pipeline import monitor
+    results = iter([_measured(loads=[{"name": "order-total", "note": "no times"}]), _measured()])
+
+    def watch(seconds, **k):
+        for _ in range(2):
+            _one_check(seconds, **k)
+    _healthy_watch_env(monkeypatch, lab, watch)
+    monkeypatch.setattr(monitor.Monitor, "measure_reference", lambda self: {})
+    monkeypatch.setattr(monitor.Monitor, "exercise", lambda self, image: next(results))
+    assert healthy_watch.main(["--seconds", "1", "--rps", "1", "--experiment", "faults-v3"]) == 0
+    assert _watch_record(lab)["unmeasured"] == {"order-total": {"checks": 1, "of": 2, "reason": "no times"}}
+
+
+def test_verdict_keeps_a_false_alarm_and_names_what_was_never_measured():
+    ok = healthy_watch.load_check(NORMAL_LOAD_OUTPUT, None)
+    assert healthy_watch.verdict(None, True, ok, ["order-lookup"]) == "invalid_unmeasured"
+    assert healthy_watch.verdict({"status": 500}, True, ok, ["order-lookup"]) == "incident"
+
+
+@pytest.mark.parametrize("error, result", [(RuntimeError("detector crashed"), "error"), (KeyboardInterrupt(), "interrupted")])
+def test_a_watch_that_breaks_off_leaves_a_record(lab, monkeypatch, error, result):
+    seen = {}
+
+    def crash(seconds, **k):
+        seen.update(_watch_record(lab))                                     # already there while it watches
+        k["on_check"]({}, [{"rule": "probe_5xx"}])
+        raise error
+    _healthy_watch_env(monkeypatch, lab, crash)
+    with pytest.raises(type(error)):
+        healthy_watch.main(["--seconds", "1", "--rps", "1"])
+    assert seen["result"] == "running" and seen["ended_at"] is None
+    rec = _watch_record(lab)
+    assert rec["result"] == result and type(error).__name__ in rec["error"] and rec["ended_at"]
+    assert (rec["checks"], rec["checks_fired"]) == (1, 1)
+
+
+def test_a_healthy_baseline_that_fails_the_reference_is_recorded_with_its_method(lab, monkeypatch):
+    from pipeline import monitor
+
+    def wrong(self):
+        raise monitor.MonitorError("load order-total on the healthy baseline: http=500")
+    _healthy_watch_env(monkeypatch, lab, lambda seconds, **k: pytest.fail("must not watch"))
+    monkeypatch.setattr(monitor.Monitor, "measure_reference", wrong)
+    with pytest.raises(monitor.MonitorError):
+        healthy_watch.main(["--seconds", "1", "--rps", "1", "--experiment", "faults-v3"])
+    rec = _watch_record(lab)
+    assert rec["result"] == "error" and "healthy baseline: http=500" in rec["error"] and rec["experiment"]["name"] == "faults-v3"
 
 
 def test_R9_deploy_demo_records_whether_decide_received_the_source_files(lab, monkeypatch):
@@ -427,3 +509,9 @@ def test_FAIL_OPEN_7_load_generator_prints_a_parseable_summary(monkeypatch, caps
     assert dead["sent"] >= 1 and dead["success_2xx"] == 0 and dead["responses"] == 0
     assert healthy_watch.load_check(load_tool.summary_line(dead), None)["ok"] is False
     assert load_tool.parse_summary("no summary here\nLOAD_SUMMARY {broken") is None
+
+
+def test_a_fault_without_a_demo_incident_is_refused_by_name():
+    # INCIDENTS covers F01, F04 and F06; any other fault ended in a KeyError traceback instead of a DemoError.
+    with pytest.raises(deploy_demo.DemoError, match="covers F01, F04, F06, not F09"):
+        deploy_demo.candidate("F09", "correct", "any-run")

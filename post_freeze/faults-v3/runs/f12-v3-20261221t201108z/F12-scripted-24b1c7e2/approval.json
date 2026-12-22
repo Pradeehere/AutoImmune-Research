@@ -1,0 +1,23 @@
+{
+  "answer": "approve",
+  "approval_source": "scripted_test",
+  "user": "Hp",
+  "time": "2026-12-21T20:16:42+00:00",
+  "candidate_id": "F12-scripted-24b1c7e2",
+  "patch_sha256": "24b1c7e29d058325c7346a70d97ebdb51c1a0b289e61aaa8c3850b86d0791035",
+  "policy_version": "decide-v3+e2f24a09",
+  "decision": "ESCALATE",
+  "tier": "medium",
+  "reasons": [
+    "diff touches a sensitive path: app/src/main/resources/application.properties (matches 'application.properties')",
+    "diagnosis used oracle localisation (benchmark-only; not a real diagnosis)"
+  ],
+  "prompt_complete": true,
+  "prompt_shown": {
+    "complete": true,
+    "diff_lines_total": 7,
+    "diff_lines_shown": 7,
+    "reasons_total": 2,
+    "reasons_shown": 2
+  }
+}

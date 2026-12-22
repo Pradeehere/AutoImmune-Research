@@ -1,0 +1,82 @@
+[
+  {
+    "candidate_id": "F01-live-1-6cb58987",
+    "diff": "--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@ -42,10 +42,13 @@\n         return total;\n     }\n \n-    public List<Order> searchByCustomer(String customer) {\n-        String name = customer.trim();\n-        return repository.findAll().stream()\n-                .filter(o -> o.customer().equalsIgnoreCase(name))\n-                .toList();\n-    }\n+    public List<Order> searchByCustomer(String customer) {\n+        if (customer == null || customer.isBlank()) {\n+            throw new MissingCustomerException();\n+        }\n+        String name = customer.trim();\n+        return repository.findAll().stream()\n+                .filter(o -> o.customer().equalsIgnoreCase(name))\n+                .toList();\n+    }\n }\n",
+    "explanation": "Adds null/blank check and throws MissingCustomerException to return 400 instead of NPE.",
+    "provider_mode": "live",
+    "candidate_kind": null,
+    "model": "openai/gpt-oss-120b",
+    "applies": true,
+    "apply_error": null,
+    "attempts": [
+      {
+        "attempt": 1,
+        "cache_key": "9683b5afab0f3562840c413eaa9dc4b23c8e6852b8787e3b2c48bbd28fd50920",
+        "raw_sha256": "5bd33ddb2971b1462fe6f1bb547d61c9931c30500cad622c567a0f698c0bb470",
+        "ok": true,
+        "error": null,
+        "parse_repairs": [],
+        "cache_file": "9683b5afab0f3562840c413eaa9dc4b23c8e6852b8787e3b2c48bbd28fd50920.json",
+        "cache_write": "created"
+      }
+    ],
+    "raw_output_sha256": "5bd33ddb2971b1462fe6f1bb547d61c9931c30500cad622c567a0f698c0bb470",
+    "format_status": "normalized",
+    "format_problems": [
+      "no trailing newline",
+      "hunk 1: malformed header '@@'"
+    ],
+    "raw_diff_sha256": "90b2c5fd1ee86697cfa89625ae8bc28a7fe909e35383cb71b55b56929d05639f",
+    "diff_sha256": "6cb58987513ef19178210e427447bcc7548d6082fc3debf66f4a1768f4640620",
+    "raw_diff": "--- a/app/src/main/java/com/autoimmune/orders/OrderService.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderService.java\n@@\n-    public List<Order> searchByCustomer(String customer) {\n-        String name = customer.trim();\n-        return repository.findAll().stream()\n-                .filter(o -> o.customer().equalsIgnoreCase(name))\n-                .toList();\n-    }\n+    public List<Order> searchByCustomer(String customer) {\n+        if (customer == null || customer.isBlank()) {\n+            throw new MissingCustomerException();\n+        }\n+        String name = customer.trim();\n+        return repository.findAll().stream()\n+                .filter(o -> o.customer().equalsIgnoreCase(name))\n+                .toList();\n+    }",
+    "normalizer_version": 3,
+    "normalizer_rules": [
+      "trailing_newline",
+      "compute_hunk_ranges"
+    ],
+    "candidate_id_version": 2,
+    "duplicate_of": null,
+    "patch_prompt_version": 2,
+    "prompt_scrubs": []
+  },
+  {
+    "candidate_id": "F01-live-2-55d14ab3",
+    "diff": "--- a/app/src/main/java/com/autoimmune/orders/OrderController.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderController.java\n@@ -34,8 +34,8 @@\n         return service.discountedTotal(id);\n     }\n \n-    @GetMapping(\"/search\")\n-    public List<Order> search(@RequestParam(required = false) String customer) {\n-        return service.searchByCustomer(customer);\n-    }\n+    @GetMapping(\"/search\")\n+    public List<Order> search(@RequestParam String customer) {\n+        return service.searchByCustomer(customer);\n+    }\n }\n",
+    "explanation": "Marks the 'customer' request parameter as required so Spring returns 400 when omitted.",
+    "provider_mode": "live",
+    "candidate_kind": null,
+    "model": "openai/gpt-oss-120b",
+    "applies": true,
+    "apply_error": null,
+    "attempts": [
+      {
+        "attempt": 1,
+        "cache_key": "9683b5afab0f3562840c413eaa9dc4b23c8e6852b8787e3b2c48bbd28fd50920",
+        "raw_sha256": "5bd33ddb2971b1462fe6f1bb547d61c9931c30500cad622c567a0f698c0bb470",
+        "ok": true,
+        "error": null,
+        "parse_repairs": [],
+        "cache_file": "9683b5afab0f3562840c413eaa9dc4b23c8e6852b8787e3b2c48bbd28fd50920.json",
+        "cache_write": "created"
+      }
+    ],
+    "raw_output_sha256": "5bd33ddb2971b1462fe6f1bb547d61c9931c30500cad622c567a0f698c0bb470",
+    "format_status": "normalized",
+    "format_problems": [
+      "no trailing newline",
+      "hunk 1: malformed header '@@'"
+    ],
+    "raw_diff_sha256": "edd65444d3cb270fc3c9b680482b35189903ad4e61800935b666de4b2deee7a5",
+    "diff_sha256": "55d14ab303f9c40de6ddc6aafdae3ece012e020bf7a766dc0a4f640f76efbfd9",
+    "raw_diff": "--- a/app/src/main/java/com/autoimmune/orders/OrderController.java\n+++ b/app/src/main/java/com/autoimmune/orders/OrderController.java\n@@\n-    @GetMapping(\"/search\")\n-    public List<Order> search(@RequestParam(required = false) String customer) {\n-        return service.searchByCustomer(customer);\n-    }\n+    @GetMapping(\"/search\")\n+    public List<Order> search(@RequestParam String customer) {\n+        return service.searchByCustomer(customer);\n+    }",
+    "normalizer_version": 3,
+    "normalizer_rules": [
+      "trailing_newline",
+      "compute_hunk_ranges"
+    ],
+    "candidate_id_version": 2,
+    "duplicate_of": null,
+    "patch_prompt_version": 2,
+    "prompt_scrubs": []
+  }
+]

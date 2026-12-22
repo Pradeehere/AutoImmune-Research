@@ -1,0 +1,33 @@
+{
+  "status": "confirmed",
+  "evidence": "1 of 1 target test(s) fail on the faulty code",
+  "seconds": 26.0,
+  "test_reports": {
+    "suites": [
+      {
+        "suite": "com.autoimmune.orders.F05TargetTest",
+        "tests": 1,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    ],
+    "totals": {
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0
+    },
+    "target": {
+      "suite": "com.autoimmune.orders.F05TargetTest",
+      "tests": 1,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "target_test_files": {
+    "F05TargetTest.java": "09ea465d4a4eb921d5083065a0eb4c3c108fbd359072bf73c18b288687858275"
+  },
+  "log_tail": "[INFO] \n[ERROR] Failures: \n[ERROR]   F05TargetTest.itemsSerializeQtyKey:26 No value at JSON path \"$[0].items[0].qty\"\n[INFO] \n[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD FAILURE\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  23.709 s\n[INFO] Finished at: 2026-12-21T21:47:03Z\n[INFO] ------------------------------------------------------------------------\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project order-service: There are test failures.\n[ERROR] \n[ERROR] See /work/target/surefire-reports for the individual test results.\n[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.\n[ERROR] -> [Help 1]\n[ERROR] \n[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n[ERROR] \n[ERROR] For more information about the errors and possible solutions, please read the following articles:\n[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended"
+}

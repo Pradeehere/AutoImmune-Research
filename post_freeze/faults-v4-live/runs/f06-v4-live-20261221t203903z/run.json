@@ -1,0 +1,161 @@
+{
+  "run_id": "f06-v4-live-20261221t203903z",
+  "fault_id": "F06",
+  "diag_mode": "live",
+  "patch_mode": "live",
+  "candidate": null,
+  "deploy_each": false,
+  "diag_samples": 1,
+  "gates_only": false,
+  "started_at": "20261221T203905Z",
+  "ended_at": "20261221T204019Z",
+  "outcome": "completed",
+  "owner": {
+    "version": "recovery-v1",
+    "host": "sha256:41dfdabe1b39348e",
+    "pid": 5776,
+    "process_started_at": 1797885543.780285,
+    "lab_lock": "sha256:51f45db92269debe"
+  },
+  "config": {
+    "max_diff_lines": 20,
+    "diag_samples": 1,
+    "diag_temperature": 0.7,
+    "latency_limit_ms": 2000,
+    "health_window_s": 30,
+    "check_interval_s": 3,
+    "poll_interval_s": 5,
+    "consecutive_failures": 2,
+    "sensitive_paths": [
+      "application.properties",
+      "security/",
+      "application*.properties",
+      "application*.yml",
+      "application*.yaml",
+      "bootstrap*.properties",
+      "logback*.xml",
+      "Dockerfile",
+      "pom.xml"
+    ],
+    "allowed_patch_roots": [
+      "app/src/main/"
+    ],
+    "gate_timeouts_s": {
+      "V0": 300,
+      "V1": 300,
+      "V2": 600,
+      "V3": 300
+    },
+    "app_port": 8080,
+    "host_port": 18080,
+    "detect_timeout_s": 60,
+    "metrics": {
+      "window_s": 15,
+      "min_requests": 20,
+      "max_5xx_share": 0.05,
+      "max_p95_ms": 2000
+    }
+  },
+  "data_dir": "~\\Desktop\\AutoImmune\\post_freeze\\faults-v4-live",
+  "evidence_file": "~\\Desktop\\AutoImmune\\post_freeze\\faults-v4-live\\results\\evidence.jsonl",
+  "approval_source_option": null,
+  "detection_probes": [
+    "order1-total",
+    "order2-discount-at-threshold",
+    "search-alice",
+    "search-alice-uppercase",
+    "search-no-customer",
+    "missing-order-total",
+    "closed-actuator-env",
+    "report-path-traversal"
+  ],
+  "detection_probes_selected_by_fault": false,
+  "health_window_version": "health-window-v4",
+  "observer_version": "observer-v4",
+  "experiment": {
+    "name": "faults-v4",
+    "sha256": "8982ac8ae33b80ba52e074ef77b58ad39943e627ec2d3db0fff89bbb4ce7b540",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+  },
+  "evidence_schema_version": 3,
+  "decide_source_files_passed": true,
+  "provenance": {
+    "provenance_version": 2,
+    "git_head": "69cdc4758838e5b0c992520b5c5cbe6039e80c8f",
+    "git_branch": "upgrade/phase-01",
+    "git_dirty": true,
+    "git_dirty_files": [
+      "README.md",
+      "config/semgrep-v2.yml",
+      "docs/upgrade/DEPLOYMENT_GUIDE.md",
+      "docs/upgrade/FAULT_EXPANSION_PLAN.md",
+      "docs/upgrade/IMPLEMENTATION_REPORT.md",
+      "docs/upgrade/KNOWN_LIMITATIONS.md",
+      "docs/upgrade/RESEARCH_INTEGRITY_REPORT.md",
+      "experiments/faults-v3/README.md",
+      "experiments/faults-v3/experiment.yaml",
+      "experiments/faults-v3/target_test/F07/F07TargetTest.java",
+      "experiments/faults-v3/target_test/F08/F08TargetTest.java",
+      "experiments/faults-v3/target_test/F09/F09TargetTest.java",
+      "pipeline/__main__.py",
+      "pipeline/experiments.py",
+      "pipeline/orchestrator.py",
+      "pipeline/overfit_v3.py",
+      "tests/test_deploy_tools.py",
+      "tests/test_experiment_report.py",
+      "tests/test_experiments.py",
+      "tests/test_monitor.py",
+      "tests/test_orchestrator.py",
+      "tests/test_recovery.py",
+      "tests/test_sandbox.py",
+      "tools/experiment_report.py",
+      "tools/healthy_watch.py",
+      "experiments/faults-v4/"
+    ],
+    "code_sha256": "b3cfa208c69d407caee30604becf40f4fc7dacac3db98d812db18c22cafee7b2",
+    "prompts_sha256": "a4a7c344806a87ab766e80d2667e15fc3ce2065169a9c77a7d55c84d0e2f468c",
+    "config_sha256": "c4205a327c877d0e5ff918cca546164578b95e5fc97a11f3050c3bb4bf4a09f6",
+    "config_files_sha256": {
+      "config/decision.yaml": "aaf83a389153de52a3333d3e31131d726c0e91c3bbf1d84bd476b3832b736c83",
+      "config/probes.yaml": "02de43124663840b3cbccf765b3cb20f30e3abe4846922e10b852caafbfdc941",
+      "config/fault_probes.yaml": "b7453480316a688d6a4b551882bcf67c7867b287cd42140ef820e2b05156e9ae",
+      "config/semgrep.yml": "d49f852a692bb1dbf61596af49b815f941bdadcbd188769f15e072863fd06542"
+    },
+    "decision_config_sha256": "97c9b4cd08ab4aed2df793fad6db66b0b961c446af9947838a1f164ae940d944",
+    "service_pom_sha256": "bb99b7fdbf19ac0a1c0c12be0496044a4298a3f27c96135879f887a9f7579435",
+    "llm_base_url": "https://api.groq.com/openai/v1",
+    "llm_model": "openai/gpt-oss-120b",
+    "python": "3.12.10",
+    "os": "Windows-11-10.0.26300-SP0",
+    "docker_server": "29.10.1",
+    "images": {
+      "maven:3.9-eclipse-temurin-17": {
+        "id": "sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584",
+        "repo_digests": [
+          "maven@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584"
+        ],
+        "error": null
+      },
+      "eclipse-temurin:17-jre": {
+        "id": "sha256:7b3f930567d8ba7b2abb76dda6a57a4ee8d626e561358e59913dd10a86284acf",
+        "repo_digests": [
+          "eclipse-temurin@sha256:7b3f930567d8ba7b2abb76dda6a57a4ee8d626e561358e59913dd10a86284acf"
+        ],
+        "error": null
+      },
+      "semgrep/semgrep:1.100.0": {
+        "id": "sha256:7acf76eaa621465588fdfcc84f46fd7ea1e8337ebb1aa1ed6f4685f6eedaec25",
+        "repo_digests": [
+          "semgrep/semgrep@sha256:7acf76eaa621465588fdfcc84f46fd7ea1e8337ebb1aa1ed6f4685f6eedaec25"
+        ],
+        "error": null
+      }
+    }
+  },
+  "error": null,
+  "n_candidates": 1
+}

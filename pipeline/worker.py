@@ -80,6 +80,8 @@ class TenantRegistry:
         return target
 
     def get(self, slug: str | None) -> RegisteredTarget | None:
+        if slug is None:                                 # a binding without a project names no registered target
+            return None
         try:
             return self[slug]
         except (KeyError, NotOffered):

@@ -60,7 +60,10 @@ def setup_database(url: str, login: str, password: str, name: str | None = None)
                           "REVOKE UPDATE ON event, evidence_archive, evidence_row, artifact, patch FROM {}",
                           "REVOKE ALL ON alembic_version FROM {}", "GRANT SELECT ON alembic_version TO {}"):
             conn.execute(sql.SQL(statement).format(role))
-        version = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
+        stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()
+        if stamped is None:
+            raise RuntimeError("the migration reported success but alembic_version holds no revision")
+        version = stamped[0]
     return {"migration": version, "runtime_login": login, "login": "updated" if exists else "created"}
 
 

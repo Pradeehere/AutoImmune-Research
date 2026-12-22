@@ -291,6 +291,9 @@ def validate_row(row: dict) -> None:
     except jsonschema.ValidationError as e:
         where = "/".join(str(p) for p in e.absolute_path) or "(row)"
         raise InvalidEvidenceRow(f"evidence row refused at {where}: {e.message}") from None
+    if row["deployed"] is False and row["rolled_back"] is True:
+        raise InvalidEvidenceRow("evidence row refused at rolled_back: a candidate that was not deployed cannot have been "
+                                 "rolled back (a REJECT happens before the deployment, a rollback after it)")
 
 
 def validate_rows(rows: list[dict]) -> None:

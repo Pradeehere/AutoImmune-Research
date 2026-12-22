@@ -17,6 +17,8 @@ stack_trace in the JSON logs of `docker logs autoimmune-app`, else from the last
 The incident "kind" uses the vocabulary of providers.py (exception, probe_mismatch, health_down, latency).
 annotations (e.g. {"detection_probes_selected_by_fault": true} from the orchestrator) are bookkeeping for analysis,
 copied into incident.json; providers allowlist incident fields, so they never reach a prompt.
+When the time is up without an incident, detector.json (status "no_incident") keeps the last check and says what could
+not be measured: a service that was not measured is not a service that was found healthy.
 Output goes to runs_dir/<run_id>/; runs_dir defaults to AUTOIMMUNE_DATA_DIR/runs, else the repository's runs/.
 """
 from __future__ import annotations
@@ -29,7 +31,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from pipeline import observe
+from pipeline import experiments, observe
 from pipeline.record import data_paths
 
 REPO = Path(__file__).resolve().parents[1]
@@ -249,11 +251,12 @@ def watch(timeout_s: float, *, run_id: str | None = None, fault_id: str | None =
           probes: list[dict] | None = None, http_get=None, clock=time.monotonic, sleep=time.sleep,
           logs_fn=docker_logs, runs_dir: Path | None = None, on_check=None,
           annotations: dict | None = None, exercise=None,
-          observer_version: str = observe.OBSERVER_VERSION) -> dict | None:
+          observer_version: str = observe.OBSERVER_VERSION, signals: list[str] | None = None) -> dict | None:
     """on_check(obs, fired) is called after every poll (progress output); it cannot change the result.
     http_get=None: observe.bounded_get (total deadline per request).
     exercise() (an experiment's Monitor.exercise) runs after each check that fired nothing; its findings count like
-    fired rules, so an incident still needs consecutive_failures bad checks in a row."""
+    fired rules, so an incident still needs consecutive_failures bad checks in a row.
+    signals: the names exercise() has to measure (Experiment.signals); only for detector.json, never for a decision."""
     cfg = cfg or observe.load_config()
     probes = observe.load_probes() if probes is None else probes
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -262,6 +265,7 @@ def watch(timeout_s: float, *, run_id: str | None = None, fault_id: str | None =
     start, k, prev_end = clock(), 0, None
     bad: list[tuple[dict, list[dict]]] = []
     history: list[tuple[float, dict]] = []      # (time, metrics snapshot), oldest first
+    obs, exercises, no_metrics, with_findings = None, [], [], 0            # for detector.json only
     while clock() - start < timeout_s:
         begin = clock()
         obs = observe.check(cfg, probes, http_get=http_get, clock=clock)
@@ -279,6 +283,8 @@ def watch(timeout_s: float, *, run_id: str | None = None, fault_id: str | None =
             return result
         fired = evaluate(obs, cfg)
         snapshot = obs.get("metrics", {}).pop("snapshot", None)
+        if snapshot is None and "metrics" in obs:
+            no_metrics.append(obs["metrics"].get("error") or f"http={obs['metrics'].get('http')}")
         if snapshot is not None:
             history.append((prev_end, snapshot))
             older = [(t, s) for t, s in history if prev_end - t >= cfg["metrics"]["window_s"]]
@@ -293,6 +299,7 @@ def watch(timeout_s: float, *, run_id: str | None = None, fault_id: str | None =
         if exercise is not None and not fired:
             obs["exercise"] = active = exercise()
             fired += active["findings"]
+            exercises.append(active)
             prev_end = clock()                             # the time spent here is work, not a frozen observer ...
             if prev_end - begin > MONITOR_LIMIT_S:         # ... unless it is longer than all of it can take
                 raise RuntimeError(f"the active monitor took {prev_end - begin:.0f}s; the computer was suspended")
@@ -305,5 +312,14 @@ def watch(timeout_s: float, *, run_id: str | None = None, fault_id: str | None =
             (out / "incident.json").write_text(json.dumps(incident, indent=2), encoding="utf-8")
             return incident
         k += 1
+        with_findings += bool(fired)
         sleep(max(0.0, start + k * interval - clock()))
+    missing = experiments.unmeasured(exercises, signals or [])
+    if no_metrics:
+        missing["metrics"] = {"checks": len(no_metrics), "of": k, "reason": str(no_metrics[-1])[:300]}
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "detector.json").write_text(json.dumps(
+        {"run_id": run_id, "status": "no_incident", "timeout_s": timeout_s, "checks": k, "checks_fired": with_findings,
+         "unmeasured": missing, "last_check": obs, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+         "observer_version": observer_version}, indent=2), encoding="utf-8")
     return None

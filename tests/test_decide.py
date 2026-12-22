@@ -229,11 +229,8 @@ def test_patch_meta_marks_binary_patches_as_unknown_size():
 
 
 def test_binary_candidate_evidence_row_contract():
-    """GATES-R2 hand-off, kept visible: patch_meta gives diff_lines None for a binary patch (P01 task), decide
-    REJECTs it (the V0 policy refuses binary patches), and the evidence row must still be writable. The shared
-    record.EVIDENCE_SCHEMA (record/orchestrator owners) still requires an integer diff_lines; until it accepts
-    null this test reports XFAIL, and orchestrator.run would stop in its evidence loop after earlier rows of the
-    run were appended. Once the schema accepts null the test asserts the full chain."""
+    """patch_meta gives diff_lines None for a binary patch, decide REJECTs it (the V0 policy refuses binary patches), and
+    the evidence row must still be writable: a refused row would stop the run after its candidates were tested."""
     from pipeline import record
     diff = (f"diff --git a/{SVC} b/{SVC}\nindex {'1' * 40}..{'2' * 40} 100644\nGIT binary patch\n"
             "literal 10\nRcmZ?wbaHlab#!H70ssJ500961\n\nliteral 10\nRcmZ?wbaHlab#!H70ssJ500961\n\n")
@@ -245,12 +242,7 @@ def test_binary_candidate_evidence_row_contract():
     row = record.build_row(run_id="r", fault_id="F06", gates=g, diagnosis=d,
                            patch={"candidate_id": "c", "provider_mode": "live", "diff": diff}, patch_meta=m,
                            decision=dec)
-    try:
-        record.validate_row(row)
-    except record.InvalidEvidenceRow as e:
-        if "diff_lines" not in str(e):
-            raise
-        pytest.xfail(f"HAND-OFF to the record/orchestrator owners: EVIDENCE_SCHEMA refuses diff_lines=None ({e})")
+    record.validate_row(row)
     assert row["diff_lines"] is None and row["decision"] == "REJECT"
 
 
@@ -433,3 +425,25 @@ def test_long_hit_lists_are_shortened():
 def test_an_overfitting_pass_keeps_auto_apply():
     d = run(g=gates(overfit="pass"))
     assert (d.tier, d.decision) == ("low", "AUTO_APPLY") and d.policy_version.startswith("decide-v3+")
+
+
+def test_a_null_allowed_root_still_raises_type_error():
+    """mypy --strict-optional: allowed_roots narrows normalise_path's None explicitly; a null entry in the config
+    raises TypeError as `None + "/"` did, and real entries are unchanged."""
+    with pytest.raises(TypeError):
+        decide_mod.allowed_roots(dict(CONFIG, allowed_patch_roots=["app/src/main", None]))
+    assert decide_mod.allowed_roots(dict(CONFIG, allowed_patch_roots=["./app\\src/main/"])) == ["app/src/main/"]
+
+
+def test_a_touched_file_without_a_name_is_not_a_sensitive_path():
+    """_sensitive_match is typed for the None that normalise_path can give; it was always treated as ''."""
+    assert decide_mod._sensitive_match(None, ["*.yaml", "config/"]) is None
+
+
+def test_hunk_lines_count_against_the_section_they_belong_to():
+    diff = ("diff --git a/app/A.java b/app/A.java\n--- a/app/A.java\n+++ b/app/A.java\n@@ -1,2 +1,2 @@\n-x\n+y\n z\n"
+            "diff --git a/app/B.java b/app/B.java\n--- a/app/B.java\n+++ b/app/B.java\n@@ -1 +1,2 @@\n a\n+b\n")
+    a, b = decide_mod.parse_diff(diff)["files"]
+    assert (a["added"], a["removed"], a["changed_hunks"]) == (1, 1, 1)
+    assert (b["added"], b["removed"], b["changed_hunks"]) == (1, 0, 1)
+    assert patch_meta(diff) == {"files_touched": ["app/A.java", "app/B.java"], "diff_lines": 3}

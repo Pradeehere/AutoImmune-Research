@@ -1,0 +1,19 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderRepository.java",
+      "line": null,
+      "reason": "no stack trace for a probe_mismatch incident; oracle localisation: file copied from the fault definition, not derived from incident evidence",
+      "evidence": "{\"actual\": \"848.00\", \"endpoint\": \"/api/orders/1/total\", \"expected\": \"950.00\", \"kind\": \"probe_mismatch\", \"status\": 200}"
+    }
+  ],
+  "provider_mode": "rule",
+  "model": null,
+  "attempts": [],
+  "oracle_localisation": true,
+  "samples": [],
+  "samples_disagree": null,
+  "top1_hit": null,
+  "top3_hit": null
+}

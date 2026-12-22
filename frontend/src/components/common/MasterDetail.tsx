@@ -47,7 +47,10 @@ export const MasterDetail: React.FC<MasterDetailProps> = ({
       const target = detailOpen
         ? pane.current?.querySelector<HTMLElement>('h1')
         : [...(listPane.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])].find((row) => row.dataset.row === lastOpened.current);
-      if (detailOpen) target?.setAttribute('tabindex', '-1');
+      if (detailOpen) {
+        window.scrollTo({ top: 0, behavior: 'instant' });              // here the page scrolls, and the list may have been far down
+        target?.setAttribute('tabindex', '-1');
+      }
       target?.focus({ preventScroll: detailOpen });
     }
     wasOpen.current = detailOpen;

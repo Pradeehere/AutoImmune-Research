@@ -13,6 +13,10 @@ lab/; with --experiment NAME post_freeze/NAME/, never the published pilot's runs
                            printed no LOAD_SUMMARY line, it got no 2xx response (P01 follow-up, FAIL-OPEN-7), or
                            its last line is much older than the end of the window (it stopped sending).
                            load_check.reason in healthy_watch.json says which; the exit code is 1.
+  result "invalid_unmeasured" -> the detector stayed quiet, but a signal of the experiment was never measured in the
+                           whole window ("unmeasured" says which and why), so its silence proves nothing about it
+  result "running"     -> the watch has not ended, or its process was killed: written before anything is watched
+  result "error" / "interrupted" -> the watch failed ("error" says how), with the checks made until then
 The baseline is recognised by IMAGE ID (deploy.is_baseline_running): a baseline restored by ID after a rollback
 counts, a container started from an older build of the tag does not.
 A missing or failed check is never reported as "no_incident": "no false alarm" is only claimed for a window in
@@ -73,15 +77,24 @@ def load_check(output: str, exit_code: int | None, start_error: str | None = Non
     return out
 
 
-def verdict(incident: dict | None, baseline_ok: bool, load: dict | None = None) -> str:
-    """load: load_check() of this window (None when no load was started). "no_incident" needs proof of traffic."""
+def verdict(incident: dict | None, baseline_ok: bool, load: dict | None = None, never_measured=()) -> str:
+    """load: load_check() of this window (None when no load was started). "no_incident" needs proof of traffic, and that
+    every signal was measured at least once (never_measured: the names of those that were not)."""
     if not baseline_ok:
         return "invalid"
     if incident is not None:
         return "invalid" if incident.get("status") == "invalid" else "incident"
     if not (load or {}).get("ok"):
         return "invalid_no_load"
+    if never_measured:
+        return "invalid_unmeasured"
     return "no_incident"
+
+
+def unmeasured(watch: dict, signals: list[str]) -> dict[str, dict]:
+    """What a healthy_watch.json did not measure (experiments.unmeasured), from its list of checks. Works for every
+    recorded watch of an experiment, also for one made before the verdict looked at this."""
+    return experiments.unmeasured([c["exercise"] for c in watch.get("check_list") or [] if "exercise" in c], signals)
 
 
 def _stop(load: subprocess.Popen, log) -> str:
@@ -135,62 +148,89 @@ def main(argv: list[str] | None = None, *, popen=None) -> int:
         return 2
     try:
         out.mkdir(parents=True, exist_ok=False)
-        image = deploy.current_image()
-        running_id = deploy.running_image_id()
-        baseline_ok = deploy.is_baseline_running() and deploy._health(cfg)["ok"]
-        record = {"run_id": run_id, "started_at": stamp, "image": image, "image_id": running_id,
-                  "baseline_image_id": deploy.image_id(deploy.BASELINE_TAG), "baseline_healthy_at_start": baseline_ok,
-                  "window_s": a.seconds, "rps": a.rps,
+        # Written before anything that can fail, and closed on every error: a watch that broke off is a result too.
+        record = {"run_id": run_id, "started_at": stamp, "ended_at": None, "result": "running", "window_s": a.seconds,
+                  "rps": a.rps,
                   "load": "tools/load.py default mix, incl. 10% searches without a customer (healthy answer: HTTP 400)",
-                  "observer_version": observe.OBSERVER_VERSION, "provenance": provenance.collect(cfg)}
-        incident, load_out, checked, how = None, "", None, {}
-        checks = []
-        if exp and baseline_ok:
-            monitor = Monitor(exp, cfg)
-            record |= {"experiment": exp.record(), "observer_version": exp.spec["observer_version"],
-                       "reference": monitor.measure_reference()}
-            how = {"probes": exp.probes, "exercise": lambda: monitor.exercise(running_id),
-                   "observer_version": exp.spec["observer_version"]}
-        if baseline_ok:
-            log = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
-            try:
-                load = popen([sys.executable, str(REPO / "tools" / "load.py"), "--seconds", str(a.seconds + 20),
-                              "--rps", str(a.rps)], stdout=log, stderr=subprocess.STDOUT, text=True)
-            except OSError as e:                       # no traffic, so no window is watched (FAIL-OPEN-7)
-                load, checked = None, load_check("", None, start_error=f"{type(e).__name__}: {e}")
-            if load is not None:
-                exit_before_stop = None
-                try:
-                    time.sleep(5)   # let traffic start before the first metrics window
-                    t0 = time.monotonic()
-
-                    def on_check(obs: dict, fired: list[dict]) -> None:
-                        t_s = round(time.monotonic() - t0)
-                        checks.append({"t_s": t_s, "fired": fired,
-                                       **({"exercise": obs["exercise"]} if "exercise" in obs else {})})
-                        print(f"  +{t_s:5d}s  {'FIRED: ' + str(fired) if fired else 'ok'}", flush=True)
-                    incident = detector.watch(a.seconds, run_id=run_id, runs_dir=runs_root, on_check=on_check, **how)
-                    record["watched_s"] = round(time.monotonic() - t0, 1)
-                finally:
-                    exit_before_stop = load.poll()     # None = still running, as it should be (it runs 20 s longer)
-                    load_out = _stop(load, log)        # always, also on an exception or Ctrl+C (P00 finding C5)
-                checked = load_check(load_out, exit_before_stop, watched_s=record["watched_s"])
-            log.close()
-        record |= {"checks": len(checks), "checks_fired": sum(1 for c in checks if c["fired"])}
-        if exp:
-            record["check_list"] = checks
-        record.update(result=verdict(incident, baseline_ok, checked), incident=incident, load_check=checked,
-                      load_summary=load_out.strip().splitlines()[-3:] if load_out else [],
-                      ended_at=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
-        (out / "healthy_watch.json").write_text(json.dumps(evidence.without_private_paths(record), indent=2, default=str),
-                                                encoding="utf-8")
+                  "observer_version": exp.spec["observer_version"] if exp else observe.OBSERVER_VERSION,
+                  **({"experiment": exp.record(), "signals": exp.signals} if exp else {})}
+        checks: list[dict] = []
+        _save(out, record)
+        try:
+            _watch(a, cfg, exp, record, checks, runs_root, popen)
+        except BaseException as e:
+            record.update(result="error" if isinstance(e, Exception) else "interrupted",
+                          error=f"{type(e).__name__}: {e}"[:2000])
+            _close(record, checks, exp)
+            _save(out, record)
+            raise
+        _close(record, checks, exp)
+        _save(out, record)
         print(f"\nRESULT: {record['result']}  ({record.get('watched_s', 0)} s watched, {len(checks)} checks, "
               f"{record['checks_fired']} fired)  -> {out / 'healthy_watch.json'}")
-        if checked is not None and not checked["ok"]:
-            print(f"  load check: {checked['reason']}")
+        if record["load_check"] is not None and not record["load_check"]["ok"]:
+            print(f"  load check: {record['load_check']['reason']}")
+        for name, m in record.get("unmeasured", {}).items():
+            print(f"  not measured in {m['checks']} of {m['of']} checks: {name}: {m['reason']}")
         return 0 if record["result"] == "no_incident" else 1
     finally:
         lock.release()
+
+
+def _save(out: Path, record: dict) -> None:
+    (out / "healthy_watch.json").write_text(json.dumps(evidence.without_private_paths(record), indent=2, default=str),
+                                            encoding="utf-8")
+
+
+def _close(record: dict, checks: list[dict], exp) -> None:
+    record |= {"checks": len(checks), "checks_fired": sum(1 for c in checks if c["fired"]),
+               "ended_at": datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")}
+    if exp:
+        record["check_list"] = checks
+        record["unmeasured"] = unmeasured(record, exp.signals)
+
+
+def _watch(a, cfg: dict, exp, record: dict, checks: list[dict], runs_root: Path, popen) -> None:
+    """The watch itself; fills record and checks as it goes, so that a failure leaves what was seen until then."""
+    running_id = deploy.running_image_id()
+    baseline_ok = deploy.is_baseline_running() and deploy._health(cfg)["ok"]
+    record |= {"image": deploy.current_image(), "image_id": running_id,
+               "baseline_image_id": deploy.image_id(deploy.BASELINE_TAG), "baseline_healthy_at_start": baseline_ok,
+               "provenance": provenance.collect(cfg)}
+    incident, load_out, checked, how = None, "", None, {}
+    if exp and baseline_ok:
+        monitor = Monitor(exp, cfg)
+        record["reference"] = monitor.measure_reference()
+        how = {"probes": exp.probes, "exercise": lambda: monitor.exercise(running_id),
+               "observer_version": exp.spec["observer_version"], "signals": exp.signals}
+    if baseline_ok:
+        log = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
+        try:
+            load = popen([sys.executable, str(REPO / "tools" / "load.py"), "--seconds", str(a.seconds + 20),
+                          "--rps", str(a.rps)], stdout=log, stderr=subprocess.STDOUT, text=True)
+        except OSError as e:                       # no traffic, so no window is watched (FAIL-OPEN-7)
+            load, checked = None, load_check("", None, start_error=f"{type(e).__name__}: {e}")
+        if load is not None:
+            exit_before_stop = None
+            try:
+                time.sleep(5)   # let traffic start before the first metrics window
+                t0 = time.monotonic()
+
+                def on_check(obs: dict, fired: list[dict]) -> None:
+                    t_s = round(time.monotonic() - t0)
+                    checks.append({"t_s": t_s, "fired": fired,
+                                   **({"exercise": obs["exercise"]} if "exercise" in obs else {})})
+                    print(f"  +{t_s:5d}s  {'FIRED: ' + str(fired) if fired else 'ok'}", flush=True)
+                incident = detector.watch(a.seconds, run_id=record["run_id"], runs_dir=runs_root, on_check=on_check, **how)
+                record["watched_s"] = round(time.monotonic() - t0, 1)
+            finally:
+                exit_before_stop = load.poll()     # None = still running, as it should be (it runs 20 s longer)
+                load_out = _stop(load, log)        # always, also on an exception or Ctrl+C (P00 finding C5)
+            checked = load_check(load_out, exit_before_stop, watched_s=record["watched_s"])
+        log.close()
+    never = experiments.never_measured(unmeasured({"check_list": checks}, exp.signals)) if exp else []
+    record.update(result=verdict(incident, baseline_ok, checked, never), incident=incident, load_check=checked,
+                  load_summary=load_out.strip().splitlines()[-3:] if load_out else [])
 
 
 if __name__ == "__main__":

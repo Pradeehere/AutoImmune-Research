@@ -1,0 +1,185 @@
+{
+  "run_id": "f13-v3-20261221t201755z",
+  "fault_id": "F13",
+  "candidate_id": "F13-scripted-6f837261",
+  "provider_mode": "scripted",
+  "gates_version": "gates-v6",
+  "started_at": "2026-12-21T20:21:10+00:00",
+  "sandbox": {
+    "maven_image": "maven:3.9-eclipse-temurin-17",
+    "semgrep_image": "semgrep/semgrep:1.100.0",
+    "network": "none",
+    "memory": "2g",
+    "cpus": "2",
+    "user": "1000:1000",
+    "m2_volume": "autoimmune-m2 (read-only)",
+    "timeouts_s": {
+      "V0": 300,
+      "V1": 300,
+      "V2": 600,
+      "V3": 300
+    },
+    "allowed_patch_roots": [
+      "app/src/main/"
+    ]
+  },
+  "target_test": "F13TargetTest",
+  "test_dir": "app/src/test/java/com/autoimmune/orders",
+  "gates": {
+    "V0": {
+      "status": "pass",
+      "seconds": 9.2,
+      "exit_code": 0,
+      "log_tail": "",
+      "step": "mvn compile",
+      "host_seconds": 0.3,
+      "container_seconds": 9.0
+    },
+    "V1": {
+      "status": "pass",
+      "seconds": 29.3,
+      "exit_code": 0,
+      "log_tail": " =========|_|==============|___/=/_/_/_/\n\n :: Spring Boot ::               (v3.5.16)\n\n{\"@timestamp\":\"2026-12-21T20:21:36.957811084Z\",\"@version\":\"1\",\"message\":\"Starting F13TargetTest using Java 17.0.20.1 with PID 65 (started by ubuntu in /work)\",\"logger_name\":\"com.autoimmune.orders.F13TargetTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-21T20:21:37.026808791Z\",\"@version\":\"1\",\"message\":\"No active profile set, falling back to 1 default profile: \\\"default\\\"\",\"logger_name\":\"com.autoimmune.orders.F13TargetTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-21T20:21:45.170279675Z\",\"@version\":\"1\",\"message\":\"Initializing Spring TestDispatcherServlet ''\",\"logger_name\":\"org.springframework.boot.test.mock.web.SpringBootMockServletContext\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-21T20:21:45.170706447Z\",\"@version\":\"1\",\"message\":\"Initializing Servlet ''\",\"logger_name\":\"org.springframework.test.web.servlet.TestDispatcherServlet\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-21T20:21:45.183855734Z\",\"@version\":\"1\",\"message\":\"Exposing 1 endpoint beneath base path '/actuator'\",\"logger_name\":\"org.springframework.boot.actuate.endpoint.web.EndpointLinksResolver\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-21T20:21:45.205277191Z\",\"@version\":\"1\",\"message\":\"Completed initialization in 33 ms\",\"logger_name\":\"org.springframework.test.web.servlet.TestDispatcherServlet\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-21T20:21:45.347348449Z\",\"@version\":\"1\",\"message\":\"Started F13TargetTest in 11.916 seconds (process running for 16.589)\",\"logger_name\":\"com.autoimmune.orders.F13TargetTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 17.98 s -- in com.autoimmune.orders.F13TargetTest\n[INFO] \n[INFO] Results:\n[INFO] \n[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD SUCCESS\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  26.853 s\n[INFO] Finished at: 2026-12-21T20:21:49Z\n[INFO] ------------------------------------------------------------------------\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended",
+      "test_class": "F13TargetTest",
+      "test_evidence": "target test class com.autoimmune.orders.F13TargetTest: 1 test(s) ran and passed",
+      "test_reports": {
+        "suites": [
+          {
+            "suite": "com.autoimmune.orders.F13TargetTest",
+            "tests": 1,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0
+          }
+        ],
+        "totals": {
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "target": {
+          "suite": "com.autoimmune.orders.F13TargetTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        }
+      }
+    },
+    "V2": {
+      "status": "pass",
+      "seconds": 32.4,
+      "exit_code": 0,
+      "log_tail": " =========|_|==============|___/=/_/_/_/\n\n :: Spring Boot ::               (v3.5.16)\n\n{\"@timestamp\":\"2026-12-21T20:22:18.344463359Z\",\"@version\":\"1\",\"message\":\"Starting OrderControllerTest using Java 17.0.20.1 with PID 67 (started by ubuntu in /work)\",\"logger_name\":\"com.autoimmune.orders.OrderControllerTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-21T20:22:18.345040231Z\",\"@version\":\"1\",\"message\":\"No active profile set, falling back to 1 default profile: \\\"default\\\"\",\"logger_name\":\"com.autoimmune.orders.OrderControllerTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-21T20:22:20.823593459Z\",\"@version\":\"1\",\"message\":\"Initializing Spring TestDispatcherServlet ''\",\"logger_name\":\"org.springframework.boot.test.mock.web.SpringBootMockServletContext\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-21T20:22:20.823805895Z\",\"@version\":\"1\",\"message\":\"Initializing Servlet ''\",\"logger_name\":\"org.springframework.test.web.servlet.TestDispatcherServlet\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-21T20:22:20.826429856Z\",\"@version\":\"1\",\"message\":\"Exposing 1 endpoint beneath base path '/actuator'\",\"logger_name\":\"org.springframework.boot.actuate.endpoint.web.EndpointLinksResolver\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-21T20:22:20.830012016Z\",\"@version\":\"1\",\"message\":\"Completed initialization in 6 ms\",\"logger_name\":\"org.springframework.test.web.servlet.TestDispatcherServlet\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n{\"@timestamp\":\"2026-12-21T20:22:20.849707462Z\",\"@version\":\"1\",\"message\":\"Started OrderControllerTest in 2.7 seconds (process running for 22.56)\",\"logger_name\":\"com.autoimmune.orders.OrderControllerTest\",\"thread_name\":\"main\",\"level\":\"INFO\",\"level_value\":20000}\n[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.479 s -- in com.autoimmune.orders.OrderControllerTest\n[INFO] \n[INFO] Results:\n[INFO] \n[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD SUCCESS\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  29.601 s\n[INFO] Finished at: 2026-12-21T20:22:21Z\n[INFO] ------------------------------------------------------------------------\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended",
+      "test_evidence": "11 test(s) executed and passed in 3 suite(s); 0 skipped; all 3 existing test classes ran",
+      "test_reports": {
+        "suites": [
+          {
+            "suite": "com.autoimmune.orders.CatalogHealthIndicatorTest",
+            "tests": 1,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0
+          },
+          {
+            "suite": "com.autoimmune.orders.MetricsEndpointTest",
+            "tests": 1,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0
+          },
+          {
+            "suite": "com.autoimmune.orders.OrderControllerTest",
+            "tests": 9,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0
+          }
+        ],
+        "totals": {
+          "tests": 11,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "required_classes": {
+          "classes": [
+            "com.autoimmune.orders.CatalogHealthIndicatorTest",
+            "com.autoimmune.orders.MetricsEndpointTest",
+            "com.autoimmune.orders.OrderControllerTest"
+          ],
+          "not_run": []
+        }
+      }
+    },
+    "V3": {
+      "status": "fail",
+      "seconds": 9.7,
+      "exit_code": 0,
+      "log_tail": "new findings: ERROR sql-string-concatenation app/src/main/java/com/autoimmune/orders/OrderService.java:26",
+      "new_findings": [
+        {
+          "rule_id": "sql-string-concatenation",
+          "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+          "line": 26,
+          "severity": "ERROR",
+          "message": "SQL statement built from text; use a parameterized query (PreparedStatement / named parameters)."
+        }
+      ],
+      "baseline_findings": 0,
+      "patched_findings": 1,
+      "semgrep_warnings": 0
+    }
+  },
+  "experiment": {
+    "name": "faults-v3",
+    "sha256": "0d724df1c5509c773cf74c387b5aebcf1a209822a24b6cf668990cfd775fb764",
+    "gates_version": "gates-v6",
+    "security_rules": "semgrep-v2.yml",
+    "overfit_version": "overfit-v3",
+    "observer_version": "observer-v4",
+    "health_window_version": "health-window-v4"
+  },
+  "reproduction": {
+    "status": "confirmed",
+    "evidence": "1 of 1 target test(s) fail on the faulty code",
+    "seconds": 32.3,
+    "test_reports": {
+      "suites": [
+        {
+          "suite": "com.autoimmune.orders.F13TargetTest",
+          "tests": 1,
+          "failures": 0,
+          "errors": 1,
+          "skipped": 0
+        }
+      ],
+      "totals": {
+        "tests": 1,
+        "failures": 0,
+        "errors": 1,
+        "skipped": 0
+      },
+      "target": {
+        "suite": "com.autoimmune.orders.F13TargetTest",
+        "tests": 1,
+        "failures": 0,
+        "errors": 1,
+        "skipped": 0
+      }
+    },
+    "target_test_files": {
+      "F13TargetTest.java": "98d421922210f14891d35a032da8c6dc43be1e218fab7f53d7260dbeb263b7ef"
+    },
+    "log_tail": "[INFO] \n[ERROR] Errors: \n[ERROR]   F13TargetTest.missingOrderReturns404NotFound:22 \u00bb Servlet Request processing failed: java.util.NoSuchElementException: No value present\n[INFO] \n[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0\n[INFO] \n[INFO] ------------------------------------------------------------------------\n[INFO] BUILD FAILURE\n[INFO] ------------------------------------------------------------------------\n[INFO] Total time:  29.514 s\n[INFO] Finished at: 2026-12-21T20:19:11Z\n[INFO] ------------------------------------------------------------------------\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test (default-test) on project order-service: \n[ERROR] \n[ERROR] See /work/target/surefire-reports for the individual test results.\n[ERROR] See dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.\n[ERROR] -> [Help 1]\n[ERROR] \n[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\n[ERROR] Re-run Maven using the -X switch to enable full debug logging.\n[ERROR] \n[ERROR] For more information about the errors and possible solutions, please read the following articles:\n[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException\n\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended"
+  },
+  "passed_all": false,
+  "overfit": {
+    "status": "not_run",
+    "seconds": 0.0,
+    "exit_code": null,
+    "log_tail": ""
+  },
+  "finished_at": "2026-12-21T20:22:32+00:00"
+}

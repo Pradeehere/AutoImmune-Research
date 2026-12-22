@@ -1,0 +1,17 @@
+{
+  "tier": "high",
+  "decision": "REJECT",
+  "reasons": [
+    "V1 (target test) failed",
+    "diagnosis used oracle localisation (benchmark-only; not a real diagnosis)"
+  ],
+  "policy_version": "decide-v3+e2f24a09",
+  "patch_meta": {
+    "files_touched": [
+      "app/src/main/java/com/autoimmune/orders/OrderRepository.java"
+    ],
+    "diff_lines": 4
+  },
+  "source_files_passed": true,
+  "source_files_count": 10
+}

@@ -8,9 +8,9 @@
     decide_approval()   reviewer (role reviewer only) with a provisioned subject, not the requester, echoing
                         binding_sha256.
                         Approve queues one target.release job in the same transaction; reject is terminal.
-    request_abort()     operator: aborts a release that has not started; on a running release it only sets the
-                        abort marker, which the worker checks immediately before the cutover. A rollback is never
-                        interrupted.
+    request_abort()     operator: aborts a release that has not started; on a running release it sets the abort marker,
+                        which the worker checks immediately before the cutover (nothing changes then) and after every
+                        check of the health window (the previous image is restored). A rollback is never interrupted.
     release_handler()   worker: holds the lab lock for the whole release, re-verifies every precondition, rebuilds the
                         patched pinned source, and runs the existing adapter pipeline.deploy.release(). The cutover
                         intent (both image IDs) is committed before the cutover. A retried job whose release is
@@ -148,6 +148,15 @@ def get_release(database: Persistence, tenant: UUID, release: UUID) -> dict | No
         approval = conn.execute("SELECT * FROM release_approval WHERE tenant_id=%s AND release_id=%s",
                                 (tenant, release)).fetchone()
     return public_view(row, approval)
+
+
+def _current_view(database: Persistence, tenant: UUID, release: UUID) -> dict:
+    """The release as it stands after a change committed. No code path deletes a release_request row, but if one is
+    gone (removed by hand, a restore) the caller gets the same 404 as for an unknown release, not a 200 with null."""
+    view = get_release(database, tenant, release)
+    if view is None:
+        raise ReleaseError(404, "not_found", "release does not exist")
+    return view
 
 
 def implications(row: dict) -> list[str]:
@@ -340,7 +349,7 @@ def decide_approval(database: Persistence, queue, tenant: UUID, subject: str | N
         with database.transaction(tenant) as conn:               # audit the refused verdict separately
             _event(conn, tenant, "approval.binding_mismatch", release, {"reviewer": subject, "seen": seen})
         raise ReleaseError(409, "binding_mismatch", "approval does not echo the current release binding")
-    return get_release(database, tenant, release)
+    return _current_view(database, tenant, release)
 
 
 def _evidence_unchanged(conn, tenant: UUID, row: dict) -> bool:
@@ -368,7 +377,7 @@ def request_abort(database: Persistence, queue, tenant: UUID, subject: str | Non
             _set_state(conn, tenant, release, row["state"], "aborted",
                        outcome={"outcome": "aborted", "reason": f"abort requested by {subject} before the release "
                                                                  "started"})
-    return get_release(database, tenant, release)
+    return _current_view(database, tenant, release)
 
 
 # --------------------------------------------------------------------------- worker
@@ -386,7 +395,8 @@ def _acquire_lab(owner: str, wait_s: float):
             time.sleep(2)
 
 
-def _preflight(conn, tenant: UUID, row: dict, registered, manifest_sha256: str, patch: bytes | None) -> list[str]:
+def _preflight(conn, tenant: UUID, row: dict, registered, manifest_sha256: str | None,
+               patch: bytes | None) -> list[str]:
     """Every release precondition, recomputed by the worker from durable state and the operator registry."""
     problems = []
     binding = row["binding"]
@@ -475,7 +485,8 @@ def _approval_record(row: dict, approval: dict | None) -> dict | None:
 
 
 def _state_for(outcome: dict) -> str:
-    state = _STATE_FOR_OUTCOME.get(outcome.get("outcome"))
+    kind = outcome.get("outcome")
+    state = _STATE_FOR_OUTCOME.get(kind) if isinstance(kind, str) else None
     if state is not None:
         return state
     if outcome.get("outcome") == "invalid_window":
@@ -589,6 +600,8 @@ def release_handler(database: Persistence, tenant: UUID, registry: Registry, sto
             patch = None
         with database.transaction(tenant) as conn:
             row = _load(conn, tenant, release, lock=True)
+            if row is None:                                # never deleted by this code; refuse like an unknown release
+                raise ValueError("release payload does not match a stored release")
             if row["state"] != "queued":
                 return {"release_id": str(release), "state": row["state"], "outcome": row["outcome"]}
             digest = manifest_digest(registered.spec) if registered is not None else None
@@ -609,6 +622,8 @@ def release_handler(database: Persistence, tenant: UUID, registry: Registry, sto
                 return "candidate image ID could not be verified before the cutover"
             with database.transaction(tenant) as conn:
                 current = _load(conn, tenant, release, lock=True)
+                if current is None:
+                    return "release record is missing before the cutover"
                 if current["abort_requested_at"] is not None:
                     return "abort requested before the cutover"
                 if approval is not None and approval["expires_at"] <= _now():
@@ -622,6 +637,14 @@ def release_handler(database: Persistence, tenant: UUID, registry: Registry, sto
                 _event(conn, tenant, "release.cutover_intent", release,
                        {"baseline_image_id": intent["previous_image_id"], "candidate_image_id": new_id})
             return None
+
+        def stop_requested() -> str | None:
+            try:
+                with database.transaction(tenant) as conn:
+                    row = _load(conn, tenant, release)
+            except Exception:                              # the database is away: not a reason to stop a healthy release
+                return None
+            return "abort requested by an operator" if row and row["abort_requested_at"] is not None else None
 
         handover = _handover_problem(database, tenant)
         if handover is not None:
@@ -638,7 +661,8 @@ def release_handler(database: Persistence, tenant: UUID, registry: Registry, sto
                 sandbox._apply_verified(source, patch.decode("utf-8"), "released candidate")
                 result = deploy.release(row["decision"], source, run_id, approval=_approval_record(row, approval),
                                         run_dir=run_dir, candidate_id=str(release),
-                                        patch_sha256=row["binding"]["patch_sha256"], before_cutover=before_cutover)
+                                        patch_sha256=row["binding"]["patch_sha256"], before_cutover=before_cutover,
+                                        stop_requested=stop_requested)
             outcome = {**result, "source_sha256": source_sha256}
         except Exception as exc:                          # the adapter rolled back (and recorded it) before raising
             record = _read_json(run_dir / "deploy.json") or {}

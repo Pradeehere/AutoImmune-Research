@@ -1,0 +1,17 @@
+{
+  "tier": "low",
+  "decision": "AUTO_APPLY",
+  "reasons": [
+    "all gates passed with no new findings; 2-line diff inside the diagnosed file app/src/main/java/com/autoimmune/orders/Item.java",
+    "diagnosis used oracle localisation (benchmark-only; not a real diagnosis)"
+  ],
+  "policy_version": "decide-v3+e2f24a09",
+  "patch_meta": {
+    "files_touched": [
+      "app/src/main/java/com/autoimmune/orders/Item.java"
+    ],
+    "diff_lines": 2
+  },
+  "source_files_passed": true,
+  "source_files_count": 10
+}

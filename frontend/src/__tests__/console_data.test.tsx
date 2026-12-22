@@ -1,5 +1,5 @@
 // The split evidence files, the addresses, the diff reader, the stage list and the operations console's own logic.
-import { describe, it } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -47,6 +47,7 @@ describe('the evidence that public/theme.js asks for before the app arrives', ()
   const good = () => Promise.resolve(new Response(JSON.stringify(full)));
   const real = globalThis.fetch;
   globalThis.window ??= globalThis as never;
+  afterEach(() => { globalThis.fetch = real; });
 
   it('is loaded once, and again only for a second attempt', async () => {
     const { asked, links } = startEarly(good);
@@ -55,7 +56,6 @@ describe('the evidence that public/theme.js asks for before the app arrives', ()
     assert.equal(asked.length, 1);
     await loadSnapshot();
     assert.equal(asked.length, 2);
-    globalThis.fetch = real;
   });
   it('shows an early failure to the app, and a second attempt can work', async () => {
     let down = true;
@@ -65,7 +65,6 @@ describe('the evidence that public/theme.js asks for before the app arrives', ()
     down = false;
     assert.equal((await loadSnapshot()).runs.length, full.runs.length);
     assert.equal(asked.length, 2);
-    globalThis.fetch = real;
   });
 });
 

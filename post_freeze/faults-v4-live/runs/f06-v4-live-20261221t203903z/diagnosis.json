@@ -1,0 +1,36 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+      "line": 39,
+      "reason": "Discount is only applied when total > DISCOUNT_THRESHOLD, so an order total exactly equal to 1000.00 does not receive the 10% discount",
+      "evidence": "if (total.compareTo(DISCOUNT_THRESHOLD) > 0) { // total == 1000.00 fails this check, returning 1000.00 instead of 900.00"
+    }
+  ],
+  "provider_mode": "live",
+  "model": "openai/gpt-oss-120b",
+  "attempts": [
+    {
+      "attempt": 1,
+      "cache_key": "aacad2f7a6faa460f94aa68f8f2a4e74ba65721086bcb96123e0c82b2422459a",
+      "raw_sha256": "44b96af470f252aedb2e629fa6737657342fb1724cdd6a9fcc1b42997d17128a",
+      "ok": true,
+      "error": null,
+      "parse_repairs": [],
+      "cache_file": "aacad2f7a6faa460f94aa68f8f2a4e74ba65721086bcb96123e0c82b2422459a.json",
+      "cache_write": "created"
+    }
+  ],
+  "oracle_localisation": false,
+  "samples": [
+    {
+      "sample": 0,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+      "line": 39
+    }
+  ],
+  "samples_disagree": null,
+  "top1_hit": true,
+  "top3_hit": true
+}

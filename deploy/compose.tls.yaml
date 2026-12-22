@@ -1,4 +1,5 @@
-# TLS on this host: docker compose --env-file <installation>/platform.env -f compose.yaml -f deploy/compose.tls.yaml up -d
+# HTTPS on this computer. `platform.ps1 setup --tls-certificate ... --tls-key ...` adds this file to compose.yaml. Don't start it
+# by hand: under another project name Docker would make a second installation with an empty database.
 services:
   web:
     volumes:

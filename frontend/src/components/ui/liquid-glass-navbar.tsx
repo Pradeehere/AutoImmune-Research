@@ -237,6 +237,12 @@ function supportsRefraction() {
   return /Chrome\/|Chromium\/|Edg\//.test(ua) && !/Firefox\//.test(ua) && !!(CSS as any).supports?.("backdrop-filter", "url(#a)")
 }
 
+/** The item an arrow key leads to. With a modifier the key is the browser's own: Alt+Left goes back. */
+export function arrowTarget(e: Pick<React.KeyboardEvent, "key" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey">, from: number, count: number): number | null {
+  if ((e.key !== "ArrowRight" && e.key !== "ArrowLeft") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return null
+  return (from + (e.key === "ArrowRight" ? 1 : -1) + count) % count
+}
+
 export function LiquidNavbar({
   items = DEFAULT_ITEMS,
   defaultActive = 0,
@@ -539,10 +545,11 @@ export function LiquidNavbar({
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return
+    const focused = itemRefs.current.indexOf(e.target as HTMLElement)
+    const n = arrowTarget(e, focused < 0 ? current : focused, items.length)
+    if (n === null) return
     e.preventDefault()
-    const n = (current + (e.key === "ArrowRight" ? 1 : -1) + items.length) % items.length
-    select(n)
+    if (!items[n].href) select(n)                                 // a link opens on Enter, not on the way past it
     itemRefs.current[n]?.focus()
   }
 

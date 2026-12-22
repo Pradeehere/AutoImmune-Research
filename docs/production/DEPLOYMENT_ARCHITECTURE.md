@@ -2,7 +2,7 @@
 
 > **This architecture was never built (note of 2026-12-22).** AutoImmune runs on one computer with Docker Compose, see
 > the [deployment guide](../upgrade/DEPLOYMENT_GUIDE.md). There is no Kubernetes operator and no custom resource. The
-> manifests in `deploy/kubernetes/` were only checked with dry runs, and traffic is never split between two versions.
+> manifests in `deploy/kubernetes/` were only checked against the published schemas, and traffic is never split between two versions.
 
 > **Document Version:** 1.0.0  
 > **Target Standard:** Cloud Native Computing Foundation (CNCF) Operator Pattern, Istio Service Mesh Progressive Delivery  

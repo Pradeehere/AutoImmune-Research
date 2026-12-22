@@ -60,4 +60,5 @@ if (bundles.length > 0) {
   status = r.status ?? 1;
 }
 console.log(`\ntest files: ${files.length}, bundled: ${bundles.length}, bundle failures: ${bundleFailures}`);
-process.exitCode = status !== 0 || bundleFailures > 0 ? 1 : 0;
+if (files.length === 0) console.error('No test file was found, so nothing was tested.');
+process.exitCode = status !== 0 || bundleFailures > 0 || files.length === 0 ? 1 : 0;

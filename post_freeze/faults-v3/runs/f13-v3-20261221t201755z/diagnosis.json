@@ -1,0 +1,33 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+      "line": 26,
+      "reason": "top application frame: OrderService.get",
+      "evidence": "java.util.NoSuchElementException: No value present | at com.autoimmune.orders.OrderService.get(OrderService.java:26)"
+    },
+    {
+      "rank": 2,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderService.java",
+      "line": 31,
+      "reason": "application frame #2 in the stack: OrderService.total",
+      "evidence": "java.util.NoSuchElementException: No value present | at com.autoimmune.orders.OrderService.total(OrderService.java:31)"
+    },
+    {
+      "rank": 3,
+      "file": "app/src/main/java/com/autoimmune/orders/OrderController.java",
+      "line": 29,
+      "reason": "application frame #3 in the stack: OrderController.total",
+      "evidence": "java.util.NoSuchElementException: No value present | at com.autoimmune.orders.OrderController.total(OrderController.java:29)"
+    }
+  ],
+  "provider_mode": "rule",
+  "model": null,
+  "attempts": [],
+  "oracle_localisation": false,
+  "samples": [],
+  "samples_disagree": null,
+  "top1_hit": true,
+  "top3_hit": true
+}

@@ -131,62 +131,87 @@ export function readMessages(buffer: string): { events: PlatformEvent[]; rest: s
     .map((line) => JSON.parse(line.slice(6)) as PlatformEvent)) };
 }
 
-/** The newest events first, then a stream that continues exactly after them and resumes from its last event. */
+/**
+ * The newest events first, then a stream that continues exactly after them and resumes from its last event.
+ * A hidden tab holds no stream: over HTTP/1.1 a browser keeps at most six connections to one address, so the streams of
+ * six tabs would leave none for a request. Returns what ends it.
+ */
+export function followEvents(update: (change: (old: EventState) => EventState) => void): () => void {
+  const controller = new AbortController();
+  const { signal } = controller;
+  let stream = new AbortController();
+  let cursor: number | null = null;
+  let failures = 0;
+  let wake = () => {};
+  const pause = (ms?: number) => new Promise<void>((done) => {
+    const timer = ms === undefined ? undefined : setTimeout(done, ms);
+    wake = () => { clearTimeout(timer); done(); };
+  });
+  const hidden = () => document.visibilityState === 'hidden';
+  const online = () => wake();
+  const shownOrHidden = () => { if (hidden()) stream.abort(); else wake(); };
+  window.addEventListener('online', online);
+  document.addEventListener('visibilitychange', shownOrHidden);
+  signal.addEventListener('abort', () => { stream.abort(); wake(); });
+  async function follow() {
+    const response = await fetch('/v1/events', { signal: stream.signal, credentials: 'same-origin', headers: { 'Last-Event-ID': String(cursor) } });
+    if (response.status === 401) onSessionEnd();
+    if (!response.ok || !response.body) throw new Error('stream unavailable');
+    update((old) => ({ ...old, connection: 'live' }));
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return;                              // the server ends every stream after a while; the next one resumes
+      failures = 0;
+      const { events, rest } = readMessages(buffer + value);
+      buffer = rest;
+      if (events.length > 0) {
+        cursor = events[events.length - 1].sequence;
+        update((old) => mergeEvents(old, events, true));
+      }
+    }
+  }
+  void (async () => {
+    while (!signal.aborted) {
+      let closed = () => false;
+      try {
+        if (cursor === null) {                       // in a hidden tab too: what comes after this is new to the lists the page has loaded
+          const page = await api<EventPage>('/v1/events/history?limit=50', { signal, background: true });
+          update((old) => mergeEvents(old, page.items, false));
+          cursor = page.head;
+        }
+        if (hidden()) {
+          update((old) => ({ ...old, connection: 'connecting' }));
+          while (hidden() && !signal.aborted) await pause();
+        }
+        if (signal.aborted) return;
+        stream = new AbortController();
+        closed = () => stream.signal.aborted;
+        const started = Date.now();
+        await follow();
+        if (Date.now() - started > 2000) continue;   // a stream that ends at once is treated like a failed one
+      } catch { /* reconnect below */ }
+      if (closed()) continue;                        // closed here because the tab was hidden: nothing was lost
+      if (signal.aborted) return;
+      failures += 1;
+      update((old) => ({ ...old, connection: 'reconnecting' }));
+      await pause(Math.min(15_000, 500 * 2 ** failures));
+    }
+  })();
+  return () => {
+    controller.abort();
+    window.removeEventListener('online', online);
+    document.removeEventListener('visibilitychange', shownOrHidden);
+  };
+}
+
 export function useEventStream(active: boolean): EventState {
   const [state, setState] = useState<EventState>({ events: [], connection: 'connecting', latest: {} });
   useEffect(() => {
     if (!active) return;
     setState({ events: [], connection: 'connecting', latest: {} });
-    const controller = new AbortController();
-    const { signal } = controller;
-    let cursor: number | null = null;
-    let failures = 0;
-    let wake = () => {};
-    const pause = (ms: number) => new Promise<void>((done) => {
-      const timer = setTimeout(done, ms);
-      wake = () => { clearTimeout(timer); done(); };
-    });
-    const online = () => wake();
-    window.addEventListener('online', online);
-    signal.addEventListener('abort', () => wake());
-    async function follow() {
-      if (cursor === null) {
-        const page = await api<EventPage>('/v1/events/history?limit=50', { signal, background: true });
-        setState((old) => mergeEvents(old, page.items, false));
-        cursor = page.head;
-      }
-      const response = await fetch('/v1/events', { signal, credentials: 'same-origin', headers: { 'Last-Event-ID': String(cursor) } });
-      if (response.status === 401) onSessionEnd();
-      if (!response.ok || !response.body) throw new Error('stream unavailable');
-      setState((old) => ({ ...old, connection: 'live' }));
-      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-      let buffer = '';
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) return;                              // the server ends every stream after a while; the next one resumes
-        failures = 0;
-        const { events, rest } = readMessages(buffer + value);
-        buffer = rest;
-        if (events.length > 0) {
-          cursor = events[events.length - 1].sequence;
-          setState((old) => mergeEvents(old, events, true));
-        }
-      }
-    }
-    void (async () => {
-      while (!signal.aborted) {
-        const started = Date.now();
-        try {
-          await follow();
-          if (Date.now() - started > 2000) continue;   // a stream that ends at once is treated like a failed one
-        } catch { /* reconnect below */ }
-        if (signal.aborted) return;
-        failures += 1;
-        setState((old) => ({ ...old, connection: 'reconnecting' }));
-        await pause(Math.min(15_000, 500 * 2 ** failures));
-      }
-    })();
-    return () => { controller.abort(); window.removeEventListener('online', online); };
+    return followEvents(setState);
   }, [active]);
   return state;
 }

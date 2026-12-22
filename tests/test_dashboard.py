@@ -113,7 +113,7 @@ def test_real_repository_dashboard_builds(tmp_path):
     """Smoke test on the real results/ (no totals asserted: they change with every run)."""
     ev = REPO / "results" / "evidence.jsonl"
     if not ev.is_file():
-        pytest.skip("no results/evidence.jsonl in this checkout")
+        pytest.skip("results/evidence.jsonl is not tracked: the dashboard of the real evidence was not built here")
     out = tmp_path / "dash.html"
     generate_dashboard(REPO, ev, REPO / "results", REPO / "docs", out)
     assert out.stat().st_size > 10000
