@@ -3,19 +3,28 @@ import React, { useState } from 'react';
 import { linkTo, useQuery } from '../../lib/router';
 import { operationsPath } from '../../lib/routes';
 import { api, isWriter, useOperations, useResource, type Resource } from './client';
+import { useActiveJobLists, useReleaseList } from './live';
 import { Filter, Hash, JobRow, listPath, Pager, ProjectFilter, ReleaseRow, Row, Rows } from './lists';
-import { ActionError, button, Confirm, Empty, EventList, field, link, Loaded, PageHead, Section, Tag, Time, useAction, useConfirm } from './parts';
-import type { EventPage, Incident, Job, Page, PlatformStatus, Project, Release } from './model';
+import { ActionError, button, Confirm, DOT, Empty, EventList, field, link, Loaded, PageHead, Section, Tag, Time, useAction, useConfirm, type Tone } from './parts';
+import type { EventPage, Incident, Job, Page, PlatformStatus, Project } from './model';
 
 const REFRESH_MS = 20_000;
 
-const Count: React.FC<{ name: string; value: number; to: string; alert?: boolean; note?: string }> = ({ name, value, to, alert, note }) => (
-  <a {...linkTo(to)} className="flex min-w-0 flex-col gap-0.5 bg-page p-4 hover:bg-surface-2">
-    <span className={`text-2xl font-semibold tabular-nums ${alert && value > 0 ? 'text-danger-ink' : 'text-text'}`}>{value}</span>
-    <span className="text-sm text-text-2">{name}</span>
-    {note && <span className="text-xs text-text-3">{note}</span>}
-  </a>
-);
+const INK: Record<Tone, string> = { success: 'text-success-ink', danger: 'text-danger-ink', warning: 'text-warning-ink', info: 'text-info-ink' };
+/** One count of the workspace, linking to the list it counts. It takes the colour of its state only when it is above 0. */
+const Count: React.FC<{ name: string; value: number; to: string; tone?: Tone; note?: string }> = ({ name, value, to, tone, note }) => {
+  const lit = tone && value > 0 ? tone : undefined;
+  return (
+    <a {...linkTo(to)} data-tone={lit} className="group flex min-w-0 flex-col gap-1 bg-surface p-4 transition-colors hover:bg-surface-2 sm:p-5">
+      <span className="flex items-center gap-2">
+        <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${DOT[lit ?? 'neutral']}`} />
+        <span className={`font-mono text-[28px] font-medium leading-none tabular-nums ${lit ? INK[lit] : 'text-text'}`}>{value}</span>
+      </span>
+      <span className="text-sm text-text-2 group-hover:text-text">{name}</span>
+      {note && <span className="text-xs text-text-3">{note}</span>}
+    </a>
+  );
+};
 
 /** An empty event list means nothing happened only while the stream is connected. */
 const NoEvents: React.FC = () => {
@@ -27,9 +36,9 @@ export const StatusView: React.FC = () => {
   const { events } = useOperations();
   // Workers report without an event, so their state is also asked for regularly.
   const status = useResource<PlatformStatus>('/v1/status', ['job', 'release', 'incident'], REFRESH_MS);
-  const releases = useResource<Release[]>('/v1/releases?limit=100', ['release']);
-  const running = useResource<Page<Job>>('/v1/jobs?state=running&limit=10', ['job']);
-  const queued = useResource<Page<Job>>('/v1/jobs?state=queued&limit=10', ['job']);
+  // The same three lists as always; the console reads them once and the header figure shows them too.
+  const releases = useReleaseList();
+  const { running, queued } = useActiveJobLists();
   // Both lists of jobs must have been read before the page may say that nothing is queued or running.
   const active: Resource<Job[]> = {
     data: running.data && queued.data && [...running.data.items, ...queued.data.items],
@@ -37,30 +46,32 @@ export const StatusView: React.FC = () => {
   };
   return (
     <>
-      <PageHead title="Overview" />
-      <p className="-mt-3 mb-6 max-w-prose text-sm leading-relaxed text-text-2">
-        Live records of this workspace. The recorded experiments are in the{' '}
-        <a {...linkTo('/console')} className={link}>Research Console</a>.
-      </p>
+      <PageHead title="Overview" eyebrow="Operations · command center" intro={(
+        <p className="mt-3 max-w-prose text-sm leading-relaxed text-text-2">
+          Live records of this workspace. The recorded experiments are in the{' '}
+          <a {...linkTo('/console')} className={link}>Research Console</a>.
+        </p>
+      )} />
       <Loaded from={status}>
         {(now) => (
-          <div className="flex flex-col gap-10">
+          <div className="flex flex-col gap-8">
             {now.problems.length > 0 && (
-              <div role="alert" className="rounded border border-warning-line/50 bg-warning-tint/40 px-4 py-3 text-sm">
+              <div role="alert" className="rounded-xl border border-warning-line bg-warning-tint px-5 py-4 text-sm">
                 <p className="font-medium text-warning-ink">Needs attention</p>
                 <ul className="mt-1 list-disc pl-5">{now.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>
               </div>
             )}
-            <div className="grid grid-cols-2 gap-px overflow-hidden rounded border border-line bg-line sm:grid-cols-3 lg:grid-cols-4">
-              <Count name="Awaiting approval" value={now.releases.awaiting_approval ?? 0} to={operationsPath('approvals')} />
-              <Count name="Jobs running" value={now.jobs.running ?? 0} to="/operations/jobs?state=running" />
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line md:grid-cols-4">
+              <Count name="Awaiting approval" value={now.releases.awaiting_approval ?? 0} to={operationsPath('approvals')} tone="warning" />
+              <Count name="Jobs running" value={now.jobs.running ?? 0} to="/operations/jobs?state=running" tone="info" />
               <Count name="Jobs queued" value={now.jobs.queued ?? 0} to="/operations/jobs?state=queued" />
-              <Count name="Jobs failed" value={now.jobs.dead ?? 0} to="/operations/jobs?state=dead" alert />
+              <Count name="Jobs failed" value={now.jobs.dead ?? 0} to="/operations/jobs?state=dead" tone="danger" />
               <Count name="Validations passed" note="Opens all validations" value={now.validations.passed ?? 0} to="/operations/jobs?kind=target.validate" />
               <Count name="Validations stopped by a gate" note="Opens all validations" value={now.validations.failed ?? 0} to="/operations/jobs?kind=target.validate" />
               <Count name="Releases promoted" value={now.releases.promoted ?? 0} to="/operations/releases?state=promoted" />
-              <Count name="Releases rolled back" value={now.releases.rolled_back ?? 0} to="/operations/releases?state=rolled_back" alert />
+              <Count name="Releases rolled back" value={now.releases.rolled_back ?? 0} to="/operations/releases?state=rolled_back" tone="danger" />
             </div>
+            <div className="grid gap-8 xl:grid-cols-2">
             <Section title="Waiting for a decision">
               <Loaded from={releases}>
                 {(items) => {
@@ -82,11 +93,13 @@ export const StatusView: React.FC = () => {
                   : <Rows label="Active jobs">{jobs.map((job) => <JobRow key={job.id} job={job} />)}</Rows>}
               </Loaded>
             </Section>
+            </div>
+            <div className="grid gap-8 xl:grid-cols-2">
             <Section title="Workers">
               {now.workers.length === 0 ? <Empty>No worker has ever reported. Queued work waits until one starts.</Empty> : (
                 <Rows label="Workers">
                   {now.workers.map((worker) => (
-                    <Row key={worker.id} title={worker.host} tag={<Tag state={worker.alive ? 'passed' : 'stopped'}>{worker.alive ? 'Running' : 'Not running'}</Tag>}>
+                    <Row key={worker.id} id={worker.id} title={worker.host} tag={<Tag state={worker.alive ? 'passed' : 'stopped'}>{worker.alive ? 'Running' : 'Not running'}</Tag>}>
                       <span>last seen <Time at={worker.last_seen_at} /></span>
                       <span>{worker.kinds.map((kind) => kind.replace('target.', '')).join(', ')}</span>
                     </Row>
@@ -97,6 +110,7 @@ export const StatusView: React.FC = () => {
             <Section title="Recent events" aside={<a {...linkTo(operationsPath('events'))} className={`min-h-9 py-1.5 text-sm ${link}`}>Live events</a>}>
               {events.length === 0 ? <NoEvents /> : <EventList label="Recent events" events={events.slice(0, 8)} />}
             </Section>
+            </div>
           </div>
         )}
       </Loaded>
@@ -111,7 +125,7 @@ export const ProjectsView: React.FC = () => {
   const [slug, setSlug] = useState('');
   return (
     <>
-      <PageHead title="Projects" />
+      <PageHead title="Projects" eyebrow="Operations · registered services" />
       <Loaded from={projects}>
         {(items) => items.length === 0 ? (
           <Empty>No project is registered.{session.role === 'admin' ? ' Register one below.' : ' An administrator can register one.'}</Empty>
@@ -131,8 +145,8 @@ export const ProjectsView: React.FC = () => {
         )}
       </Loaded>
       {session.role === 'admin' && (
-        <Section title="Register a project">
-          <form className="flex max-w-lg flex-col gap-3" onSubmit={(event) => {
+        <div className="mt-8"><Section title="Register a project">
+          <form className="panel flex max-w-lg flex-col gap-3 p-5 sm:p-6" onSubmit={(event) => {
             event.preventDefault();
             void run(async () => {
               await api(`/v1/projects/${encodeURIComponent(slug)}`, { method: 'POST' });
@@ -148,7 +162,7 @@ export const ProjectsView: React.FC = () => {
             <ActionError error={error} />
             <button type="submit" className={`${button} self-start`} disabled={pending}>{pending ? 'Registering' : 'Register project'}</button>
           </form>
-        </Section>
+        </Section></div>
       )}
     </>
   );
@@ -165,13 +179,13 @@ export const IncidentsView: React.FC = () => {
   const configured = projects.data?.filter((project) => project.configured) ?? [];
   return (
     <>
-      <PageHead title="Incidents">
+      <PageHead title="Incidents" eyebrow="Operations · observed faults">
         {isWriter(session) && configured.length > 0 && (
           <button type="button" className={button} onClick={() => ask({ project: configured[0].slug, attempt: crypto.randomUUID() })}>Report a failed test</button>
         )}
       </PageHead>
       {late && <div className="mb-4">{late}</div>}
-      <div className="mb-4 flex flex-wrap gap-3"><ProjectFilter /></div>
+      <div className="mb-5 flex flex-wrap gap-3"><ProjectFilter /></div>
       <Loaded from={incidents}>
         {({ items, next_cursor }) => (
           <>
@@ -223,11 +237,12 @@ export const EventsView: React.FC = () => {
   const shown = area ? events.filter((event) => event.kind.startsWith(`${area}.`)) : events;
   return (
     <>
-      <PageHead title="Live events" />
-      <p className="-mt-3 mb-4 text-sm text-text-2" role="status">
+      <PageHead title="Live events" eyebrow="Operations · event stream" />
+      <p className="-mt-2 mb-5 flex items-center gap-2 text-sm text-text-2" role="status">
+        <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${connection === 'live' ? DOT.success : connection === 'connecting' ? DOT.neutral : DOT.warning}`} />
         {connection === 'live' ? 'Connected. New events appear at the top.' : connection === 'connecting' ? 'Connecting.' : 'Connection lost. Reconnecting; no event is missed.'}
       </p>
-      <div className="mb-4 flex flex-wrap gap-3"><Filter name="area" label="Kind" all="All events" options={AREAS} /></div>
+      <div className="mb-5 flex flex-wrap gap-3"><Filter name="area" label="Kind" all="All events" options={AREAS} /></div>
       {events.length === 0 ? <NoEvents /> : shown.length === 0 ? <Empty>No matching event among the newest {events.length}.</Empty> : <EventList label="Live events" events={shown} />}
       <p className="mt-4 text-sm text-text-2">
         {events.length > 0 && `The newest ${events.length} events are kept here. `}Older ones are in the <a {...linkTo(operationsPath('audit'))} className={link}>audit history</a>.
@@ -243,8 +258,8 @@ export const AuditView: React.FC = () => {
   const subject = query.get('subject');
   return (
     <>
-      <PageHead title="Audit history" />
-      <div className="mb-4 flex flex-wrap items-end gap-3">
+      <PageHead title="Audit history" eyebrow="Operations · every recorded event" />
+      <div className="mb-5 flex flex-wrap items-end gap-3">
         <Filter name="area" label="Kind" all="All events" options={AREAS} />
         {subject && <button type="button" className={button} onClick={() => setQuery({ subject: null, before: null })}>Show all subjects</button>}
       </div>

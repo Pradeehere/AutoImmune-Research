@@ -121,9 +121,9 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-sm font-medium tracking-tight whitespace-nowrap ${badgeClasses} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-xs font-medium tracking-wide whitespace-nowrap ${badgeClasses} ${className}`}
     >
-      {showIcon && <IconComponent size={iconSize} strokeWidth={2} aria-hidden="true" />}
+      {showIcon && <IconComponent size={iconSize - 2} strokeWidth={2.25} aria-hidden="true" />}
       <span>{label}</span>
     </span>
   );

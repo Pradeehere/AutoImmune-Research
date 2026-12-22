@@ -24,6 +24,8 @@ import { NamedOption } from '../../components/common/NamedOption';
 import { fmtGateSeconds, labelsWithoutRunNote, labelWithoutRun, researchQuestion } from '../../lib/evidence';
 import { useQuery } from '../../lib/router';
 import { WideTable } from '../../components/common/WideTable';
+import { cueForStage } from '../../components/agent';
+import { PAGE, ResearchHeader } from '../../components/research/ResearchFrame';
 
 /**
  * Risk Estimation (RQ2). Displays results/risk/risk_estimation.json as exported into the evidence snapshot.
@@ -42,13 +44,13 @@ export const RiskEstimation: React.FC<{ snapshot: EvidenceSnapshot }> = ({ snaps
   return <RiskBody data={ext.data} source={ext.source} sha={ext.sha256_12} question={researchQuestion(snapshot, 'RQ2')?.question} unrecorded={labelsWithoutRunNote(snapshot)} />;
 };
 
-const SECTION = 'flex flex-col gap-4';
+const SECTION = 'panel flex min-w-0 flex-col gap-4 p-4 sm:p-6';
 const H2 = 'text-[20px] font-semibold text-text tracking-tight';
 const LEAD = 'text-sm text-text-2 leading-relaxed max-w-[75ch]';
-const TH = 'px-3 py-2 font-medium text-text-3 text-left';
-const THR = 'px-3 py-2 font-medium text-text-3 text-right';
+const TH = 'px-3 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-text-3 text-left';
+const THR = 'px-3 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-text-3 text-right';
 const TD = 'px-3 py-2 text-text';
-const TDR = 'px-3 py-2 text-text text-right tabular-nums';
+const TDR = 'px-3 py-2 text-text text-right font-mono text-[13px] tabular-nums';
 
 const RiskBody: React.FC<{ data: RiskEstimationData; source: string; sha?: string; question?: string; unrecorded: string | null }> = ({ data, source, sha, question, unrecorded }) => {
   const [query, setQuery] = useQuery();
@@ -58,26 +60,25 @@ const RiskBody: React.FC<{ data: RiskEstimationData; source: string; sha?: strin
   const fn = data.funnel;
 
   return (
-    <div className="flex-1 flex flex-col bg-page text-text">
-      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 pt-8 pb-20 flex flex-col gap-12">
-        {/* Header */}
-        <header className="flex flex-col gap-2">
-          <h1 className="text-[24px] sm:text-[28px] font-bold tracking-tight leading-tight">Risk Estimation</h1>
-          <p className="text-base text-text-2 max-w-[75ch]">
-            <span className="font-semibold text-lead-ink">Research Question 2:</span> {question ?? 'not in this snapshot (unknown)'}
-          </p>
-          <Provenance
-            source={source}
-            sha={sha}
-            generator={data.generator}
-            timestamp={data.analysis_timestamp}
-            methodsDoc={data.methods_doc}
-            artifacts={data.source_artifacts}
-          />
-        </header>
+    <div className="flex flex-1 flex-col text-text">
+      <ResearchHeader eyebrow="Research · RQ2 · analysis output" title="Risk Estimation"
+        cue={cueForStage('decision', 'Risk analysis')}>
+        <p className="max-w-[75ch] text-base text-text-2">
+          <span className="font-semibold text-text">Research Question 2:</span> {question ?? 'not in this snapshot (unknown)'}
+        </p>
+        <Provenance
+          source={source}
+          sha={sha}
+          generator={data.generator}
+          timestamp={data.analysis_timestamp}
+          methodsDoc={data.methods_doc}
+          artifacts={data.source_artifacts}
+        />
+      </ResearchHeader>
+      <div className={`${PAGE} flex flex-col gap-8 pb-20 pt-2`}>
 
         {/* Small-sample notice: the limitation that governs every figure on the page */}
-        <div role="note" className="flex gap-3 p-4 rounded border border-warning-line/60 bg-warning-tint/40 text-sm">
+        <div role="note" className="flex gap-3 rounded-lg border border-warning-line/60 bg-warning-tint/40 p-4 text-sm">
           <AlertTriangle size={18} className="text-warning-ink flex-shrink-0 mt-0.5" aria-hidden="true" />
           <div className="flex flex-col gap-1">
             <p className="font-semibold text-text">Pilot-scale evidence</p>
@@ -185,7 +186,7 @@ const CohortEstimate: React.FC<{ cohort: Cohort; e: GroupEstimate; minN: number;
     <h3 className="text-sm font-semibold text-text">{COHORT_LABEL[cohort]}</h3>
     {e.status === 'ok' && e.estimate != null && e.ci95_low != null && e.ci95_high != null ? (
       <>
-        <p className="text-[32px] font-bold leading-none tabular-nums tracking-tight">{pct(e.estimate)}</p>
+        <p className="font-mono text-[32px] font-semibold leading-none tabular-nums tracking-tight">{pct(e.estimate)}</p>
         <p className="text-sm text-text tabular-nums">
           {e.unsafe} unsafe of {e.labelled} labelled patches
         </p>

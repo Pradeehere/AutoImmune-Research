@@ -7,14 +7,14 @@ import { WideTable } from '../common/WideTable';
 export const PolicyTable: React.FC<{ snapshot: EvidenceSnapshot }> = ({ snapshot }) => {
   const described = (p: string) => str((rows(snapshot, 'policies') ?? []).find((r) => r.policy === p)?.description) ?? 'description not recorded';
   return (
-    <div className="overflow-hidden rounded border border-line bg-surface">
+    <div className="overflow-hidden rounded-lg border border-line bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-2 p-3 text-sm">
-        <span className="font-semibold text-text">Deployment policies B0–B3</span>
+        <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.1em] text-text">Deployment policies B0–B3</span>
         <span className="text-text-3">{fmtNum(unitCounts(snapshot).total)} research units; cohorts reported separately (analyse.py policies)</span>
       </div>
       <WideTable label="Policy comparison" framed={false}>
         <table className="w-full sm:min-w-[640px] border-collapse text-left text-sm">
-          <thead className="border-b border-line bg-surface-2 text-text-3">
+          <thead className="border-b border-line bg-surface-2 font-mono text-[11px] uppercase tracking-[0.1em] text-text-3">
             <tr>
               <th className="p-2 font-medium sm:p-3">Policy</th>
               <th className="hidden p-3 font-medium sm:table-cell">Deployment Rule</th>
@@ -35,7 +35,7 @@ export const PolicyTable: React.FC<{ snapshot: EvidenceSnapshot }> = ({ snapshot
                     {COHORT_ORDER.map((c) => (
                       <span key={c} className="block">
                         <span className="text-text-3">{COHORT_NAME[c]}: </span>
-                        <span className="font-semibold">{policyKofN(snapshot, c, p, metric)}</span>
+                        <span className="font-mono text-[13px] font-semibold">{policyKofN(snapshot, c, p, metric)}</span>
                       </span>
                     ))}
                   </td>

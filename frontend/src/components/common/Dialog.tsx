@@ -26,11 +26,11 @@ export const Dialog: React.FC<{ title: string; onClose: () => void; children: Re
       aria-labelledby="dialog-title"
       onCancel={(event) => { event.preventDefault(); close.current(); }}
       onMouseDown={(event) => { if (event.target === event.currentTarget) close.current(); }}
-      className={`m-auto w-[calc(100%-2rem)] ${wide ? 'max-w-3xl' : 'max-w-lg'} max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-lg border border-line bg-page p-0 text-sm text-text shadow-2 backdrop:bg-[var(--overlay)]`}
+      className={`dialog-in m-auto w-[calc(100%-2rem)] ${wide ? 'max-w-3xl' : 'max-w-lg'} max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-line-strong/60 bg-surface p-0 text-sm text-text shadow-2 backdrop:bg-[var(--overlay)] backdrop:backdrop-blur-sm`}
     >
       <div className="flex flex-col gap-4 p-5 sm:p-6">
         <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
-          <h2 id="dialog-title" className="text-base font-semibold">{title}</h2>
+          <h2 id="dialog-title" className="text-base font-semibold tracking-tight">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close dialog"
             className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded text-text-3 hover:bg-surface-2 hover:text-text">
             <X size={16} aria-hidden="true" />

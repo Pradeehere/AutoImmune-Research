@@ -2,101 +2,95 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Oxfords colour: Tideline (teal world, one ember; weather, travel, data)
-   lead #326E6E, support #CE7D36, pop #C5CFCB
-   light on white: native, nothing moved
-   regenerate: node scripts/palette.mjs Tideline --mode light --ground white */
+/* AutoImmune identity: a monochrome, near-black world. Colour is kept for meaning only:
+   green healthy, validated or promoted; red failure, rejection or rollback; amber risk or waiting for a person;
+   cyan active analysis or execution. Dark is the default (public/theme.js); light is kept as an alternative.
+   Text colours meet 4.5:1 on --page, --surface and --surface-2; --line-strong meets 3:1 for control borders. */
 
-:root {
-  color-scheme: light;
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
   /* neutrals */
-  --page: #FFFFFF; --surface: #FAFAFA; --surface-2: #F3F3F3; --selected: #EBEBEB;
-  --line: #E4E4E4; --line-strong: #909090; --focus: #326E6E; --overlay: #00000066;
-  --text: #161616; --text-2: #484848; --text-3: #6A6A6A; --text-disabled: #6A6A6A;
-  --shadow-1: 0 1px 2px #0000001A, 0 4px 12px #0000000D;
-  --shadow-2: 0 2px 4px #0000001A, 0 12px 32px #0000001F;
+  --page: #000000; --surface: #0A0A0C; --surface-2: #121215; --selected: #1B1B1F;
+  --line: #222227; --line-strong: #5C5C66; --focus: #E8E8EC; --overlay: #000000B8;
+  --text: #F4F4F5; --text-2: #B4B4BB; --text-3: #8E8E97; --text-disabled: #5A5A62;
+  --shadow-1: 0 0 0 1px #FFFFFF08;
+  --shadow-2: 0 0 0 1px #FFFFFF0F, 0 24px 64px #000000CC;
   /* neutral controls */
-  --action: #161616; --action-hover: #222222; --action-pressed: #070707; --on-action: #FFFFFF;
-  --action-disabled: #E4E4E4; --on-action-disabled: #8D8D8D;
-  --control: #EEEEEE; --control-hover: #E1E1E1; --control-pressed: #D4D4D4;
-  /* palette */
-  --lead: #326E6E; --lead-hover: #417D7D; --lead-pressed: #1B5A5A;
-  --on-lead: #FFFFFF; --on-lead-2: #E7FFFF; --lead-line: #86A2A2;
-  --lead-ink: #326E6E; --lead-tint: #DEF6F5;
-  --support: #CE7D36; --support-hover: #E2904A; --support-pressed: #BA6B1F;
-  --on-support: #111111; --on-support-2: #251000; --support-line: #77553A;
-  --support-ink: #A55900; --support-tint: #FFECDE;
-  --pop: #C5CFCB; --pop-hover: #D5DFDB; --pop-pressed: #AFB9B5;
-  --on-pop: #111111; --on-pop-2: #454948; --pop-line: #919694;
-  --pop-ink: #676F6C; --pop-tint: #EDF1EF;
-  /* semantic */
-  --danger: #C31B1F; --danger-hover: #D5322F; --danger-pressed: #A5000F;
-  --on-danger: #FFFFFF; --on-danger-2: #FFF5F3; --danger-line: #C3928C;
-  --danger-ink: #C31B1F; --danger-tint: #FFEBE8;
-  --warning: #F5A91F; --warning-hover: #FFBD58; --warning-pressed: #DB9400;
-  --on-warning: #111111; --on-warning-2: #4C3511; --warning-line: #9A7F5B;
-  --warning-ink: #8E5F00; --warning-tint: #FEEDD7;
-  --success: #007433; --success-hover: #17843F; --success-pressed: #005E28;
-  --on-success: #FFFFFF; --on-success-2: #E8FFEB; --success-line: #80A586;
-  --success-ink: #007433; --success-tint: #E0F7E4;
-  --info: #0065B0; --info-hover: #0074C8; --info-pressed: #00518F;
-  --on-info: #FFFFFF; --on-info-2: #F1F8FF; --info-line: #7F9FC0;
-  --info-ink: #0065B0; --info-tint: #E5F2FF;
-  /* chart */
-  --series-1: #326E6E; --series-2: #CE7D36; --series-3: #164242; --series-4: #904C00;
-  --series-5: #4E8989; --series-6: #505050; --series-muted: #909090;
+  --action: #F4F4F5; --action-hover: #FFFFFF; --action-pressed: #D4D4D8; --on-action: #000000;
+  --action-disabled: #222227; --on-action-disabled: #6B6B73;
+  --control: #141417; --control-hover: #1E1E22; --control-pressed: #0E0E10;
+  /* palette: silver lead, grey support */
+  --lead: #E4E4E7; --lead-hover: #FFFFFF; --lead-pressed: #C8C8CE;
+  --on-lead: #000000; --on-lead-2: #18181B; --lead-line: #5C5C66;
+  --lead-ink: #E4E4E7; --lead-tint: #17171B;
+  --support: #A1A1AA; --support-hover: #B8B8BF; --support-pressed: #8A8A93;
+  --on-support: #000000; --on-support-2: #000000; --support-line: #3F3F46;
+  --support-ink: #C4C4CA; --support-tint: #141417;
+  --pop: #C6C6CC; --pop-hover: #D8D8DD; --pop-pressed: #ADADB4;
+  --on-pop: #000000; --on-pop-2: #27272A; --pop-line: #52525B;
+  --pop-ink: #C6C6CC; --pop-tint: #161619;
+  /* semantic: the only colours */
+  --danger: #F04444; --danger-hover: #FF5A5A; --danger-pressed: #D02B2B;
+  --on-danger: #000000; --on-danger-2: #1A0505; --danger-line: #7A2E2E;
+  --danger-ink: #FF6B6B; --danger-tint: #1C0A0A;
+  --warning: #F5B83D; --warning-hover: #FFC85E; --warning-pressed: #D99A1E;
+  --on-warning: #000000; --on-warning-2: #2A1D05; --warning-line: #6E5320;
+  --warning-ink: #F5B83D; --warning-tint: #1A1306;
+  --success: #22C55E; --success-hover: #3BD872; --success-pressed: #16A34A;
+  --on-success: #000000; --on-success-2: #04210F; --success-line: #1F5C36;
+  --success-ink: #4ADE80; --success-tint: #07170D;
+  --info: #22D3EE; --info-hover: #4ADCF2; --info-pressed: #06B6D4;
+  --on-info: #000000; --on-info-2: #032027; --info-line: #155E6B;
+  --info-ink: #5EE6F7; --info-tint: #05171B;
+  /* chart: shades of grey; status colours carry meaning */
+  --series-1: #E4E4E7; --series-2: #8E8E97; --series-3: #B8B8BF; --series-4: #5C5C66;
+  --series-5: #D4D4D8; --series-6: #46464E; --series-muted: #52525B;
 
-  /* Typography tokens (Oxfords standard) */
+  /* Typography tokens */
   --font-page-title: 28px;
   --font-section-heading: 20px;
   --font-body: 16px;
   --font-meta: 14px;
-  --font-code: 14px;
-  --font-diff-lineno: 13px;
+  --font-code: 13px;
+  --font-diff-lineno: 12px;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
 }
 
-/* Dark theme. Set by data-theme on <html> (see index.html and useTheme).
-   Values generated by: node oxfords/skills/oxfords/scripts/palette.mjs Tideline --mode dark
-   Generator notes: lead is too dark for text on this page, so text/links/icons use --lead-ink;
-   --on-support-2 equals --on-support. */
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  /* neutrals */
-  --page: #0A0A0A; --surface: #141414; --surface-2: #1E1E1E; --selected: #262626;
-  --line: #2E2E2E; --line-strong: #626262; --focus: #629796; --overlay: #000000A3;
-  --text: #EBEBEB; --text-2: #B1B1B1; --text-3: #8D8D8D; --text-disabled: #545454;
-  --shadow-1: none;
-  --shadow-2: 0 2px 4px #00000066, 0 16px 40px #00000080;
-  /* neutral controls */
-  --action: #F2F2F2; --action-hover: #E4E4E4; --action-pressed: #D7D7D7; --on-action: #111111;
-  --action-disabled: #2E2E2E; --on-action-disabled: #6D6D6D;
-  --control: #292929; --control-hover: #353535; --control-pressed: #181818;
-  /* palette */
-  --lead: #396D6D; --lead-hover: #487C7B; --lead-pressed: #245959;
-  --on-lead: #FFFFFF; --on-lead-2: #E6FFFF; --lead-line: #89A2A1;
-  --lead-ink: #629796; --lead-tint: #172A2A;
-  --support: #C98043; --support-hover: #D98F53; --support-pressed: #B26B2C;
-  --on-support: #111111; --on-support-2: #111111; --support-line: #745239;
-  --support-ink: #C98043; --support-tint: #332215;
-  --pop: #C6CFCB; --pop-hover: #D6DFDB; --pop-pressed: #B0B8B5;
-  --on-pop: #111111; --on-pop-2: #454847; --pop-line: #919594;
-  --pop-ink: #C6CFCB; --pop-tint: #242726;
-  /* semantic */
-  --danger: #BC2D2A; --danger-hover: #CE3F39; --danger-pressed: #A40B13;
-  --on-danger: #FFFFFF; --on-danger-2: #FFF7F5; --danger-line: #C4938D;
-  --danger-ink: #EC5D53; --danger-tint: #36201D;
-  --warning: #F0AC3F; --warning-hover: #FFBD58; --warning-pressed: #D8951F;
-  --on-warning: #111111; --on-warning-2: #4C3411; --warning-line: #997F5B;
-  --warning-ink: #F0AC3F; --warning-tint: #302412;
-  --success: #157337; --success-hover: #2A8245; --success-pressed: #005E28;
-  --on-success: #FFFFFF; --on-success-2: #E5FFE9; --success-line: #7FA486;
-  --success-ink: #499F5F; --success-tint: #1A2B1D;
-  --info: #0065B0; --info-hover: #0874C6; --info-pressed: #00518F;
-  --on-info: #FFFFFF; --on-info-2: #F1F8FF; --info-line: #7F9FC0;
-  --info-ink: #3591E5; --info-tint: #192837;
-  /* chart */
-  --series-1: #396D6D; --series-2: #C98043; --series-3: #ACD7D7; --series-4: #F2B17F;
-  --series-5: #71AAAA; --series-6: #B4B4B4; --series-muted: #747474;
+/* Light alternative, the same system on white. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --page: #FFFFFF; --surface: #FAFAFA; --surface-2: #F4F4F5; --selected: #E9E9EC;
+  --line: #E4E4E7; --line-strong: #85858E; --focus: #18181B; --overlay: #00000073;
+  --text: #09090B; --text-2: #3F3F46; --text-3: #5E5E66; --text-disabled: #8E8E97;
+  --shadow-1: 0 1px 2px #0000000F;
+  --shadow-2: 0 2px 4px #0000001A, 0 16px 40px #0000001F;
+  --action: #09090B; --action-hover: #27272A; --action-pressed: #000000; --on-action: #FFFFFF;
+  --action-disabled: #E4E4E7; --on-action-disabled: #85858E;
+  --control: #F1F1F3; --control-hover: #E6E6E9; --control-pressed: #DADADE;
+  --lead: #18181B; --lead-hover: #27272A; --lead-pressed: #000000;
+  --on-lead: #FFFFFF; --on-lead-2: #F4F4F5; --lead-line: #85858E;
+  --lead-ink: #18181B; --lead-tint: #F1F1F3;
+  --support: #52525B; --support-hover: #3F3F46; --support-pressed: #27272A;
+  --on-support: #FFFFFF; --on-support-2: #FFFFFF; --support-line: #A1A1AA;
+  --support-ink: #3F3F46; --support-tint: #F4F4F5;
+  --pop: #71717A; --pop-hover: #52525B; --pop-pressed: #3F3F46;
+  --on-pop: #FFFFFF; --on-pop-2: #F4F4F5; --pop-line: #A1A1AA;
+  --pop-ink: #52525B; --pop-tint: #F4F4F5;
+  --danger: #C81E1E; --danger-hover: #B91C1C; --danger-pressed: #991B1B;
+  --on-danger: #FFFFFF; --on-danger-2: #FEF2F2; --danger-line: #E5A3A3;
+  --danger-ink: #B91C1C; --danger-tint: #FEF2F2;
+  --warning: #F5A91F; --warning-hover: #E39A12; --warning-pressed: #C98508;
+  --on-warning: #000000; --on-warning-2: #3D2A05; --warning-line: #D9B36A;
+  --warning-ink: #855A00; --warning-tint: #FEF6E4;
+  --success: #15803D; --success-hover: #166534; --success-pressed: #14532D;
+  --on-success: #FFFFFF; --on-success-2: #F0FDF4; --success-line: #86C79E;
+  --success-ink: #15803D; --success-tint: #EEFBF2;
+  --info: #0E7490; --info-hover: #155E75; --info-pressed: #164E63;
+  --on-info: #FFFFFF; --on-info-2: #ECFEFF; --info-line: #7CC4D2;
+  --info-ink: #0E7490; --info-tint: #ECFAFD;
+  --series-1: #18181B; --series-2: #85858E; --series-3: #3F3F46; --series-4: #B8B8BF;
+  --series-5: #52525B; --series-6: #D4D4D8; --series-muted: #A1A1AA;
 }
 
 @layer base {
@@ -109,7 +103,7 @@
     overflow-wrap: break-word; /* a long recorded value never widens the page */
     background-color: var(--page);
     color: var(--text);
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     font-size: 16px;
     line-height: 1.5;
@@ -173,4 +167,125 @@
 .nimbus-nav.app-liquid[data-tone="dark"] .nimbus-water,
 .nimbus-nav.app-liquid[data-tone="dark"] .nimbus-drop {
   opacity: 0.45;
+}
+
+/* The particle figure is white dust on black. On the light theme the one
+   stage canvas is inverted, so it reads as dark dust on a light page. */
+:root[data-theme="light"] [data-agent-stage] {
+  filter: invert(1);
+}
+
+/* ── Shared pieces of the visual language (dark monochrome; colour only for state) ── */
+@layer components {
+  /* A charcoal panel with a hairline border. Opaque enough to read on, so
+     the figure behind the page passes under it. No backdrop blur: it would be
+     recomputed every frame the figure moves. */
+  .panel {
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .panel-quiet {
+    background: color-mix(in srgb, var(--surface) 55%, transparent);
+    border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+    border-radius: 12px;
+  }
+  /* Small technical label above a heading. */
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 16px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+  /* A mono chip; data-tone gives it a state colour. */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 18px;
+    letter-spacing: 0.04em;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .chip[data-tone="success"] { color: var(--success-ink); border-color: var(--success-line); }
+  .chip[data-tone="danger"] { color: var(--danger-ink); border-color: var(--danger-line); }
+  .chip[data-tone="warning"] { color: var(--warning-ink); border-color: var(--warning-line); }
+  .chip[data-tone="info"] { color: var(--info-ink); border-color: var(--info-line); }
+  /* A faint measuring grid, fading out at the edges. */
+  .grid-lines {
+    background-image:
+      linear-gradient(color-mix(in srgb, var(--line) 55%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in srgb, var(--line) 55%, transparent) 1px, transparent 1px);
+    background-size: 56px 56px;
+    -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
+    mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
+  }
+  /* A scan line that sweeps down its (relative) parent. Decorative: aria-hidden. */
+  .scan-line {
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--info) 30%, var(--info) 70%, transparent);
+    opacity: 0.7;
+    animation: ai-scan 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    pointer-events: none;
+  }
+  /* Content that eases in when it scrolls into view (lib/motion.ts useReveal). */
+  [data-reveal="pending"] {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  [data-reveal="shown"] {
+    opacity: 1;
+    transform: none;
+    transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+}
+
+@keyframes ai-scan {
+  0% { transform: translateY(0); opacity: 0; }
+  10% { opacity: 0.7; }
+  90% { opacity: 0.7; }
+  100% { transform: translateY(var(--scan-distance, 240px)); opacity: 0; }
+}
+
+/* Route change: the new page rises into place. Movement only, no fade, so
+   text is at full contrast from its first frame. */
+@keyframes ai-rise {
+  from { transform: translateY(10px); }
+  to { transform: none; }
+}
+.route-enter {
+  animation: ai-rise 0.42s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.menu-drop {
+  animation: ai-rise 0.18s ease-out;
+}
+
+/* Skeleton: a slow sheen across a charcoal block while something loads. */
+.skeleton {
+  background:
+    linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 6%, transparent), transparent) 0 0 / 40% 100% no-repeat,
+    var(--surface-2);
+  animation: ai-sheen 1.6s ease-in-out infinite;
+}
+@keyframes ai-sheen {
+  from { background-position: -40% 0, 0 0; }
+  to { background-position: 140% 0, 0 0; }
+}
+/* A dialog settles in; scale only, so its text is at full contrast from the start. */
+.dialog-in[open] {
+  animation: ai-settle 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes ai-settle {
+  from { transform: scale(0.97); }
+  to { transform: none; }
 }

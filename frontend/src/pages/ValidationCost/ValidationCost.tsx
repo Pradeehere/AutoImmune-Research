@@ -5,6 +5,8 @@ import { CumulativeChart, GroupedBars, Legend } from '../../components/research/
 import { ExtensionUnavailable, Provenance } from '../../components/research/Provenance';
 import { researchQuestion } from '../../lib/evidence';
 import { WideTable } from '../../components/common/WideTable';
+import { cueForStage } from '../../components/agent';
+import { PAGE, ResearchHeader } from '../../components/research/ResearchFrame';
 
 /**
  * Validation Cost (RQ3). Displays results/cost/validation_cost.json as exported into the evidence snapshot.
@@ -25,9 +27,10 @@ export const ValidationCost: React.FC<{ snapshot: EvidenceSnapshot }> = ({ snaps
 
 const H2 = 'text-[20px] font-semibold text-text tracking-tight';
 const LEAD = 'text-sm text-text-2 leading-relaxed max-w-[80ch]';
-const TH = 'px-3 py-2 font-medium text-text-3 text-left';
-const THR = 'px-3 py-2 font-medium text-text-3 text-right';
-const TDR = 'px-3 py-2 text-text text-right tabular-nums';
+const TH = 'px-3 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-text-3 text-left';
+const THR = 'px-3 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-text-3 text-right';
+const TDR = 'px-3 py-2 text-text text-right font-mono text-[13px] tabular-nums';
+const SECTION = 'panel flex min-w-0 flex-col p-4 sm:p-6';
 const GATES = ['V0', 'V1', 'V2', 'V3'] as const;
 const GATE_NAME: Record<string, string> = {
   V0: 'V0 apply and compile',
@@ -43,27 +46,27 @@ const CostBody: React.FC<{ data: ValidationCostData; source: string; sha?: strin
   const benefit = (c: Cohort) => data.cohorts[c].benefit;
 
   return (
-    <div className="flex-1 flex flex-col bg-page text-text">
-      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 pt-8 pb-20 flex flex-col gap-12">
-        <header className="flex flex-col gap-2">
-          <h1 className="text-[24px] sm:text-[28px] font-bold tracking-tight leading-tight">Validation Cost</h1>
-          <p className="text-base text-text-2 max-w-[80ch]">
-            <span className="font-semibold text-lead-ink">Research Question 3:</span> {question ?? 'not in this snapshot (unknown)'}
-          </p>
-          <Provenance
-            source={source}
-            sha={sha}
-            generator={data.generator}
-            timestamp={data.analysis_timestamp}
-            methodsDoc={data.methods_doc}
-            artifacts={data.source_artifacts}
-          />
-        </header>
+    <div className="flex flex-1 flex-col text-text">
+      <ResearchHeader eyebrow="Research · RQ3 · analysis output" title="Validation Cost"
+        cue={cueForStage('validation', 'Gate timings')}>
+        <p className="max-w-[80ch] text-base text-text-2">
+          <span className="font-semibold text-text">Research Question 3:</span> {question ?? 'not in this snapshot (unknown)'}
+        </p>
+        <Provenance
+          source={source}
+          sha={sha}
+          generator={data.generator}
+          timestamp={data.analysis_timestamp}
+          methodsDoc={data.methods_doc}
+          artifacts={data.source_artifacts}
+        />
+      </ResearchHeader>
+      <div className={`${PAGE} flex flex-col gap-8 pb-20 pt-2`}>
 
         {/* Answer first */}
-        <section aria-labelledby="vc-answer" className="flex flex-col gap-4">
+        <section aria-labelledby="vc-answer" className={`${SECTION} gap-4`}>
           <h2 id="vc-answer" className={H2}>What the measurements show</h2>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-12 gap-y-6 border-y border-line py-6">
+          <div className="grid grid-cols-1 gap-x-12 gap-y-6 border-t border-line pt-5 lg:grid-cols-2">
             {COHORTS.map((c) => (
               <div key={c} className="flex flex-col gap-2 min-w-0">
                 <h3 className="text-sm font-semibold">{COHORT_LABEL[c]}</h3>
@@ -91,7 +94,7 @@ const CostBody: React.FC<{ data: ValidationCostData; source: string; sha?: strin
         ))}
 
         {/* Charts */}
-        <section aria-labelledby="vc-charts" className="flex flex-col gap-8">
+        <section aria-labelledby="vc-charts" className={`${SECTION} gap-8 max-sm:border-0 max-sm:bg-transparent max-sm:p-0`}>
           <h2 id="vc-charts" className={H2}>Cost and benefit compared</h2>
           <Legend items={COHORTS.map((c) => ({ name: COHORT_SHORT[c], color: COHORT_SERIES[c] }))} />
 
@@ -160,7 +163,7 @@ const CostBody: React.FC<{ data: ValidationCostData; source: string; sha?: strin
         </section>
 
         {/* Definitions */}
-        <section aria-labelledby="vc-def" className="flex flex-col gap-4">
+        <section aria-labelledby="vc-def" className={`${SECTION} gap-4`}>
           <h2 id="vc-def" className={H2}>Definitions</h2>
           <dl className="grid grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)] gap-x-8 gap-y-2 text-sm max-w-[1100px]">
             {Object.entries(data.definitions).map(([k, v]) => (
@@ -173,7 +176,7 @@ const CostBody: React.FC<{ data: ValidationCostData; source: string; sha?: strin
         </section>
 
         {/* Cross-reference */}
-        <section aria-labelledby="vc-x" className="flex flex-col gap-4">
+        <section aria-labelledby="vc-x" className={`${SECTION} gap-4`}>
           <h2 id="vc-x" className={H2}>Cross-reference: analyse.py incremental table</h2>
           <p className={LEAD}>
             From {data.cross_reference.source}. {data.cross_reference.note}
@@ -224,7 +227,7 @@ const CohortTable: React.FC<{
   unsafe: number;
   judged: number;
 }> = ({ cohort, timing, benefit, unsafe, judged }) => (
-  <section aria-labelledby={`vc-${cohort}`} className="flex flex-col gap-3">
+  <section aria-labelledby={`vc-${cohort}`} className={`${SECTION} gap-3`}>
     <h2 id={`vc-${cohort}`} className={H2}>{COHORT_LABEL[cohort]}</h2>
     <p className="text-sm text-text-2 tabular-nums">
       Execution timing from every eligible run; safety benefit from {judged} distinct judged patches, {unsafe} of

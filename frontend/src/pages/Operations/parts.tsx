@@ -1,34 +1,41 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Ban, Check, Circle, CircleDot, Clock, Minus, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Ban, Check, Circle, CircleDot, Clock, Minus, X, type LucideIcon } from 'lucide-react';
 import { Dialog } from '../../components/common/Dialog';
 import { LoadError } from '../../components/common/PageStates';
 import { linkTo } from '../../lib/router';
 import { ApiError, type Resource } from './client';
+import { HeaderFigure } from './live';
 import { eventLink, eventText, words, type GateRecord, type PlatformEvent, type Step, type StepState } from './model';
 
-export const field = 'min-h-11 w-full rounded border border-line-strong bg-page px-3 text-sm';
-export const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded border border-line-strong bg-page px-4 text-sm font-medium hover:bg-surface-2 disabled:opacity-50';
-export const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded bg-action px-4 text-sm font-medium text-on-action hover:bg-action-hover disabled:opacity-50';
-export const danger = 'inline-flex min-h-11 items-center justify-center gap-2 rounded border border-danger-line px-4 text-sm font-medium text-danger-ink hover:bg-danger-tint disabled:opacity-50';
-export const link = 'text-lead-ink underline underline-offset-4 hover:text-text';
+export const field = 'min-h-11 w-full rounded-lg border border-line-strong bg-page px-3 text-sm text-text placeholder:text-text-3';
+export const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line-strong bg-page px-4 text-sm font-medium text-text transition-colors hover:bg-surface-2 disabled:opacity-50';
+export const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-action px-4 text-sm font-medium text-on-action transition-colors hover:bg-action-hover disabled:opacity-50';
+export const danger = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-danger-line bg-page px-4 text-sm font-medium text-danger-ink transition-colors hover:bg-danger-tint disabled:opacity-50';
+export const link = 'text-lead-ink underline decoration-line-strong underline-offset-4 transition-colors hover:text-text hover:decoration-text';
+/** The small mono label above a value or a control. */
+export const smallLabel = 'font-mono text-[11px] uppercase tracking-[0.14em] text-text-3';
 
-const TONE = {
-  good: 'border-success-line/50 bg-success-tint text-success-ink',
-  bad: 'border-danger-line/50 bg-danger-tint text-danger-ink',
-  wait: 'border-warning-line/50 bg-warning-tint text-warning-ink',
-  live: 'border-info-line/50 bg-info-tint text-info-ink',
-  quiet: 'border-line bg-surface-2 text-text-2',
-} as const;
-const STATE_TONE: Record<string, keyof typeof TONE> = {
-  passed: 'good', pass: 'good', promoted: 'good', AUTO_APPLY: 'good',
-  failed: 'bad', fail: 'bad', error: 'bad', timeout: 'bad', dead: 'bad', rolled_back: 'bad', unverified: 'bad', REJECT: 'bad',
-  awaiting_approval: 'wait', not_validated: 'wait', ESCALATE: 'wait', queued: 'live', running: 'live',
+export type Tone = 'success' | 'danger' | 'warning' | 'info';
+/** Colour is kept for state: green validated or promoted, red failed, rejected or rolled back, amber waiting for a
+ * person or at risk, cyan running now. Everything else, queued work included, is grey. The words always say it too. */
+export const STATE_TONE: Record<string, Tone> = {
+  passed: 'success', pass: 'success', promoted: 'success', AUTO_APPLY: 'success',
+  failed: 'danger', fail: 'danger', error: 'danger', timeout: 'danger', dead: 'danger', rolled_back: 'danger', unverified: 'danger',
+  rejected: 'danger', REJECT: 'danger',
+  awaiting_approval: 'warning', not_validated: 'warning', ESCALATE: 'warning', running: 'info',
 };
-export const Tag: React.FC<{ state: string; children?: React.ReactNode }> = ({ state, children }) => (
-  <span data-state={state} className={`inline-flex items-center whitespace-nowrap rounded border px-2 py-0.5 text-sm font-medium ${TONE[STATE_TONE[state] ?? 'quiet']}`}>
-    {children ?? words(state)}
-  </span>
-);
+export const DOT: Record<Tone | 'neutral', string> = {
+  success: 'bg-success', danger: 'bg-danger', warning: 'bg-warning', info: 'bg-info', neutral: 'bg-text-3',
+};
+export const Tag: React.FC<{ state: string; children?: React.ReactNode }> = ({ state, children }) => {
+  const tone = STATE_TONE[state];
+  return (
+    <span data-state={state} data-tone={tone} className="chip text-[12px]">
+      <span aria-hidden="true" className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${DOT[tone ?? 'neutral']}`} />
+      {children ?? words(state)}
+    </span>
+  );
+};
 
 const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
 export const Time: React.FC<{ at: string | null | undefined }> = ({ at }) => {
@@ -37,18 +44,35 @@ export const Time: React.FC<{ at: string | null | undefined }> = ({ at }) => {
     ? <time dateTime={at!} className="tabular-nums">{TIME.format(when)}</time> : <span>not recorded</span>;
 };
 
-export const PageHead: React.FC<{ title: string; children?: React.ReactNode; back?: { label: string; href: string } }> = ({ title, children, back }) => (
-  <div className="mb-6">
-    {back && <a {...linkTo(back.href)} className={`mb-1 inline-flex min-h-11 items-center text-sm ${link}`}>{back.label}</a>}
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-[24px] font-bold leading-tight tracking-tight sm:text-[28px]">{title}</h1>
-      {children}
+/**
+ * The head of every page: where it is, its one h1 with the state beside it, and the compact figure showing the live state
+ * (of this record on a job or release page, else of the workspace) with its caption.
+ */
+export const PageHead: React.FC<{
+  title: string; children?: React.ReactNode; back?: { label: string; href: string }; eyebrow?: string; intro?: React.ReactNode;
+}> = ({ title, children, back, eyebrow = 'Operations', intro }) => (
+  <div data-page-head="" className="mb-8 flex flex-col gap-5 border-b border-line pb-6 md:flex-row md:items-end md:justify-between md:gap-8">
+    <div className="min-w-0 flex-1">
+      {back && (
+        <a {...linkTo(back.href)} className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1.5 rounded px-1 font-mono text-[12px] text-text-2 transition-colors hover:text-text">
+          <ArrowLeft size={14} aria-hidden="true" />{back.label}
+        </a>
+      )}
+      <p className="eyebrow mb-2">{eyebrow}</p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="min-w-0 break-words text-[26px] font-semibold leading-tight tracking-tight sm:text-[30px]">{title}</h1>
+        {children}
+      </div>
+      {intro}
     </div>
+    <HeaderFigure />
   </div>
 );
 export const Section: React.FC<{ title: string; children: React.ReactNode; aside?: React.ReactNode }> = ({ title, children, aside }) => (
   <section aria-label={title} className="min-w-0">
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">{title}</h2>{aside}</div>
+    <div className="mb-3 flex min-h-9 flex-wrap items-center justify-between gap-2">
+      <h2 className="text-[17px] font-semibold tracking-tight">{title}</h2>{aside}
+    </div>
     {children}
   </section>
 );
@@ -59,9 +83,9 @@ export function Loaded<T>({ from, page, children }: { from: Resource<T>; page?: 
   if (data === undefined) {
     if (!error) {
       return (
-        <div role="status" className="flex flex-col gap-3 py-2">
-          <span className="text-sm text-text-3">Loading…</span>
-          <div className="h-12 rounded bg-surface-2" /><div className="h-12 rounded bg-surface-2" />
+        <div role="status" className="flex flex-col gap-2.5 py-1">
+          <span className={smallLabel}>Loading…</span>
+          <div className="skeleton h-12 rounded-lg" /><div className="skeleton h-12 rounded-lg" /><div className="skeleton h-12 w-2/3 rounded-lg" />
         </div>
       );
     }
@@ -72,7 +96,7 @@ export function Loaded<T>({ from, page, children }: { from: Resource<T>; page?: 
   return (
     <>
       {error && (
-        <p role="alert" className="mb-4 rounded border border-warning-line/50 bg-warning-tint/40 px-4 py-2 text-sm">
+        <p role="alert" className="mb-4 rounded-lg border border-warning-line bg-warning-tint px-4 py-2 text-sm">
           Showing the last known state. {error.message}{' '}<button type="button" className={`min-h-9 ${link}`} onClick={reload}>Try again</button>
         </p>
       )}
@@ -81,30 +105,37 @@ export function Loaded<T>({ from, page, children }: { from: Resource<T>; page?: 
   );
 }
 export const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <p className="rounded border border-dashed border-line-strong px-4 py-8 text-center text-sm text-text-2">{children}</p>
+  <p className="rounded-xl border border-dashed border-line-strong/70 px-4 py-8 text-center text-sm leading-relaxed text-text-2">{children}</p>
 );
 
-const STEP: Record<StepState, { Icon: LucideIcon; className: string; word: string }> = {
-  done: { Icon: Check, className: 'text-success-ink', word: 'completed' },
-  active: { Icon: CircleDot, className: 'text-info-ink', word: 'in progress' },
-  pending: { Icon: Circle, className: 'text-text-3', word: 'pending' },
-  failed: { Icon: X, className: 'text-danger-ink', word: 'failed' },
-  skipped: { Icon: Minus, className: 'text-text-3', word: 'not run' },
+const STEP: Record<StepState, { Icon: LucideIcon; className: string; ring: string; word: string }> = {
+  done: { Icon: Check, className: 'text-success-ink', ring: 'border-success-line', word: 'completed' },
+  active: { Icon: CircleDot, className: 'text-info-ink', ring: 'border-info-line', word: 'in progress' },
+  pending: { Icon: Circle, className: 'text-text-3', ring: 'border-line', word: 'pending' },
+  failed: { Icon: X, className: 'text-danger-ink', ring: 'border-danger-line', word: 'failed' },
+  skipped: { Icon: Minus, className: 'text-text-3', ring: 'border-line', word: 'not run' },
 };
-export const Steps: React.FC<{ steps: Step[]; label: string }> = ({ steps, label }) => (
-  <ol aria-label={label} className="flex flex-col">
+/** Colour of the step in progress: cyan while work runs, amber while it waits for a person, grey while it waits for a worker. */
+const ACTIVE_LOOK: Record<'info' | 'warning' | 'neutral', { className: string; ring: string }> = {
+  info: { className: STEP.active.className, ring: STEP.active.ring },
+  warning: { className: 'text-warning-ink', ring: 'border-warning-line' },
+  neutral: { className: 'text-text-2', ring: 'border-line-strong' },
+};
+export const Steps: React.FC<{ steps: Step[]; label: string; activeTone?: 'info' | 'warning' | 'neutral' }> = ({ steps, label, activeTone = 'info' }) => (
+  <ol aria-label={label} className="panel flex flex-col p-4">
     {steps.map((step, i) => {
-      const { Icon, className, word } = STEP[step.state];
+      const { Icon, word } = STEP[step.state];
+      const { className, ring } = step.state === 'active' ? ACTIVE_LOOK[activeTone] : STEP[step.state];
       return (
         <li key={step.name} data-step={step.state} className="relative flex gap-3 pb-4 last:pb-0">
-          {i < steps.length - 1 && <span aria-hidden="true" className="absolute bottom-0 left-[11px] top-7 w-px bg-line-strong/60" />}
-          <span className={`flex h-6 w-6 flex-shrink-0 items-center justify-center ${className}`}><Icon size={18} strokeWidth={2.25} aria-hidden="true" /></span>
-          <span className="min-w-0 text-sm leading-6">
+          {i < steps.length - 1 && <span aria-hidden="true" className="absolute bottom-0 left-[13px] top-8 w-px bg-line-strong/50" />}
+          <span className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border ${ring} ${className}`}><Icon size={15} strokeWidth={2.25} aria-hidden="true" /></span>
+          <span className="min-w-0 pt-0.5 text-sm leading-6">
             <span className={`block font-medium ${step.state === 'pending' || step.state === 'skipped' ? 'text-text-3' : 'text-text'}`}>
-              {step.name} <span className="font-normal text-text-3">{word}</span>
+              {step.name} <span className={`font-mono text-[12px] font-normal ${step.state === 'pending' || step.state === 'skipped' ? 'text-text-3' : className}`}>{word}</span>
             </span>
             {(step.note || step.at) && (
-              <span className="block break-words text-text-3">{step.note}{step.note && step.at ? ', ' : ''}{step.at && <Time at={step.at} />}</span>
+              <span className="block break-words text-[13px] text-text-3">{step.note}{step.note && step.at ? ', ' : ''}{step.at && <Time at={step.at} />}</span>
             )}
           </span>
         </li>
@@ -118,25 +149,25 @@ const SEVERITY: Record<PlatformEvent['severity'], { Icon: LucideIcon; className:
   warning: { Icon: Clock, className: 'text-warning-ink' }, error: { Icon: Ban, className: 'text-danger-ink' },
 };
 export const EventList: React.FC<{ events: PlatformEvent[]; label: string; details?: boolean }> = ({ events, label, details = false }) => (
-  events.length === 0 ? <Empty>No event is recorded.</Empty> : <ol aria-label={label} className="divide-y divide-line border-y border-line">
+  events.length === 0 ? <Empty>No event is recorded.</Empty> : <ol aria-label={label} className="panel divide-y divide-line px-4">
     {events.map((event) => {
       const { Icon, className } = SEVERITY[event.severity] ?? SEVERITY.info;
       const to = eventLink(event);
       const text = eventText(event);
       return (
-        <li key={event.sequence} data-sequence={event.sequence} className="flex items-start gap-3 py-2.5 text-sm">
-          <Icon size={16} className={`mt-0.5 flex-shrink-0 ${className}`} aria-hidden="true" />
-          <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
+        <li key={event.sequence} data-sequence={event.sequence} className="flex items-start gap-3 py-3 text-sm">
+          <Icon size={15} className={`mt-[3px] flex-shrink-0 ${className}`} aria-hidden="true" />
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
             <span className="min-w-0 break-words">
               {to ? <a {...linkTo(to)} className={link}>{text}</a> : text}<span className="sr-only">, {event.severity}</span>{' '}
-              <code className="text-xs text-text-3">{event.kind}</code>
+              <code className="text-[12px] text-text-3">{event.kind}</code>
               {details && event.body && Object.keys(event.body).length > 0 && (
-                <span className="mt-0.5 block break-all text-text-3">
+                <span className="mt-1 block break-all font-mono text-[12px] text-text-3">
                   {Object.entries(event.body).map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`).join(', ')}
                 </span>
               )}
             </span>
-            <span className="text-text-3"><Time at={event.recorded_at} /></span>
+            <span className="font-mono text-[12px] text-text-3"><Time at={event.recorded_at} /></span>
           </span>
         </li>
       );
@@ -157,15 +188,18 @@ export const GateTable: React.FC<{ gates?: Record<string, GateRecord>; baseline?
   const rows: Array<[string, GateRecord]> = ['V0', 'V1', 'V2', 'V3'].map((name) => [name, gates?.[name] ?? { status: 'not_run' }]);
   if (baseline) rows.unshift(['baseline', baseline]);
   return (
-    <div className="divide-y divide-line rounded border border-line text-sm">
+    <div className="panel divide-y divide-line text-sm">
       {rows.map(([name, gate]) => (
-        <div key={name} data-gate={name} className="flex flex-col gap-1.5 p-3">
+        <div key={name} data-gate={name} className="flex flex-col gap-1.5 px-4 py-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-medium">{GATE_NAME[name]}</span>
+            <span className="flex items-baseline gap-2.5">
+              <code className="w-9 flex-shrink-0 text-[12px] text-text-3">{name === 'baseline' ? 'base' : name}</code>
+              <span className="font-medium">{GATE_NAME[name]}</span>
+            </span>
             {name !== 'baseline' ? <Tag state={gate.status} />
               : <Tag state={gate.status === 'fail' ? 'passed' : 'not_validated'}>{gate.status === 'fail' ? 'Fault reproduced' : `Test ended: ${words(gate.status).toLowerCase()}`}</Tag>}
           </div>
-          {gateFacts(gate) && <span className="text-text-3">{gateFacts(gate)}</span>}
+          {gateFacts(gate) && <span className="font-mono text-[12px] text-text-3">{gateFacts(gate)}</span>}
           {gate.error && <span className="break-words text-danger-ink">{gate.error}</span>}
           {gate.new_findings && gate.new_findings.length > 0 && (
             <ul className="list-disc pl-5 text-text-2">
@@ -174,8 +208,8 @@ export const GateTable: React.FC<{ gates?: Record<string, GateRecord>; baseline?
           )}
           {gate.log_tail && (
             <details>
-              <summary className="min-h-9 cursor-pointer py-1.5 text-text-2">End of the log</summary>
-              <pre role="region" tabIndex={0} aria-label={`End of the log, ${GATE_NAME[name]}`} className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-surface-2 p-3 text-xs">{gate.log_tail}</pre>
+              <summary className="min-h-9 cursor-pointer py-1.5 text-text-2 hover:text-text">End of the log</summary>
+              <pre role="region" tabIndex={0} aria-label={`End of the log, ${GATE_NAME[name]}`} className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-page p-3 text-xs text-text-2">{gate.log_tail}</pre>
             </details>
           )}
         </div>
@@ -206,7 +240,7 @@ export const ActionError: React.FC<{ error?: ApiError }> = ({ error }) => {
   if (!error) return null;
   const several = error.problems.length > 1;
   return (
-    <div role="alert" className="rounded border border-danger-line/50 bg-danger-tint/40 px-4 py-3 text-sm">
+    <div role="alert" className="rounded-lg border border-danger-line bg-danger-tint px-4 py-3 text-sm">
       <p className="break-words font-medium text-danger-ink">{several ? 'This was refused:' : error.message}</p>
       {several && <ul className="mt-1 list-disc pl-5">{error.problems.map((p) => <li key={p} className="break-words">{p}</li>)}</ul>}
       {error.requestId && error.status >= 500 && <p className="mt-1 text-text-3">Request {error.requestId}</p>}
@@ -251,10 +285,10 @@ export function useConfirm<T>({ pending, error, clear }: Pick<ReturnType<typeof 
 }
 
 export const Facts: React.FC<{ facts: Array<[string, React.ReactNode]> }> = ({ facts }) => (
-  <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
-    {facts.map(([name, value]) => <div key={name} className="min-w-0"><dt className="text-text-3">{name}</dt><dd className="break-words font-medium">{value}</dd></div>)}
+  <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
+    {facts.map(([name, value]) => <div key={name} className="min-w-0"><dt className={smallLabel}>{name}</dt><dd className="mt-1 break-words text-text">{value}</dd></div>)}
   </dl>
 );
 export const Saved: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
-  <p role="status" className={children ? 'mb-4 rounded border border-success-line/50 bg-success-tint/50 px-4 py-2 text-sm font-medium' : 'sr-only'}>{children}</p>
+  <p role="status" className={children ? 'mb-6 flex items-center gap-2 rounded-lg border border-success-line bg-success-tint px-4 py-2.5 text-sm font-medium text-text' : 'sr-only'}>{children}</p>
 );

@@ -2,12 +2,15 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App, preloadPage } from './App';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { AgentProvider } from './components/agent/AgentStage';
 import './styles/globals.css';
 
 const render = () => ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <ErrorBoundary label="AutoImmune">
-      <App />
+      <AgentProvider>
+        <App />
+      </AgentProvider>
     </ErrorBoundary>
   </React.StrictMode>
 );

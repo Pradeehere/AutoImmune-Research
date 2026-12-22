@@ -29,8 +29,8 @@ export const WideTable: React.FC<{ label: string; children: React.ReactNode; cla
   return (
     <div className={className}>
       <div className="relative">
-        <div ref={box} role="region" tabIndex={0} aria-label={label} className={`overflow-x-auto ${framed ? 'rounded border border-line' : ''}`}>{children}</div>
-        {wide && !atEnd && <span aria-hidden="true" className="pointer-events-none absolute inset-y-px right-px w-8 bg-gradient-to-l from-page to-transparent" />}
+        <div ref={box} role="region" tabIndex={0} aria-label={label} className={`overflow-x-auto ${framed ? 'rounded-xl border border-line' : ''}`}>{children}</div>
+        {wide && !atEnd && <span aria-hidden="true" className="pointer-events-none absolute inset-y-px right-px w-8 bg-gradient-to-l from-surface to-transparent" />}
       </div>
       {wide && <p data-wide-table className={`text-sm text-text-3 print:hidden ${framed ? 'mt-1.5' : 'border-t border-line px-3 py-2'}`}>This table is wider than the screen. Scroll it sideways to see every column.</p>}
     </div>

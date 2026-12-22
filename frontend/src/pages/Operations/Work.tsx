@@ -4,8 +4,10 @@ import { DiffViewer } from '../../components/common/DiffViewer';
 import { linkTo, navigate, useQuery } from '../../lib/router';
 import { operationsPath } from '../../lib/routes';
 import { api, isWriter, useOperations, useResource } from './client';
+import { FocusCue, jobCue } from './live';
 import { Filter, JobRow, listPath, Pager, ProjectFilter, Row, Rows } from './lists';
-import { ActionError, button, Confirm, danger, Empty, EventList, Facts, field, GateTable, link, Loaded, PageHead, primary, Section, Steps, Tag, Time, useAction, useConfirm } from './parts';
+import { ActionError, button, Confirm, danger, Empty, EventList, Facts, field, GateTable, link, Loaded, PageHead, primary, Section, smallLabel, Tag, Time, useAction, useConfirm } from './parts';
+import { ValidationConsole } from './ValidationConsole';
 import { jobLabel, jobTone, validationSteps, words, type Changes, type Job, type JobDetail, type Page, type PatchItem, type Project } from './model';
 
 export const JobsView: React.FC = () => {
@@ -14,8 +16,8 @@ export const JobsView: React.FC = () => {
   const filtered = ['state', 'kind', 'project'].some((name) => query.get(name));
   return (
     <>
-      <PageHead title="Jobs" />
-      <div className="mb-4 flex flex-wrap gap-3">
+      <PageHead title="Jobs" eyebrow="Operations · validation and release work" />
+      <div className="mb-5 flex flex-wrap gap-3">
         <Filter name="state" label="State" all="All states"
           options={[['queued', 'Queued'], ['running', 'Running'], ['succeeded', 'Finished'], ['dead', 'Failed'], ['cancelled', 'Cancelled']]} />
         <Filter name="kind" label="Kind" all="All kinds" options={[['target.validate', 'Validation'], ['target.release', 'Release']]} />
@@ -45,52 +47,65 @@ export const JobView: React.FC<{ id: string }> = ({ id }) => {
     <Loaded page from={detail}>
       {(job) => {
         const validation = job.kind === 'target.validate';
+        const steps = validation ? validationSteps(job) : null;
         return (
           <>
-            <PageHead title={`${words(job.kind)}${job.project ? ` of ${job.project}` : ''}`} back={{ label: 'Jobs', href: operationsPath('jobs') }}>
+            <FocusCue cue={jobCue(job, steps)} />
+            <PageHead title={`${words(job.kind)}${job.project ? ` of ${job.project}` : ''}`} eyebrow={`Operations · job ${job.id.slice(0, 8)}`}
+              back={{ label: 'Jobs', href: operationsPath('jobs') }}>
               <Tag state={jobTone(job)}>{jobLabel(job)}</Tag>
             </PageHead>
-            <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_320px]">
-              <div className="flex min-w-0 flex-col gap-10">
-                <Facts facts={[
-                  ['Requested', <><Time at={job.created_at} />{job.requested_by && ` by ${job.requested_by}`}</>],
-                  ['Finished', job.finished_at ? <Time at={job.finished_at} /> : 'not yet'],
-                  ['Attempts', `${job.attempts} of ${job.max_attempts}`],
-                  ['Job', <code key="id">{job.id}</code>],
-                  ...(job.patch_sha256 ? [['Patch', <a key="p" {...linkTo(operationsPath('patches', job.patch_sha256))} className={`break-all ${link}`}><code>{job.patch_sha256}</code></a>] as [string, React.ReactNode]] : []),
-                  ...(job.revision ? [['Source revision', <code key="r" className="break-all">{job.revision}</code>] as [string, React.ReactNode]] : []),
-                ]} />
-                {job.failure && <p role="alert" className="break-words rounded border border-danger-line/50 bg-danger-tint/40 px-4 py-3 text-sm">{job.failure}</p>}
-                {job.actions.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-3">
-                    {job.actions.includes('request_release') && <button type="button" className={primary} onClick={() => ask('request_release')}>Request release</button>}
-                    {job.actions.includes('cancel') && <button type="button" className={danger} onClick={() => ask('cancel')}>Cancel validation</button>}
-                  </div>
-                )}
-                {late}
-                {validation && (
-                  <Section title="Validation results">
-                    {job.report ? (
-                      <>
-                        {job.report.not_run_reason && <p className="mb-3 break-words text-sm text-warning-ink">The gates did not run: {job.report.not_run_reason}</p>}
-                        <GateTable gates={job.report.gates} baseline={job.report.baseline_target} />
-                      </>
-                    ) : <Empty>{job.state === 'queued' || job.state === 'running' ? 'The results are recorded when the last gate has ended.' : 'No results were recorded.'}</Empty>}
+            <div className="flex flex-col gap-8">
+              {job.failure && <p role="alert" className="break-words rounded-xl border border-danger-line bg-danger-tint px-5 py-4 text-sm">{job.failure}</p>}
+              {job.actions.length > 0 && (
+                <div className="flex flex-wrap items-center gap-3">
+                  {job.actions.includes('request_release') && <button type="button" className={primary} onClick={() => ask('request_release')}>Request release</button>}
+                  {job.actions.includes('cancel') && <button type="button" className={danger} onClick={() => ask('cancel')}>Cancel validation</button>}
+                </div>
+              )}
+              {late}
+              {steps && (
+                <Section title="Validation console" aside={<span className={smallLabel}>As the server reports it</span>}>
+                  <ValidationConsole steps={steps} />
+                </Section>
+              )}
+              <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-10">
+                <div className="flex min-w-0 flex-col gap-8">
+                  <Section title="This job">
+                    <div className="panel p-5 sm:p-6">
+                      <Facts facts={[
+                        ['Requested', <><Time at={job.created_at} />{job.requested_by && ` by ${job.requested_by}`}</>],
+                        ['Finished', job.finished_at ? <Time at={job.finished_at} /> : 'not yet'],
+                        ['Attempts', `${job.attempts} of ${job.max_attempts}`],
+                        ['Job', <code key="id" className="break-all">{job.id}</code>],
+                        ...(job.patch_sha256 ? [['Patch', <a key="p" {...linkTo(operationsPath('patches', job.patch_sha256))} className={`break-all ${link}`}><code>{job.patch_sha256}</code></a>] as [string, React.ReactNode]] : []),
+                        ...(job.revision ? [['Source revision', <code key="r" className="break-all">{job.revision}</code>] as [string, React.ReactNode]] : []),
+                      ]} />
+                    </div>
                   </Section>
-                )}
-                {(job.releases.length > 0 || job.release_id) && (
-                  <Section title="Release">
-                    <Rows label="Releases of this job">
-                      {job.releases.map((release) => (
-                        <Row key={release.id} to={operationsPath('releases', release.id)} title="Release request" tag={<Tag state={release.state} />}><Time at={release.created_at} /></Row>
-                      ))}
-                    </Rows>
-                  </Section>
-                )}
-              </div>
-              <div className="flex min-w-0 flex-col gap-10">
-                {validation && <Section title="Progress"><Steps label="Progress of this job" steps={validationSteps(job)} /></Section>}
-                <Section title="Events"><EventList label="Events of this job" events={[...job.timeline].reverse()} /></Section>
+                  {validation && (
+                    <Section title="Validation results">
+                      {job.report ? (
+                        <>
+                          {job.report.not_run_reason && <p className="mb-3 break-words text-sm text-warning-ink">The gates did not run: {job.report.not_run_reason}</p>}
+                          <GateTable gates={job.report.gates} baseline={job.report.baseline_target} />
+                        </>
+                      ) : <Empty>{job.state === 'queued' || job.state === 'running' ? 'The results are recorded when the last gate has ended.' : 'No results were recorded.'}</Empty>}
+                    </Section>
+                  )}
+                  {(job.releases.length > 0 || job.release_id) && (
+                    <Section title="Release">
+                      <Rows label="Releases of this job">
+                        {job.releases.map((release) => (
+                          <Row key={release.id} to={operationsPath('releases', release.id)} id={release.id} title="Release request" tag={<Tag state={release.state} />}><Time at={release.created_at} /></Row>
+                        ))}
+                      </Rows>
+                    </Section>
+                  )}
+                </div>
+                <div className="flex min-w-0 flex-col gap-8">
+                  <Section title="Events"><EventList label="Events of this job" events={[...job.timeline].reverse()} /></Section>
+                </div>
               </div>
             </div>
             {asking === 'cancel' && (
@@ -155,7 +170,7 @@ const UploadForm: React.FC<{ projects: Project[]; onDone: () => void }> = ({ pro
   const content = source === 'file' ? file?.content ?? '' : pasted && !pasted.endsWith('\n') ? `${pasted}\n` : pasted;
   const tooLarge = content.length > MAX_PATCH || new TextEncoder().encode(content).length > MAX_PATCH;
   return (
-    <form className="flex flex-col gap-4 rounded border border-line bg-surface p-4" onSubmit={(event) => {
+    <form className="panel flex flex-col gap-4 p-5 sm:p-6" onSubmit={(event) => {
       event.preventDefault();
       void run(async () => {
         const filename = source === 'file' ? file!.name : 'pasted.diff';
@@ -241,8 +256,8 @@ const StagedForm: React.FC<{ projects: Project[] }> = ({ projects }) => {
   const [project, setProject] = useState(projects[0].slug);
   const [digest, setDigest] = useState('');
   return (
-    <details className="mt-10 rounded border border-line">
-      <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium">Validate a patch staged on the server</summary>
+    <details className="panel mt-8">
+      <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium hover:text-text">Validate a patch staged on the server</summary>
       <form className="flex max-w-xl flex-col gap-3 border-t border-line p-4" onSubmit={(event) => { event.preventDefault(); void queue(project, digest.trim()); }}>
         <label className="flex flex-col gap-1 text-sm font-medium">Project
           <select className={field} value={project} onChange={(event) => { setProject(event.target.value); clear(); }}>
@@ -270,12 +285,12 @@ export const PatchesView: React.FC = () => {
   const canUpload = isWriter(session) && usable.length > 0;
   return (
     <>
-      <PageHead title="Patches">
+      <PageHead title="Patches" eyebrow="Operations · uploads">
         {canUpload && <button type="button" className={uploading ? button : primary} aria-expanded={uploading} onClick={() => setUploading(!uploading)}>{uploading ? 'Close' : 'Upload a patch'}</button>}
       </PageHead>
       {isWriter(session) && projects.data && usable.length === 0 && <p className="mb-4 text-sm text-text-2">A patch needs a registered project first.</p>}
       {uploading && canUpload && <div className="mb-8"><UploadForm projects={usable} onDone={() => setUploading(false)} /></div>}
-      <div className="mb-4 flex flex-wrap gap-3"><ProjectFilter /></div>
+      <div className="mb-5 flex flex-wrap gap-3"><ProjectFilter /></div>
       <Loaded from={patches}>
         {(items) => items.length === 0 ? <Empty>No patch was uploaded{query.get('project') ? ' for this project' : ''}.</Empty> : (
           <Rows label="Patches">
@@ -284,7 +299,7 @@ export const PatchesView: React.FC = () => {
                 tag={patch.job_state ? <Tag state={patch.job_state}>Validation {words(patch.job_state).toLowerCase()}</Tag> : <Tag state="not_run">Not validated yet</Tag>}>
                 <span>{patch.project}</span>
                 <span><Time at={patch.uploaded_at} />{patch.uploaded_by && ` by ${patch.uploaded_by}`}</span>
-                <code>{patch.sha256.slice(0, 12)}</code>
+                <code className="text-[12px] text-text">{patch.sha256.slice(0, 12)}</code>
                 <span>{patch.size_bytes.toLocaleString('en-US')} bytes</span>
               </Row>
             ))}
@@ -310,13 +325,13 @@ export const PatchView: React.FC<{ sha256: string }> = ({ sha256: digest }) => {
     <Loaded page from={patch}>
       {(found) => (
         <>
-          <PageHead title={mine[0]?.filename ?? 'Patch'} back={{ label: 'Patches', href: operationsPath('patches') }} />
-          <div className="flex flex-col gap-10">
-            <Facts facts={[
+          <PageHead title={mine[0]?.filename ?? 'Patch'} eyebrow={`Operations · patch ${found.sha256.slice(0, 12)}`} back={{ label: 'Patches', href: operationsPath('patches') }} />
+          <div className="flex flex-col gap-8">
+            <div className="panel p-5 sm:p-6"><Facts facts={[
               ['SHA-256', <code key="s" className="break-all">{found.sha256}</code>],
               ['Changes', `${found.files.length} ${found.files.length === 1 ? 'file' : 'files'}, ${found.added} added, ${found.removed} removed`],
               ...mine.map((item): [string, React.ReactNode] => [`Uploaded for ${item.project}`, <><Time at={item.uploaded_at} />{item.uploaded_by && ` by ${item.uploaded_by}`}</>]),
-            ]} />
+            ]} /></div>
             <Section title="Validation">
               {/* The API lists the newest uploads only and cannot look one up by its digest. */}
               <Loaded from={uploads}>

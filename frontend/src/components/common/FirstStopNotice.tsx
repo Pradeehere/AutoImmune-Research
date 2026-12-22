@@ -15,7 +15,7 @@ interface FirstStopNoticeProps {
 export const FirstStopNotice: React.FC<FirstStopNoticeProps> = ({ problems, className = '' }) => {
   if (problems.length === 0) return null;
   return (
-    <div role="alert" className={`p-4 bg-danger-tint/30 border border-danger-line/50 rounded flex items-start gap-3 text-sm ${className}`}>
+    <div role="alert" className={`p-4 bg-danger-tint/30 border border-danger-line/50 rounded-xl flex items-start gap-3 text-sm ${className}`}>
       <AlertTriangle size={18} strokeWidth={1.75} className="text-danger-ink flex-shrink-0 mt-0.5" aria-hidden="true" />
       <div className="flex-1 min-w-0">
         <span className="font-semibold text-danger-ink block">Data inconsistency in the evidence snapshot: first-stop counts</span>

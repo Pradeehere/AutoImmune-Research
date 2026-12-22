@@ -57,7 +57,7 @@ export const MasterDetail: React.FC<MasterDetailProps> = ({
     if (detailOpen) lastOpened.current = detailKey;
   }, [detailOpen, detailKey]);
   return (
-    <div className="flex flex-col bg-page text-text lg:h-[calc(100dvh-56px)] lg:flex-none lg:overflow-hidden">
+    <div className="flex flex-col text-text lg:h-[calc(100dvh-88px)] lg:flex-none lg:overflow-hidden">
       {!detailOpen && <div role="heading" aria-level={1} className="px-4 py-3 text-[22px] font-bold leading-tight tracking-tight sm:px-6 lg:hidden">{title}</div>}
       <div className={`${detailOpen ? 'hidden lg:block' : ''} flex-shrink-0 border-b border-line bg-surface px-4 py-2 text-sm sm:px-6`}>{toolbar}</div>
       <div className="flex min-h-0 flex-1">
@@ -73,7 +73,7 @@ export const MasterDetail: React.FC<MasterDetailProps> = ({
           <div ref={listPane} className="relative min-h-0 flex-1 lg:overflow-y-auto">{list}</div>
         </aside>
         <div ref={pane} role="region" aria-label="Details" tabIndex={0} data-pane="detail"
-          className={`${detailOpen ? 'block' : 'hidden lg:block'} relative min-h-0 min-w-0 flex-1 bg-page lg:overflow-y-auto`}>
+          className={`${detailOpen ? 'block' : 'hidden lg:block'} relative min-h-0 min-w-0 flex-1 lg:overflow-y-auto`}>
           <button type="button" onClick={onBack}
             className="m-4 mb-0 flex min-h-11 items-center gap-2 rounded border border-line px-3 text-sm font-medium text-text-2 hover:bg-surface-2 lg:hidden">
             <ArrowLeft size={16} aria-hidden="true" /> {backLabel}
@@ -101,7 +101,7 @@ export const DetailMessage: React.FC<{ heading: string; children: React.ReactNod
   <div className="flex max-w-2xl flex-col items-start gap-4 px-4 py-8 sm:px-8">
     <h1 className="text-[22px] font-bold leading-tight tracking-tight text-text sm:text-[28px]">{heading}</h1>
     <div className="text-sm leading-relaxed text-text-2">{children}</div>
-    <button type="button" onClick={onAction} className="min-h-11 rounded border border-line-strong bg-page px-4 text-sm font-medium text-text hover:bg-surface-2">{action}</button>
+    <button type="button" onClick={onAction} className="min-h-11 rounded-lg border border-line-strong bg-surface px-4 text-sm font-medium text-text hover:bg-surface-2">{action}</button>
   </div>
 );
 

@@ -3,29 +3,35 @@ import { NamedOption } from '../../components/common/NamedOption';
 import { linkTo, useQuery } from '../../lib/router';
 import { operationsPath } from '../../lib/routes';
 import { useResource } from './client';
-import { button, field, link, Tag, Time } from './parts';
+import { button, field, link, smallLabel, Tag, Time } from './parts';
 import { jobLabel, jobTone, short, words, type Job, type Project, type Release } from './model';
 
-/** One record of a list: a link to its page, its state, and what identifies it. */
-export const Row: React.FC<{ to?: string; title: React.ReactNode; tag?: React.ReactNode; children?: React.ReactNode }> = ({ to, title, tag, children }) => (
-  <li className="flex flex-col gap-1 py-3 text-sm">
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-      {to ? <a {...linkTo(to)} className={`inline-flex min-h-9 min-w-0 items-center break-words text-base font-medium ${link}`}>{title}</a>
-        : <span className="min-w-0 break-words text-base font-medium">{title}</span>}
-      {tag}
+/**
+ * One record of a list, laid out as a row of a table: its short id in mono, a link to its page, what identifies it, and
+ * its state in words. On a narrow screen the same row stacks.
+ */
+export const Row: React.FC<{ to?: string; id?: string; title: React.ReactNode; tag?: React.ReactNode; children?: React.ReactNode }> = ({ to, id, title, tag, children }) => (
+  <li className="grid gap-x-6 gap-y-1.5 px-4 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        {id && <code className="text-[12px] text-text-3" title={id}>{short(id, 8)}</code>}
+        {to ? <a {...linkTo(to)} className={`inline-flex min-h-9 min-w-0 items-center break-words text-[15px] font-medium ${link}`}>{title}</a>
+          : <span className="inline-flex min-h-9 min-w-0 items-center break-words text-[15px] font-medium">{title}</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-text-2 empty:hidden">{children}</div>
     </div>
-    <div className="flex flex-wrap gap-x-5 gap-y-1 text-text-2">{children}</div>
+    {tag && <div className="flex min-w-0 sm:justify-end">{tag}</div>}
   </li>
 );
 export const Rows: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-  <ul role="list" aria-label={label} className="divide-y divide-line border-y border-line">{children}</ul>
+  <ul role="list" aria-label={label} className="panel divide-y divide-line">{children}</ul>
 );
 export const Hash: React.FC<{ name: string; value: string | null | undefined }> = ({ name, value }) => (
-  <span title={value ?? undefined}>{name} <code>{short(value)}</code></span>
+  <span title={value ?? undefined}>{name} <code className="text-[12px] text-text">{short(value)}</code></span>
 );
 
 export const JobRow: React.FC<{ job: Job }> = ({ job }) => (
-  <Row to={operationsPath('jobs', job.id)} title={`${words(job.kind)}${job.project ? ` of ${job.project}` : ''}`}
+  <Row to={operationsPath('jobs', job.id)} id={job.id} title={`${words(job.kind)}${job.project ? ` of ${job.project}` : ''}`}
     tag={<Tag state={jobTone(job)}>{jobLabel(job)}</Tag>}>
     <Time at={job.created_at} />
     {job.patch_sha256 && <Hash name="patch" value={job.patch_sha256} />}
@@ -35,7 +41,7 @@ export const JobRow: React.FC<{ job: Job }> = ({ job }) => (
   </Row>
 );
 export const ReleaseRow: React.FC<{ release: Release }> = ({ release }) => (
-  <Row to={operationsPath('releases', release.id)} title={`Release of ${release.binding.project}`} tag={<Tag state={release.state} />}>
+  <Row to={operationsPath('releases', release.id)} id={release.id} title={`Release of ${release.binding.project}`} tag={<Tag state={release.state} />}>
     <Time at={release.created_at} />
     <Hash name="patch" value={release.binding.patch_sha256} />
     <span>requested by {release.requested_by}</span>
@@ -47,8 +53,8 @@ export const ReleaseRow: React.FC<{ release: Release }> = ({ release }) => (
 export const Filter: React.FC<{ name: string; label: string; all: string; options: Array<[string, string]> }> = ({ name, label, all, options }) => {
   const [query, setQuery] = useQuery();
   return (
-    <label className="flex min-w-[10rem] flex-1 flex-col gap-1 text-sm font-medium sm:max-w-[16rem]">
-      {label}
+    <label className="flex min-w-[10rem] flex-1 flex-col gap-1.5 text-sm sm:max-w-[16rem]">
+      <span className={smallLabel}>{label}</span>
       <select className={field} value={query.get(name) ?? ''} onChange={(event) => setQuery({ [name]: event.target.value, cursor: null, before: null })}>
         <option value="">{all}</option>
         <NamedOption value={query.get(name) ?? ''} known={options.map(([value]) => value)} />
@@ -66,7 +72,7 @@ export const Pager: React.FC<{ param: 'cursor' | 'before'; next: string | number
   const [query, setQuery] = useQuery();
   if (!query.get(param) && next === null) return null;
   return (
-    <div className="mt-4 flex flex-wrap gap-2">
+    <div className="mt-5 flex flex-wrap gap-2">
       {query.get(param) && <button type="button" className={button} onClick={() => setQuery({ [param]: null }, true)}>Newest</button>}
       {next !== null && <button type="button" className={button} onClick={() => { setQuery({ [param]: String(next) }, true); window.scrollTo({ top: 0 }); }}>Older</button>}
     </div>

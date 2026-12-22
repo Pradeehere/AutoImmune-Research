@@ -259,7 +259,8 @@ describe('the focus after a change of page', () => {
 
 describe('the contrast of small text', () => {
   const css = readFileSync('src/styles/globals.css', 'utf-8');
-  const [light, dark] = [css.indexOf('\n:root {'), css.indexOf('\n:root[data-theme="dark"] {')].map((from) => {
+  // Dark is the default theme (":root,\n:root[data-theme=dark]"); light is the alternative.
+  const [light, dark] = [css.indexOf('\n:root[data-theme="light"] {'), css.indexOf('\n:root[data-theme="dark"] {')].map((from) => {
     const block = css.slice(from, css.indexOf('\n}', from));
     return (name: string) => new RegExp(`--${name}: (#[0-9A-F]{6})`, 'i').exec(block)![1];
   });
@@ -267,6 +268,7 @@ describe('the contrast of small text', () => {
     .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
   const contrast = (a: string, b: string) => { const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y); return (high + 0.05) / (low + 0.05); };
   it('is at least 4.5:1 for the excluded mark in an open row and the counts in a hovered button', () => {
+    assert.ok(css.indexOf('\n:root[data-theme="light"] {') >= 0 && css.indexOf('\n:root[data-theme="dark"] {') >= 0, 'both theme blocks found');
     for (const theme of [light, dark]) for (const [ink, ground] of [['warning-ink', 'selected'], ['warning-ink', 'warning-tint'], ['text-2', 'control-hover']]) {
       const ratio = contrast(theme(ink), theme(ground));
       assert.ok(ratio >= 4.5, `${ink} on ${ground}: ${ratio.toFixed(2)}`);

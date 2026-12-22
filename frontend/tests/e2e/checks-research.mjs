@@ -190,6 +190,8 @@ export function researchChecks({ check, assert, settle, cramped, base, snapshot 
       HTMLCanvasElement.prototype.getContext = function getContext(kind, options) {
         if (kind !== 'webgl') return real.call(this, kind, options);
         const gl = real.call(this, kind, { ...options, failIfMajorPerformanceCaveat: false });
+        // The particle figure's one stage canvas has its own context (and its own slow-frame rule); this check is about the header.
+        if (this.hasAttribute('data-agent-stage')) return gl;
         window.water = { gl };
         if (gl) { const extension = gl.getExtension.bind(gl); gl.getExtension = (name) => (name === 'WEBGL_debug_renderer_info' ? null : extension(name)); }
         return gl;

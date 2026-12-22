@@ -3,13 +3,12 @@ import React, { useState } from 'react';
 import { DiffViewer } from '../../components/common/DiffViewer';
 import { linkTo, useQuery } from '../../lib/router';
 import { operationsPath } from '../../lib/routes';
+import { cueForRelease } from '../../components/agent';
 import { api, useOperations, useResource, type ApiError } from './client';
+import { FocusCue, NEWEST_RELEASES as NEWEST, useReleaseList as useReleases } from './live';
 import { Filter, ReleaseRow, Rows } from './lists';
-import { button, Confirm, danger, Empty, EventList, Facts, field, GateTable, link, Loaded, PageHead, primary, Section, Steps, Tag, Time, useAction, useConfirm } from './parts';
+import { button, Confirm, danger, Empty, EventList, Facts, field, GateTable, link, Loaded, PageHead, primary, Section, smallLabel, Steps, Tag, Time, useAction, useConfirm } from './parts';
 import { TERMINAL_RELEASE_STATES, actionAllowed, releaseSteps, whyNoVerdict, words, type Release, type ReleaseAction, type ReleaseEvidence, type Session } from './model';
-
-const NEWEST = 100;
-const useReleases = () => useResource<Release[]>(`/v1/releases?limit=${NEWEST}`, ['release']);
 
 /** The API gives the newest releases only: beside a full list there may be older ones that are not shown. */
 const among = (releases: Release[]) => (releases.length === NEWEST ? ` among the newest ${NEWEST}` : '');
@@ -21,7 +20,7 @@ export const Approvals: React.FC<{ releases: Release[]; session: Session }> = ({
   const waiting = releases.filter((release) => release.state === 'awaiting_approval');
   const decided = releases.filter((release) => release.approval);
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-8">
       <Section title={`Waiting (${waiting.length})`}>
         {waiting.length === 0 ? <Empty>No release{among(releases)} is waiting for approval.</Empty> : (
           <>
@@ -44,7 +43,7 @@ export const ApprovalsView: React.FC = () => {
   const { session } = useOperations();
   return (
     <>
-      <PageHead title="Approvals" />
+      <PageHead title="Approvals" eyebrow="Operations · human review" />
       <Loaded from={useReleases()}>{(releases) => <Approvals releases={releases} session={session} />}</Loaded>
     </>
   );
@@ -57,8 +56,8 @@ export const ReleasesView: React.FC = () => {
   const state = query.get('state');
   return (
     <>
-      <PageHead title="Releases" />
-      <div className="mb-4 flex flex-wrap gap-3"><Filter name="state" label="State" all="All states" options={STATES} /></div>
+      <PageHead title="Releases" eyebrow="Operations · deployments" />
+      <div className="mb-5 flex flex-wrap gap-3"><Filter name="state" label="State" all="All states" options={STATES} /></div>
       <Loaded from={useReleases()}>
         {(releases) => {
           const shown = state ? releases.filter((release) => release.state === state) : releases;
@@ -118,59 +117,76 @@ export const ReleaseView: React.FC<{ id: string }> = ({ id }) => {
         const noVerdict = whyNoVerdict(release, session);
         return (
           <>
-            <PageHead title={`Release of ${binding.project}`} back={{ label: 'Releases', href: operationsPath('releases') }}><Tag state={release.state} /></PageHead>
-            <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_320px]">
-              <div className="flex min-w-0 flex-col gap-10">
+            <FocusCue cue={cueForRelease(release)} />
+            <PageHead title={`Release of ${binding.project}`} eyebrow="Operations · release review" back={{ label: 'Releases', href: operationsPath('releases') }}>
+              <Tag state={release.state} />
+            </PageHead>
+            <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-10">
+              <div className="flex min-w-0 flex-col gap-8">
                 {problems.length > 0 && (
-                  <div role="alert" className="rounded border border-danger-line/50 bg-danger-tint/40 px-4 py-3 text-sm">
+                  <div role="alert" className="rounded-xl border border-danger-line bg-danger-tint px-5 py-4 text-sm">
                     <p className="font-medium text-danger-ink">This evidence cannot be trusted</p>
                     <ul className="mt-1 list-disc pl-5">{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>
                   </div>
                 )}
-                {outcome?.reason && <p className="break-words rounded border border-line bg-surface px-4 py-3 text-sm"><span className="font-medium">Outcome:</span> {outcome.reason}</p>}
+                {outcome?.reason && <p className="panel break-words px-5 py-4 text-sm"><span className="font-medium">Outcome:</span> {outcome.reason}</p>}
                 <Section title="Decision">
-                  <div className="flex flex-col gap-3 text-sm">
-                    <p className="flex flex-wrap items-center gap-3"><Tag state={decision.decision}>{decision.decision}</Tag><span>{TIERS[decision.decision]}</span></p>
-                    {decision.reasons.length > 0 && <ul className="list-disc pl-5 text-text-2">{decision.reasons.map((reason) => <li key={reason} className="break-words">{reason}</li>)}</ul>}
+                  {/* The one place a person decides: calm, with the policy's own reasons above the actions it allows. */}
+                  <div data-review="" className={`panel flex flex-col gap-4 p-5 text-sm sm:p-6 ${release.state === 'awaiting_approval' ? 'border-warning-line' : ''}`}>
+                    <p className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <Tag state={decision.decision}>{decision.decision}</Tag>
+                      {decision.tier && <span className="font-mono text-[12px] text-text-3">tier {decision.tier}</span>}
+                      <span className="text-text-2">{TIERS[decision.decision]}</span>
+                    </p>
+                    {decision.reasons.length > 0 && (
+                      <div>
+                        <p className={smallLabel}>Reasons recorded by the decision rules</p>
+                        <ul className="mt-2 list-disc pl-5 leading-relaxed text-text-2">{decision.reasons.map((reason) => <li key={reason} className="break-words">{reason}</li>)}</ul>
+                      </div>
+                    )}
                     {release.state === 'awaiting_approval' && implications.length > 0 && (
-                      <><h3 className="mt-2 font-medium">If it is approved</h3>
-                        <ul className="list-disc pl-5 text-text-2">{implications.map((note) => <li key={note}>{note}</li>)}</ul></>
+                      <div className="border-t border-line pt-4"><h3 className="font-medium">If it is approved</h3>
+                        <ul className="mt-2 list-disc pl-5 leading-relaxed text-text-2">{implications.map((note) => <li key={note}>{note}</li>)}</ul></div>
                     )}
                     {approval && (
-                      <p className="break-words">
+                      <p className="break-words border-t border-line pt-4">
                         {approval.verdict === 'approve' ? 'Approved' : 'Rejected'} by <span className="font-medium">{approval.reviewer}</span>, <Time at={approval.recorded_at} />
                         {approval.comment && <span className="mt-1 block whitespace-pre-wrap text-text-2">{approval.comment}</span>}
                       </p>
                     )}
                     {noVerdict && <p className="text-text-2">{noVerdict}</p>}
-                    <div className="flex flex-wrap gap-3 empty:hidden">
+                    <div className="flex flex-wrap gap-3 border-t border-line pt-4 empty:hidden">
                       {may('approve') && problems.length === 0 && <button type="button" className={primary} onClick={() => ask('approve')}>Approve</button>}
                       {may('reject') && <button type="button" className={danger} onClick={() => ask('reject')}>Reject</button>}
                       {may('abort') && !release.abort_requested_at && <button type="button" className={button} onClick={() => ask('abort')}>Abort</button>}
-                      {release.abort_requested_at && may('abort') && <span>An abort was requested.</span>}
+                      {release.abort_requested_at && may('abort') && <span className="self-center">An abort was requested.</span>}
                     </div>
                     {late}
                   </div>
                 </Section>
                 <Section title="What this release is">
-                  <Facts facts={[
-                    ['Requested', <><Time at={release.created_at} /> by {release.requested_by}</>],
-                    ['Environment', release.environment ?? 'not recorded'],
-                    ['Patch', <a key="p" {...linkTo(operationsPath('patches', binding.patch_sha256))} className={`break-all ${link}`}><code>{binding.patch_sha256}</code></a>],
-                    ['Source revision', <code key="r" className="break-all">{binding.revision}</code>],
-                    ['Files changed', changes ? changes.files.map((file) => <code key={file.path} className="block break-all">{file.path} (+{file.added} -{file.removed})</code>) : 'could not be read'],
-                    ['Origin', 'Uploaded or staged patch. It has no incident or diagnosis, so the overfitting check did not run.'],
-                    ['Binding digest', <code key="b" className="break-all">{release.binding_sha256}</code>],
-                    ['Release', <code key="i" className="break-all">{release.id}</code>],
-                  ]} />
+                  <div className="panel p-5 sm:p-6">
+                    <Facts facts={[
+                      ['Project', binding.project],
+                      ['Requested', <><Time at={release.created_at} /> by {release.requested_by}</>],
+                      ['Patch', <a key="p" {...linkTo(operationsPath('patches', binding.patch_sha256))} className={`break-all ${link}`}><code>{binding.patch_sha256}</code></a>],
+                      ['Source revision', <code key="r" className="break-all">{binding.revision}</code>],
+                      ['Environment', release.environment ?? 'not recorded'],
+                      ['Files changed', changes ? changes.files.map((file) => <code key={file.path} className="block break-all">{file.path} (+{file.added} -{file.removed})</code>) : 'could not be read'],
+                      ['Origin', 'Uploaded or staged patch. It has no incident or diagnosis, so the overfitting check did not run.'],
+                      ['Binding digest', <code key="b" className="break-all">{release.binding_sha256}</code>],
+                      ['Release', <code key="i" className="break-all">{release.id}</code>],
+                    ]} />
+                  </div>
                 </Section>
                 <Section title="Validation evidence" aside={validation && <a {...linkTo(operationsPath('jobs', validation.id))} className={`min-h-9 py-1.5 text-sm ${link}`}>Open the job</a>}>
                   {validation?.report ? <GateTable gates={validation.report.gates} baseline={validation.report.baseline_target} /> : <Empty>No validation evidence could be read.</Empty>}
                 </Section>
                 <Section title="Changes"><DiffViewer diffText={diff} /></Section>
               </div>
-              <div className="flex min-w-0 flex-col gap-10">
-                <Section title="Progress"><Steps label="Progress of this release" steps={releaseSteps(release, timeline)} /></Section>
+              <div className="flex min-w-0 flex-col gap-8">
+                <Section title="Progress"><Steps label="Progress of this release" steps={releaseSteps(release, timeline)}
+                  activeTone={release.state === 'running' ? 'info' : release.state === 'awaiting_approval' ? 'warning' : 'neutral'} /></Section>
                 <Section title="Events"><EventList label="Events of this release" events={[...timeline].reverse()} /></Section>
               </div>
             </div>

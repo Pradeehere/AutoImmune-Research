@@ -1,6 +1,9 @@
 import React, { useMemo } from 'react';
 import { CandidateRecord, RunRecord } from '../../types/evidence';
 import { DiffViewer } from '../../components/common/DiffViewer';
+import { StatusBadge } from '../../components/common/StatusBadge';
+import { AgentAnchor, cueForStage } from '../../components/agent';
+import { RecordedChip } from '../../components/research/ResearchFrame';
 import { GateTable } from '../../components/common/GateTable';
 import { DetailMessage, DetailState, ListRow, MasterDetail, OutsideFilters } from '../../components/common/MasterDetail';
 import { NamedOption } from '../../components/common/NamedOption';
@@ -204,7 +207,8 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
   const excluded = currentRun?.is_excluded === true;
   const targetFile = currentCandidate.files_touched?.[0] ?? null;
   const riskTier = currentCandidate.decision?.tier ? String(currentCandidate.decision.tier).toUpperCase() : 'NOT RECORDED';
-  const decisionText = currentCandidate.decision?.decision || 'No decision recorded';
+  const decisionValue = currentCandidate.decision?.decision || null;
+  const decisionText = decisionValue || 'No decision recorded';
   const oracleLabel = currentCandidate.offline_oracle_label || 'no label recorded';
   const cohortLabel = candidateOrigin(currentCandidate);
   const gatesPassedCount = gatesPassed(currentCandidate);
@@ -214,6 +218,11 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
   const v3 = currentCandidate.gates?.V3;
   const v3Status = v3?.status ?? 'unknown';
   const v3Pass = semgrepPass(v3?.log_tail);
+  const files = Array.isArray(currentCandidate.files_touched) ? currentCandidate.files_touched : [];
+  // The figure reads the record: the decision once one is recorded, the evidence before that. Both recorded, never live.
+  const figure = decisionValue
+    ? cueForStage('decision', `Decision: ${decisionText}`)
+    : cueForStage('evidence', 'Reading the patch');
 
   return (
     <MasterDetail {...frame}
@@ -221,187 +230,204 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
         <div className="flex flex-col">
           {!filteredCandidates.includes(summaryCandidate) && <OutsideFilters what="candidate" onClear={() => setQuery(NO_FILTERS)} />}
           {/* Candidate Header */}
-          <div className="px-4 pb-2 pt-4 sm:px-8 sm:pt-6">
-            <h1 className="text-[22px] font-bold leading-tight tracking-tight text-text sm:text-[28px]">
-              {faultName(runs, currentCandidate.fault_id)}, {decisionText}
-            </h1>
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-text-3">
-              <span>Candidate ID: <code className="break-all text-sm text-text">{currentCandidate.candidate_id}</code></span>
-              <span>Run ID: <code className="break-all text-sm text-text-2">{currentCandidate.run_id}</code></span>
-              <span>Origin: <strong className="text-text font-medium">{cohortLabel}</strong></span>
-              <span>Target File: <code className="break-all">{targetFile ?? 'not recorded'}</code></span>
-              {onSelectRun && (
-                <button
-                  onClick={() => onSelectRun(currentCandidate.run_id)}
-                  className="min-h-11 lg:min-h-9 px-2.5 rounded border border-line bg-page text-text-2 hover:bg-surface-2 hover:text-text transition-colors flex items-center gap-1.5 text-sm font-medium"
-                >
-                  <span>Open run in Pipeline Explorer</span>
-                  <ArrowRight size={14} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-            {excluded && (
-              <div className="mt-3 p-3 bg-warning-tint/30 border border-warning-line/50 rounded flex items-start gap-2 text-sm">
-                <AlertTriangle size={16} className="text-warning-ink flex-shrink-0 mt-0.5" aria-hidden="true" />
-                <span className="text-text-2">
-                  <strong className="text-warning-ink">Excluded run:</strong> this record's run is excluded from the analysis.{' '}
-                  {currentRun?.exclusion_reason ?? 'No reason recorded.'}
-                </span>
+          <div className="relative isolate px-4 pb-2 pt-4 sm:px-8 sm:pt-6">
+            <div aria-hidden="true" className="grid-lines pointer-events-none absolute inset-0 -z-10 opacity-50" />
+            <div className="flex items-start gap-6">
+              <div className="min-w-0 flex-1">
+                <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <span className="eyebrow">Recorded candidate · patch review</span>
+                  <RecordedChip>Historical · not live</RecordedChip>
+                </div>
+                <h1 className="text-[22px] font-semibold leading-tight tracking-tight text-text sm:text-[28px]">
+                  {faultName(runs, currentCandidate.fault_id)}, {decisionText}
+                </h1>
+                <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-text-3">
+                  <span>Candidate ID: <code className="break-all font-mono text-[13px] text-text">{currentCandidate.candidate_id}</code></span>
+                  <span>Run ID: <code className="break-all font-mono text-[13px] text-text-2">{currentCandidate.run_id}</code></span>
+                  <span>Origin: <strong className="font-medium text-text">{cohortLabel}</strong></span>
+                  <span>Target File: <code className="break-all font-mono text-[13px]">{targetFile ?? 'not recorded'}</code></span>
+                  {onSelectRun && (
+                    <button
+                      onClick={() => onSelectRun(currentCandidate.run_id)}
+                      className="flex min-h-11 items-center gap-1.5 rounded-md border border-line-strong px-3 text-sm font-medium text-text-2 transition-colors hover:bg-surface-2 hover:text-text lg:min-h-9"
+                    >
+                      <span>Open run in Pipeline Explorer</span>
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                {excluded && (
+                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-warning-line/50 bg-warning-tint/30 p-3 text-sm">
+                    <AlertTriangle size={16} className="mt-0.5 flex-shrink-0 text-warning-ink" aria-hidden="true" />
+                    <span className="text-text-2">
+                      <strong className="text-warning-ink">Excluded run:</strong> this record's run is excluded from the analysis.{' '}
+                      {currentRun?.exclusion_reason ?? 'No reason recorded.'}
+                    </span>
+                  </div>
+                )}
               </div>
-            )}
+              <div className="hidden w-[260px] flex-shrink-0 sm:block">
+                <AgentAnchor cue={figure} className="relative h-[160px] w-full" />
+              </div>
+            </div>
           </div>
 
           {/* Key Figures Strip */}
           <section className="my-4 px-4 sm:px-8" aria-label="Key Candidate Metrics">
-            <div className="border-y border-line grid grid-cols-2 bg-surface/50 py-2 sm:py-4 md:grid-cols-3 2xl:grid-cols-6">
-              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
-                <span className="text-sm text-text-3 font-medium">Policy Decision</span>
-                <span className={`break-words text-lg font-bold tracking-tight sm:text-xl ${
-                  decisionText === 'AUTO_APPLY' ? 'text-success-ink' : decisionText === 'REJECT' ? 'text-danger-ink' : decisionText === 'ESCALATE' ? 'text-warning-ink' : 'text-text-2'
-                }`}>
-                  {decisionText}
-                </span>
-              </div>
-
-              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
-                <span className="text-sm text-text-3 font-medium">Assigned Risk Tier</span>
-                <span className={`break-words text-lg font-bold tracking-tight sm:text-xl ${
-                  riskTier === 'LOW' ? 'text-success-ink' : riskTier === 'HIGH' ? 'text-danger-ink' : riskTier === 'MEDIUM' ? 'text-warning-ink' : 'text-text-2'
-                }`}>
-                  {riskTier}
-                </span>
-              </div>
-
-              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
-                <span className="text-sm text-text-3 font-medium">Gates Passed</span>
-                <span className="break-words text-lg font-bold tracking-tight sm:text-xl text-text tabular-nums">{gatesPassedCount}</span>
-              </div>
-
-              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
-                <span className="text-sm text-text-3 font-medium">First Stop</span>
-                <span className="text-base font-bold tracking-tight text-text">{firstStopLabel}</span>
-              </div>
-
-              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
-                <span className="text-sm text-text-3 font-medium">Deployment Status</span>
-                <span className={`break-words text-lg font-bold tracking-tight sm:text-xl ${
-                  deploymentStatus === 'promoted' ? 'text-success-ink' : deploymentStatus === 'rolled back' ? 'text-danger-ink' : 'text-text'
-                }`}>
-                  {deploymentStatus}
-                </span>
-              </div>
-
-              <div className="flex min-w-0 flex-col gap-1 p-3 sm:px-4 sm:py-2">
-                <span className="text-sm text-text-3 font-medium">Post-Hoc Oracle Label</span>
-                <span className="break-words text-lg font-bold tracking-tight sm:text-xl text-text">{oracleLabel}</span>
+            <div className="panel overflow-hidden">
+              <div className="grid grid-cols-2 gap-px bg-line md:grid-cols-3 2xl:grid-cols-6">
+                <Cell label="Policy Decision" tone={decisionText === 'AUTO_APPLY' ? 'success' : decisionText === 'REJECT' ? 'danger' : decisionText === 'ESCALATE' ? 'warning' : 'muted'}>{decisionText}</Cell>
+                <Cell label="Assigned Risk Tier" tone={riskTier === 'LOW' ? 'success' : riskTier === 'HIGH' ? 'danger' : riskTier === 'MEDIUM' ? 'warning' : 'muted'}>{riskTier}</Cell>
+                <Cell label="Gates Passed">{gatesPassedCount}</Cell>
+                <Cell label="First Stop" small>{firstStopLabel}</Cell>
+                <Cell label="Deployment Status" tone={deploymentStatus === 'promoted' ? 'success' : deploymentStatus === 'rolled back' ? 'danger' : undefined}>{deploymentStatus}</Cell>
+                <Cell label="Post-Hoc Oracle Label">{oracleLabel}</Cell>
               </div>
             </div>
           </section>
 
           {/* Main Inspection Area */}
           {!ready && detail.state !== 'ready' && currentCandidate.diff_snippet === undefined ? <DetailState state={detail.state} error={detail.error} retry={detail.retry} /> : (
-          <div className="flex flex-col gap-10 px-4 py-4 sm:px-8">
-            <div className="flex min-w-0 flex-col gap-6">
+          <div className="flex flex-col gap-8 px-4 py-4 sm:px-8">
+            <div className="grid min-w-0 grid-cols-1 items-start gap-6 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
               {/* V0-V3 Gate Matrix */}
-              <div>
-                <div className="flex items-center justify-between pb-3 border-b border-line mb-3">
-                  <h2 className="text-[20px] font-semibold text-text">
-                    Validation Gates V0–V3
-                  </h2>
+              <section className="panel min-w-0 p-4 sm:p-5" aria-labelledby="gates-heading">
+                <div className="mb-3 flex flex-wrap items-end justify-between gap-2 border-b border-line pb-3">
+                  <div>
+                    <p className="eyebrow">Gate evidence · executed in the sandbox</p>
+                    <h2 id="gates-heading" className="mt-1 text-[20px] font-semibold tracking-tight text-text">
+                      Validation Gates V0–V3
+                    </h2>
+                  </div>
                   <span className="text-sm text-text-3">Docker sandbox: <code>--network none</code></span>
                 </div>
 
                 <GateTable candidate={currentCandidate} label="Validation gates of this candidate" />
-              </div>
+              </section>
 
-              {/* Semgrep V3 */}
-              <div>
-                <h2 className="mb-2 text-base font-semibold text-text">
-                  Semgrep Differential Security Audit
-                </h2>
-                {v3Status === 'fail' ? (
-                  <div className="bg-danger-tint/20 border border-danger-line/40 rounded p-4 text-sm flex flex-col gap-2">
-                    <div className="flex items-center gap-2 text-danger-ink font-semibold">
-                      <ShieldAlert size={16} />
-                      <span>New high-severity finding compared with the unpatched code</span>
+              <div className="flex min-w-0 flex-col gap-6">
+                {/* Decision, tier, reasons and approval */}
+                <section className="panel p-4 sm:p-5" aria-labelledby="decision-heading">
+                  <p className="eyebrow">Decision · fixed rules</p>
+                  <h2 id="decision-heading" className="mb-3 mt-1 text-base font-semibold text-text">
+                    Decision Engine Deterministic Rules
+                  </h2>
+                  <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <StatusBadge status={decisionValue ?? 'not recorded'} />
+                    <span className="chip" data-tone={riskTier === 'LOW' ? 'success' : riskTier === 'HIGH' ? 'danger' : riskTier === 'MEDIUM' ? 'warning' : undefined}>Tier {riskTier}</span>
+                  </div>
+                  <ul className="list-inside list-disc space-y-1.5 rounded-lg border border-line bg-surface-2 p-4 text-sm text-text-2">
+                    {currentCandidate.decision?.reasons && currentCandidate.decision.reasons.length > 0 ? (
+                      currentCandidate.decision.reasons.map((r, i) => <li key={i}>{r}</li>)
+                    ) : (
+                      <li className="list-none text-text-3">No decision reasons recorded.</li>
+                    )}
+                  </ul>
+                  <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-line pt-3 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="text-[13px] font-medium text-text-3">Approval</dt>
+                      <dd className="mt-0.5 text-text">
+                        {decisionValue === 'ESCALATE'
+                          ? 'Required: an escalated patch deploys only after a person approves it'
+                          : decisionValue === 'AUTO_APPLY'
+                          ? 'Not required (AUTO_APPLY)'
+                          : decisionValue === 'REJECT'
+                          ? 'Not applicable: a REJECT is never deployed'
+                          : 'Unknown: no decision recorded'}
+                      </dd>
                     </div>
-                    <p className="text-text-2 leading-relaxed">
-                      Gate V3 compares Semgrep findings with the unpatched code. Only <strong>NEW</strong> high-severity findings fail it.
+                    <div>
+                      <dt className="text-[13px] font-medium text-text-3">Recorded approval</dt>
+                      <dd className="mt-0.5 font-mono text-[13px] text-text">
+                        {currentCandidate.approval_source ?? 'none recorded'}
+                        {currentCandidate.approval_answer ? ` (answer: ${currentCandidate.approval_answer})` : ''}
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+
+                {/* Semgrep V3 */}
+                <section className="panel p-4 sm:p-5" aria-labelledby="security-heading">
+                  <p className="eyebrow">V3 · security findings</p>
+                  <h2 id="security-heading" className="mb-3 mt-1 text-base font-semibold text-text">
+                    Semgrep Differential Security Audit
+                  </h2>
+                  {v3Status === 'fail' ? (
+                    <div className="flex flex-col gap-2 rounded-lg border border-danger-line/50 bg-danger-tint/30 p-4 text-sm">
+                      <div className="flex items-center gap-2 font-semibold text-danger-ink">
+                        <ShieldAlert size={16} aria-hidden="true" />
+                        <span>New high-severity finding compared with the unpatched code</span>
+                      </div>
+                      <p className="leading-relaxed text-text-2">
+                        Gate V3 compares Semgrep findings with the unpatched code. Only <strong>NEW</strong> high-severity findings fail it.
+                      </p>
+                      <div className="rounded-md border border-line bg-page p-3 font-mono text-[13px] text-danger-ink [overflow-wrap:anywhere]">
+                        <code>{v3?.log_tail?.trim() || 'no log tail recorded'}</code>
+                      </div>
+                    </div>
+                  ) : v3Status === 'not_run' ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-2 p-4 text-sm text-text-3">
+                      <span>Semgrep differential scan was not executed because a prior gate stopped the candidate.</span>
+                      <span className="flex items-center gap-1 font-medium text-text-3">
+                        <Minus size={14} aria-hidden="true" /> Not Executed
+                      </span>
+                    </div>
+                  ) : v3Status === 'pass' ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-2 p-4 text-sm text-text-2">
+                      <span className="min-w-0 [overflow-wrap:anywhere]">Compared with the unpatched code: {v3Pass.text}.</span>
+                      <span className="flex items-center gap-1 font-semibold text-success-ink">
+                        <Check size={14} strokeWidth={2.5} aria-hidden="true" /> {v3Pass.clean ? 'Clean' : 'Passed'}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-warning-line/50 bg-warning-tint/30 p-4 text-sm text-text-2">
+                      Semgrep did not complete (status {v3Status}). A tool error, a timeout or a missing record is not a pass.
+                    </div>
+                  )}
+                </section>
+
+                {/* Offline Oracle Note */}
+                {currentCandidate.offline_oracle_note && (
+                  <section className="panel-quiet p-4 sm:p-5" aria-labelledby="oracle-heading">
+                    <p className="eyebrow">Post-hoc · never seen by the pipeline</p>
+                    <h2 id="oracle-heading" className="mb-2 mt-1 text-base font-semibold text-text">
+                      Offline Oracle Evaluation Note
+                    </h2>
+                    <p className="text-sm leading-relaxed text-text-2">
+                      {currentCandidate.offline_oracle_note}
+                      {labelWithoutRun(currentCandidate) && <span className="mt-2 block font-medium text-text">No record of a hidden-test run exists for this label.</span>}
                     </p>
-                    <div className="bg-surface p-3 rounded border border-line text-sm text-danger-ink">
-                      <code>{v3?.log_tail?.trim() || 'no log tail recorded'}</code>
-                    </div>
-                  </div>
-                ) : v3Status === 'not_run' ? (
-                  <div className="bg-surface border border-line rounded p-4 text-sm text-text-3 flex items-center justify-between">
-                    <span>Semgrep differential scan was not executed because a prior gate stopped the candidate.</span>
-                    <span className="text-text-3 font-medium flex items-center gap-1">
-                      <Minus size={14} /> Not Executed
-                    </span>
-                  </div>
-                ) : v3Status === 'pass' ? (
-                  <div className="bg-surface border border-line rounded p-4 text-sm text-text-2 flex items-center justify-between gap-3">
-                    <span className="min-w-0 [overflow-wrap:anywhere]">Compared with the unpatched code: {v3Pass.text}.</span>
-                    <span className="text-success-ink font-semibold flex items-center gap-1">
-                      <Check size={14} strokeWidth={2.5} /> {v3Pass.clean ? 'Clean' : 'Passed'}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="bg-warning-tint/20 border border-warning-line/40 rounded p-4 text-sm text-text-2">
-                    Semgrep did not complete (status {v3Status}). A tool error, a timeout or a missing record is not a pass.
-                  </div>
+                  </section>
                 )}
               </div>
-
-              {/* Decision reasons */}
-              <div>
-                <h2 className="mb-2 text-base font-semibold text-text">
-                  Decision Engine Deterministic Rules
-                </h2>
-                <ul className="list-disc list-inside space-y-1.5 text-sm text-text-2 bg-surface p-4 rounded border border-line">
-                  {currentCandidate.decision?.reasons && currentCandidate.decision.reasons.length > 0 ? (
-                    currentCandidate.decision.reasons.map((r, i) => <li key={i}>{r}</li>)
-                  ) : (
-                    <li className="list-none text-text-3">No decision reasons recorded.</li>
-                  )}
-                </ul>
-              </div>
-
-              {/* Offline Oracle Note */}
-              {currentCandidate.offline_oracle_note && (
-                <div>
-                  <h2 className="mb-2 text-base font-semibold text-text">
-                    Offline Oracle Evaluation Note
-                  </h2>
-                  <p className="text-sm text-text-2 bg-surface p-4 rounded border border-line leading-relaxed">
-                    {currentCandidate.offline_oracle_note}
-                    {labelWithoutRun(currentCandidate) && <span className="mt-2 block font-medium text-text">No record of a hidden-test run exists for this label.</span>}
-                  </p>
-                </div>
-              )}
             </div>
 
             {/* Diff */}
-            <div className="flex min-w-0 flex-col gap-4">
-              <div className="flex items-center justify-between pb-3 border-b border-line">
-                <div className="flex items-center gap-2">
-                  <FileCode size={18} className="text-lead-ink" aria-hidden="true" />
-                  <h2 className="text-base font-semibold text-text">Candidate Diff</h2>
+            <section className="flex min-w-0 flex-col gap-4" aria-labelledby="diff-heading">
+              <div className="flex flex-wrap items-end justify-between gap-2 border-b border-line pb-3">
+                <div>
+                  <p className="eyebrow">Patch · as recorded</p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <FileCode size={18} className="text-text-3" aria-hidden="true" />
+                    <h2 id="diff-heading" className="text-[20px] font-semibold tracking-tight text-text">Candidate Diff</h2>
+                  </div>
                 </div>
-                <span className="text-sm text-text-3 tabular-nums">
+                <span className="font-mono text-[12px] tabular-nums text-text-3">
                   {diffLines == null ? `changed lines: ${UNKNOWN}` : `${diffLines} changed lines`}
                 </span>
               </div>
 
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-text-3">
-                  <span className="min-w-0">File: <code className="break-all text-text-2 text-sm">{targetFile ?? 'not recorded'}</code></span>
-                  <span>Cohort: <strong className="text-text-2 font-medium">{currentCandidate.cohort === 'llm' ? 'AI-written' : 'Hand-built'}</strong></span>
+                  <span className="min-w-0">File: <code className="break-all font-mono text-[13px] text-text-2">{targetFile ?? 'not recorded'}</code>
+                    {files.length > 1 && <span className="ml-2 font-mono text-[12px]">(+{files.length - 1} more {files.length === 2 ? 'file' : 'files'} touched)</span>}
+                  </span>
+                  <span>Cohort: <strong className="font-medium text-text-2">{currentCandidate.cohort === 'llm' ? 'AI-written' : 'Hand-built'}</strong></span>
                 </div>
 
                 <DiffViewer diffText={currentCandidate.diff_snippet} filePath={targetFile} />
               </div>
-            </div>
+            </section>
           </div>
           )}
         </div>
@@ -409,3 +435,13 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
     />
   );
 };
+
+const Cell: React.FC<{ label: string; children: React.ReactNode; tone?: 'success' | 'danger' | 'warning' | 'muted'; small?: boolean }> = ({ label, children, tone, small }) => (
+  <div className="flex min-w-0 flex-col gap-1.5 bg-surface p-3 sm:px-4">
+    <span className="text-[13px] font-medium text-text-3">{label}</span>
+    <span className={`break-words font-mono font-semibold tracking-tight ${small ? 'text-sm' : 'text-base sm:text-lg'} ${
+      tone === 'danger' ? 'text-danger-ink' : tone === 'warning' ? 'text-warning-ink' : tone === 'success' ? 'text-success-ink' : tone === 'muted' ? 'text-text-2' : 'text-text'}`}>
+      {children}
+    </span>
+  </div>
+);

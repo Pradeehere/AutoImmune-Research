@@ -10,6 +10,7 @@ import { focusContent, takesFocus } from './lib/focus';
 import { onDemand } from './lib/pages';
 import { navigate, useLocation } from './lib/router';
 import { consolePath, matchRoute, operationsTitle, type NavTab } from './lib/routes';
+import { linkTo } from './lib/router';
 
 // One chunk per route: a visitor downloads the code of the page they open.
 const LandingPage = onDemand(() => import('./pages/Landing/LandingPage').then((m) => m.LandingPage));
@@ -102,10 +103,10 @@ export const App: React.FC = () => {
         </ErrorBoundary>
       ) : route.page === 'operations' ? (
         <ErrorBoundary label="The operations console" resetKey={path}>
-          <Suspense fallback={<PageLoading />}><Operations /></Suspense>
+          <Suspense fallback={<PageLoading />}><div className="route-enter flex min-h-[100dvh] flex-col"><Operations /></div></Suspense>
         </ErrorBoundary>
       ) : !snapshot ? (
-        <div className="flex min-h-[100dvh] flex-col bg-page text-text">
+        <div className="flex min-h-[100dvh] flex-col text-text">
           <TopNav activeTab={route.tab} onTabChange={(to) => navigate(consolePath(to))} onNavigateHome={() => navigate('/')} metadata={null} />
           <main id="content" tabIndex={-1} className="flex flex-1 flex-col outline-none">
             {error ? (
@@ -172,15 +173,17 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
   );
 
   return (
-    <div className="flex min-h-[100dvh] flex-col overflow-x-clip bg-page font-sans text-text">
+    <div className="flex min-h-[100dvh] flex-col overflow-x-clip font-sans text-text">
       <ErrorBoundary label="The navigation bar" fallback={() => navBar(null)}>
         {navBar(snapshot.metadata as Record<string, unknown>)}
       </ErrorBoundary>
 
       <main id="content" ref={takesFocus} tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
+        <Breadcrumbs here={TITLES[activeTab]} overview={activeTab === 'overview'} />
         {/* One error boundary per page, so a page that cannot render does not blank the others */}
         <ErrorBoundary label="This page" resetKey={activeTab}>
           <Suspense fallback={<PageLoading />}>
+           <div key={activeTab} className="route-enter flex min-w-0 flex-1 flex-col">
             {activeTab === 'overview' && <Overview snapshot={snapshot} onNavigate={(tab) => onNavigate('console', tab)} onOpenRun={onOpenInExplorer} />}
 
             {activeTab === 'explorer' && <ExplorerPage snapshot={snapshot} runId={explorerRunId} onSelectCandidate={onOpenInInspector} />}
@@ -196,10 +199,26 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
             {activeTab === 'risk-estimation' && <RiskEstimation snapshot={snapshot} />}
 
             {activeTab === 'validation-cost' && <ValidationCost snapshot={snapshot} />}
+           </div>
           </Suspense>
         </ErrorBoundary>
       </main>
     </div>
+  );
+};
+
+/** Where this page sits: home, the research console, the page. The page itself is text, not a link to itself. */
+const Breadcrumbs: React.FC<{ here: string; overview: boolean }> = ({ here, overview }) => {
+  const sep = <span aria-hidden="true" className="text-text-3/60">/</span>;
+  const link = 'rounded text-text-3 transition-colors hover:text-text';
+  return (
+    <nav aria-label="Breadcrumb" className="flex h-8 flex-shrink-0 items-end px-4 sm:px-6">
+      <ol className="mx-auto flex w-full max-w-7xl items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em]">
+        <li><a {...linkTo('/')} className={link}>Home</a></li>
+        <li className="flex items-center gap-2">{sep}{overview ? <span className="text-text-3">Research</span> : <a {...linkTo(consolePath('overview'))} className={link}>Research</a>}</li>
+        <li className="flex items-center gap-2">{sep}<span aria-current="page" className="text-text-2">{here}</span></li>
+      </ol>
+    </nav>
   );
 };
 
