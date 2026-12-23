@@ -19,8 +19,8 @@ export function BrandMark({ className = 'h-6 w-6' }: { className?: string }) {
 }
 
 interface SiteHeaderProps {
-  /** Beside the product name: which part of the product this is. */
-  area: string;
+  /** Beside the product name: which part of the product this is. Left out on the landing page. */
+  area?: string;
   /** Everything the wide navigation offers, for screens where it does not fit. */
   menu: MenuItem[];
   /** The wide navigation. */
@@ -61,7 +61,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({ area, menu, children, co
               <BrandMark className="h-[18px] w-[18px]" />
             </span>
             <span>AutoImmune</span>
-            <span className={`hidden whitespace-nowrap border-l border-line pl-3 font-mono text-[11px] font-normal uppercase tracking-[0.14em] text-text-3 ${children ? 'lg:inline' : 'md:inline'}`}>{area}</span>
+            {area && <span className={`hidden whitespace-nowrap border-l border-line pl-3 font-mono text-[11px] font-normal uppercase tracking-[0.14em] text-text-3 ${children ? 'lg:inline' : 'md:inline'}`}>{area}</span>}
           </a>
           {children}
         </div>

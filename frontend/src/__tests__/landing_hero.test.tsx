@@ -16,12 +16,18 @@ const hero = (html = page()) => html.match(/<section[^>]*data-scene="awakening"[
 const scene = (html: string, id: string) => html.match(new RegExp(`<section[^>]*data-scene="${id}"[^]*?</section>`))?.[0] ?? '';
 
 describe('the hero of the landing page', () => {
-  it('keeps one main heading, the new title and line, and both ways in', () => {
+  it('keeps one main heading, the new title and both ways in, and nothing else above the crowd', () => {
     const html = page();
     assert.equal(html.match(/<h1[\s>]/g)?.length, 1, 'exactly one h1');
     assert.equal(htmlText(html.match(/<h1[^]*?<\/h1>/)![0]), 'Software That Learns to Heal.');
     const top = htmlText(hero(html));
-    assert.match(top, /Detect failures\. Understand their causes\. Validate repairs\. Recover safely\./);
+    // 23 December 2026: the kicker line, the lead paragraph and the header's area label were taken off the page.
+    assert.doesNotMatch(top, /Detect failures|self-healing pipeline · research prototype|Scroll to follow/);
+    assert.doesNotMatch(hero(html), /class="(kick|lead)"/);
+    assert.doesNotMatch(html.slice(0, html.indexOf('<main')), />Research Prototype</);
+    assert.doesNotMatch(html.slice(html.indexOf('<footer')), /research prototype, not a production service/);
+    for (const note of html.match(/<p[^>]*data-source="illustration"[^>]*>/g) ?? []) assert.match(note, /class="sr-only/, 'example tables say so to screen readers only');
+    assert.ok((html.match(/data-source="illustration"/g) ?? []).length > 0, 'the example tables still carry the label');
     assert.match(hero(html), /<button type="button"[^>]*>Explore the research/);
     assert.match(hero(html), /<a href="\/operations"[^>]*>Operations console<\/a>/);
   });

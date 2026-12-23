@@ -90,7 +90,7 @@ const CSS = `
 .rch .ph.lit::after{transform:none;opacity:1}
 @keyframes rch-mark{0%{transform:scaleX(0);opacity:1}28%{transform:scaleX(1);opacity:1}76%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
 .rch .lead{max-width:760px;margin:22px auto 0;font-size:clamp(16px,1.6vw,18px);line-height:1.6;color:var(--muted)}
-.rch .ctas{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:26px}
+.rch .ctas{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:34px}
 .rch .ctas .btn{min-height:48px;padding:0 22px;border-radius:12px;font-size:15.5px;font-weight:600}
 .rch .beacon{position:relative;z-index:5;flex:none;align-self:center;width:60px;height:60px;margin:34px 0 72px;perspective:420px}
 .rch .btile{width:100%;height:100%;border-radius:18px;background:var(--route);color:#fff;display:grid;place-items:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 0 6px var(--ring),0 0 0 7px rgba(var(--ac),.16),0 18px 34px -12px rgba(var(--ac),.75)}
@@ -161,7 +161,7 @@ function holdsStill(): boolean {
 }
 
 export interface CrowdHeroProps {
-  /** The hero's words: a `.kick` line, an h1 (words in `.w`, the phrases lit by the story in `.ph.p1` and `.ph.p2`), a `.lead` and `.ctas`. */
+  /** The hero's words: an h1 (words in `.w`, the phrases lit by the story in `.ph.p1` and `.ph.p2`) and `.ctas`; a `.kick` line and a `.lead` are optional. */
   children: React.ReactNode;
   /** The mark in the beacon. */
   mark?: React.ReactNode;

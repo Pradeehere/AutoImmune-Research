@@ -111,7 +111,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ snapshot, snapshotErro
   return (
     <div className="flex min-h-[100dvh] flex-col font-sans text-text">
       <style>{LANDING_CSS}</style>
-      <SiteHeader area="Research Prototype" menu={[
+      <SiteHeader menu={[
         ...LANDING_NAV.filter((item) => item.sectionId).map(({ label, href }) => ({ label, href })),
         { label: 'Research Console', href: '/console' }, { label: 'Operations Console', href: '/operations' }]}>
         <div className="hidden md:block">
@@ -144,8 +144,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ snapshot, snapshotErro
       </main>
 
       <footer className="border-t border-line px-4 py-8 text-sm text-text-3 sm:px-6 lg:px-12">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-          <span>AutoImmune is a research prototype, not a production service.</span>
+        <div className="mx-auto flex max-w-7xl flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-end">
           <nav aria-label="Footer" className="flex flex-wrap gap-x-6">
             <button type="button" onClick={() => onEnterConsole('results')} className="min-h-11 hover:text-text">Research results</button>
             <a {...linkTo('/operations')} className="flex min-h-11 items-center hover:text-text">Operations console</a>

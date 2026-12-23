@@ -73,10 +73,11 @@ export function SourceNote({ runId, loading, className = '' }: { runId?: string 
       </p>
     );
   }
+  // Not shown on the page (taken off on 23 December 2026), but still in it for screen readers: an example table
+  // must never pass for a recorded run. The figure's caption beside it still reads "Illustration".
   return (
-    <p className={`flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-text-3 ${className}`} data-source="illustration">
-      <span aria-hidden className="h-1.5 w-1.5 rounded-full border border-text-3" />
-      <span>{loading ? 'Illustration while the recorded evidence loads' : 'Illustration, not a recorded run'}</span>
+    <p className={`sr-only ${className}`} data-source="illustration">
+      {loading ? 'Illustration while the recorded evidence loads' : 'Illustration, not a recorded run'}
     </p>
   );
 }

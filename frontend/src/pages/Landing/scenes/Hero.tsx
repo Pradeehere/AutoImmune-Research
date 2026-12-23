@@ -22,16 +22,11 @@ export function HeroScene({ onEnterConsole }: { onEnterConsole: EnterConsole }) 
   return (
     <Scene id="awakening" labelledBy="landing-title">
       <CrowdHero walkers={WALKERS} mark={<BrandMark className="h-[30px] w-[30px]" />}>
-        <p className="kick"><i aria-hidden="true" />AutoImmune · self-healing pipeline · research prototype</p>
         <h1 id="landing-title">
           <span className="ph p1"><span className="w">Software</span></span>{' '}
           <span className="w">That</span>{' '}
           <span className="ph p2"><em><span className="w">Learns</span>{' '}<span className="w">to</span>{' '}<span className="w">Heal.</span></em></span>
         </h1>
-        <p className="lead">
-          Detect failures. Understand their causes. Validate repairs. Recover safely. Scroll to follow one repair of a
-          Spring Boot service, from the first failed check to a safe recovery.
-        </p>
         <div className="ctas">
           <button type="button" className="btn pri" onClick={() => onEnterConsole('overview')}>
             Explore the research <ArrowRight size={18} aria-hidden="true" />
