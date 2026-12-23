@@ -9,12 +9,13 @@ import { AgentAnchor, type AgentCue, type PersonId } from '../agent';
 /** The width and side padding every research page shares, aligned with the breadcrumb above it. */
 export const PAGE = 'mx-auto w-full max-w-7xl px-4 sm:px-6';
 
-/** Says that what follows is a historical record. Words, not colour. */
+/**
+ * Says that what follows is a historical record. Not shown on any page since 23 December 2026 (the chip was taken
+ * off), but still in each page for screen readers, so recorded numbers never pass for live ones; the figure's
+ * caption on each page still reads "Recorded run".
+ */
 export const RecordedChip: React.FC<{ children?: React.ReactNode }> = ({ children = 'Recorded evidence · not live' }) => (
-  <span className="chip" data-recorded="">
-    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-text-3" />
-    {children}
-  </span>
+  <span className="sr-only" data-recorded="">{children}</span>
 );
 
 /**

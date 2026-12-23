@@ -75,6 +75,10 @@ describe('the characters', () => {
     const crowd = readFileSync('src/components/ui/crowd-hero.tsx', 'utf-8');
     assert.match(crowd, /who: PEEPS\[i % PEEPS\.length\]/, 'walkers are dealt the characters in turn, none left out');
     assert.match(crowd, /p\.img\.src = person \?\? p\.who;/);
+    // 23 December 2026: the first slide is one screen under the 56px header, and its parts shrink with the window's height.
+    assert.match(crowd, /\.rch\{[^}]*height:calc\(100svh - 3\.5rem\);min-height:520px;/);
+    assert.match(crowd, /\.rch \.crowd\{[^}]*height:clamp\(180px,40svh,350px\)/);
+    assert.match(crowd, /Math\.min\(W \/ 1240, BH \/ 350\)/, 'people shrink with the crowd, not only with the width');
   });
 });
 

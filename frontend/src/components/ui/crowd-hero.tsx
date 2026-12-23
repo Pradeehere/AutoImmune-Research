@@ -57,7 +57,7 @@ const BADGE: Record<Tone, string> = {
 const CSS = `
 .rch{--base:#f5f9f4;--c1:#b5d98c;--c2:#8cc5a6;--c3:#c6e4f1;--c4:#eef5e2;--ac:46,125,91;--route2:#256b4c;--tint:#e6f1eb;--rline:#cfe4d8;--route:rgb(var(--ac));--panel:#fff;--ink:#37352f;--ink2:#504e49;--muted:#6b6a65;--dome:255,255,255;--edge:rgba(55,53,47,.1);--glass:rgba(255,255,255,.72);--glass2:#fff;--ring:rgba(255,255,255,.6);--grain:.06;--blob:.18}
 .rch,.rch *{box-sizing:border-box}
-.rch{position:relative;display:flex;flex-direction:column;width:100%;min-height:max(780px,calc(100svh - 3.5rem));overflow:hidden;background:var(--base);color:var(--ink);font-family:"Inter Variable",Inter,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased;isolation:isolate}
+.rch{position:relative;display:flex;flex-direction:column;width:100%;height:calc(100svh - 3.5rem);min-height:520px;overflow:hidden;background:var(--base);color:var(--ink);font-family:"Inter Variable",Inter,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased;isolation:isolate}
 .rch a{color:inherit;text-decoration:none}
 .rch .bg{position:absolute;inset:0;z-index:0;overflow:hidden;background:var(--base)}
 .rch .bg i{position:absolute;border-radius:50%;filter:blur(80px);opacity:var(--blob);will-change:transform}
@@ -77,10 +77,10 @@ const CSS = `
 .rch .btn.pri{border-color:transparent;background:var(--route);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 24px -10px rgba(var(--ac),.75)}
 .rch .btn.pri:hover{background:var(--route2);transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 16px 30px -10px rgba(var(--ac),.8)}
 .rch .btn:focus-visible{outline:2px solid var(--route);outline-offset:3px}
-.rch .hero{position:relative;z-index:6;padding:36px 20px 0;text-align:center;perspective:1100px}
+.rch .hero{position:relative;z-index:6;padding:clamp(14px,3.5svh,36px) 20px 0;text-align:center;perspective:1100px}
 .rch .kick{display:inline-flex;align-items:center;gap:10px;font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink2)}
 .rch .kick i{flex:none;width:6px;height:6px;border-radius:50%;background:var(--route);box-shadow:0 0 0 4px rgba(var(--ac),.16)}
-.rch h1{margin:18px 0 0;font-family:"Source Serif 4 Variable","Source Serif 4","Source Serif Pro",ui-serif,Georgia,"Times New Roman",serif;font-size:clamp(42px,7.4vw,88px);line-height:1.05;letter-spacing:-.03em;font-weight:400;color:var(--ink)}
+.rch h1{margin:clamp(4px,2svh,18px) 0 0;font-family:"Source Serif 4 Variable","Source Serif 4","Source Serif Pro",ui-serif,Georgia,"Times New Roman",serif;font-size:clamp(34px,min(7.4vw,10.5svh),88px);line-height:1.05;letter-spacing:-.03em;font-weight:400;color:var(--ink)}
 .rch h1 .w{display:inline-block}
 .rch h1{transform-origin:50% 60%;will-change:transform}
 .rch h1 em{font-style:italic;color:var(--route)}
@@ -90,9 +90,9 @@ const CSS = `
 .rch .ph.lit::after{transform:none;opacity:1}
 @keyframes rch-mark{0%{transform:scaleX(0);opacity:1}28%{transform:scaleX(1);opacity:1}76%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
 .rch .lead{max-width:760px;margin:22px auto 0;font-size:clamp(16px,1.6vw,18px);line-height:1.6;color:var(--muted)}
-.rch .ctas{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:34px}
+.rch .ctas{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:clamp(14px,3.5svh,34px)}
 .rch .ctas .btn{min-height:48px;padding:0 22px;border-radius:12px;font-size:15.5px;font-weight:600}
-.rch .beacon{position:relative;z-index:5;flex:none;align-self:center;width:60px;height:60px;margin:34px 0 72px;perspective:420px}
+.rch .beacon{position:relative;z-index:5;flex:none;align-self:center;width:60px;height:60px;margin:clamp(12px,3.5svh,34px) 0 clamp(40px,8svh,72px);perspective:420px}
 .rch .btile{width:100%;height:100%;border-radius:18px;background:var(--route);color:#fff;display:grid;place-items:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 0 6px var(--ring),0 0 0 7px rgba(var(--ac),.16),0 18px 34px -12px rgba(var(--ac),.75)}
 .rch .btile svg{width:30px;height:30px;display:block}
 .rch .compose{position:absolute;left:50%;top:74px;pointer-events:none}
@@ -102,7 +102,7 @@ const CSS = `
 .rch .cbox .txt{font-family:"JetBrains Mono Variable","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
 .rch .caret{width:1.5px;height:14px;margin-left:-6px;background:var(--route);animation:rch-blink 1s steps(1) infinite}
 @keyframes rch-blink{50%{opacity:0}}
-.rch .crowd{position:relative;z-index:2;flex:none;margin-top:auto;height:350px;pointer-events:none}
+.rch .crowd{position:relative;z-index:2;flex:none;margin-top:auto;height:clamp(180px,40svh,350px);pointer-events:none}
 .rch .pw{position:absolute;left:0}
 .rch .pe{width:100%;height:100%;will-change:transform;transform-origin:50% 88%}
 .rch .hp{position:relative;width:100%;height:100%}
@@ -129,12 +129,12 @@ const CSS = `
 .rch .pause[aria-pressed="true"]{background:var(--tint);border-color:rgba(var(--ac),.4)}
 .rch .pause svg{width:14px;height:14px}
 @media (max-width:767px){
-  .rch{min-height:max(720px,calc(100svh - 3.5rem))}
-  .rch .hero{padding-top:32px}
+  .rch{height:calc(100svh - 3.5rem);min-height:600px}
+  .rch .hero{padding-top:clamp(12px,3svh,32px)}
   .rch .kick i{display:none}
-  .rch .beacon{margin:30px 0 70px;width:52px;height:52px}
+  .rch .beacon{margin:clamp(12px,3svh,30px) 0 clamp(40px,7svh,70px);width:52px;height:52px}
   .rch .compose{top:66px}
-  .rch .crowd{height:270px}
+  .rch .crowd{height:clamp(190px,32svh,270px)}
   .rch .tbox{font-size:12px;height:auto;min-height:32px;padding:6px 12px 6px 7px;white-space:normal;max-width:calc(100vw - 24px);line-height:1.35}
   .rch .tg{flex:none}
   .rch .cbox{height:auto;min-height:30px;padding:5px 12px 5px 5px;border-radius:14px;white-space:normal;max-width:calc(100vw - 24px);line-height:1.35}
@@ -248,7 +248,7 @@ export function CrowdHero({ children, mark, data = REPAIR_BEATS, note = 'Illustr
       const r = root.getBoundingClientRect(), b = btile.getBoundingClientRect(), c = crowd.getBoundingClientRect();
       W = root.clientWidth; H = root.clientHeight;
       BX = b.left - r.left + b.width / 2; BY = b.top - r.top + b.height / 2; TOP = c.top - r.top; BH = c.height || BH;
-      const k = Math.min(1, Math.max(0.55, W / 1240));
+      const k = Math.min(1, Math.max(0.5, Math.min(W / 1240, BH / 350)));
       if (k !== K) { K = k; P.forEach(sizePeep); }
       fx.width = Math.round(W * dpr); fx.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     };

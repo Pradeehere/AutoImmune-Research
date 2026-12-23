@@ -146,6 +146,9 @@ describe('the research pages show recorded evidence, never live activity', () =>
       const html = page();
       assert.equal(html.match(/<h1[\s>]/g)?.length, 1, 'exactly one h1');
       assert.match(htmlText(html), /not live/i);
+      // 23 December 2026: the chip is off every page; it is said to screen readers only.
+      for (const chip of html.match(/<span[^>]*data-recorded=""[^>]*>/g) ?? []) assert.match(chip, /class="sr-only"/, chip);
+      assert.doesNotMatch(html, /class="chip" data-recorded/);
       const found = anchors(html);
       assert.equal(found.length, 1, `${found.length} anchors`);
       assert.ok(found.every((a) => a.source === 'recorded'), JSON.stringify(found));

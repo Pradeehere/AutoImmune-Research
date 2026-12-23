@@ -113,12 +113,12 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
         <div className={`${PAGE} pb-6 pt-6 sm:pt-8`}>
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
             <div className="flex min-w-0 flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <span className="eyebrow">Research console · command center</span>
-                <RecordedChip />
-              </div>
               <h1 className="text-[26px] font-semibold leading-tight tracking-tight sm:text-[32px]">Research Overview</h1>
-              <p className="max-w-3xl text-sm leading-relaxed text-text-2">
+              <RecordedChip />
+              {/* The label, the "not live" chip and this line were taken off the page on 23 December 2026; the line stays for
+                  screen readers, so the recorded numbers never pass for live ones. The figure's caption still reads
+                  "Recorded run". */}
+              <p className="sr-only" data-source="recorded">
                 Recorded evidence, exported {exportedAt ? `on ${exportedAt.slice(0, 10)}` : 'at an unknown date'}. Nothing on this page is live;
                 running jobs, approvals and service health are in the operations console.
               </p>
