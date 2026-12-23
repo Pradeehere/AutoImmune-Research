@@ -1,5 +1,5 @@
 import React, { useMemo, useRef } from 'react';
-import { AlertTriangle, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import {
   Cohort,
   EvidenceSnapshot,
@@ -77,19 +77,14 @@ const RiskBody: React.FC<{ data: RiskEstimationData; source: string; sha?: strin
       </ResearchHeader>
       <div className={`${PAGE} flex flex-col gap-8 pb-20 pt-2`}>
 
-        {/* Small-sample notice: the limitation that governs every figure on the page */}
-        <div role="note" className="flex gap-3 rounded-lg border border-warning-line/60 bg-warning-tint/40 p-4 text-sm">
-          <AlertTriangle size={18} className="text-warning-ink flex-shrink-0 mt-0.5" aria-hidden="true" />
-          <div className="flex flex-col gap-1">
-            <p className="font-semibold text-text">Pilot-scale evidence</p>
-            <p className="text-text-2 leading-relaxed">
-              {fn.llm.distinct_judged_patches} distinct AI-written patches ({fn.llm.distinct_unsafe} unsafe) and{' '}
-              {fn.scripted.distinct_judged_patches} distinct hand-built patches ({fn.scripted.distinct_unsafe} unsafe)
-              carry a safe or unsafe oracle label. The labels have not yet had the planned independent two-person
-              review.{unrecorded && ` ${unrecorded}`} Read every figure here as a pilot measurement, not a production probability.
-            </p>
-          </div>
-        </div>
+        {/* Small-sample notice: the limitation that governs every figure on the page. Taken off view on 23 December
+            2026 at the owner's request; it stays in the page for screen readers. */}
+        <p role="note" className="sr-only" data-limitation="pilot">
+          Pilot-scale evidence: {fn.llm.distinct_judged_patches} distinct AI-written patches ({fn.llm.distinct_unsafe} unsafe) and{' '}
+          {fn.scripted.distinct_judged_patches} distinct hand-built patches ({fn.scripted.distinct_unsafe} unsafe)
+          carry a safe or unsafe oracle label. The labels have not yet had the planned independent two-person
+          review.{unrecorded && ` ${unrecorded}`} Read every figure here as a pilot measurement, not a production probability.
+        </p>
 
         {/* A. The estimate */}
         <section aria-labelledby="re-a" className={SECTION}>

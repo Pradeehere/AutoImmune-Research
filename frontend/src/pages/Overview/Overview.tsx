@@ -96,6 +96,12 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
   const approvals = rows(snapshot, 'approvals');
   const caseStudies = Array.isArray(snapshot.case_studies) ? snapshot.case_studies : [];
   const cue = cueForStage('evidence', `${fmtNum(runsRecorded)} runs on record`);
+  /** The three questions the record answers, in the snapshot's own words, each opening the page that answers it. */
+  const questions: Array<{ id: string; page: string; go: (() => void) | string }> = [
+    { id: 'RQ1', page: 'Research Results', go: () => onNavigate('results') },
+    { id: 'RQ2', page: 'Risk Estimation', go: consolePath('risk-estimation') },
+    { id: 'RQ3', page: 'Validation Cost', go: consolePath('validation-cost') },
+  ];
 
   const tiles: Array<{ eyebrow: string; title: string; body: string; figure: string; go: (() => void) | string; primary?: boolean }> = [
     { eyebrow: '01 · Runs', title: 'Open Pipeline Explorer', body: 'Every recorded run as a timeline of its ten stages, with the candidates it drafted.', figure: `${fmtNum(runs.length)} runs`, go: () => onNavigate('explorer'), primary: true },
@@ -122,7 +128,31 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
                 Recorded evidence, exported {exportedAt ? `on ${exportedAt.slice(0, 10)}` : 'at an unknown date'}. Nothing on this page is live;
                 running jobs, approvals and service health are in the operations console.
               </p>
-              <a {...linkTo('/operations')} className="flex min-h-11 items-center gap-2 self-start rounded-md border border-line-strong px-4 text-sm font-medium hover:bg-surface-2">
+              <p className="max-w-3xl text-[15px] leading-relaxed text-text-2">
+                One Spring Boot service, broken on purpose{faults.length ? ` in ${fmtNum(faults.length)} ways (${faults.map((f) => f.id).join(', ')})` : ''},
+                and repaired by a fixed pipeline: AI-written and hand-built patches run the same four sandbox gates before fixed
+                rules decide whether they deploy. The record answers three questions:
+              </p>
+              <ol className="mt-1 grid max-w-4xl grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Research questions">
+                {questions.map((q) => {
+                  const inner = (
+                    <>
+                      <span className="eyebrow">{q.id}</span>
+                      <span className="text-[14px] font-medium leading-snug text-text">{researchQuestion(snapshot, q.id)?.question ?? 'not in this snapshot (unknown)'}</span>
+                      <span className="mt-auto flex items-center gap-1.5 pt-1 text-[13px] text-lead-ink">{q.page} {typeof q.go === 'string' ? <ArrowUpRight size={14} aria-hidden="true" /> : <ArrowRight size={14} aria-hidden="true" />}</span>
+                    </>
+                  );
+                  const box = 'panel flex h-full min-h-11 w-full flex-col gap-1.5 p-3.5 text-left hover:border-line-strong';
+                  return (
+                    <li key={q.id} className="min-w-0">
+                      {typeof q.go === 'string'
+                        ? <a {...linkTo(q.go)} className={box}>{inner}</a>
+                        : <button type="button" onClick={q.go} className={box}>{inner}</button>}
+                    </li>
+                  );
+                })}
+              </ol>
+              <a {...linkTo('/operations')} className="mt-1 flex min-h-11 items-center gap-2 self-start rounded-md border border-line-strong px-4 text-sm font-medium hover:bg-surface-2">
                 Live operations <ArrowRight size={16} aria-hidden="true" />
               </a>
             </div>

@@ -161,6 +161,14 @@ describe('the research pages show recorded evidence, never live activity', () =>
 describe('the overview, a command center of the record', () => {
   const html = PAGES.overview();
   const t = htmlText(html);
+  it('opens with the three research questions, in the snapshot\'s words, each linking to the page that answers it', () => {
+    const list = html.match(/<ol[^>]*aria-label="Research questions"[^]*?<\/ol>/)?.[0] ?? '';
+    const snap = publishedSnapshot() as { research_questions: Array<{ id: string; question: string }> };
+    for (const q of snap.research_questions.filter((x) => ['RQ1', 'RQ2', 'RQ3'].includes(x.id))) assert.ok(htmlText(list).includes(q.question), q.id);
+    assert.match(list, /href="\/console\/risk-estimation"/);
+    assert.match(list, /href="\/console\/validation-cost"/);
+    assert.match(t, /broken on purpose in \d+ ways \(F\d\d/, 'the faults come from the snapshot');
+  });
   it('shows the ten stages in order, each with who acts in it', () => {
     const rail = html.slice(html.indexOf('aria-label="Pipeline stages, in order"'), html.indexOf('</ol>', html.indexOf('aria-label="Pipeline stages, in order"')));
     const names = [...rail.matchAll(/<span class="text-sm font-semibold leading-snug text-text">([^<]+)<\/span>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
