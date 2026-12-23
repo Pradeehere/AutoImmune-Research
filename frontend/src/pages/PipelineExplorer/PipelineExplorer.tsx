@@ -32,7 +32,7 @@ import {
   type StageStatusKind,
 } from '../../lib/evidence';
 import { WideTable } from '../../components/common/WideTable';
-import { AgentAnchor, cue, cueForStage, type AgentCue } from '../../components/agent';
+import { AgentAnchor, CAST, cue, cueForStage, type AgentCue } from '../../components/agent';
 import { RecordedChip } from '../../components/research/ResearchFrame';
 
 interface PipelineExplorerProps {
@@ -352,7 +352,7 @@ export const PipelineExplorer: React.FC<PipelineExplorerProps> = ({ runs, initia
                 )}
               </div>
               <div className="hidden w-[260px] flex-shrink-0 sm:block">
-                <AgentAnchor cue={figure} className="relative h-[160px] w-full" />
+                <AgentAnchor person={CAST.explorer} cue={figure} className="relative h-[160px] w-full" />
               </div>
             </div>
           </div>

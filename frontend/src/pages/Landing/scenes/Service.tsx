@@ -1,6 +1,6 @@
 /** Scenes 2 and 3: the service as the pipeline watches it, and the moment one of its answers goes wrong. */
 import React, { useRef } from 'react';
-import { AgentAnchor, illustrate } from '../../../components/agent';
+import { AgentAnchor, CAST, illustrate } from '../../../components/agent';
 import type { RunRecord } from '../../../types/evidence';
 import { faultName, str, toNum } from '../../../lib/evidence';
 import { Scene, SceneHeading, SourceNote, LEAD, WRAP } from './Scene';
@@ -79,7 +79,7 @@ export function ObservationScene() {
     <Scene id="observation" className="py-20 lg:flex lg:min-h-[100svh] lg:items-center lg:py-28">
       <div className={`${WRAP} relative grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10`}>
         <div className="lg:col-span-4">
-          <AgentAnchor cue={illustrate('detecting', 'Watching health, speed and answers')} fill={0.8} pose={pose}
+          <AgentAnchor person={CAST.observation} cue={illustrate('detecting', 'Watching health, speed and answers')} fill={0.8} pose={pose}
             className="relative mx-auto h-[220px] w-full max-w-[320px] sm:h-[260px] lg:h-[440px] lg:max-w-none" />
         </div>
         <div className="flex flex-col gap-8 lg:col-span-8">
@@ -111,7 +111,7 @@ export function FailureScene({ story, detail, snapshotRuns }: { story: Story | n
     <Scene id="failure" className="py-20 lg:flex lg:min-h-[100svh] lg:items-center lg:py-28">
       <div className={`${WRAP} relative grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10`}>
         <div className="order-1 lg:order-2 lg:col-span-4">
-          <AgentAnchor cue={illustrate('failure', 'A check fails')} fill={0.82} pose={pose}
+          <AgentAnchor person={CAST.failure} cue={illustrate('failure', 'A check fails')} fill={0.82} pose={pose}
             className="relative mx-auto h-[220px] w-full max-w-[320px] sm:h-[260px] lg:h-[420px] lg:max-w-none" />
         </div>
         <div className="order-2 flex flex-col gap-8 lg:order-1 lg:col-span-8">

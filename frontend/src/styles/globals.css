@@ -2,49 +2,54 @@
 @tailwind components;
 @tailwind utilities;
 
-/* AutoImmune identity: a monochrome, near-black world. Colour is kept for meaning only:
-   green healthy, validated or promoted; red failure, rejection or rollback; amber risk or waiting for a person;
-   cyan active analysis or execution. Dark is the default (public/theme.js); light is kept as an alternative.
-   Text colours meet 4.5:1 on --page, --surface and --surface-2; --line-strong meets 3:1 for control borders. */
+/* AutoImmune identity: a light, sage-green world taken from the landing page's hero. White cards float on a pale
+   sage page; one green carries the brand and every primary action; serif headlines, Inter text, mono labels.
+   Colour for state is kept: green healthy, validated or promoted; red failure, rejection or rollback; amber risk or
+   waiting for a person; blue-teal active analysis or execution.
+   The site is light only. Text colours meet 4.5:1 on --page, --surface, --surface-2 and --selected;
+   --line-strong meets 3:1 for control borders. */
 
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  /* neutrals */
-  --page: #000000; --surface: #0A0A0C; --surface-2: #121215; --selected: #1B1B1F;
-  --line: #222227; --line-strong: #5C5C66; --focus: #E8E8EC; --overlay: #000000B8;
-  --text: #F4F4F5; --text-2: #B4B4BB; --text-3: #8E8E97; --text-disabled: #5A5A62;
-  --shadow-1: 0 0 0 1px #FFFFFF08;
-  --shadow-2: 0 0 0 1px #FFFFFF0F, 0 24px 64px #000000CC;
-  /* neutral controls */
-  --action: #F4F4F5; --action-hover: #FFFFFF; --action-pressed: #D4D4D8; --on-action: #000000;
-  --action-disabled: #222227; --on-action-disabled: #6B6B73;
-  --control: #141417; --control-hover: #1E1E22; --control-pressed: #0E0E10;
-  /* palette: silver lead, grey support */
-  --lead: #E4E4E7; --lead-hover: #FFFFFF; --lead-pressed: #C8C8CE;
-  --on-lead: #000000; --on-lead-2: #18181B; --lead-line: #5C5C66;
-  --lead-ink: #E4E4E7; --lead-tint: #17171B;
-  --support: #A1A1AA; --support-hover: #B8B8BF; --support-pressed: #8A8A93;
-  --on-support: #000000; --on-support-2: #000000; --support-line: #3F3F46;
-  --support-ink: #C4C4CA; --support-tint: #141417;
-  --pop: #C6C6CC; --pop-hover: #D8D8DD; --pop-pressed: #ADADB4;
-  --on-pop: #000000; --on-pop-2: #27272A; --pop-line: #52525B;
-  --pop-ink: #C6C6CC; --pop-tint: #161619;
-  /* semantic: the only colours */
-  --danger: #F04444; --danger-hover: #FF5A5A; --danger-pressed: #D02B2B;
-  --on-danger: #000000; --on-danger-2: #1A0505; --danger-line: #7A2E2E;
-  --danger-ink: #FF6B6B; --danger-tint: #1C0A0A;
-  --warning: #F5B83D; --warning-hover: #FFC85E; --warning-pressed: #D99A1E;
-  --on-warning: #000000; --on-warning-2: #2A1D05; --warning-line: #6E5320;
-  --warning-ink: #F5B83D; --warning-tint: #1A1306;
-  --success: #22C55E; --success-hover: #3BD872; --success-pressed: #16A34A;
-  --on-success: #000000; --on-success-2: #04210F; --success-line: #1F5C36;
-  --success-ink: #4ADE80; --success-tint: #07170D;
-  --info: #22D3EE; --info-hover: #4ADCF2; --info-pressed: #06B6D4;
-  --on-info: #000000; --on-info-2: #032027; --info-line: #155E6B;
-  --info-ink: #5EE6F7; --info-tint: #05171B;
-  /* chart: shades of grey; status colours carry meaning */
-  --series-1: #E4E4E7; --series-2: #8E8E97; --series-3: #B8B8BF; --series-4: #5C5C66;
-  --series-5: #D4D4D8; --series-6: #46464E; --series-muted: #52525B;
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  /* neutrals: pale sage page, white cards, warm ink */
+  --page: #F5F9F4; --surface: #FFFFFF; --surface-2: #F1F6F0; --selected: #E6F1EB;
+  --line: #E2E8E0; --line-strong: #878F88; --focus: #2E7D5B; --overlay: #1F2A2459;
+  --text: #37352F; --text-2: #504E49; --text-3: #64635E; --text-disabled: #A3A8A2;
+  --shadow-1: 0 1px 2px #1E28230D, 0 10px 28px -20px #1E282373;
+  --shadow-2: 0 2px 6px -2px #1E28231F, 0 22px 46px -18px #1E282370;
+  /* the brand green: primary actions */
+  --action: #2E7D5B; --action-hover: #256B4C; --action-pressed: #1F5A40; --on-action: #FFFFFF;
+  --action-disabled: #E2E8E0; --on-action-disabled: #878F88;
+  --control: #FFFFFF; --control-hover: #EEF4ED; --control-pressed: #E4ECE3;
+  --lead: #2E7D5B; --lead-hover: #256B4C; --lead-pressed: #1F5A40;
+  --on-lead: #FFFFFF; --on-lead-2: #E6F1EB; --lead-line: #9CC7B0;
+  --lead-ink: #256B4C; --lead-tint: #E6F1EB;
+  --support: #504E49; --support-hover: #37352F; --support-pressed: #2A2925;
+  --on-support: #FFFFFF; --on-support-2: #FFFFFF; --support-line: #B9BEB7;
+  --support-ink: #504E49; --support-tint: #F1F6F0;
+  --pop: #6B6A65; --pop-hover: #504E49; --pop-pressed: #37352F;
+  --on-pop: #FFFFFF; --on-pop-2: #F1F6F0; --pop-line: #B9BEB7;
+  --pop-ink: #504E49; --pop-tint: #F1F6F0;
+  /* state */
+  --danger: #C2352B; --danger-hover: #A92D24; --danger-pressed: #8F251E;
+  --on-danger: #FFFFFF; --on-danger-2: #FDECEA; --danger-line: #E8A9A2;
+  --danger-ink: #A12A20; --danger-tint: #FBE9E7;
+  --warning: #D99A1E; --warning-hover: #C4870F; --warning-pressed: #A9740B;
+  --on-warning: #2A1D05; --on-warning-2: #3D2A05; --warning-line: #E2C77E;
+  --warning-ink: #7A5A12; --warning-tint: #FBF3DB;
+  --success: #24854F; --success-hover: #1E7243; --success-pressed: #186038;
+  --on-success: #FFFFFF; --on-success-2: #E2F0E2; --success-line: #9FCDAE;
+  --success-ink: #1C6B3A; --success-tint: #E2F0E2;
+  --info: #2B7FA0; --info-hover: #236C88; --info-pressed: #1C5970;
+  --on-info: #FFFFFF; --on-info-2: #E5F2F8; --info-line: #9CCBDD;
+  --info-ink: #1F6A85; --info-tint: #E5F2F8;
+  /* charts: warm ink and sage; status colours carry meaning */
+  --series-1: #37352F; --series-2: #8CC5A6; --series-3: #6B6A65; --series-4: #B5D98C;
+  --series-5: #2E7D5B; --series-6: #C6E4F1; --series-muted: #B9BEB7;
+
+  /* the hero's soft colour fields */
+  --field-1: #B5D98C; --field-2: #8CC5A6; --field-3: #C6E4F1; --field-4: #EEF5E2;
 
   /* Typography tokens */
   --font-page-title: 28px;
@@ -53,44 +58,9 @@
   --font-meta: 14px;
   --font-code: 13px;
   --font-diff-lineno: 12px;
-  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
-}
-
-/* Light: the default theme (also when no theme is set), the same system on white. */
-:root,
-:root[data-theme="light"] {
-  color-scheme: light;
-  --page: #FFFFFF; --surface: #FAFAFA; --surface-2: #F4F4F5; --selected: #E9E9EC;
-  --line: #E4E4E7; --line-strong: #85858E; --focus: #18181B; --overlay: #00000073;
-  --text: #09090B; --text-2: #3F3F46; --text-3: #5E5E66; --text-disabled: #8E8E97;
-  --shadow-1: 0 1px 2px #0000000F;
-  --shadow-2: 0 2px 4px #0000001A, 0 16px 40px #0000001F;
-  --action: #09090B; --action-hover: #27272A; --action-pressed: #000000; --on-action: #FFFFFF;
-  --action-disabled: #E4E4E7; --on-action-disabled: #85858E;
-  --control: #F1F1F3; --control-hover: #E6E6E9; --control-pressed: #DADADE;
-  --lead: #18181B; --lead-hover: #27272A; --lead-pressed: #000000;
-  --on-lead: #FFFFFF; --on-lead-2: #F4F4F5; --lead-line: #85858E;
-  --lead-ink: #18181B; --lead-tint: #F1F1F3;
-  --support: #52525B; --support-hover: #3F3F46; --support-pressed: #27272A;
-  --on-support: #FFFFFF; --on-support-2: #FFFFFF; --support-line: #A1A1AA;
-  --support-ink: #3F3F46; --support-tint: #F4F4F5;
-  --pop: #71717A; --pop-hover: #52525B; --pop-pressed: #3F3F46;
-  --on-pop: #FFFFFF; --on-pop-2: #F4F4F5; --pop-line: #A1A1AA;
-  --pop-ink: #52525B; --pop-tint: #F4F4F5;
-  --danger: #C81E1E; --danger-hover: #B91C1C; --danger-pressed: #991B1B;
-  --on-danger: #FFFFFF; --on-danger-2: #FEF2F2; --danger-line: #E5A3A3;
-  --danger-ink: #B91C1C; --danger-tint: #FEF2F2;
-  --warning: #F5A91F; --warning-hover: #E39A12; --warning-pressed: #C98508;
-  --on-warning: #000000; --on-warning-2: #3D2A05; --warning-line: #D9B36A;
-  --warning-ink: #855A00; --warning-tint: #FEF6E4;
-  --success: #15803D; --success-hover: #166534; --success-pressed: #14532D;
-  --on-success: #FFFFFF; --on-success-2: #F0FDF4; --success-line: #86C79E;
-  --success-ink: #15803D; --success-tint: #EEFBF2;
-  --info: #0E7490; --info-hover: #155E75; --info-pressed: #164E63;
-  --on-info: #FFFFFF; --on-info-2: #ECFEFF; --info-line: #7CC4D2;
-  --info-ink: #0E7490; --info-tint: #ECFAFD;
-  --series-1: #18181B; --series-2: #85858E; --series-3: #3F3F46; --series-4: #B8B8BF;
-  --series-5: #52525B; --series-6: #D4D4D8; --series-muted: #A1A1AA;
+  --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Source Serif 4 Variable", "Source Serif 4", "Source Serif Pro", ui-serif, Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
 }
 
 @layer base {
@@ -103,7 +73,7 @@
     overflow-wrap: break-word; /* a long recorded value never widens the page */
     background-color: var(--page);
     color: var(--text);
-    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     font-size: 16px;
     line-height: 1.5;
@@ -114,9 +84,19 @@
   }
 
   ::selection {
-    background-color: var(--lead-tint);
+    background-color: #CFE4D8;
     color: var(--text);
   }
+
+  /* Headlines in the hero's serif; a page title stays light, section titles a touch firmer. */
+  h1, h2 {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    letter-spacing: -0.02em;
+  }
+  h1.font-semibold, h1.font-bold { font-weight: 450; }
+  h2.font-semibold, h2.font-bold { font-weight: 520; }
+  h1 em, h2 em { font-style: italic; color: var(--action); }
 
   *:focus-visible {
     outline: 2px solid var(--focus);
@@ -163,69 +143,60 @@
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-/* In dark mode the bright water under the active item drops label contrast below 4.5:1; dim it. */
-.nimbus-nav.app-liquid[data-tone="dark"] .nimbus-water,
-.nimbus-nav.app-liquid[data-tone="dark"] .nimbus-drop {
-  opacity: 0.45;
-}
 
-/* The particle figure is white dust on black. On the light theme the one
-   stage canvas is inverted, so it reads as dark dust on a light page. */
-:root[data-theme="light"] [data-agent-stage] {
-  filter: invert(1);
-}
 
-/* ── Shared pieces of the visual language (dark monochrome; colour only for state) ── */
+/* ── Shared pieces of the visual language (the hero's look; colour for state) ── */
 @layer components {
-  /* A charcoal panel with a hairline border. Opaque enough to read on, so
-     the figure behind the page passes under it. No backdrop blur: it would be
-     recomputed every frame the figure moves. */
+  /* A white card with a hairline border and a soft shadow, floating on the sage page. */
   .panel {
-    background: color-mix(in srgb, var(--surface) 88%, transparent);
-    border: 1px solid var(--line);
-    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid color-mix(in srgb, #37352F 9%, transparent);
+    border-radius: 16px;
+    box-shadow: var(--shadow-1);
   }
   .panel-quiet {
-    background: color-mix(in srgb, var(--surface) 55%, transparent);
-    border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-    border-radius: 12px;
+    background: color-mix(in srgb, var(--surface) 70%, transparent);
+    border: 1px solid color-mix(in srgb, #37352F 7%, transparent);
+    border-radius: 16px;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
   }
-  /* Small technical label above a heading. */
+  /* Small label above a heading, as the hero's kicker. */
   .eyebrow {
-    font-family: var(--font-mono);
-    font-size: 11px;
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 600;
     line-height: 16px;
-    letter-spacing: 0.16em;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: var(--text-3);
+    color: var(--text-2);
   }
-  /* A mono chip; data-tone gives it a state colour. */
+  /* A tag; data-tone gives it a state colour on a soft tint. */
   .chip {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    padding: 2px 9px;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    line-height: 18px;
-    letter-spacing: 0.04em;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 1px 8px;
+    background: var(--surface-2);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 20px;
     color: var(--text-2);
     white-space: nowrap;
   }
-  .chip[data-tone="success"] { color: var(--success-ink); border-color: var(--success-line); }
-  .chip[data-tone="danger"] { color: var(--danger-ink); border-color: var(--danger-line); }
-  .chip[data-tone="warning"] { color: var(--warning-ink); border-color: var(--warning-line); }
-  .chip[data-tone="info"] { color: var(--info-ink); border-color: var(--info-line); }
-  /* A faint measuring grid, fading out at the edges. */
+  .chip[data-tone="success"] { color: var(--success-ink); background: var(--success-tint); }
+  .chip[data-tone="danger"] { color: var(--danger-ink); background: var(--danger-tint); }
+  .chip[data-tone="warning"] { color: var(--warning-ink); background: var(--warning-tint); }
+  .chip[data-tone="info"] { color: var(--info-ink); background: var(--info-tint); }
+  /* A faint dot field, fading out at the edges. */
   .grid-lines {
-    background-image:
-      linear-gradient(color-mix(in srgb, var(--line) 55%, transparent) 1px, transparent 1px),
-      linear-gradient(90deg, color-mix(in srgb, var(--line) 55%, transparent) 1px, transparent 1px);
-    background-size: 56px 56px;
-    -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
-    mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
+    background-image: radial-gradient(color-mix(in srgb, #37352F 13%, transparent) 1px, transparent 1.4px);
+    background-size: 26px 26px;
+    -webkit-mask-image: radial-gradient(ellipse at center, #000 25%, transparent 72%);
+    mask-image: radial-gradient(ellipse at center, #000 25%, transparent 72%);
   }
   /* A scan line that sweeps down its (relative) parent. Decorative: aria-hidden. */
   .scan-line {
@@ -238,15 +209,103 @@
     animation: ai-scan 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
     pointer-events: none;
   }
-  /* Content that eases in when it scrolls into view (lib/motion.ts useReveal). */
+  /* Content that swings up into place when it scrolls into view (lib/motion.ts useReveal). */
   [data-reveal="pending"] {
     opacity: 0;
-    transform: translateY(14px);
+    transform: perspective(1000px) rotateX(14deg) translateY(26px) scale(0.98);
+    transform-origin: 50% 100%;
   }
   [data-reveal="shown"] {
     opacity: 1;
     transform: none;
-    transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+    transform-origin: 50% 100%;
+    transition: opacity 0.7s ease, transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+}
+
+/* The primary action carries the hero's glow and lifts a little under the pointer. */
+.bg-action {
+  box-shadow: inset 0 1px 0 #FFFFFF47, 0 10px 24px -12px #2E7D5BBF;
+  transition: background-color .2s, transform .35s cubic-bezier(.3, 1.6, .5, 1), box-shadow .3s;
+}
+.bg-action:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 #FFFFFF47, 0 16px 30px -12px #2E7D5BCC;
+}
+
+/* ── The page backdrop (lib/depth.tsx SiteBackdrop): the hero's world, quieter. A dome of white light at the top,
+   soft colour fields that drift, and a fine grain. Fixed behind everything; never takes a click. ── */
+.site-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--page);
+}
+.site-backdrop i {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(90px);
+  opacity: 0.17;
+  will-change: transform;
+}
+.site-backdrop .f1 { left: -16%; top: 52%; width: 58%; height: 70%; background: var(--field-1); }
+.site-backdrop .f2 { left: 28%; top: 64%; width: 54%; height: 60%; background: var(--field-2); }
+.site-backdrop .f3 { right: -18%; top: 30%; width: 52%; height: 76%; background: var(--field-3); }
+.site-backdrop .f4 { left: 50%; top: 48%; width: 26%; height: 34%; background: var(--field-4); opacity: 0.4; }
+.site-backdrop .dome {
+  position: absolute;
+  left: -30%;
+  right: -30%;
+  top: -62%;
+  height: 112%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #FFFFFF 62%, #FFFFFFD6 78%, #FFFFFF00 100%);
+}
+.site-backdrop .grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+@media (prefers-reduced-motion: no-preference) {
+  .site-backdrop .f1 { animation: bd-1 30s ease-in-out infinite alternate; }
+  .site-backdrop .f2 { animation: bd-2 36s ease-in-out infinite alternate; }
+  .site-backdrop .f3 { animation: bd-3 33s ease-in-out infinite alternate; }
+  .site-backdrop .f4 { animation: bd-2 26s ease-in-out infinite alternate-reverse; }
+  /* the fields lean a little toward the pointer: depth (lib/depth.tsx writes --px, --py) */
+  .site-backdrop .layer { position: absolute; inset: -4%; transform: translate3d(calc(var(--px, 0) * -18px), calc(var(--py, 0) * -14px), 0); transition: transform 1.2s cubic-bezier(.2, .7, .2, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-backdrop .layer { position: absolute; inset: 0; }
+}
+@keyframes bd-1 { to { transform: translate(9%, -8%) scale(1.08); } }
+@keyframes bd-2 { to { transform: translate(-8%, -6%) scale(1.1); } }
+@keyframes bd-3 { to { transform: translate(-7%, 7%) scale(1.06); } }
+
+/* ── Depth (lib/depth.tsx). A card under a fine pointer tilts toward it in 3D, with a soft light where the
+   pointer is. Big cards (tables, diffs) never tilt; nothing tilts with reduced motion or on touch. ── */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .tilt-on.tilt-on {
+    transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-2px);
+    transition: transform .18s ease-out, box-shadow .3s ease;
+    box-shadow: var(--shadow-2);
+    background-image: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), #2E7D5B0F, transparent 46%);
+  }
+  .tilt-off {
+    transition: transform .5s cubic-bezier(.2, .7, .2, 1), box-shadow .4s ease;
+  }
+  /* Cards below the fold swing up into place the first time they scroll in. Movement only, no fade: text is at
+     full contrast from its first frame. */
+  [data-enter="wait"] {
+    transform: perspective(1200px) rotateX(9deg) translateY(22px);
+    transform-origin: 50% 100%;
+  }
+  [data-enter="in"] {
+    transform: none;
+    transform-origin: 50% 100%;
+    transition: transform .75s cubic-bezier(.2, .7, .2, 1);
   }
 }
 
@@ -257,20 +316,25 @@
   100% { transform: translateY(var(--scan-distance, 240px)); opacity: 0; }
 }
 
-/* Route change: the new page rises into place. Movement only, no fade, so
+/* Route change: the new page swings up into place in 3D. Movement only, no fade, so
    text is at full contrast from its first frame. */
 @keyframes ai-rise {
   from { transform: translateY(10px); }
   to { transform: none; }
 }
+@keyframes ai-rise-3d {
+  from { transform: perspective(1400px) rotateX(6deg) translateY(18px); }
+  to { transform: none; }
+}
 .route-enter {
-  animation: ai-rise 0.42s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transform-origin: 50% 0;
+  animation: ai-rise-3d 0.55s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .menu-drop {
   animation: ai-rise 0.18s ease-out;
 }
 
-/* Skeleton: a slow sheen across a charcoal block while something loads. */
+/* Skeleton: a slow sheen across a pale block while something loads. */
 .skeleton {
   background:
     linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 6%, transparent), transparent) 0 0 / 40% 100% no-repeat,
@@ -289,3 +353,201 @@
   from { transform: scale(0.97); }
   to { transform: none; }
 }
+
+/* ── The site's one person (components/agent/Persona.tsx): the hero's walker, standing on a ring that turns in
+   3D, acting out the state in its colour. Sizes follow the anchor box (container units). Paused while off screen
+   (lib/depth.tsx marks data-seen); still with reduced motion. ── */
+.persona {
+  --pt: #6B6A65;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+  perspective: 900px;
+  perspective-origin: 50% 86%;
+  container-type: size;
+}
+.persona[data-tone="info"] { --pt: #2B7FA0; }
+.persona[data-tone="warning"] { --pt: #D99A1E; }
+.persona[data-tone="danger"] { --pt: #C2352B; }
+.persona[data-tone="success"] { --pt: #2E7D5B; }
+.persona:not([data-seen]) * { animation-play-state: paused !important; }
+.persona-stage {
+  position: relative;
+  height: calc(min(var(--fill, 0.82), 0.84) * 100%);
+  aspect-ratio: 240 / 324;
+  max-width: 100%;
+  margin-bottom: 7cqh;
+  transform-style: preserve-3d;
+}
+/* A round floor that turns in its own plane, laid flat: it always reads as a clean ellipse. Its centre, and the
+   shadow, sit where the drawing ends (--foot, from the character's row in Persona.tsx), so the person stands in the
+   middle of it. */
+.persona-floor {
+  position: absolute;
+  left: 50%;
+  bottom: var(--foot, 9.6%);
+  width: 150%;
+  aspect-ratio: 1;
+  transform: translate(-50%, 50%) rotateX(76deg);
+  transform-style: preserve-3d;
+}
+.persona-floor i, .persona-floor b { position: absolute; border-radius: 50%; }
+.persona-floor i { inset: 0; border: 2px dashed var(--pt); opacity: 0.6; animation: p-spin 18s linear infinite; }
+.persona-floor b { inset: 12%; background: radial-gradient(closest-side, color-mix(in srgb, var(--pt) 26%, transparent), transparent); }
+.persona-shadow {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: calc(var(--foot, 9.6%) - 3%);
+  height: 6%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #1E28234D, transparent);
+  animation: p-shadow 4.2s ease-in-out infinite;
+}
+.persona-body {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+  transform: rotateY(calc(var(--look, 0) * 18deg));
+  transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transform-style: preserve-3d;
+}
+.persona-bob { position: absolute; inset: 0; transform-origin: 50% 100%; animation: p-bob 4.2s ease-in-out infinite; }
+.persona-bob img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 14px 14px #1E28231A); }
+.persona-ring {
+  position: absolute;
+  left: 50%;
+  top: 25%;
+  width: 66%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px dashed var(--pt);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+}
+.persona[data-state="research"] .persona-ring,
+.persona[data-state="analyse"] .persona-ring,
+.persona[data-state="review"] .persona-ring,
+.persona[data-state="error"] .persona-ring { opacity: 0.9; animation: p-ring 6s linear infinite; }
+.persona[data-state="review"] .persona-ring { animation-duration: 14s; }
+.persona[data-state="error"] .persona-ring { animation: p-ring 6s linear infinite, p-pulse 1.4s ease-in-out infinite; }
+.persona-badge {
+  position: absolute;
+  left: 71%;
+  top: 6%;
+  width: 18%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--pt);
+  color: #FFFFFF;
+  font: 700 max(9px, 5cqh) / 1 var(--font-sans);
+  box-shadow: 0 0 0 3px #FFFFFF, 0 8px 16px -6px color-mix(in srgb, var(--pt) 70%, transparent);
+  animation: p-pop 0.6s cubic-bezier(0.3, 1.7, 0.5, 1) both;
+}
+.persona-dots { position: absolute; left: 70%; top: 2%; display: flex; gap: 0.8cqh; }
+.persona-dots i { width: max(4px, 2.2cqh); aspect-ratio: 1; border-radius: 50%; background: var(--pt); animation: p-dot 1.2s ease-in-out infinite; }
+.persona-dots i:nth-child(2) { animation-delay: 0.15s; }
+.persona-dots i:nth-child(3) { animation-delay: 0.3s; }
+.persona-z i {
+  position: absolute;
+  left: 70%;
+  top: 8%;
+  font: italic 600 max(10px, 7cqh) / 1 var(--font-display);
+  color: var(--pt);
+  opacity: 0;
+  animation: p-z 3.2s ease-in-out infinite;
+}
+.persona-z i:nth-child(2) { left: 78%; animation-delay: 1.6s; font-size: max(8px, 5cqh); }
+.persona[data-state="asleep"] .persona-bob { animation-duration: 6s; }
+.persona[data-state="asleep"] .persona-bob img { filter: saturate(0.6) brightness(1.04) drop-shadow(0 14px 14px #1E28231A); }
+.persona-doc {
+  position: absolute;
+  left: 30%;
+  top: 58%;
+  width: 40%;
+  height: 27%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 9%;
+  padding: 0 9%;
+  border-radius: 6px;
+  border: 2px solid #37352F;
+  background: #FFFFFF;
+  transform: translateZ(24px) rotateX(-10deg) rotateZ(-5deg);
+  animation: p-sway 3.6s ease-in-out infinite;
+}
+.persona-doc i { height: 2px; border-radius: 2px; background: color-mix(in srgb, var(--pt) 70%, #37352F); }
+.persona-doc i:nth-child(2) { width: 70%; }
+.persona-doc i:nth-child(3) { width: 85%; }
+.persona-orbit {
+  position: absolute;
+  left: 50%;
+  top: 55%;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  animation: p-orbit 5s linear infinite;
+}
+.persona-card {
+  position: absolute;
+  left: -7cqh;
+  top: -9cqh;
+  width: 14cqh;
+  height: 18cqh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.6cqh;
+  padding: 0 2.2cqh;
+  border-radius: 1.4cqh;
+  border: 2px solid var(--pt);
+  background: #FFFFFF;
+  box-shadow: 0 10px 20px -8px color-mix(in srgb, var(--pt) 60%, transparent);
+  transform: translateZ(44cqh);
+}
+.persona-card i { height: max(2px, 0.9cqh); border-radius: 2px; background: var(--pt); opacity: 0.8; }
+.persona-card i:first-child { opacity: 0.35; }
+.persona-card i:last-child { width: 60%; }
+.persona-gates { animation-duration: 9s; }
+.persona-gates b {
+  position: absolute;
+  left: -6cqh;
+  top: -3.4cqh;
+  width: 12cqh;
+  height: 6.8cqh;
+  display: grid;
+  place-items: center;
+  border-radius: 1.6cqh;
+  border: 1.5px solid var(--pt);
+  background: #FFFFFF;
+  color: var(--pt);
+  font: 600 max(8px, 3.6cqh) / 1 var(--font-mono);
+  backface-visibility: hidden;
+  transform: rotateY(calc(var(--i) * 90deg)) translateZ(46cqh);
+}
+.persona[data-state="error"] .persona-bob { animation: p-shake 0.6s cubic-bezier(0.36, 0.07, 0.19, 0.97) 0.2s 2, p-bob 4.2s ease-in-out 1.4s infinite; }
+.persona[data-state="research"] .persona-floor i,
+.persona[data-state="analyse"] .persona-floor i,
+.persona[data-state="streaming"] .persona-floor i,
+.persona[data-state="thinking"] .persona-floor i { animation-duration: 7s; }
+@container (max-height: 130px) {
+  .persona-dots, .persona-z, .persona-gates, .persona-orbit, .persona-doc { display: none; }
+  .persona-ring { border-width: 1.5px; }
+}
+@keyframes p-spin { to { transform: rotate(360deg); } }
+@keyframes p-ring { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
+@keyframes p-pulse { 50% { opacity: 0.4; } }
+@keyframes p-bob { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-2.2%) rotate(-0.6deg); } }
+@keyframes p-shadow { 0%, 100% { transform: scaleX(1); opacity: 1; } 50% { transform: scaleX(0.9); opacity: 0.75; } }
+@keyframes p-pop { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes p-dot { 0%, 100% { transform: translateY(0); opacity: 0.5; } 50% { transform: translateY(-60%); opacity: 1; } }
+@keyframes p-z { 0% { transform: translate(0, 0) scale(0.7); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(40%, -160%) scale(1.1); opacity: 0; } }
+@keyframes p-sway { 0%, 100% { transform: translateZ(24px) rotateX(-10deg) rotateZ(-5deg); } 50% { transform: translateZ(24px) rotateX(-4deg) rotateZ(-2deg); } }
+@keyframes p-orbit { from { transform: rotateX(-12deg) rotateY(0deg); } to { transform: rotateX(-12deg) rotateY(360deg); } }
+@keyframes p-shake { 10%, 90% { transform: translateX(-1%); } 20%, 80% { transform: translateX(2%); } 30%, 50%, 70% { transform: translateX(-3%); } 40%, 60% { transform: translateX(3%); } }

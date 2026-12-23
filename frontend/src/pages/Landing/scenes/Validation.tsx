@@ -4,7 +4,7 @@
  * gates and every recorded result are on screen at every step: the focus only points, it never hides anything.
  */
 import { useCallback, useRef, useState } from 'react';
-import { AgentAnchor, cueForStage, illustrate, type AgentPose } from '../../../components/agent';
+import { AgentAnchor, CAST, cueForStage, illustrate, type AgentPose } from '../../../components/agent';
 import { GATES_EXPLAINED } from '../../../lib/stages';
 import { Scene, SceneHeading, SourceNote, LEAD, WRAP } from './Scene';
 import { POSE_MIN_WIDTH, ringAround } from './poses';
@@ -88,7 +88,7 @@ export function ValidationScene({ story }: { story: Story | null }) {
           </div>
 
           <div className="order-first flex flex-col gap-4 lg:order-none lg:col-span-3">
-            <AgentAnchor cue={cue} fill={0.8} pose={pose}
+            <AgentAnchor person={CAST.validation} cue={cue} fill={0.8} pose={pose}
               className="relative mx-auto h-[200px] w-full max-w-[300px] sm:h-[240px] lg:h-[300px] lg:max-w-none" />
             <div className="hidden flex-col gap-1 border-l border-line-strong pl-4 lg:flex">
               <p className="eyebrow">In focus · {gate.gate}</p>

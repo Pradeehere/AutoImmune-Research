@@ -1,6 +1,6 @@
 /** Scenes 7 and 8: the rule-based decision with its three paths, then deployment, recovery and the way back. */
 import { useRef } from 'react';
-import { AgentAnchor, cueForStage, illustrate } from '../../../components/agent';
+import { AgentAnchor, CAST, cueForStage, illustrate } from '../../../components/agent';
 import type { CandidateRecord, EvidenceSnapshot } from '../../../types/evidence';
 import { deployState, healthWindowText, isObj, str, UNSAFE_LABELS } from '../../../lib/evidence';
 import { linkTo } from '../../../lib/router';
@@ -51,7 +51,7 @@ export function DecisionScene({ story }: { story: Story | null }) {
           </p>
         </SceneHeading>
         <div className="order-first md:order-none">
-          <AgentAnchor cue={cue} fill={0.82} pose={pose} className="relative mx-auto h-[200px] w-full max-w-[300px] sm:h-[240px] lg:h-[280px]" />
+          <AgentAnchor person={CAST.decision} cue={cue} fill={0.82} pose={pose} className="relative mx-auto h-[200px] w-full max-w-[300px] sm:h-[240px] lg:h-[280px]" />
         </div>
         <div className="mx-auto flex flex-col items-center gap-1 rounded-lg border border-line-strong bg-surface-2 px-4 py-2 text-center">
           <span className="text-sm font-semibold text-text">Risk decision</span>
@@ -123,7 +123,7 @@ export function RecoveryScene({ story, snapshot }: { story: Story | null; snapsh
     <Scene id="recovery" className="py-20 lg:flex lg:min-h-[100svh] lg:items-center lg:py-28">
       <div className={`${WRAP} relative grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10`}>
         <div className="lg:col-span-4">
-          <AgentAnchor cue={cue} fill={0.8} className="relative mx-auto h-[220px] w-full max-w-[320px] sm:h-[260px] lg:h-[420px] lg:max-w-none" />
+          <AgentAnchor person={CAST.recovery} cue={cue} fill={0.8} className="relative mx-auto h-[220px] w-full max-w-[320px] sm:h-[260px] lg:h-[420px] lg:max-w-none" />
         </div>
         <div className="flex min-w-0 flex-col gap-8 lg:col-span-8">
           <SceneHeading id="recovery" title="It deploys, watches, and keeps a way back.">

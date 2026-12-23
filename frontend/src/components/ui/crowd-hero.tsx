@@ -57,7 +57,7 @@ const BADGE: Record<Tone, string> = {
 const CSS = `
 .rch{--base:#f5f9f4;--c1:#b5d98c;--c2:#8cc5a6;--c3:#c6e4f1;--c4:#eef5e2;--ac:46,125,91;--route2:#256b4c;--tint:#e6f1eb;--rline:#cfe4d8;--route:rgb(var(--ac));--panel:#fff;--ink:#37352f;--ink2:#504e49;--muted:#6b6a65;--dome:255,255,255;--edge:rgba(55,53,47,.1);--glass:rgba(255,255,255,.72);--glass2:#fff;--ring:rgba(255,255,255,.6);--grain:.06;--blob:.18}
 .rch,.rch *{box-sizing:border-box}
-.rch{position:relative;display:flex;flex-direction:column;width:100%;min-height:max(780px,calc(100svh - 3.5rem));overflow:hidden;background:var(--base);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased;isolation:isolate}
+.rch{position:relative;display:flex;flex-direction:column;width:100%;min-height:max(780px,calc(100svh - 3.5rem));overflow:hidden;background:var(--base);color:var(--ink);font-family:"Inter Variable",Inter,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased;isolation:isolate}
 .rch a{color:inherit;text-decoration:none}
 .rch .bg{position:absolute;inset:0;z-index:0;overflow:hidden;background:var(--base)}
 .rch .bg i{position:absolute;border-radius:50%;filter:blur(80px);opacity:var(--blob);will-change:transform}
@@ -77,11 +77,12 @@ const CSS = `
 .rch .btn.pri{border-color:transparent;background:var(--route);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 24px -10px rgba(var(--ac),.75)}
 .rch .btn.pri:hover{background:var(--route2);transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 16px 30px -10px rgba(var(--ac),.8)}
 .rch .btn:focus-visible{outline:2px solid var(--route);outline-offset:3px}
-.rch .hero{position:relative;z-index:6;padding:36px 20px 0;text-align:center}
+.rch .hero{position:relative;z-index:6;padding:36px 20px 0;text-align:center;perspective:1100px}
 .rch .kick{display:inline-flex;align-items:center;gap:10px;font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink2)}
 .rch .kick i{flex:none;width:6px;height:6px;border-radius:50%;background:var(--route);box-shadow:0 0 0 4px rgba(var(--ac),.16)}
-.rch h1{margin:18px 0 0;font-family:"Source Serif 4","Source Serif Pro",ui-serif,Georgia,"Times New Roman",serif;font-size:clamp(42px,7.4vw,88px);line-height:1.05;letter-spacing:-.03em;font-weight:400;color:var(--ink)}
+.rch h1{margin:18px 0 0;font-family:"Source Serif 4 Variable","Source Serif 4","Source Serif Pro",ui-serif,Georgia,"Times New Roman",serif;font-size:clamp(42px,7.4vw,88px);line-height:1.05;letter-spacing:-.03em;font-weight:400;color:var(--ink)}
 .rch h1 .w{display:inline-block}
+.rch h1{transform-origin:50% 60%;will-change:transform}
 .rch h1 em{font-style:italic;color:var(--route)}
 .rch .ph{position:relative;white-space:nowrap}
 .rch .ph::after{content:"";position:absolute;z-index:-1;left:-.04em;right:-.04em;bottom:.09em;height:.3em;border-radius:.08em;background:var(--rline);transform:scaleX(0);transform-origin:0 50%;opacity:0}
@@ -91,14 +92,14 @@ const CSS = `
 .rch .lead{max-width:760px;margin:22px auto 0;font-size:clamp(16px,1.6vw,18px);line-height:1.6;color:var(--muted)}
 .rch .ctas{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:26px}
 .rch .ctas .btn{min-height:48px;padding:0 22px;border-radius:12px;font-size:15.5px;font-weight:600}
-.rch .beacon{position:relative;z-index:5;flex:none;align-self:center;width:60px;height:60px;margin:34px 0 72px}
+.rch .beacon{position:relative;z-index:5;flex:none;align-self:center;width:60px;height:60px;margin:34px 0 72px;perspective:420px}
 .rch .btile{width:100%;height:100%;border-radius:18px;background:var(--route);color:#fff;display:grid;place-items:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 0 6px var(--ring),0 0 0 7px rgba(var(--ac),.16),0 18px 34px -12px rgba(var(--ac),.75)}
 .rch .btile svg{width:30px;height:30px;display:block}
 .rch .compose{position:absolute;left:50%;top:74px;pointer-events:none}
 .rch .cen{position:absolute;left:0;top:0;transform:translateX(-50%);width:max-content}
 .rch .cbox{display:flex;align-items:center;gap:8px;height:30px;padding:0 13px 0 5px;border-radius:999px;background:var(--glass);border:1px solid var(--edge);box-shadow:0 14px 30px -14px rgba(30,40,35,.4);font-size:13px;white-space:nowrap;transform:scale(0);transform-origin:50% 0}
-.rch .cbox .lab{height:20px;padding:0 8px;border-radius:999px;background:var(--tint);color:var(--route2);font:500 11px/20px "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.rch .cbox .txt{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.rch .cbox .lab{height:20px;padding:0 8px;border-radius:999px;background:var(--tint);color:var(--route2);font:500 11px/20px "JetBrains Mono Variable","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.rch .cbox .txt{font-family:"JetBrains Mono Variable","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
 .rch .caret{width:1.5px;height:14px;margin-left:-6px;background:var(--route);animation:rch-blink 1s steps(1) infinite}
 @keyframes rch-blink{50%{opacity:0}}
 .rch .crowd{position:relative;z-index:2;flex:none;margin-top:auto;height:350px;pointer-events:none}
@@ -123,7 +124,7 @@ const CSS = `
 .rch .tg.fail{color:#8f1f1f;background:#fbe2e0}
 .rch .tg.plain{color:rgb(75,74,71);background:rgb(239,239,237)}
 .rch .foot{position:absolute;z-index:7;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px 14px;pointer-events:none}
-.rch .note{margin:0;padding:4px 10px;border-radius:999px;background:var(--glass);border:1px solid var(--edge);font:500 11px/1.4 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)}
+.rch .note{margin:0;padding:4px 10px;border-radius:999px;background:var(--glass);border:1px solid var(--edge);font:500 11px/1.4 "JetBrains Mono Variable","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)}
 .rch .pause{pointer-events:auto;min-height:36px;padding:0 12px;border-radius:999px;font-size:13px}
 .rch .pause[aria-pressed="true"]{background:var(--tint);border-color:rgba(var(--ac),.4)}
 .rch .pause svg{width:14px;height:14px}
@@ -134,7 +135,10 @@ const CSS = `
   .rch .beacon{margin:30px 0 70px;width:52px;height:52px}
   .rch .compose{top:66px}
   .rch .crowd{height:270px}
-  .rch .tbox{font-size:12px;height:32px}
+  .rch .tbox{font-size:12px;height:auto;min-height:32px;padding:6px 12px 6px 7px;white-space:normal;max-width:calc(100vw - 24px);line-height:1.35}
+  .rch .tg{flex:none}
+  .rch .cbox{height:auto;min-height:30px;padding:5px 12px 5px 5px;border-radius:14px;white-space:normal;max-width:calc(100vw - 24px);line-height:1.35}
+  .rch .cbox .lab{flex:none}
   .rch .cbox .txt{font-size:11.5px}
 }
 @media (prefers-reduced-motion:reduce){.rch *{animation:none!important;transition:none!important}.rch .pause{display:none}}
@@ -145,6 +149,8 @@ interface Peep {
   el: HTMLDivElement; pe: HTMLElement; hp: HTMLElement; img: HTMLImageElement; ok: HTMLElement;
   t: number; depth: number; w: number; h: number; dir: number; speed: number; x: number; v: number;
   state: Walk; reached: boolean; ph: number; f: number; bob: number; px: number; lit: 'fade' | 'lock' | 'glow';
+  /** Who this walker is: kept for good, so a walker who leaves comes back as the same character. */
+  who: string;
 }
 interface Slot { tip: HTMLDivElement; box: HTMLElement; p: Peep | null; d: RepairBeat; t0: number; st: number; ly: number; hx: number; ty: number; bw: number }
 
@@ -162,12 +168,15 @@ export interface CrowdHeroProps {
   data?: readonly RepairBeat[];
   /** Shown at the foot, so nobody takes the picture for a live view. */
   note?: string;
-  /** How many people walk past. With one, that person is drawn large and sharp and each pass acts out one repair. */
+  /** How many people walk past. With one, that person is drawn large and sharp and each pass acts out one repair.
+   *  The crowd deals the twenty characters in turn, so with twenty or more every one of them is on screen. */
   walkers?: number;
+  /** Always draw this person (an image address) instead of picking from the crowd. */
+  person?: string;
   className?: string;
 }
 
-export function CrowdHero({ children, mark, data = REPAIR_BEATS, note = 'Illustration · nothing here is live', walkers = 42, className = '' }: CrowdHeroProps) {
+export function CrowdHero({ children, mark, data = REPAIR_BEATS, note = 'Illustration · nothing here is live', walkers = 42, person, className = '' }: CrowdHeroProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
   const [still, setStill] = useState(false);
@@ -229,11 +238,11 @@ export function CrowdHero({ children, mark, data = REPAIR_BEATS, note = 'Illustr
     function place(p: Peep, anywhere: boolean) {
       p.t = 31 + rnd() * 54; p.depth = (p.t - 31) / 54;
       p.dir = rnd() < 0.5 ? 1 : -1; p.speed = 108 / (12 + rnd() * 26); p.x = anywhere ? -4 + rnd() * 108 : p.dir > 0 ? -10 : 110;
-      if (SOLO) { p.t = 72; p.depth = 1; p.speed = 9; if (anywhere) p.x = p.dir > 0 ? 4 : 96; } // in front, steady, walking in from a side
+      if (SOLO) { p.t = 60; p.depth = 1; p.speed = 11; if (anywhere) p.x = p.dir > 0 ? 4 : 96; } // in front, steady, walking in from a side
       p.v = 1; p.state = 'walk'; p.reached = false; p.ph = rnd() * 6.283; p.f = 1.5 + p.speed * 0.22; p.bob = 0; p.px = (p.x / 100) * W; p.lit = 'fade';
       p.el.className = 'pw'; p.el.style.top = `${p.t.toFixed(2)}%`; p.el.style.zIndex = String(p.t | 0);
       sizePeep(p);
-      p.img.src = PEEPS[(rnd() * PEEPS.length) | 0]; p.img.style.transform = `scaleX(${p.dir})`; paint(p);
+      p.img.src = person ?? p.who; p.img.style.transform = `scaleX(${p.dir})`; paint(p);
     }
     const measure = () => {
       const r = root.getBoundingClientRect(), b = btile.getBoundingClientRect(), c = crowd.getBoundingClientRect();
@@ -250,7 +259,7 @@ export function CrowdHero({ children, mark, data = REPAIR_BEATS, note = 'Illustr
       el.innerHTML = '<div class="pe"><div class="hp"><img alt="" draggable="false" decoding="async"><i class="ok"></i></div></div>';
       crowd.appendChild(el);
       const pe = el.firstChild as HTMLElement, hp = pe.firstChild as HTMLElement;
-      const p = { el, pe, hp, img: el.querySelector('img')!, ok: el.querySelector('.ok') as HTMLElement } as Peep;
+      const p = { el, pe, hp, img: el.querySelector('img')!, ok: el.querySelector('.ok') as HTMLElement, who: PEEPS[i % PEEPS.length] } as Peep;
       place(p, true); P.push(p);
     }
     const head = (p: Peep): [number, number] => [p.px, TOP + (BH * p.t) / 100 - p.h / 2 + p.h * 0.3 + p.bob];
@@ -275,8 +284,8 @@ export function CrowdHero({ children, mark, data = REPAIR_BEATS, note = 'Illustr
       if (A) A(s.box, { rotateX: [0, 90] }, { duration: 0.14, ease: 'easeIn' }).then(() => { set(); A(s.box, { rotateX: [-90, 0] }, { type: 'spring', stiffness: 480, damping: 20 }); });
       else set();
     };
-    const hop = (p: Peep) => { if (A) A(p.hp, { y: [0, -26, 0], scale: [1, 1.06, 1] }, { duration: 0.6, ease: [0.3, 0, 0.3, 1] }); };
-    const bump = (k: number) => { if (A) A(btile, { scale: [1, k, 1] }, { duration: 0.45, ease: [0.3, 0, 0.2, 1] }); };
+    const hop = (p: Peep) => { if (A) A(p.hp, { y: [0, -26, 0], scale: [1, 1.06, 1], rotateY: [0, p.dir * 32, 0] }, { duration: 0.7, ease: [0.3, 0, 0.3, 1] }); };
+    const bump = (k: number, flip = false) => { if (!A) return; A(btile, { scale: [1, k, 1] }, { duration: 0.45, ease: [0.3, 0, 0.2, 1] }); if (flip) A(btile, { rotateY: [0, 360] }, { duration: 0.9, ease: [0.3, 0, 0.2, 1] }); };
     const hit = (c: string) => { if (frozen) return; const e = root.querySelector('.' + c); if (!e) return; e.classList.remove('hit'); void (e as HTMLElement).offsetWidth; e.classList.add('hit'); };
 
     let side = 1, di = 0, nextAt = 0.6;
@@ -339,35 +348,42 @@ export function CrowdHero({ children, mark, data = REPAIR_BEATS, note = 'Illustr
       }
     }
 
-    let mx = 0, tmx = 0, clock = 0;
-    const onMove = (e: PointerEvent) => { tmx = (e.clientX - root.getBoundingClientRect().left) / (W || 1) - 0.5; };
+    let mx = 0, tmx = 0, my = 0, tmy = 0, clock = 0, inked = true;
+    const h1 = root.querySelector<HTMLElement>('h1');
+    // A style is written only when it changes, and the canvas cleared only after something was drawn on it: a frame
+    // in which nothing moves then costs the page no style or paint work.
+    const shown = new WeakMap<HTMLElement, string>();
+    const put = (el: HTMLElement, prop: string, v: string) => { const k = `${prop}:${v}`; if (shown.get(el) !== k) { shown.set(el, k); el.style.setProperty(prop, v); } };
+    const onMove = (e: PointerEvent) => { const r = root.getBoundingClientRect(); tmx = (e.clientX - r.left) / (W || 1) - 0.5; tmy = (e.clientY - r.top) / (H || 1) - 0.5; };
     window.addEventListener('pointermove', onMove, { passive: true });
     function tick(now: number, dt: number, draw: boolean) {
       clock = now;
       mx += (tmx - mx) * Math.min(1, dt * 4);
+      my += (tmy - my) * Math.min(1, dt * 4);
+      if (draw && h1 && !frozen) put(h1, 'transform', `rotateX(${(-my * 7).toFixed(2)}deg) rotateY(${(mx * 9).toFixed(2)}deg)`);
       for (const p of P) {
         const tv = p.state === 'walk' ? 1 : p.state === 'locked' ? 0.45 : 0; p.v += (tv - p.v) * Math.min(1, dt * 5);
         p.x += p.dir * p.speed * p.v * dt; if ((p.x > 111 || p.x < -11) && p.state === 'walk') place(p, false);
         const s = Math.sin(now * Math.PI * p.f + p.ph); p.bob = -Math.abs(s) * (1.5 + 2.5 * p.depth) * p.v; p.px = (p.x / 100) * W - mx * p.depth * W * 0.02;
-        if (draw) p.pe.style.transform = `translate3d(${(p.px - p.w / 2).toFixed(1)}px,${(-p.h / 2 + p.bob).toFixed(1)}px,0) rotate(${(s * 0.7 * p.v).toFixed(2)}deg)`;
+        if (draw) put(p.pe, 'transform', `translate3d(${(p.px - p.w / 2).toFixed(1)}px,${(-p.h / 2 + p.bob).toFixed(1)}px,0) rotate(${(s * 0.7 * p.v).toFixed(2)}deg)`);
       }
       if (now >= nextAt) start(now);
-      if (draw) g.clearRect(0, 0, W, H);
+      if (draw && inked) { g.clearRect(0, 0, W, H); inked = false; }
       for (const s of S) {
         if (!s.p) continue; const a = now - s.t0, p = s.p, d = s.d;
         if (s.st < 1 && a >= 0.9) { s.st = 1; s.box.className = 'tbox'; fill(s.box, d.tag, d.tone, d.signal); pop(s.box, true); }
         if (s.st < 2 && a >= 1.8) { s.st = 2; comp = { d, t0: now, n: -1 }; clab.textContent = d.lab; ctxt.textContent = ''; pop(cbox, true); }
-        if (s.st < 3 && a >= 2.9) { s.st = 3; if (comp && comp.d === d) { pop(cbox, false); comp = null; } bump(1.16); hit('p1'); } // the first phrase lights as the patch is thrown
+        if (s.st < 3 && a >= 2.9) { s.st = 3; if (comp && comp.d === d) { pop(cbox, false); comp = null; } bump(1.16, true); hit('p1'); } // the first phrase lights as the patch is thrown
         if (s.st < 4 && a >= 3.75) { s.st = 4; p.state = 'read'; p.reached = true; p.lit = 'glow'; paint(p); hop(p); }
         if (s.st < 5 && a >= 4.45) { s.st = 5; flip(s); hit('p2'); } // the second as the outcome arrives
         if (s.st < 6 && a >= 6) { s.st = 6; bump(1.1); p.ok.dataset.tone = d.rtone; p.ok.innerHTML = BADGE[d.rtone]; p.el.classList.add('done'); }
-        if (s.st < 7 && a >= 6.7) { s.st = 7; pop(s.box, false); p.state = 'walk'; p.el.style.zIndex = String(p.t | 0); p.img.style.transform = `scaleX(${p.dir})`; paint(p); }
+        if (s.st < 7 && a >= 6.7) { s.st = 7; pop(s.box, false); p.state = 'walk'; if (SOLO) p.speed = 22; /* done: hurries off for the next */ p.el.style.zIndex = String(p.t | 0); p.img.style.transform = `scaleX(${p.dir})`; paint(p); }
         if (a >= 7.1) { s.p = null; continue; }
         if (draw) {
           const [hx, hy] = head(p); s.hx = hx; s.ty = hy - p.h * 0.21 - 14;
           let lift = 0; for (const o of S) if (o !== s && o.p && o.t0 < s.t0 && Math.abs(o.hx - hx) < 350 && Math.abs(o.ty - s.ty) < 46) lift = -46; // two bubbles never sit on each other
           s.ly += (lift - s.ly) * Math.min(1, dt * 8); const half = s.bw / 2, bx = s.bw && W > s.bw + 16 ? Math.min(W - 8 - half, Math.max(8 + half, hx)) : hx;
-          s.box.style.setProperty('--ax', `${(hx - bx).toFixed(1)}px`); s.tip.style.transform = `translate(${bx.toFixed(1)}px,${(s.ty + s.ly).toFixed(1)}px)`; drawReach(s, a, now, hx, hy);
+          put(s.box, '--ax', `${(hx - bx).toFixed(1)}px`); put(s.tip, 'transform', `translate(${bx.toFixed(1)}px,${(s.ty + s.ly).toFixed(1)}px)`); drawReach(s, a, now, hx, hy); inked = true;
         }
       }
       if (comp) { const L = comp.d.line, n = Math.ceil(Math.min(1, (now - comp.t0) / 0.8) * L.length); if (n !== comp.n) { comp.n = n; ctxt.textContent = L.slice(0, n); } }
@@ -404,7 +420,7 @@ export function CrowdHero({ children, mark, data = REPAIR_BEATS, note = 'Illustr
       window.removeEventListener('pointermove', onMove); document.removeEventListener('visibilitychange', onVisibility);
       S.forEach((s) => s.tip.remove()); crowd.replaceChildren();
     };
-  }, [data, walkers]);
+  }, [data, walkers, person]);
 
   useEffect(() => { control.current?.(paused); }, [paused]);
 

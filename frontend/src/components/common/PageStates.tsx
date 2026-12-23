@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertCircle, RotateCcw, WifiOff } from 'lucide-react';
 import { linkTo } from '../../lib/router';
 import { AgentAnchor } from '../agent/AgentAnchor';
+import { CAST } from '../agent/Persona';
 import { QUIET } from '../agent/agentStates';
 
 const LOST = { ...QUIET, label: 'No page at this address' };
@@ -59,6 +60,6 @@ export const NotFound: React.FC<{ path: string }> = ({ path }) => (
       ))}
     </ul>
    </div>
-   <AgentAnchor cue={LOST} className="relative h-[220px] w-full md:h-[360px]" />
+   <AgentAnchor person={CAST.missing} cue={LOST} className="relative h-[220px] w-full md:h-[360px]" />
   </main>
 );

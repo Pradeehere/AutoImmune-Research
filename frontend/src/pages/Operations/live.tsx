@@ -2,7 +2,7 @@
 // the job or release a page is about. It reads the same lists the overview always read (running jobs, queued jobs, the
 // newest releases), once for the whole console, and the overview and the release lists share them.
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AgentAnchor, SOURCE_LABEL, TONE_DOT, cue, cueForJob, cueForStep, overallCue, type AgentCue } from '../../components/agent';
+import { AgentAnchor, CAST, SOURCE_LABEL, TONE_DOT, cue, cueForJob, cueForStep, overallCue, type AgentCue } from '../../components/agent';
 import { ErrorBoundary } from '../../components/common/ErrorBoundary';
 import { useResource, type Resource } from './client';
 import type { Job, JobDetail, Page, Release, Step } from './model';
@@ -111,7 +111,7 @@ export const HeaderFigure: React.FC = () => {
     <ErrorBoundary label="The figure" fallback={() => null}>
       <div data-header-figure="" className="flex min-w-0 items-center gap-3 sm:max-w-[20rem]">
         {/* The caption sits right beside the figure, so the anchor's own is off. */}
-        <AgentAnchor cue={shown.cue} caption={false} priority={1} fill={0.92} className="relative h-16 w-16 flex-shrink-0 sm:h-20 sm:w-20" />
+        <AgentAnchor person={CAST.operations} cue={shown.cue} caption={false} priority={1} fill={0.92} className="relative h-16 w-16 flex-shrink-0 sm:h-20 sm:w-20" />
         <span className="flex min-w-0 flex-col gap-1">
           <span className="eyebrow">{shown.about === 'record' ? 'This record' : 'Workspace'}</span>
           <CueCaption cue={shown.cue} />

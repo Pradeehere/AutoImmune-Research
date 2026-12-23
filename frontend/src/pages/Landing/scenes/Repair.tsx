@@ -1,6 +1,6 @@
 /** Scenes 4 and 5: the two steps where a model may be used. Diagnosis, then the candidate patches. */
 import React, { useRef } from 'react';
-import { AgentAnchor, cueForStage, illustrate } from '../../../components/agent';
+import { AgentAnchor, CAST, cueForStage, illustrate } from '../../../components/agent';
 import type { CandidateRecord, RunRecord } from '../../../types/evidence';
 import { arr, candidateOrigin, isObj, str, toNum } from '../../../lib/evidence';
 import { parseDiff } from '../../../lib/diff';
@@ -34,7 +34,7 @@ export function DiagnosisScene({ story, detail, failed = false }: { story: Story
     <Scene id="diagnosis" className="py-20 lg:py-28">
       <div className={`${WRAP} relative grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10`}>
         <div className="lg:col-span-3 lg:pt-24">
-          <AgentAnchor cue={cue} fill={0.8} pose={pose}
+          <AgentAnchor person={CAST.diagnosis} cue={cue} fill={0.8} pose={pose}
             className="relative mx-auto h-[200px] w-full max-w-[300px] sm:h-[240px] lg:h-[360px] lg:max-w-none" />
         </div>
         <div className="flex flex-col gap-8 lg:col-span-9">
@@ -173,7 +173,7 @@ export function PatchesScene({ story, detail, failed = false }: { story: Story |
             {run && <p className="text-sm text-text-2">{draftedBy(run)}</p>}
           </SceneHeading>
           <div className="order-first lg:order-none lg:col-span-5">
-            <AgentAnchor cue={cue} fill={0.84} pose={pose} className="relative mx-auto h-[200px] w-full max-w-[300px] sm:h-[240px] lg:h-[300px]" />
+            <AgentAnchor person={CAST.patches} cue={cue} fill={0.84} pose={pose} className="relative mx-auto h-[200px] w-full max-w-[300px] sm:h-[240px] lg:h-[300px]" />
           </div>
         </div>
         <div ref={panels} className="grid grid-cols-1 gap-4 md:grid-cols-3">

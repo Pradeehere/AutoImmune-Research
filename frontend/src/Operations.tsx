@@ -8,7 +8,7 @@ import { takesFocus } from './lib/focus';
 import { linkTo, useLocation } from './lib/router';
 import { OPERATIONS_LABEL, matchRoute, operationsPath, type OperationsView } from './lib/routes';
 import { api, ApiError, OperationsContext, setCsrf, setSessionEnd, useEventStream, type Connection } from './pages/Operations/client';
-import { AgentAnchor, QUIET, type AgentCue } from './components/agent';
+import { AgentAnchor, CAST, QUIET, type AgentCue } from './components/agent';
 import { LiveProvider } from './pages/Operations/live';
 import { ActionError, field, link, primary, Saved, useAction } from './pages/Operations/parts';
 import { currentNotice, type Notice, type Release, type Session } from './pages/Operations/model';
@@ -40,7 +40,7 @@ export const SignIn: React.FC<{ ended?: boolean; onSignedIn: (session: Session) 
     <main id="content" ref={takesFocus} tabIndex={-1}
       className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center gap-6 px-4 py-10 outline-none sm:py-16 lg:flex-row lg:gap-16">
       <div className="flex w-full max-w-[16rem] flex-col gap-3 lg:max-w-sm">
-        <AgentAnchor cue={shown} caption={false} priority={1} className="relative h-40 w-full sm:h-56 lg:h-[340px]" />
+        <AgentAnchor person={CAST.operations} cue={shown} caption={false} priority={1} className="relative h-40 w-full sm:h-56 lg:h-[340px]" />
         {/* The figure's caption. Signed out the page knows nothing of the platform, so it claims nothing about it. */}
         <p data-agent-source={shown.source} className="flex flex-col items-center gap-1 text-center">
           <span className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-text-3">

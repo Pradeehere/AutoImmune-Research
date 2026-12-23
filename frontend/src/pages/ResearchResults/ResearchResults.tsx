@@ -42,7 +42,7 @@ import { PolicyTable } from '../../components/research/PolicyTable';
 import { linkTo, useQuery } from '../../lib/router';
 import { consolePath } from '../../lib/routes';
 import { WideTable } from '../../components/common/WideTable';
-import { cueForStage } from '../../components/agent';
+import { cueForStage, CAST } from '../../components/agent';
 import { PAGE, ResearchHeader } from '../../components/research/ResearchFrame';
 
 interface ResearchResultsProps {
@@ -117,7 +117,7 @@ export const ResearchResults: React.FC<ResearchResultsProps> = ({ snapshot, onNa
   return (
     <div className="flex flex-1 flex-col text-text">
       <ResearchHeader eyebrow="Research · answers from recorded runs" title="Research Results"
-        cue={cueForStage('evidence', 'Analysis of runs')}>
+        person={CAST.results} cue={cueForStage('evidence', 'Analysis of runs')}>
         <p className="max-w-3xl text-sm leading-relaxed text-text-2">
           {fmtNum(units.total)} research units ({fmtNum(units.llm)} AI-written, {fmtNum(units.scripted)} hand-built; the cohorts are
           never pooled) from {fmtNum(evidenceRows)} recorded evidence rows

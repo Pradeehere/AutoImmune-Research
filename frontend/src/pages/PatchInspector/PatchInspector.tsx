@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { CandidateRecord, RunRecord } from '../../types/evidence';
 import { DiffViewer } from '../../components/common/DiffViewer';
 import { StatusBadge } from '../../components/common/StatusBadge';
-import { AgentAnchor, cueForStage } from '../../components/agent';
+import { AgentAnchor, CAST, cueForStage } from '../../components/agent';
 import { RecordedChip } from '../../components/research/ResearchFrame';
 import { GateTable } from '../../components/common/GateTable';
 import { DetailMessage, DetailState, ListRow, MasterDetail, OutsideFilters } from '../../components/common/MasterDetail';
@@ -267,7 +267,7 @@ export const PatchInspector: React.FC<PatchInspectorProps> = ({
                 )}
               </div>
               <div className="hidden w-[260px] flex-shrink-0 sm:block">
-                <AgentAnchor cue={figure} className="relative h-[160px] w-full" />
+                <AgentAnchor person={CAST.inspector} cue={figure} className="relative h-[160px] w-full" />
               </div>
             </div>
           </div>

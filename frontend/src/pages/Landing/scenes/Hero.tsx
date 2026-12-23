@@ -1,14 +1,18 @@
 /**
- * Scene 1, awakening: the crowd hero (components/ui/crowd-hero) with one person walking past. A failure surfaces over
- * them, a patch flies from the pipeline's beacon and the outcome comes back: promoted, rolled back, sent to a person
- * or rejected; each pass acts out the next one. "Software" lights as a patch is thrown, "Learns to Heal." as an outcome arrives.
+ * Scene 1, awakening: the crowd hero (components/ui/crowd-hero) with every character of the site walking past, two
+ * of each of the twenty drawings. A failure surfaces over one of them, a patch flies from the pipeline's beacon and the
+ * outcome comes back: promoted, rolled back, sent to a person or rejected. "Software" lights as a patch is thrown, "Learns to Heal." as an outcome arrives.
  *
- * The picture is an illustration and says so; its examples come from the fault catalogue. The particle figure is not
- * here: it joins the story from the next scene on. The hero plays on its own, so it carries a Pause button; it stops
+ * The picture is an illustration and says so; its examples come from the fault catalogue. Each later scene and page
+ * then has one of these characters to itself (components/agent/Persona CAST). The hero plays on its own, so it carries a Pause button; it stops
  * off screen and holds one still frame with reduced motion.
  */
 import { ArrowRight } from 'lucide-react';
 import { CrowdHero } from '../../../components/ui/crowd-hero';
+import { PEOPLE } from '../../../components/agent/Persona';
+
+/** Two walkers for each character: all twenty are on screen, twice, as a fuller crowd. */
+const WALKERS = Object.keys(PEOPLE).length * 2;
 import { BrandMark } from '../../../components/layout/SiteHeader';
 import { linkTo } from '../../../lib/router';
 import { Scene } from './Scene';
@@ -17,7 +21,7 @@ import type { EnterConsole } from '../research';
 export function HeroScene({ onEnterConsole }: { onEnterConsole: EnterConsole }) {
   return (
     <Scene id="awakening" labelledBy="landing-title">
-      <CrowdHero walkers={1} mark={<BrandMark className="h-[30px] w-[30px]" />}>
+      <CrowdHero walkers={WALKERS} mark={<BrandMark className="h-[30px] w-[30px]" />}>
         <p className="kick"><i aria-hidden="true" />AutoImmune · self-healing pipeline · research prototype</p>
         <h1 id="landing-title">
           <span className="ph p1"><span className="w">Software</span></span>{' '}

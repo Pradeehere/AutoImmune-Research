@@ -259,20 +259,39 @@ describe('the focus after a change of page', () => {
 
 describe('the contrast of small text', () => {
   const css = readFileSync('src/styles/globals.css', 'utf-8');
-  // Light is the default theme (":root,\n:root[data-theme=light]"); dark is the alternative.
-  const [light, dark] = [css.indexOf('\n:root[data-theme="light"] {'), css.indexOf('\n:root[data-theme="dark"] {')].map((from) => {
-    const block = css.slice(from, css.indexOf('\n}', from));
-    return (name: string) => new RegExp(`--${name}: (#[0-9A-F]{6})`, 'i').exec(block)![1];
-  });
+  // One light theme (":root,\n:root[data-theme=light]"), taken from the landing hero; the dark theme is gone.
+  const from = css.indexOf('\n:root[data-theme="light"] {');
+  const block = css.slice(from, css.indexOf('\n}', from));
+  const light = (name: string) => new RegExp(`--${name}: (#[0-9A-F]{6})`, 'i').exec(block)![1];
   const luminance = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
     .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
   const contrast = (a: string, b: string) => { const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y); return (high + 0.05) / (low + 0.05); };
   it('is at least 4.5:1 for the excluded mark in an open row and the counts in a hovered button', () => {
-    assert.ok(css.indexOf('\n:root[data-theme="light"] {') >= 0 && css.indexOf('\n:root[data-theme="dark"] {') >= 0, 'both theme blocks found');
-    for (const theme of [light, dark]) for (const [ink, ground] of [['warning-ink', 'selected'], ['warning-ink', 'warning-tint'], ['text-2', 'control-hover']]) {
-      const ratio = contrast(theme(ink), theme(ground));
+    assert.ok(from >= 0, 'the theme block is found');
+    for (const [ink, ground] of [['warning-ink', 'selected'], ['warning-ink', 'warning-tint'], ['text-2', 'control-hover']]) {
+      const ratio = contrast(light(ink), light(ground));
       assert.ok(ratio >= 4.5, `${ink} on ${ground}: ${ratio.toFixed(2)}`);
     }
+  });
+
+  it('is at least 4.5:1 for every text colour on every ground, and 3:1 for control borders', () => {
+    for (const ground of ['page', 'surface', 'surface-2', 'selected', 'control-hover']) {
+      for (const ink of ['text', 'text-2', 'text-3']) assert.ok(contrast(light(ink), light(ground)) >= 4.5, `${ink} on ${ground}`);
+    }
+    for (const tone of ['danger', 'warning', 'success', 'info', 'lead']) {
+      assert.ok(contrast(light(`${tone}-ink`), light(`${tone}-tint`)) >= 4.5, `${tone}-ink on its tint`);
+      assert.ok(contrast(light(`${tone}-ink`), light('surface')) >= 4.5, `${tone}-ink on a card`);
+    }
+    for (const [ink, ground] of [['on-action', 'action'], ['on-danger', 'danger'], ['on-success', 'success'], ['on-info', 'info'], ['on-warning', 'warning']]) {
+      assert.ok(contrast(light(ink), light(ground)) >= 4.5, `${ink} on ${ground}`);
+    }
+    for (const ground of ['page', 'surface']) assert.ok(contrast(light('line-strong'), light(ground)) >= 3, `line-strong on ${ground}`);
+  });
+
+  it('has no dark theme left to switch to', () => {
+    assert.ok(!css.includes('data-theme="dark"'), 'no dark colour set');
+    assert.match(readFileSync('public/theme.js', 'utf-8'), /setAttribute\('data-theme', 'light'\)/);
+    assert.ok(!readFileSync('src/components/layout/SiteHeader.tsx', 'utf-8').includes('ThemeToggle'), 'no switch in the header');
   });
 });
 

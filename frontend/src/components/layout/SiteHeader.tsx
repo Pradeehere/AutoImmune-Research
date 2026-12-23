@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
-import { ThemeToggle } from '../common/ThemeToggle';
 import { linkTo } from '../../lib/router';
 
 export interface MenuItem { label: string; href: string; current?: boolean }
@@ -57,8 +56,10 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({ area, menu, children, co
       <div className="flex h-full items-center justify-between gap-3 px-4 max-[359px]:gap-1.5 max-[359px]:px-3 sm:px-6">
         <div data-header-start className="flex min-w-0 items-center gap-4">
           <a href="/" onClick={(event) => goHome(event, onHome)}
-            className="group flex min-h-11 items-center gap-2.5 rounded text-[15px] font-semibold tracking-tight text-text">
-            <BrandMark className="h-6 w-6 text-text transition-transform duration-500 group-hover:scale-110" />
+            className="group flex min-h-11 items-center gap-2.5 rounded text-[17px] font-bold tracking-tight text-text [perspective:300px]">
+            <span className="grid h-7 w-7 place-items-center rounded-[9px] bg-action text-white shadow-[inset_0_1px_0_#ffffff4d,0_6px_14px_-6px_#2E7D5BBF] transition-transform duration-700 group-hover:[transform:rotateY(180deg)]">
+              <BrandMark className="h-[18px] w-[18px]" />
+            </span>
             <span>AutoImmune</span>
             <span className={`hidden whitespace-nowrap border-l border-line pl-3 font-mono text-[11px] font-normal uppercase tracking-[0.14em] text-text-3 ${children ? 'lg:inline' : 'md:inline'}`}>{area}</span>
           </a>
@@ -66,7 +67,6 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({ area, menu, children, co
         </div>
         <div className="flex flex-shrink-0 items-center gap-2 text-text-3 max-[359px]:gap-1">
           {controls}
-          <ThemeToggle />
           <button ref={button} type="button" aria-expanded={open} aria-controls="site-menu" aria-label={open ? 'Close menu' : 'Open menu'}
             onClick={() => setOpen((value) => !value)} className={`flex h-11 w-11 items-center justify-center rounded text-text-2 hover:bg-surface-2 ${menuHidden}`}>
             {open ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}

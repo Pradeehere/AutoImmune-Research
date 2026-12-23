@@ -58,7 +58,7 @@ export const MasterDetail: React.FC<MasterDetailProps> = ({
   }, [detailOpen, detailKey]);
   return (
     <div className="flex flex-col text-text lg:h-[calc(100dvh-88px)] lg:flex-none lg:overflow-hidden">
-      {!detailOpen && <div role="heading" aria-level={1} className="px-4 py-3 text-[22px] font-bold leading-tight tracking-tight sm:px-6 lg:hidden">{title}</div>}
+      {!detailOpen && <div role="heading" aria-level={1} className="px-4 py-3 font-display text-[25px] font-medium leading-tight tracking-[-0.02em] sm:px-6 lg:hidden">{title}</div>}
       <div className={`${detailOpen ? 'hidden lg:block' : ''} flex-shrink-0 border-b border-line bg-surface px-4 py-2 text-sm sm:px-6`}>{toolbar}</div>
       <div className="flex min-h-0 flex-1">
         <aside aria-label={listLabel}

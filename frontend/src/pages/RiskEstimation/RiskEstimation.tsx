@@ -24,7 +24,7 @@ import { NamedOption } from '../../components/common/NamedOption';
 import { fmtGateSeconds, labelsWithoutRunNote, labelWithoutRun, researchQuestion } from '../../lib/evidence';
 import { useQuery } from '../../lib/router';
 import { WideTable } from '../../components/common/WideTable';
-import { cueForStage } from '../../components/agent';
+import { cueForStage, CAST } from '../../components/agent';
 import { PAGE, ResearchHeader } from '../../components/research/ResearchFrame';
 
 /**
@@ -62,7 +62,7 @@ const RiskBody: React.FC<{ data: RiskEstimationData; source: string; sha?: strin
   return (
     <div className="flex flex-1 flex-col text-text">
       <ResearchHeader eyebrow="Research · RQ2 · analysis output" title="Risk Estimation"
-        cue={cueForStage('decision', 'Risk analysis')}>
+        person={CAST.risk} cue={cueForStage('decision', 'Risk analysis')}>
         <p className="max-w-[75ch] text-base text-text-2">
           <span className="font-semibold text-text">Research Question 2:</span> {question ?? 'not in this snapshot (unknown)'}
         </p>

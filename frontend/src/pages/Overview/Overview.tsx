@@ -5,7 +5,7 @@ import { StatusBadge } from '../../components/common/StatusBadge';
 import { linkTo } from '../../lib/router';
 import { consolePath } from '../../lib/routes';
 import { FirstStopNotice } from '../../components/common/FirstStopNotice';
-import { AgentAnchor, cueForStage } from '../../components/agent';
+import { AgentAnchor, CAST, cueForStage } from '../../components/agent';
 import { ACTOR_LABEL, PIPELINE_STAGES, type StageActor } from '../../lib/stages';
 import { PAGE, RecordedChip } from '../../components/research/ResearchFrame';
 import {
@@ -127,7 +127,7 @@ export const Overview: React.FC<OverviewProps> = ({ snapshot, onNavigate, onOpen
               </a>
             </div>
             <div>
-              <AgentAnchor cue={cue} className="relative h-[170px] w-full sm:h-[220px]" />
+              <AgentAnchor person={CAST.overview} cue={cue} className="relative h-[170px] w-full sm:h-[220px]" />
             </div>
           </div>
 

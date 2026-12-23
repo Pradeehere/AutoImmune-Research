@@ -5,7 +5,7 @@ import { CumulativeChart, GroupedBars, Legend } from '../../components/research/
 import { ExtensionUnavailable, Provenance } from '../../components/research/Provenance';
 import { researchQuestion } from '../../lib/evidence';
 import { WideTable } from '../../components/common/WideTable';
-import { cueForStage } from '../../components/agent';
+import { cueForStage, CAST } from '../../components/agent';
 import { PAGE, ResearchHeader } from '../../components/research/ResearchFrame';
 
 /**
@@ -48,7 +48,7 @@ const CostBody: React.FC<{ data: ValidationCostData; source: string; sha?: strin
   return (
     <div className="flex flex-1 flex-col text-text">
       <ResearchHeader eyebrow="Research · RQ3 · analysis output" title="Validation Cost"
-        cue={cueForStage('validation', 'Gate timings')}>
+        person={CAST.cost} cue={cueForStage('validation', 'Gate timings')}>
         <p className="max-w-[80ch] text-base text-text-2">
           <span className="font-semibold text-text">Research Question 3:</span> {question ?? 'not in this snapshot (unknown)'}
         </p>

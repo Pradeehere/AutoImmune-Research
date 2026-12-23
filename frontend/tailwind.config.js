@@ -1,4 +1,4 @@
-// Colours are CSS variables (light and dark sets in src/styles/globals.css). Wrapping
+// Colours are CSS variables (one light set in src/styles/globals.css). Wrapping
 // each in color-mix lets Tailwind opacity modifiers such as border-line/40 work;
 // a bare var() cannot take <alpha-value>, so those classes used to emit no CSS.
 const tokenColor = (v) => `color-mix(in srgb, ${v} calc(<alpha-value> * 100%), transparent)`;
@@ -119,8 +119,14 @@ export default {
       }),
       borderColor: { DEFAULT: "var(--line)" },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
+        sans: ['var(--font-sans)'],
+        display: ['var(--font-display)'],
         mono: ['var(--font-mono)'],
+      },
+      // The hero's softer corners: buttons 10px, cards 14px.
+      borderRadius: {
+        lg: '10px',
+        xl: '14px',
       },
       boxShadow: {
         1: "var(--shadow-1)",

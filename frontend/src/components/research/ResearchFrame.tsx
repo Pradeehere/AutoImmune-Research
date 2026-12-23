@@ -1,5 +1,5 @@
 import React from 'react';
-import { AgentAnchor, type AgentCue } from '../agent';
+import { AgentAnchor, type AgentCue, type PersonId } from '../agent';
 
 /**
  * The frame of the research pages: recorded evidence, never live activity. Every page says so in its header,
@@ -28,10 +28,12 @@ export const ResearchHeader: React.FC<{
   children?: React.ReactNode;
   /** The recorded cue of the figure; without one the band has no figure. */
   cue?: AgentCue;
+  /** Which character stands beside the title (components/agent/Persona.tsx CAST). */
+  person?: PersonId;
   /** Below the text, full width (figures, notices). */
   below?: React.ReactNode;
   chip?: React.ReactNode;
-}> = ({ eyebrow, title, children, cue, below, chip }) => (
+}> = ({ eyebrow, title, children, cue, person, below, chip }) => (
   <div className="relative isolate">
     <div aria-hidden="true" className="grid-lines pointer-events-none absolute inset-0 -z-10 opacity-60" />
     <div className={`${PAGE} pb-6 pt-6 sm:pt-8`}>
@@ -46,7 +48,7 @@ export const ResearchHeader: React.FC<{
         </div>
         {cue && (
           <div className="hidden lg:block">
-            <AgentAnchor cue={cue} className="relative h-[200px] w-full" />
+            <AgentAnchor person={person} cue={cue} className="relative h-[200px] w-full" />
           </div>
         )}
       </div>

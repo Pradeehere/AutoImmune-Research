@@ -4,7 +4,7 @@
  * real ways in.
  */
 import { ArrowRight } from 'lucide-react';
-import { AgentAnchor, illustrate } from '../../../components/agent';
+import { AgentAnchor, CAST, illustrate } from '../../../components/agent';
 import type { EvidenceSnapshot } from '../../../types/evidence';
 import { COHORT_NAME, analyseCheck, faultCatalog, fmtNum, meta, str, toNum, unitCounts } from '../../../lib/evidence';
 import { linkTo } from '../../../lib/router';
@@ -30,7 +30,7 @@ export function ConsolesScene({ snapshot, snapshotError, onRetry, onEnterConsole
             </p>
           </SceneHeading>
           <div className="order-first lg:order-none lg:col-span-4">
-            <AgentAnchor cue={CUE} fill={0.82} className="relative mx-auto h-[180px] w-full max-w-[260px] sm:h-[220px] lg:h-[260px]" />
+            <AgentAnchor person={CAST.consoles} cue={CUE} fill={0.82} className="relative mx-auto h-[180px] w-full max-w-[260px] sm:h-[220px] lg:h-[260px]" />
           </div>
         </div>
 
